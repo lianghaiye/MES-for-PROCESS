@@ -192,8 +192,8 @@ async function handleLogout() {
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  height: 56px;
-  line-height: 56px;
+  height: var(--header-height, 48px);
+  line-height: var(--header-height, 48px);
   padding: 0 16px;
   background: var(--header-bg, #fff);
   border-bottom: 1px solid var(--divider, #f0f0f0);
@@ -222,7 +222,7 @@ async function handleLogout() {
   flex: 1 1 auto;
   min-width: 0;
   border-bottom: none;
-  line-height: 54px;
+  line-height: calc(var(--header-height, 48px) - 2px);
   overflow: hidden;
 
   /* 「更多」子菜单图标与溢出省略号视觉统一 */

@@ -307,7 +307,7 @@ const outputColumns = [
   { title: '规格', dataIndex: 'specModel', width: 120, ellipsis: true },
   { title: '产出工序', dataIndex: 'stepText', width: 140, ellipsis: true },
   { title: '产出化验 / 门禁', dataIndex: 'assayText', width: 200, ellipsis: true },
-  { title: '生成下游指令', dataIndex: 'downstreamText', width: 280, ellipsis: true },
+  { title: '生成下游指令', dataIndex: 'downstreamText', width: 220, ellipsis: true },
   { title: '预期数量', dataIndex: 'expectedQty', align: 'right', width: 120 },
 ]
 const lineColumns = [

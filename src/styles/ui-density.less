@@ -1,0 +1,113 @@
+/**
+ * 全站界面密度：CSS 变量由 uiAppearanceStore.applyToDocument 写入
+ * 选择器优先 data-ui-density；data-table-density 仍作表格兼容
+ */
+
+html {
+  --font-size-base: 12px;
+  --control-height: 28px;
+  --control-height-inner: 26px;
+  --header-height: 48px;
+  --page-content-pad: 8px;
+  --page-tabs-margin: 16px;
+  --filter-pad-y: 8px;
+  --filter-pad-x: 12px;
+  --table-card-pad-y: 6px;
+  --table-card-pad-x: 8px;
+  --order-card-pad-y: 6px;
+  --order-card-pad-x: 8px;
+  --order-card-gap: 4px;
+  --td-body-size: 12px;
+  --td-body-lh: 18px;
+  --td-row-height: 40px;
+  --td-head-size: 12px;
+  --td-text-1: #1f2329;
+  --td-text-2: #4e5969;
+  --td-text-3: #86909c;
+}
+
+html,
+body,
+#app {
+  font-size: var(--font-size-base, 12px);
+}
+
+/* —— 布局壳 —— */
+.app-header {
+  height: var(--header-height, 48px) !important;
+  line-height: var(--header-height, 48px) !important;
+}
+
+.top-menu {
+  line-height: calc(var(--header-height, 48px) - 2px) !important;
+}
+
+.global-tabs {
+  margin-left: var(--page-tabs-margin, 16px) !important;
+  margin-right: var(--page-tabs-margin, 16px) !important;
+}
+
+.page-content {
+  margin-left: var(--page-content-pad, 8px) !important;
+  margin-right: var(--page-content-pad, 8px) !important;
+  margin-bottom: var(--page-content-pad, 8px) !important;
+  padding: var(--page-content-pad, 8px) !important;
+}
+
+.list-page {
+  margin: calc(-1 * var(--page-content-pad, 8px)) !important;
+  padding: var(--page-content-pad, 8px) !important;
+}
+
+.list-page .filter-card {
+  padding: var(--filter-pad-y, 8px) var(--filter-pad-x, 12px) !important;
+}
+
+.list-page .table-card {
+  padding: var(--table-card-pad-y, 6px) var(--table-card-pad-x, 8px)
+    calc(var(--table-card-pad-y, 6px) + 4px) !important;
+}
+
+/* 主从视图左侧单据卡（待出库等） */
+.order-card {
+  padding: var(--order-card-pad-y, 6px) var(--order-card-pad-x, 8px) !important;
+  margin-bottom: var(--order-card-gap, 4px) !important;
+}
+
+.list-card .list-title-row {
+  padding: calc(var(--order-card-pad-y, 6px) + 2px) var(--order-card-pad-x, 8px)
+    var(--order-card-pad-y, 6px) !important;
+}
+
+.list-card .list-body {
+  padding: var(--order-card-gap, 4px) !important;
+}
+
+.split-action-card,
+.toolbar-row {
+  padding-top: var(--filter-pad-y, 8px);
+  padding-bottom: var(--filter-pad-y, 8px);
+}
+
+/* 打印预览不跟密度（保持可读） */
+@media print {
+  html {
+    --font-size-base: 14px;
+    --control-height: 32px;
+    --control-height-inner: 30px;
+    --td-body-size: 14px;
+    --td-body-lh: 22px;
+    --td-row-height: 48px;
+    --td-head-size: 13px;
+  }
+}
+
+.sheet-table,
+.print-preview,
+.bom-print-preview {
+  --font-size-base: 14px;
+  --td-body-size: 14px;
+  --td-body-lh: 22px;
+  --td-row-height: 48px;
+  --td-head-size: 13px;
+}

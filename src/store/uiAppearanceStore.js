@@ -1,6 +1,11 @@
 import { computed, reactive } from 'vue'
 import { getUser } from '@/utils/auth'
-import { normalizeDensity, TABLE_DENSITY_LEVELS } from '@/utils/tableDensity'
+import {
+  DEFAULT_UI_DENSITY,
+  getUiDensityTokens,
+  normalizeDensity,
+  TABLE_DENSITY_LEVELS,
+} from '@/utils/tableDensity'
 
 export const THEME_OPTIONS = [
   { value: 'light', label: '浅色' },
@@ -8,6 +13,7 @@ export const THEME_OPTIONS = [
   { value: 'system', label: '跟随系统' },
 ]
 
+/** 外观「界面密度」选项（存储字段仍为 tableDensity） */
 export const FONT_SIZE_OPTIONS = [
   { value: 'large', label: '大号' },
   { value: 'medium', label: '中号' },
@@ -50,7 +56,7 @@ function systemPrefersDark() {
 /** @type {{ theme: 'light'|'dark'|'system', tableDensity: 'large'|'medium'|'small' }} */
 const state = reactive({
   theme: 'light',
-  tableDensity: 'large',
+  tableDensity: DEFAULT_UI_DENSITY,
 })
 
 let mediaQuery = null
@@ -61,13 +67,39 @@ function resolveEffectiveTheme() {
   return state.theme === 'dark' ? 'dark' : 'light'
 }
 
+function applyDensityCssVars(root, density) {
+  const tokens = getUiDensityTokens(density)
+  const px = (n) => `${n}px`
+  root.style.setProperty('--font-size-base', px(tokens.fontSize))
+  root.style.setProperty('--control-height', px(tokens.controlHeight))
+  root.style.setProperty('--control-height-inner', px(tokens.controlHeight - 2))
+  root.style.setProperty('--header-height', px(tokens.headerHeight))
+  root.style.setProperty('--page-content-pad', px(tokens.contentPadding))
+  root.style.setProperty('--page-tabs-margin', px(tokens.contentPadding * 2))
+  root.style.setProperty('--filter-pad-y', px(tokens.filterPaddingY))
+  root.style.setProperty('--filter-pad-x', px(tokens.filterPaddingX))
+  root.style.setProperty('--table-card-pad-y', px(tokens.tableCardPaddingY))
+  root.style.setProperty('--table-card-pad-x', px(tokens.tableCardPaddingX))
+  root.style.setProperty('--order-card-pad-y', px(tokens.orderCardPaddingY))
+  root.style.setProperty('--order-card-pad-x', px(tokens.orderCardPaddingX))
+  root.style.setProperty('--order-card-gap', px(tokens.orderCardGap))
+  root.style.setProperty('--td-body-size', px(tokens.bodySize))
+  root.style.setProperty('--td-body-lh', px(tokens.bodyLineHeight))
+  root.style.setProperty('--td-row-height', px(tokens.rowHeight))
+  root.style.setProperty('--td-head-size', px(tokens.headSize))
+}
+
 function applyToDocument() {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   const effective = resolveEffectiveTheme()
+  const density = normalizeDensity(state.tableDensity, DEFAULT_UI_DENSITY)
   root.setAttribute('data-theme', effective)
-  root.setAttribute('data-table-density', normalizeDensity(state.tableDensity, 'large'))
+  root.setAttribute('data-ui-density', density)
+  /* 过渡期双写，兼容仍读 data-table-density 的样式 */
+  root.setAttribute('data-table-density', density)
   root.classList.toggle('theme-dark', effective === 'dark')
+  applyDensityCssVars(root, density)
 }
 
 function persist() {
@@ -91,7 +123,9 @@ export function initUiAppearance() {
   const stored = readStored()
   if (stored) {
     state.theme = normalizeTheme(stored.theme)
-    state.tableDensity = normalizeDensity(stored.tableDensity, 'large')
+    state.tableDensity = normalizeDensity(stored.tableDensity, DEFAULT_UI_DENSITY)
+  } else {
+    state.tableDensity = DEFAULT_UI_DENSITY
   }
   bindSystemThemeListener()
   applyToDocument()
@@ -104,7 +138,7 @@ export function setTheme(theme) {
 }
 
 export function setTableDensity(density) {
-  state.tableDensity = normalizeDensity(density, 'large')
+  state.tableDensity = normalizeDensity(density, DEFAULT_UI_DENSITY)
   persist()
   applyToDocument()
 }
@@ -115,8 +149,12 @@ export const effectiveTheme = computed(() => resolveEffectiveTheme())
 
 export const isDarkTheme = computed(() => resolveEffectiveTheme() === 'dark')
 
-export const tableDensityClass = computed(
-  () => `table-density--${normalizeDensity(state.tableDensity, 'large')}`,
+export const uiDensityTokens = computed(() =>
+  getUiDensityTokens(normalizeDensity(state.tableDensity, DEFAULT_UI_DENSITY)),
 )
 
-export { TABLE_DENSITY_LEVELS }
+export const tableDensityClass = computed(
+  () => `table-density--${normalizeDensity(state.tableDensity, DEFAULT_UI_DENSITY)}`,
+)
+
+export { TABLE_DENSITY_LEVELS, DEFAULT_UI_DENSITY }

@@ -10,7 +10,7 @@ import { theme as antdThemeToken } from 'ant-design-vue'
 import zhCN from 'ant-design-vue/es/locale/zh_CN'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
-import { effectiveTheme, initUiAppearance } from '@/store/uiAppearanceStore'
+import { effectiveTheme, initUiAppearance, uiDensityTokens } from '@/store/uiAppearanceStore'
 
 dayjs.locale('zh-cn')
 
@@ -29,25 +29,29 @@ onMounted(() => {
   initUiAppearance()
 })
 
-const antdTheme = computed(() => ({
-  algorithm:
-    effectiveTheme.value === 'dark'
-      ? antdThemeToken.darkAlgorithm
-      : antdThemeToken.defaultAlgorithm,
-  token: {
-    colorPrimary: effectiveTheme.value === 'dark' ? '#8FBFB8' : '#307068',
-    colorInfo: effectiveTheme.value === 'dark' ? '#8FBFB8' : '#307068',
-    colorInfoBg: effectiveTheme.value === 'dark' ? '#1A3330' : '#E7F3F1',
-    colorInfoBorder: effectiveTheme.value === 'dark' ? '#3D6B64' : '#B7D4CF',
-    /* 深青算出的浅底会发灰，选中和浅底改用干净的浅青绿 */
-    colorPrimaryBg: effectiveTheme.value === 'dark' ? '#1A3330' : '#E7F3F1',
-    colorPrimaryBgHover: effectiveTheme.value === 'dark' ? '#234540' : '#D4E8E4',
-    colorPrimaryBorder: effectiveTheme.value === 'dark' ? '#3D6B64' : '#B7D4CF',
-    controlItemBgActive: effectiveTheme.value === 'dark' ? '#1A3330' : '#E7F3F1',
-    controlItemBgActiveHover: effectiveTheme.value === 'dark' ? '#234540' : '#D4E8E4',
-    /* 表单控件统一 32px（含 size="small"，对齐 form-fields.mdc） */
-    controlHeight: 32,
-    controlHeightSM: 32,
-  },
-}))
+const antdTheme = computed(() => {
+  const density = uiDensityTokens.value
+  return {
+    algorithm:
+      effectiveTheme.value === 'dark'
+        ? antdThemeToken.darkAlgorithm
+        : antdThemeToken.defaultAlgorithm,
+    token: {
+      colorPrimary: effectiveTheme.value === 'dark' ? '#8FBFB8' : '#307068',
+      colorInfo: effectiveTheme.value === 'dark' ? '#8FBFB8' : '#307068',
+      colorInfoBg: effectiveTheme.value === 'dark' ? '#1A3330' : '#E7F3F1',
+      colorInfoBorder: effectiveTheme.value === 'dark' ? '#3D6B64' : '#B7D4CF',
+      /* 深青算出的浅底会发灰，选中和浅底改用干净的浅青绿 */
+      colorPrimaryBg: effectiveTheme.value === 'dark' ? '#1A3330' : '#E7F3F1',
+      colorPrimaryBgHover: effectiveTheme.value === 'dark' ? '#234540' : '#D4E8E4',
+      colorPrimaryBorder: effectiveTheme.value === 'dark' ? '#3D6B64' : '#B7D4CF',
+      controlItemBgActive: effectiveTheme.value === 'dark' ? '#1A3330' : '#E7F3F1',
+      controlItemBgActiveHover: effectiveTheme.value === 'dark' ? '#234540' : '#D4E8E4',
+      fontSize: density.fontSize,
+      controlHeight: density.controlHeight,
+      /* size="small" 与默认同高，对齐 form-fields 统一控件高 */
+      controlHeightSM: density.controlHeight,
+    },
+  }
+})
 </script>

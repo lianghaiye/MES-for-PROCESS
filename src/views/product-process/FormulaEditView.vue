@@ -249,10 +249,11 @@
         :pagination="false"
         size="small"
         row-key="key"
-        :scroll="{ x: 2480 }"
+        :scroll="{ x: outputTableScrollX }"
       >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'role'">
+        <template #bodyCell="{ column, record, index }">
+          <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+          <template v-else-if="column.key === 'role'">
             <a-select
               v-model:value="record.role"
               size="small"
@@ -853,22 +854,29 @@ function onDownstreamFormulasChange(record, value) {
 }
 
 function downstreamModeOptions(record) {
-  return downstreamSpawnModeOptionsFor(record.downstreamFormulaIds || [])
+  // 列宽收窄：下拉用短文案，细则见表格上方说明
+  return downstreamSpawnModeOptionsFor(record.downstreamFormulaIds || []).map((o) => ({
+    value: o.value,
+    label: o.value === DOWNSTREAM_SPAWN_MODE.AUTO ? '过账后自动开' : '手动生成',
+  }))
 }
 
 const outputColumns = [
+  { title: '序号', key: 'index', width: 56, align: 'center' },
   { title: '角色', key: 'role', width: 140 },
   { title: '物料', key: 'item', width: 200 },
   { title: '编码', key: 'code', width: 120 },
   { title: '类型', key: 'materialType', width: 90 },
   { title: '规格', key: 'specModel', width: 150 },
   { title: '产出工序', key: 'stage', width: 160 },
-  // 约 220：能完整显示「硬门禁 · 系统自动卡」，又不过宽
-  { title: '产出化验 / 门禁', key: 'assay', width: 220 },
-  { title: '生成下游指令', key: 'downstream', width: 420 },
-  { title: '预期数量', key: 'qty', width: 140, align: 'right' },
-  { title: '操作', key: 'action', width: 80 },
+  // 约 200：完整显示「硬门禁 · 系统自动卡」
+  { title: '产出化验 / 门禁', key: 'assay', width: 200 },
+  { title: '生成下游指令', key: 'downstream', width: 220 },
+  { title: '预期数量', key: 'qty', width: 120, align: 'right' },
+  { title: '操作', key: 'action', width: 72 },
 ]
+/** 与列宽之和对齐，避免 scroll.x 过大把空白摊进化验/下游列 */
+const outputTableScrollX = outputColumns.reduce((sum, col) => sum + (Number(col.width) || 0), 0)
 const lineColumns = [
   { title: '序号', key: 'index', width: 64, align: 'center' },
   { title: '物料', key: 'item', width: 180 },
@@ -1554,21 +1562,16 @@ function handleSaveAsNew() {
   align-items: stretch;
   gap: 6px;
   padding: 4px 0;
-  min-width: 360px;
+  max-width: 208px;
 }
 
 .output-downstream-panel > .ant-checkbox-wrapper {
   align-self: flex-start;
 }
 
-.downstream-formula-select {
-  width: 100%;
-  min-width: 220px;
-}
-
+.downstream-formula-select,
 .downstream-mode-select {
   width: 100%;
-  min-width: 220px;
 }
 
 .downstream-hint {
@@ -1582,7 +1585,7 @@ function handleSaveAsNew() {
   align-items: stretch;
   gap: 6px;
   padding: 4px 0;
-  max-width: 208px;
+  max-width: 188px;
 }
 
 .output-assay-panel > .ant-checkbox-wrapper {

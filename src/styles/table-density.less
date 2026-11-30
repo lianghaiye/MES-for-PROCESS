@@ -1,32 +1,8 @@
 /**
- * 列表表格字号三档（大 / 中 / 小）
- * - 全局：html[data-table-density] 作用于常见列表容器
+ * 列表表格字号/行高（随界面密度 CSS 变量）
+ * - 变量由 uiAppearanceStore 写入 html
  * - 局部：.table-density-wrap 仍可用
  */
-
-html {
-  --td-body-size: 14px;
-  --td-body-lh: 22px;
-  --td-row-height: 48px;
-  --td-head-size: 13px;
-  --td-text-1: #1f2329;
-  --td-text-2: #4e5969;
-  --td-text-3: #86909c;
-}
-
-html[data-table-density='medium'] {
-  --td-body-size: 13px;
-  --td-body-lh: 20px;
-  --td-row-height: 44px;
-  --td-head-size: 12.5px;
-}
-
-html[data-table-density='small'] {
-  --td-body-size: 12px;
-  --td-body-lh: 18px;
-  --td-row-height: 40px;
-  --td-head-size: 12px;
-}
 
 html[data-theme='dark'] {
   --td-text-1: #e6e6e6;
@@ -41,7 +17,7 @@ html[data-theme='dark'] {
     padding: 0 8px;
     font-size: var(--td-head-size);
     font-weight: 600;
-    color: var(--td-text-2);
+    color: var(--td-text-2, #4e5969);
   }
 
   .ant-table-tbody > tr > td {
@@ -51,7 +27,7 @@ html[data-theme='dark'] {
     padding-bottom: calc((var(--td-row-height) - var(--td-body-lh)) / 2);
     padding-left: 8px;
     padding-right: 8px;
-    color: var(--td-text-1);
+    color: var(--td-text-1, #1f2329);
   }
 
   .ant-table-tbody > tr:hover > td {

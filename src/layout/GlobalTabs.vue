@@ -87,8 +87,8 @@ function onOpsMenuClick({ key }) {
 <style lang="less" scoped>
 .global-tabs {
   flex-shrink: 0;
-  /* 与 page-content 的 margin(12) + padding(12) 对齐，保证标签盒与下方内容白盒左缘一致 */
-  margin: 0 24px;
+  /* 与 page-content 的 margin+padding 对齐，保证标签盒与下方内容白盒左缘一致 */
+  margin: 0 var(--page-tabs-margin, 16px);
   padding: 8px 0 0;
   background: transparent;
   z-index: 40;

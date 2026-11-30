@@ -21,8 +21,8 @@
         </div>
         <div class="panel-divider" />
         <div class="panel-section">
-          <div class="panel-title">系统字号</div>
-          <div class="panel-hint">控制列表表格字号与行高</div>
+          <div class="panel-title">界面密度</div>
+          <div class="panel-hint">控制整站字号、控件高度与间距（含表格）</div>
           <a-radio-group
             :value="uiAppearanceState.tableDensity"
             class="panel-options"

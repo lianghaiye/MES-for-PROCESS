@@ -1,4 +1,4 @@
-/** 列表表格字号三档 token（与 list-table-box 规范一致） */
+/** 界面密度三档（大 / 中 / 小）；默认小 ≈ 浏览器 80% 观感 */
 
 export const TABLE_DENSITY_LEVELS = ['large', 'medium', 'small']
 
@@ -8,17 +8,96 @@ export const TABLE_DENSITY_LABELS = {
   small: '小号',
 }
 
-/** @type {Record<string, { bodySize: number, bodyLineHeight: number, rowHeight: number, headSize: number }>} */
-export const TABLE_DENSITY_TOKENS = {
-  large: { bodySize: 14, bodyLineHeight: 22, rowHeight: 48, headSize: 13 },
-  medium: { bodySize: 13, bodyLineHeight: 20, rowHeight: 44, headSize: 12.5 },
-  small: { bodySize: 12, bodyLineHeight: 18, rowHeight: 40, headSize: 12 },
+/**
+ * 整站密度 token（表格字段与历史 TABLE_DENSITY_TOKENS 兼容）
+ * @typedef {{
+ *   fontSize: number,
+ *   controlHeight: number,
+ *   bodySize: number,
+ *   bodyLineHeight: number,
+ *   rowHeight: number,
+ *   headSize: number,
+ *   headerHeight: number,
+ *   contentPadding: number,
+ *   filterPaddingY: number,
+ *   filterPaddingX: number,
+ *   tableCardPaddingY: number,
+ *   tableCardPaddingX: number,
+ *   orderCardPaddingY: number,
+ *   orderCardPaddingX: number,
+ *   orderCardGap: number,
+ * }} UiDensityTokens
+ */
+
+/** @type {Record<string, UiDensityTokens>} */
+export const UI_DENSITY_TOKENS = {
+  large: {
+    fontSize: 14,
+    controlHeight: 32,
+    bodySize: 14,
+    bodyLineHeight: 22,
+    rowHeight: 48,
+    headSize: 13,
+    headerHeight: 56,
+    contentPadding: 12,
+    filterPaddingY: 12,
+    filterPaddingX: 16,
+    tableCardPaddingY: 8,
+    tableCardPaddingX: 12,
+    orderCardPaddingY: 10,
+    orderCardPaddingX: 12,
+    orderCardGap: 8,
+  },
+  medium: {
+    fontSize: 13,
+    controlHeight: 30,
+    bodySize: 13,
+    bodyLineHeight: 20,
+    rowHeight: 44,
+    headSize: 12.5,
+    headerHeight: 52,
+    contentPadding: 10,
+    filterPaddingY: 10,
+    filterPaddingX: 12,
+    tableCardPaddingY: 6,
+    tableCardPaddingX: 10,
+    orderCardPaddingY: 8,
+    orderCardPaddingX: 10,
+    orderCardGap: 6,
+  },
+  small: {
+    fontSize: 12,
+    controlHeight: 28,
+    bodySize: 12,
+    bodyLineHeight: 18,
+    rowHeight: 40,
+    headSize: 12,
+    headerHeight: 48,
+    contentPadding: 8,
+    filterPaddingY: 8,
+    filterPaddingX: 12,
+    tableCardPaddingY: 6,
+    tableCardPaddingX: 8,
+    orderCardPaddingY: 6,
+    orderCardPaddingX: 8,
+    orderCardGap: 4,
+  },
 }
+
+/** @deprecated 使用 UI_DENSITY_TOKENS；保留别名兼容旧引用 */
+export const TABLE_DENSITY_TOKENS = UI_DENSITY_TOKENS
 
 export const TABLE_DENSITY_STORAGE_PREFIX = 'i_doms_table_density_'
 
-export function normalizeDensity(value, fallback = 'large') {
+export const DEFAULT_UI_DENSITY = 'small'
+
+export function normalizeDensity(value, fallback = DEFAULT_UI_DENSITY) {
   return TABLE_DENSITY_LEVELS.includes(value) ? value : fallback
+}
+
+export function getUiDensityTokens(density) {
+  const key = normalizeDensity(density, DEFAULT_UI_DENSITY)
+  return UI_DENSITY_TOKENS[key] || UI_DENSITY_TOKENS[DEFAULT_UI_DENSITY]
 }
 
 /**
@@ -29,7 +108,7 @@ export function buildTableDensityStorageKey(pageKey, userScope = 'guest') {
   return `${TABLE_DENSITY_STORAGE_PREFIX}${userScope}_${pageKey}`
 }
 
-export function readTableDensity(storageKey, fallback = 'large') {
+export function readTableDensity(storageKey, fallback = DEFAULT_UI_DENSITY) {
   try {
     const raw = localStorage.getItem(storageKey)
     if (raw) return normalizeDensity(JSON.parse(raw), fallback)

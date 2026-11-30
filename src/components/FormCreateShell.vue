@@ -223,8 +223,8 @@ const innerStyle = computed(() => {
 }
 
 .form-detail-page {
-  margin: -12px;
-  padding: 12px;
+  margin: calc(-1 * var(--page-content-pad, 8px));
+  padding: var(--page-content-pad, 8px);
   height: calc(100vh - 112px);
   max-height: calc(100vh - 112px);
   min-height: 0;
@@ -273,9 +273,9 @@ const innerStyle = computed(() => {
 }
 
 .form-create-page {
-  /* 抵消 page-content 的 12px padding；本层 padding 12 后与 GlobalTabs（margin 24）左缘对齐 */
-  margin: -12px;
-  padding: 12px 12px 24px;
+  /* 抵消 page-content padding；本层 padding 后与 GlobalTabs（--page-tabs-margin）左缘对齐 */
+  margin: calc(-1 * var(--page-content-pad, 8px));
+  padding: var(--page-content-pad, 8px) var(--page-content-pad, 8px) 24px;
   background: var(--page-bg, #f0f2f5);
   min-height: calc(100vh - 112px);
   box-sizing: border-box;

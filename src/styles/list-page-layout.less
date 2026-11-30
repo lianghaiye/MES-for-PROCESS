@@ -5,8 +5,8 @@
  * 勿再外包一层 .list-panel 白盒（会与 toolbar-row / table-card 叠层）
  */
 .list-page {
-  margin: -12px;
-  padding: 12px;
+  margin: calc(-1 * var(--page-content-pad, 8px));
+  padding: var(--page-content-pad, 8px);
   /* 与 page-content / --page-bg 同色，避免再叠一层可见灰盒 */
   background: var(--page-bg, #f0f2f5);
   min-height: calc(100vh - 112px);
@@ -14,7 +14,7 @@
 }
 
 .list-page .filter-card {
-  padding: 12px 16px;
+  padding: var(--filter-pad-y, 8px) var(--filter-pad-x, 12px);
   margin-bottom: 8px;
   background: #fff;
   border: 1px solid var(--divider, #e5e6eb);
@@ -23,7 +23,8 @@
 }
 
 .list-page .table-card {
-  padding: 8px 12px 12px;
+  padding: var(--table-card-pad-y, 6px) var(--table-card-pad-x, 8px)
+    calc(var(--table-card-pad-y, 6px) + 4px);
   margin-bottom: 0;
   background: #fff;
   border: 1px solid var(--divider, #e5e6eb);

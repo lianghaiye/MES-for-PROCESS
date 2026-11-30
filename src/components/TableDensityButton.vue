@@ -1,6 +1,6 @@
 <template>
   <a-dropdown :trigger="['click']">
-    <a-tooltip title="字号">
+    <a-tooltip title="界面密度">
       <a-button type="text" size="small" class="table-density-trigger">
         <span class="density-icon" aria-hidden="true">A</span>
       </a-button>
@@ -16,10 +16,14 @@
 </template>
 
 <script setup>
-import { TABLE_DENSITY_LABELS, TABLE_DENSITY_LEVELS } from '@/utils/tableDensity'
+import {
+  DEFAULT_UI_DENSITY,
+  TABLE_DENSITY_LABELS,
+  TABLE_DENSITY_LEVELS,
+} from '@/utils/tableDensity'
 
 defineProps({
-  modelValue: { type: String, default: 'large' },
+  modelValue: { type: String, default: DEFAULT_UI_DENSITY },
 })
 
 const emit = defineEmits(['update:modelValue'])

@@ -92,9 +92,9 @@ watch(
 .page-content {
   flex: 1;
   min-height: 0;
-  /* 左右 margin+padding = 24，与 GlobalTabs margin 0 24px 对齐 */
-  margin: 0 12px 12px;
-  padding: 12px;
+  /* margin+padding = --page-tabs-margin，与 GlobalTabs 左右对齐 */
+  margin: 0 var(--page-content-pad, 8px) var(--page-content-pad, 8px);
+  padding: var(--page-content-pad, 8px);
   /* 灰底：避免顶栏与页头之间露出「白盒」空隙；各页白卡片自行铺底 */
   background: #f0f2f5;
   border-radius: 4px;
