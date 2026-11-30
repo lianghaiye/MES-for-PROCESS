@@ -1597,7 +1597,7 @@
         size="small"
         bordered
         row-key="key"
-        :scroll="{ x: 1660 }"
+        :scroll="{ x: 1720 }"
         :row-class-name="(record) => (record.included === false ? 'draft-row-skipped' : '')"
         :locale="{ emptyText: '本阶段没有计划产出，可勾选补加或换阶段' }"
       >
@@ -1724,7 +1724,12 @@
             </div>
           </template>
           <template v-else-if="column.key === 'spawnDownstream'">
-            <div v-if="record.spawnAuto" class="muted">过账后自动开</div>
+            <div v-if="record.spawnAuto" class="output-assay-cell">
+              <div class="muted">过账后自动开</div>
+              <div class="muted" style="margin-top: 4px">
+                {{ spawnFormulaLabelForDraft(record) }}
+              </div>
+            </div>
             <div v-else-if="record.canSpawnOnConfirm" class="output-assay-cell">
               <div class="output-assay-row">
                 <a-checkbox
@@ -1734,14 +1739,13 @@
                 <span class="output-assay-label">确认时开</span>
               </div>
               <a-select
-                v-if="record.spawnDownstream && (record.downstreamFormulaIds || []).length > 1"
                 v-model:value="record.spawnFormulaId"
                 size="small"
                 show-search
                 option-filter-prop="label"
                 :options="spawnFormulaOptionsForDraft(record)"
-                :disabled="record.included === false"
-                placeholder="下游配方"
+                :disabled="record.included === false || !record.spawnDownstream"
+                placeholder="选择下游配方"
                 style="width: 100%; margin-top: 4px"
               />
             </div>
@@ -2373,7 +2377,7 @@ const expectColumns = [
   { title: '去向位置', key: 'location', width: 160 },
   // 表头自定义勾选「全选发起」见 #headerCell；minWidth 防止「产出化验」被挤没
   { title: '产出化验', key: 'inboundQc', width: 168, minWidth: 168 },
-  { title: '开下游指令', key: 'spawnDownstream', width: 168, minWidth: 160 },
+  { title: '开下游指令', key: 'spawnDownstream', width: 220, minWidth: 200 },
 ]
 /** 弹窗内「本阶段已登记明细」列 */
 const outputModalHistoryColumns = [
@@ -4050,6 +4054,14 @@ function spawnFormulaOptionsForDraft(record) {
   })
 }
 
+function spawnFormulaLabelForDraft(record) {
+  const id =
+    record?.spawnFormulaId || record?.downstreamFormulaId || listDownstreamFormulaIds(record)[0]
+  if (!id) return '—'
+  const f = getFormula(id)
+  return f ? `${f.formulaNo || ''} ${f.name || ''}`.trim() || id : id
+}
+
 function defaultOutputStepNo() {
   const steps = order.value?.routeSnapshot || []
   const withOut = steps.find((step) =>
@@ -5237,11 +5249,7 @@ function saveOutput() {
     return
   }
   const missingSpawnFormula = postedRows.find(
-    (row) =>
-      row.spawnDownstream &&
-      row.canSpawnOnConfirm &&
-      (row.downstreamFormulaIds || []).length > 1 &&
-      !row.spawnFormulaId,
+    (row) => row.spawnDownstream && row.canSpawnOnConfirm && !row.spawnFormulaId,
   )
   if (missingSpawnFormula) {
     message.warning(`${missingSpawnFormula.item} 已勾选开下游，请选择下游配方`)
