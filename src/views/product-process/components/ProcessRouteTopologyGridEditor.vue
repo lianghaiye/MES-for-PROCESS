@@ -174,8 +174,10 @@
         </div>
       </div>
 
+      <div class="resize-handle" title="拖动调整列宽" @mousedown.prevent="startRightResize" />
+
       <!-- 右：工序信息 + 本格配置 + 文件 -->
-      <div class="right-column">
+      <div class="right-column" :style="{ width: `${rightWidth}px` }">
         <div class="right-panel panel-box">
           <div class="box-title">工序信息</div>
           <template v-if="selected">
@@ -510,6 +512,7 @@ const selectedId = ref('')
 const pendingProcessId = ref('')
 const dragProcessId = ref('')
 const leftWidth = ref(220)
+const rightWidth = ref(340)
 const activeCategory = ref('')
 const areaRef = ref(null)
 const areaSize = ref({ w: 0, h: 0 })
@@ -1181,6 +1184,21 @@ function startResize(event) {
   window.addEventListener('mouseup', onUp)
 }
 
+function startRightResize(event) {
+  const startX = event.clientX
+  const startW = rightWidth.value
+  const onMove = (e) => {
+    // 手柄在右侧栏左侧：向左拖加宽，向右拖变窄
+    rightWidth.value = Math.min(560, Math.max(260, startW - (e.clientX - startX)))
+  }
+  const onUp = () => {
+    window.removeEventListener('mousemove', onMove)
+    window.removeEventListener('mouseup', onUp)
+  }
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', onUp)
+}
+
 // 默认选中第一格，方便右侧展示
 watch(
   laidOut,
@@ -1335,7 +1353,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   margin-left: 6px;
-  margin-right: 10px;
+  margin-right: 0;
   height: 100%;
 }
 
@@ -1471,7 +1489,6 @@ onBeforeUnmount(() => {
 }
 
 .right-column {
-  width: 340px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
