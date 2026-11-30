@@ -1311,7 +1311,7 @@ export function isSameBatchBranchSkipEnabled() {
   return mode === BATCH_BRANCH_HANDLE_MODES.SAME_BATCH || mode === BATCH_BRANCH_HANDLE_MODES.BOTH
 }
 
-/** 是否允许配方产出「生成下游指令 / 开支线子令」 */
+/** 是否允许配方产出「生成下游指令 / 开下游子令」 */
 export function isSpawnBranchOrderEnabled() {
   const mode = getBatchBranchHandleMode()
   return mode === BATCH_BRANCH_HANDLE_MODES.SPAWN_ORDER || mode === BATCH_BRANCH_HANDLE_MODES.BOTH

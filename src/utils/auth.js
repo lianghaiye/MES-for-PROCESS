@@ -1,6 +1,11 @@
 const TOKEN_KEY = 'i_doms_token'
 const USER_KEY = 'i_doms_user'
 
+/** 是否本地 Mock 登录（无真实鉴权服务） */
+export function isMockToken(token = getToken()) {
+  return String(token || '').startsWith('mock-token-')
+}
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
 }

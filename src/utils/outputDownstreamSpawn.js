@@ -1,5 +1,5 @@
 /**
- * 方案 A：配方产出行「下游配方 / 开支线指令」配置归一与展示。
+ * 方案 A：配方产出行「下游配方 / 开下游指令」配置归一与展示。
  * 可配多个下游配方；多于 1 个时只能手动生成（现场选配方），不能自动开。
  * 是否启用整套能力：看功能参数「支线处理方式」是否含另开指令。
  */
@@ -12,7 +12,7 @@ export const DOWNSTREAM_SPAWN_MODE = {
 }
 
 export const DOWNSTREAM_SPAWN_MODE_OPTIONS = [
-  { value: DOWNSTREAM_SPAWN_MODE.MANUAL, label: '手动生成（登产出后点「开支线指令」）' },
+  { value: DOWNSTREAM_SPAWN_MODE.MANUAL, label: '手动生成（登记产出时勾选「开下游指令」）' },
   { value: DOWNSTREAM_SPAWN_MODE.AUTO, label: '过账后自动开（仅限唯一下游配方）' },
 ]
 
@@ -74,7 +74,7 @@ export function canAutoSpawnBranch(row = {}) {
   )
 }
 
-/** 产出行是否还能开支线（有批、已配下游、尚未开过） */
+/** 产出行是否还能开下游指令（有批、已配下游、尚未开过） */
 export function canSpawnBranchFromOutput(outputRow = {}) {
   if (!hasDownstreamSpawnConfig(outputRow)) return false
   if (!outputRow.batchId) return false

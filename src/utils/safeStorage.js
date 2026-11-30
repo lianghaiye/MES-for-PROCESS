@@ -119,7 +119,7 @@ const EVICTABLE_KEYS = [
   'i_doms_transfer_soft_locks',
 ]
 
-/** 尽量保留的 UI / 配置 key（清仓时跳过） */
+/** 尽量保留的 UI / 配置 / 登录态 key（清仓时跳过，避免演示中途被踢回登录页） */
 const KEEP_KEY_PREFIXES = [
   'i_doms_wo_layout',
   'i_doms_assembly_wo_layout',
@@ -127,9 +127,13 @@ const KEEP_KEY_PREFIXES = [
   'i_doms_function_',
 ]
 
+/** 登录态：配额腾空间时绝不能清，否则路由守卫会立刻跳登录 */
+const KEEP_AUTH_KEYS = ['i_doms_token', 'i_doms_user']
+
 function shouldKeepKey(key, protectKey) {
   if (!key) return true
   if (key === protectKey) return true
+  if (KEEP_AUTH_KEYS.includes(key)) return true
   if (key.endsWith('_seed_v') || key.endsWith('_seed_version')) return true
   return KEEP_KEY_PREFIXES.some((p) => key === p || key.startsWith(p))
 }

@@ -2016,7 +2016,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
     })
   }
   order.outputs = [...(order.outputs || []), ...created]
-  // 方案 A：仅「唯一下游 + auto」时过账后自动开支线（失败不回滚产出）
+  // 方案 A：仅「唯一下游 + auto」时过账后自动开下游指令（失败不回滚产出）
   created.forEach((outRow) => {
     if (canAutoSpawnBranch(outRow) && canSpawnBranchFromOutput(outRow)) {
       try {
@@ -2028,7 +2028,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
       } catch (err) {
         appendOperationLog(
           order,
-          '开支线指令失败',
+          '开下游指令失败',
           `${itemLabel(outRow.itemId)}：${err?.message || err}`,
         )
       }
@@ -2614,7 +2614,7 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
 }
 
 /**
- * 方案 A：由主线产出行生成支线子指令（待下发）。
+ * 方案 A：由主线产出行生成下游子指令（待下发）。
  * 投料行若物料=产出物料，写入 preferredBatchId 供现场预选批。
  */
 export function createBranchOrderFromOutput({ parentOrderId, outputId, qty, formulaId } = {}) {
@@ -2623,10 +2623,10 @@ export function createBranchOrderFromOutput({ parentOrderId, outputId, qty, form
   const output = (parent.outputs || []).find((row) => row.id === outputId)
   if (!output) throw new Error('产出行不存在')
   if (!canSpawnBranchFromOutput(output)) {
-    if (output.branchOrderId) throw new Error('该产出已开过支线指令')
+    if (output.branchOrderId) throw new Error('该产出已开过下游指令')
     if (!hasDownstreamSpawnConfig(output)) throw new Error('该产出未配置下游配方')
-    if (!output.batchId) throw new Error('产出尚未生成批次，不能开支线')
-    throw new Error('当前产出不能开支线指令')
+    if (!output.batchId) throw new Error('产出尚未生成批次，不能开下游指令')
+    throw new Error('当前产出不能开下游指令')
   }
   const cfg = normalizeDownstreamSpawn(output)
   const pickId = String(formulaId || '').trim() || cfg.downstreamFormulaId
@@ -2639,8 +2639,8 @@ export function createBranchOrderFromOutput({ parentOrderId, outputId, qty, form
   const formula = getFormula(pickId)
   if (!formula || formula.status !== 'active') throw new Error('下游配方不存在或未生效')
   const take = round3(qty != null && qty !== '' ? qty : output.qty)
-  if (!(take > 0)) throw new Error('支线批量须大于 0')
-  if (take > Number(output.qty) + 1e-9) throw new Error('支线批量不能超过本行产出量')
+  if (!(take > 0)) throw new Error('下游批量须大于 0')
+  if (take > Number(output.qty) + 1e-9) throw new Error('下游批量不能超过本行产出量')
 
   const scaled = scaleFeedSnapshots(formula, take)
   // 预填：把与产出物料相同的投料行挂上源批次
@@ -2701,25 +2701,25 @@ export function createBranchOrderFromOutput({ parentOrderId, outputId, qty, form
     productionLineId: parent.productionLineId || '',
     workCenterId: parent.workCenterId || '',
     executeBy: parent.productionLineId ? 'line' : 'formula',
-    sourceLabel: `支线 ← ${parent.batchNo}`,
+    sourceLabel: `下游 ← ${parent.batchNo}`,
     demandQty: take,
     createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
     createdBy: currentOperator(),
   }
-  appendOperationLog(child, '生成批次指令', `支线来自 ${parent.batchNo} / ${output.batchNo || ''}`)
+  appendOperationLog(child, '生成批次指令', `下游来自 ${parent.batchNo} / ${output.batchNo || ''}`)
   batchInstructionState.orders.unshift(child)
 
   output.branchOrderId = child.id
   output.branchBatchNo = child.batchNo
   appendOperationLog(
     parent,
-    '开支线指令',
+    '开下游指令',
     `${itemLabel(output.itemId)} → ${child.batchNo}（${formula.name}）`,
   )
   return child
 }
 
-/** 待开支路：已产出、配了下游、尚未开子令 */
+/** 待开下游：已产出、配了下游、尚未开子令 */
 export function listPendingBranchSpawns() {
   const rows = []
   batchInstructionState.orders.forEach((order) => {

@@ -582,7 +582,7 @@ function seed() {
           itemId: 'pi-f-slag',
           expectedQty: 2800,
           stepNo: 6,
-          // 方案 A：登渣后可开支线洗涤指令（可扩多个下游，多项时只能一键）
+          // 方案 A：登渣后可开下游洗涤指令（可扩多个下游，多项时只能手动）
           downstreamSpawnEnabled: true,
           downstreamFormulaIds: ['formula-f-slag-wash'],
           downstreamFormulaId: 'formula-f-slag-wash',
@@ -801,7 +801,7 @@ function seed() {
           operatedAt: dayjs().format('YYYY-MM-DD HH:mm'),
           action: '更新',
           operator: '系统管理员',
-          remark: 'MOCK 方案A：氟钙镁渣产出挂下游配方 PF-FSW-001，一键开支线',
+          remark: 'MOCK 方案A：氟钙镁渣产出挂下游配方 PF-FSW-001，手动开下游',
         },
       ],
     },

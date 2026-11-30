@@ -847,14 +847,14 @@
                   type="link"
                   size="small"
                   @click="spawnBranchOrder(record)"
-                  >开支线指令</a-button
+                  >开下游指令</a-button
                 >
                 <a-button
                   v-else-if="record.branchBatchNo"
                   type="link"
                   size="small"
                   @click="goBatchOrder(record.branchOrderId)"
-                  >支线 {{ record.branchBatchNo }}</a-button
+                  >下游 {{ record.branchBatchNo }}</a-button
                 >
               </template>
             </template>
@@ -877,7 +877,7 @@
       </div>
     </div>
 
-    <!-- 多下游配方时：开支线前先选要用哪张 -->
+    <!-- 多下游配方时：开下游前先选要用哪张 -->
     <a-modal
       :open="spawnBranchOpen"
       title="选择下游配方"
@@ -887,7 +887,7 @@
       @cancel="closeSpawnBranchModal"
     >
       <div class="modal-basic-card">
-        <div class="section-title">支线配方</div>
+        <div class="section-title">下游配方</div>
         <a-form layout="inline" class="horizontal-form">
           <a-row :gutter="[12, 8]" style="width: 100%">
             <a-col :span="24">
@@ -909,7 +909,7 @@
       <template #footer>
         <a-button @click="closeSpawnBranchModal">取消</a-button>
         <a-button type="primary" :loading="spawnBranchSaving" @click="confirmSpawnBranchModal"
-          >生成支线指令</a-button
+          >生成下游指令</a-button
         >
       </template>
     </a-modal>
@@ -1597,7 +1597,7 @@
         size="small"
         bordered
         row-key="key"
-        :scroll="{ x: 1480 }"
+        :scroll="{ x: 1660 }"
         :row-class-name="(record) => (record.included === false ? 'draft-row-skipped' : '')"
         :locale="{ emptyText: '本阶段没有计划产出，可勾选补加或换阶段' }"
       >
@@ -1723,6 +1723,30 @@
               </span>
             </div>
           </template>
+          <template v-else-if="column.key === 'spawnDownstream'">
+            <div v-if="record.spawnAuto" class="muted">过账后自动开</div>
+            <div v-else-if="record.canSpawnOnConfirm" class="output-assay-cell">
+              <div class="output-assay-row">
+                <a-checkbox
+                  v-model:checked="record.spawnDownstream"
+                  :disabled="record.included === false"
+                />
+                <span class="output-assay-label">确认时开</span>
+              </div>
+              <a-select
+                v-if="record.spawnDownstream && (record.downstreamFormulaIds || []).length > 1"
+                v-model:value="record.spawnFormulaId"
+                size="small"
+                show-search
+                option-filter-prop="label"
+                :options="spawnFormulaOptionsForDraft(record)"
+                :disabled="record.included === false"
+                placeholder="下游配方"
+                style="width: 100%; margin-top: 4px"
+              />
+            </div>
+            <span v-else>—</span>
+          </template>
         </template>
       </a-table>
 
@@ -1750,7 +1774,7 @@
           size="small"
           bordered
           row-key="key"
-          :scroll="{ x: 1100, y: 240 }"
+          :scroll="{ x: 1220, y: 240 }"
           :locale="{ emptyText: '本阶段还没有登记记录' }"
         >
           <template #bodyCell="{ column, record }">
@@ -1784,6 +1808,23 @@
                   {{ link.qcNo }}
                 </a-button>
               </template>
+              <span v-else>—</span>
+            </template>
+            <template v-else-if="column.key === 'action'">
+              <a-button
+                v-if="record.canSpawnBranch"
+                type="link"
+                size="small"
+                @click="spawnBranchOrder(record)"
+                >开下游指令</a-button
+              >
+              <a-button
+                v-else-if="record.branchBatchNo"
+                type="link"
+                size="small"
+                @click="goBatchOrder(record.branchOrderId)"
+                >下游 {{ record.branchBatchNo }}</a-button
+              >
               <span v-else>—</span>
             </template>
           </template>
@@ -2053,7 +2094,13 @@ import {
 } from '@/utils/processBatchMath'
 import { isSameBatchBranchSkipEnabled } from '@/store/functionParamStore'
 import { canToggleStepEnabled } from '@/utils/batchStageEnable'
-import { canSpawnBranchFromOutput, listDownstreamFormulaIds } from '@/utils/outputDownstreamSpawn'
+import {
+  canAutoSpawnBranch,
+  canSpawnBranchFromOutput,
+  hasDownstreamSpawnConfig,
+  listDownstreamFormulaIds,
+  normalizeDownstreamSpawn,
+} from '@/utils/outputDownstreamSpawn'
 import {
   ORDER_STATUS_LABEL,
   cancelBatchOrder,
@@ -2326,6 +2373,7 @@ const expectColumns = [
   { title: '去向位置', key: 'location', width: 160 },
   // 表头自定义勾选「全选发起」见 #headerCell；minWidth 防止「产出化验」被挤没
   { title: '产出化验', key: 'inboundQc', width: 168, minWidth: 168 },
+  { title: '开下游指令', key: 'spawnDownstream', width: 168, minWidth: 160 },
 ]
 /** 弹窗内「本阶段已登记明细」列 */
 const outputModalHistoryColumns = [
@@ -2341,6 +2389,7 @@ const outputModalHistoryColumns = [
   { title: '有效含量', key: 'content', width: 150 },
   { title: '检单状态', key: 'qcTaskStatus', width: 100 },
   { title: '化验单号', key: 'qcLinks', width: 140 },
+  { title: '下游指令', key: 'action', width: 120, fixed: 'right' },
 ]
 const outputRelatedQcColumns = [
   { title: '物料', dataIndex: 'item', width: 180 },
@@ -3946,6 +3995,9 @@ function buildOutputDrafts() {
     const assayScopes = assayLocked ? forcedScopes : []
     const contentPct = assayContent != null ? contentToPct(assayContent) : null
     const card = itemMasterCard(line.itemId)
+    const spawn = normalizeDownstreamSpawn(line)
+    const canSpawnOnConfirm = hasDownstreamSpawnConfig(line) && !canAutoSpawnBranch(line)
+    const spawnAuto = canAutoSpawnBranch(line)
     return {
       key: `${line.role}-${line.itemId}-${index}`,
       role: line.role,
@@ -3978,6 +4030,22 @@ function buildOutputDrafts() {
       assayLocked,
       assayScopes,
       forceNewAssay: false,
+      ...spawn,
+      canSpawnOnConfirm,
+      spawnAuto,
+      // 手动：默认勾选确认时开；自动模式由过账逻辑处理
+      spawnDownstream: canSpawnOnConfirm,
+      spawnFormulaId: spawn.downstreamFormulaId || undefined,
+    }
+  })
+}
+
+function spawnFormulaOptionsForDraft(record) {
+  return listDownstreamFormulaIds(record).map((id) => {
+    const f = getFormula(id)
+    return {
+      value: id,
+      label: f ? `${f.formulaNo || ''} ${f.name || ''}`.trim() : id,
     }
   })
 }
@@ -4782,8 +4850,8 @@ const assayStep = ref(null)
 const assayStartingId = ref('')
 const assayListTick = ref(0)
 const assayModalWidth = ref(960)
-/** 产出登记弹窗宽度：随视口加宽，上限约 1600 */
-const outputModalWidth = ref(1400)
+/** 产出登记弹窗宽度：随视口加宽，上限约 1800 */
+const outputModalWidth = ref(1600)
 /** 异常偏差历史流水弹窗 */
 const deviationLogsOpen = ref(false)
 const assayQcDrawerOpen = ref(false)
@@ -4802,10 +4870,10 @@ function syncAssayModalWidth() {
   assayModalWidth.value = Math.min(1200, Math.max(960, Math.floor(window.innerWidth * 0.9)))
 }
 
-/** 产出登记多表并行，默认比化验弹窗更宽 */
+/** 产出登记多表并行，默认比化验/投料弹窗更宽 */
 function syncOutputModalWidth() {
   if (typeof window === 'undefined') return
-  outputModalWidth.value = Math.min(1600, Math.max(1320, Math.floor(window.innerWidth * 0.92)))
+  outputModalWidth.value = Math.min(1800, Math.max(1480, Math.floor(window.innerWidth * 0.96)))
 }
 
 onMounted(() => {
@@ -5168,6 +5236,17 @@ function saveOutput() {
     )
     return
   }
+  const missingSpawnFormula = postedRows.find(
+    (row) =>
+      row.spawnDownstream &&
+      row.canSpawnOnConfirm &&
+      (row.downstreamFormulaIds || []).length > 1 &&
+      !row.spawnFormulaId,
+  )
+  if (missingSpawnFormula) {
+    message.warning(`${missingSpawnFormula.item} 已勾选开下游，请选择下游配方`)
+    return
+  }
   try {
     postOutput(order.value.id, {
       deviation: deviation.value,
@@ -5217,29 +5296,63 @@ function saveOutput() {
       } else skipped.push(result.task?.qcNo || label)
     })
   })
+  // 手动勾选：确认时一并开下游，关窗；漏勾可到「产出与追溯」补开
+  const spawnedNos = []
+  const spawnFailed = []
+  postedRows
+    .filter((row) => row.spawnDownstream && row.canSpawnOnConfirm)
+    .forEach((row) => {
+      const out = [...(order.value?.outputs || [])].reverse().find((o) => {
+        if (o.itemId !== row.itemId || o.role !== row.role) return false
+        if (!canSpawnBranchFromOutput(o)) return false
+        const stepNo = Number(row.stepNo)
+        if (stepNo > 0 && Number(o.stepNo) !== stepNo) return false
+        return true
+      })
+      if (!out) return
+      try {
+        const child = createBranchOrderFromOutput({
+          parentOrderId: order.value.id,
+          outputId: out.id,
+          qty: out.qty,
+          formulaId: row.spawnFormulaId || row.downstreamFormulaId,
+        })
+        spawnedNos.push(child.batchNo)
+      } catch (error) {
+        spawnFailed.push(`${row.item}：${error.message || '开下游失败'}`)
+      }
+    })
   openOutput.value = false
   assayListTick.value += 1
   const lead = outputSaveLead(postedRows)
   const stockOnly = postedRows.every((row) => isStockOutputDisposition(row.disposition))
   const contentTip = pendingOutputContent ? '；有效含量待补录（可手补或产出化验回填）' : ''
-  if (failed.length) {
-    message.warning(`${lead}。化验单未全部生成：${failed.join('；')}${contentTip}`)
+  const spawnTip = spawnedNos.length
+    ? `；已开下游指令 ${spawnedNos.join('、')}（待下发）`
+    : spawnFailed.length
+      ? ''
+      : ''
+  const spawnFailTip = spawnFailed.length ? `；开下游未成功：${spawnFailed.join('；')}` : ''
+  if (failed.length || spawnFailed.length) {
+    message.warning(
+      `${lead}${failed.length ? `。化验单未全部生成：${failed.join('；')}` : ''}${contentTip}${spawnTip}${spawnFailTip}`,
+    )
     return
   }
   if (created.length) {
-    message.success(`${lead}，已生成化验单 ${created.join('、')}${contentTip}`)
+    message.success(`${lead}，已生成化验单 ${created.join('、')}${contentTip}${spawnTip}`)
     return
   }
   if (skipped.length) {
     message.success(
-      `${lead}。已关联既有化验单 ${skipped.join('、')}（多次过账共用，未新建）${contentTip}`,
+      `${lead}。已关联既有化验单 ${skipped.join('、')}（多次过账共用，未新建）${contentTip}${spawnTip}`,
     )
     return
   }
   message.success(
     stockOnly
-      ? `${lead}，得率差已计算。已生成生产入库单，仓管确认入库后才可发货${contentTip}`
-      : `${lead}，得率差已计算${contentTip}`,
+      ? `${lead}，得率差已计算。已生成生产入库单，仓管确认入库后才可发货${contentTip}${spawnTip}`
+      : `${lead}，得率差已计算${contentTip}${spawnTip}`,
   )
 }
 
@@ -5332,7 +5445,7 @@ const spawnBranchFormulaOptions = computed(() => {
   })
 })
 
-/** 方案 A：由本行产出一键生成支线子指令；多下游时先选配方 */
+/** 方案 A：由本行产出生成下游子指令；多下游时先选配方 */
 function spawnBranchOrder(record) {
   const ids = listDownstreamFormulaIds(record)
   if (ids.length > 1) {
@@ -5372,10 +5485,10 @@ function doSpawnBranchOrder(record, formulaId) {
       qty: record.qty,
       formulaId,
     })
-    message.success(`已生成支线指令 ${created.batchNo}（待下发）`)
+    message.success(`已生成下游指令 ${created.batchNo}（待下发）`)
     openTab(`/production/work-orders/${created.id}`, `批次指令 ${created.batchNo}`)
   } catch (error) {
-    message.error(error.message || '开支线失败')
+    message.error(error.message || '开下游指令失败')
   }
 }
 
@@ -6021,6 +6134,26 @@ function finish() {
     display: flex;
     flex-direction: column;
     max-height: 94vh;
+  }
+
+  .ant-modal-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+.output-register-modal-wrap {
+  .ant-modal {
+    max-width: min(1800px, 96vw);
+    top: 12px;
+    padding-bottom: 0;
+  }
+
+  .ant-modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: 96vh;
   }
 
   .ant-modal-body {

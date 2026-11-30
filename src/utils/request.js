@@ -52,6 +52,13 @@ request.interceptors.response.use(
     const { status } = response
 
     if (status === 401 && config && !config._retry) {
+      const currentToken = getToken() || ''
+      // 本地 Mock 登录无真实 refresh：401 只报错，不清登录态（否则演示常被踢回登录页）
+      if (currentToken.startsWith('mock-token-')) {
+        message.error(response.data?.message || '请求未授权（演示登录态保留）')
+        return Promise.reject(error)
+      }
+
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           pendingQueue.push({ resolve, reject })
