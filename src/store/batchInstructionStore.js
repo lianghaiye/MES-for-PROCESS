@@ -239,7 +239,7 @@ function ensureDemoBatchOrders() {
 }
 
 /**
- * 待处置产出演示：一张批令挂齐待判定 / 硬门禁待判定 / 车间暂存(可合+不可合) / 待回用 / 待再提。
+ * 待处置产出演示：一张批令挂齐待判定 / 硬门禁待判定 / 待合并入库(可合+不可合) / 待回用 / 待再提。
  * 刷新页面会按固定批次 id 拉回数量与状态，便于反复点合并入库与确认去向。
  */
 function ensureDemoPendingDispositionOutputs() {
@@ -278,7 +278,7 @@ function ensureDemoPendingDispositionOutputs() {
       actualOutput: null,
       yieldGap: null,
       deviation: '',
-      remark: '演示：待处置产出全场景（待判定/硬门禁/车间暂存/回用/再提）',
+      remark: '演示：待处置产出全场景（待判定/硬门禁/待合并入库/回用/再提）',
       reworkOfBatchId: '',
       feedPlanId: '',
       productionLineId: '',
@@ -378,7 +378,7 @@ function ensureDemoPendingDispositionOutputs() {
   // 保留用户在本演示单上已写入的其它产出，演示行按 id 覆盖
   const keep = (order.outputs || []).filter((row) => !String(row.id || '').startsWith('out-demo-'))
   order.outputs = [...keep, ...outputs]
-  order.remark = '演示：待处置产出全场景（待判定/硬门禁/车间暂存可合与不可合/回用/再提）'
+  order.remark = '演示：待处置产出全场景（待判定/硬门禁/待合并入库可合与不可合/回用/再提）'
 }
 
 ensureDemoBatchOrders()
@@ -1904,11 +1904,11 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
     }
     const makeBatch = createsOutputBatchDisposition(disposition)
     const rowLocation = makeBatch ? row.locationId || locationId : ''
-    // 进暂存池：物料须勾选「允许车间暂存」
+    // 待合并入库：物料须勾选「允许待合并入库」
     if (disposition === 'staging') {
       const { isProcessItemAllowWorkshopStaging } = require('@/store/materialBatchStore')
       if (!isProcessItemAllowWorkshopStaging(row.itemId)) {
-        throw new Error(`${itemLabel(row.itemId)} 未开启「允许车间暂存」，不能进暂存池`)
+        throw new Error(`${itemLabel(row.itemId)} 未开启「允许待合并入库」，不能待合并入库`)
       }
     }
     if (makeBatch && !rowLocation) {
@@ -1918,7 +1918,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
           : disposition === 'warehouse'
             ? '仓库'
             : disposition === 'staging'
-              ? '暂存位置'
+              ? '仓/罐'
               : '去向位置'
       throw new Error(`${itemLabel(row.itemId)} 请选择${tip}`)
     }
@@ -1950,7 +1950,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
           : disposition === 'pending_decide'
             ? '产出待判定'
             : disposition === 'staging'
-              ? '产出暂存'
+              ? '待合并入库'
               : disposition === 'scrap'
                 ? '产出废弃'
                 : '产出入库'
@@ -2279,7 +2279,7 @@ export function completeOrder(id) {
 export function dispositionRequiresOutputAssayPass(value) {
   const text = normalizeOutputDisposition(value)
   if (!text || text === 'pending_decide' || text === 'scrap') return false
-  // 进暂存池与入仓入罐同属落库存类，硬门禁下须化验合格
+  // 待合并入库与入仓入罐同属落库存类，硬门禁下须化验合格
   return (
     text === 'reuse' || text === 'reextract' || text === 'staging' || isStockOutputDisposition(text)
   )
@@ -2364,7 +2364,7 @@ function resolveOrRecreateOutputBatch(order, output, batchId) {
     return null
   }
   const loc = output.locationId
-  if (!loc) throw new Error('产出暂存位置缺失，无法恢复批次，请重新登记产出')
+  if (!loc) throw new Error('产出去向位置缺失，无法恢复批次，请重新登记产出')
   const qty = Number(output.qty)
   if (!(qty > 0)) throw new Error('产出数量无效，无法恢复批次')
   const batchNo =
@@ -2411,7 +2411,7 @@ export function confirmOutputDisposition(orderId, { outputId, batchId, dispositi
   if (next === 'staging') {
     const { isProcessItemAllowWorkshopStaging } = require('@/store/materialBatchStore')
     if (!isProcessItemAllowWorkshopStaging(output.itemId || batch.itemId)) {
-      throw new Error(`${itemLabel(output.itemId)} 未开启「允许车间暂存」，不能进暂存池`)
+      throw new Error(`${itemLabel(output.itemId)} 未开启「允许待合并入库」，不能待合并入库`)
     }
   }
   const loc = locationId || output.locationId || batch.locationId
@@ -2431,7 +2431,7 @@ export function confirmOutputDisposition(orderId, { outputId, batchId, dispositi
   batch.sourceType =
     next === 'warehouse' || next === 'tank' ? 'output' : next === 'scrap' ? 'scrap' : next
   let inbound = null
-  // 进暂存池不生成入库单；入仓库/入储罐仍立刻生成
+  // 待合并入库不生成入库单；入仓库/入储罐仍立刻生成
   if (isStockOutputDisposition(next)) {
     inbound = createOutputInboundOrder(order, [output])
     output.inboundOrderId = inbound.id
@@ -2448,7 +2448,7 @@ export function confirmOutputDisposition(orderId, { outputId, batchId, dispositi
   return { order, batch, inbound }
 }
 
-/** 待判定 / 车间暂存 / 待回用 / 待再提产出汇总，供待处置菜单。 */
+/** 待判定 / 待合并入库 / 待回用 / 待再提产出汇总，供待处置菜单。 */
 export function listPendingDispositionOutputs() {
   const statuses = new Set(['await_decide', 'await_staging', 'await_reuse', 'await_reextract'])
   const rows = []
@@ -2490,12 +2490,12 @@ function stagingContentKey(content) {
 }
 
 /**
- * 车间暂存批合并入库：同物料、含量相同；跨批令/跨暂存位置；写入统一正式位置并生成生产入库单。
+ * 待合并入库批次合并入库：同物料、含量相同；跨批令/跨当前位置；写入统一正式位置并生成生产入库单。
  * @param {{ batchIds: string[], locationId: string, operator?: string }} payload
  */
 export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operator } = {}) {
   const ids = [...new Set((batchIds || []).map((id) => String(id || '').trim()).filter(Boolean))]
-  if (ids.length < 1) throw new Error('请勾选至少一条车间暂存产出')
+  if (ids.length < 1) throw new Error('请勾选至少一条待合并入库产出')
   const loc = String(locationId || '').trim()
   if (!loc) throw new Error('请选择正式入库位置')
   const tank = listTanks().find((row) => row.id === loc)
@@ -2505,7 +2505,7 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
   for (const id of ids) {
     const batch = getMaterialBatch(id)
     if (!batch || batch.status !== 'await_staging') {
-      throw new Error(`批次 ${batch?.batchNo || id} 不是车间暂存状态，不能合并入库`)
+      throw new Error(`批次 ${batch?.batchNo || id} 不是待合并入库状态，不能合并入库`)
     }
     if (!(Number(batch.qty) > 0)) throw new Error(`批次 ${batch.batchNo} 数量无效`)
     const order =
@@ -2517,7 +2517,7 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
 
   const itemId = rows[0].batch.itemId
   if (rows.some((row) => row.batch.itemId !== itemId)) {
-    throw new Error('只能合并同一物料的暂存批')
+    throw new Error('只能合并同一物料的待合并入库批次')
   }
   const contentKey = stagingContentKey(rows[0].batch.content)
   if (rows.some((row) => stagingContentKey(row.batch.content) !== contentKey)) {
@@ -2542,7 +2542,7 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
     orderNo: order?.batchNo || '',
   }))
 
-  // 暂存批先改为待入库并迁到正式位置，再挂生产入库单
+  // 待合并入库批次先改为待入库并迁到正式位置，再挂生产入库单
   rows.forEach(({ batch }) => {
     batch.status = 'await_inbound'
     batch.disposition = tank.kind === 'tank' ? 'tank' : 'warehouse'
@@ -2562,7 +2562,7 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
     handler: who,
     confirmer: '',
     confirmedAt: '',
-    remark: `车间暂存合并入库（批令 ${orderNos.join('、') || '—'}）`,
+    remark: `待合并入库（批令 ${orderNos.join('、') || '—'}）`,
     inboundDate: dayjs().format('YYYY-MM-DD'),
     workOrders: orderNos.map((no) => {
       const hit = rows.find((row) => row.order?.batchNo === no)?.order

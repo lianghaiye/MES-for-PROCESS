@@ -3706,7 +3706,7 @@ function locationOptionsFor(disposition) {
 }
 
 function outputDispositionOptionsFor(role, itemId) {
-  // 主产：入仓/入罐/进暂存；其它角色含待判定等。未开「允许车间暂存」则隐藏进暂存池
+  // 主产：入仓/入罐/待合并入库；其它角色含待判定等。未开「允许待合并入库」则隐藏该去向
   let options =
     role === 'main'
       ? OUTPUT_DISPOSITION_OPTIONS.filter(
@@ -3746,7 +3746,7 @@ function defaultOutputDisposition(role, itemId) {
 function locationPlaceholder(disposition) {
   if (disposition === 'tank') return '选择储罐'
   if (disposition === 'warehouse') return '选择仓库'
-  if (disposition === 'staging') return '选择暂存仓/罐'
+  if (disposition === 'staging') return '选择仓/罐'
   if (disposition === 'reuse') return '回流罐或仓'
   if (disposition === 'reextract') return '待再提位置'
   if (disposition === 'pending_decide') return '暂存位置'

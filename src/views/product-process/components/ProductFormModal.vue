@@ -507,9 +507,9 @@
               <a-col :span="8">
                 <a-form-item>
                   <template #label>
-                    <span>允许车间暂存</span>
+                    <span>允许待合并入库</span>
                     <a-tooltip
-                      title="开=产出登记可选「进暂存池」，攒料后再合并入库；关则不能进暂存。"
+                      title="开=产出登记可选「待合并入库」，先放到仓库仓/罐，攒料后再合并入库；关则不能选该去向。"
                     >
                       <InfoCircleOutlined class="info-icon" />
                     </a-tooltip>
@@ -521,7 +521,7 @@
                 <a-form-item>
                   <template #label>
                     <span>允许回流</span>
-                    <a-tooltip title="开=车间暂存批可作为回流料投料；关则暂存批不能回流。">
+                    <a-tooltip title="开=待合并入库的批次可作为回流料投料；关则这些批次不能回流。">
                       <InfoCircleOutlined class="info-icon" />
                     </a-tooltip>
                   </template>

@@ -81,7 +81,7 @@ export const INVENTORY_DEDUCT_DESCRIPTION =
   '完工再按 BOM×完工数量扣线边仓（仓库可改），可勾选自动审批自动确认；库存不足则扣减失败。' +
   '下料结算已固定为无需结算：余料留在现场，库存扣减仍按本项口径实扣。'
 
-/** 车间暂存合并入库时，多批有效含量如何处理（一期仅开放「相同才可合」） */
+/** 待合并入库时，多批有效含量如何处理（一期仅开放「相同才可合」） */
 export const WORKSHOP_STAGING_MERGE_CONTENT_MODES = {
   SAME: 'same',
   WEIGHTED_AVG: 'weighted_avg',
@@ -103,7 +103,7 @@ export const WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS = [
 ]
 
 export const WORKSHOP_STAGING_MERGE_CONTENT_DESCRIPTION =
-  '控制「待处置产出」合并入库时，多条车间暂存批的有效含量规则。本期仅开放「含量须相同」；加权平均与拆行后续开放。'
+  '控制「待处置产出」合并入库时，多条待合并入库批次的有效含量规则。本期仅开放「含量须相同」；加权平均与拆行后续开放。'
 
 /**
  * 出库规则（领料 / 外协发料等仓库出库；销售发货见 salesOutboundIssueRule）
@@ -705,7 +705,7 @@ export const FUNCTION_PARAM_ROWS = [
   {
     key: 'workshopStagingMergeContentMode',
     category: 'inventory',
-    scenario: '车间暂存合并含量',
+    scenario: '待合并入库含量',
     description: WORKSHOP_STAGING_MERGE_CONTENT_DESCRIPTION,
   },
   {
