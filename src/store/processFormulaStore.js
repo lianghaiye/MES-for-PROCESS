@@ -66,7 +66,7 @@ export const OUTPUT_ROLE_LABEL = Object.fromEntries(
  * 记产出去向：
  * 待判定 → 先落暂存位，化验后再定回用/再提/入库/废弃；
  * 入仓库 / 入储罐 → 库存批次 + 入库单；
- * 进暂存池 → 车间暂存批，不生成入库单，后续合并入库；
+ * 待合并入库 → 先落到仓库仓/罐，不生成入库单，后续合并入库；
  * 回用 / 再提 → 待回用 / 待再提批次；
  * 废弃 → 已拒收，不生成入库单。
  */
@@ -74,7 +74,7 @@ export const OUTPUT_DISPOSITION_OPTIONS = [
   { value: 'pending_decide', label: '待判定' },
   { value: 'warehouse', label: '入仓库' },
   { value: 'tank', label: '入储罐' },
-  { value: 'staging', label: '进暂存池' },
+  { value: 'staging', label: '待合并入库' },
   { value: 'reuse', label: '回用' },
   { value: 'reextract', label: '再提' },
   { value: 'scrap', label: '废弃' },
@@ -103,7 +103,7 @@ export function createsOutputBatchDisposition(value) {
   )
 }
 
-/** 位置主数据 kind：warehouse→silo，tank→tank；暂存池不限仓/罐 */
+/** 位置主数据 kind：warehouse→silo，tank→tank；待合并入库不限仓/罐 */
 export function locationKindForDisposition(value) {
   const text = String(value || '').trim()
   if (text === 'tank') return 'tank'

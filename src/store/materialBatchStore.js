@@ -6,7 +6,7 @@ import { buildProcessInventoryLots, PROCESS_TANKS } from '@/mock/processInventor
 const STORAGE_KEY = 'i-doms-material-batch-v1'
 const SEED_VERSION_KEY = 'i-doms-material-batch-seed-v'
 /** v4：演示批带检验结论，便于投料展示 */
-/** v7：流程物料补 allowWorkshopStaging / allowRecycle；批次状态含车间暂存 */
+/** v7：流程物料补 allowWorkshopStaging / allowRecycle；批次状态含待合并入库 */
 const CURRENT_SEED_VERSION = '7'
 
 export const PROCESS_ITEMS = [
@@ -228,7 +228,7 @@ export const BATCH_STATUS_LABEL = {
   pending: '待检',
   await_inbound: '待入库',
   await_decide: '待判定',
-  await_staging: '车间暂存',
+  await_staging: '待合并入库',
   await_reuse: '待回用',
   await_reextract: '待再提',
   released: '已入库',
@@ -236,7 +236,7 @@ export const BATCH_STATUS_LABEL = {
   expired: '过期',
 }
 
-/** 流程物料默认：成品/副产默认可暂存；回收稀料类默认可回流 */
+/** 流程物料默认：成品/副产默认可待合并入库；回收稀料类默认可回流 */
 function defaultItemFlags(item) {
   const kind = String(item?.kind || '')
   const seededStaging = item?.allowWorkshopStaging
@@ -437,7 +437,7 @@ export function isProcessItemAllowRecycle(itemId) {
   return resolveMasterProcessFlags(itemId).allowRecycle
 }
 
-/** 更新流程物料「允许车间暂存 / 允许回流」 */
+/** 更新流程物料「允许待合并入库 / 允许回流」 */
 export function setProcessItemFlags(itemId, patch = {}) {
   if (!itemId || !PROCESS_ITEMS.some((i) => i.id === itemId)) {
     return { ok: false, message: '物料不存在' }
@@ -576,7 +576,7 @@ export function getMaterialBatch(id) {
 }
 
 /**
- * 待处置产出演示批次：按固定 id 幂等写入，覆盖待判定/车间暂存/待回用/待再提。
+ * 待处置产出演示批次：按固定 id 幂等写入，覆盖待判定/待合并入库/待回用/待再提。
  * @returns {Array<object>} 本次保证存在的批次行
  */
 export function ensureDemoPendingDispositionBatches() {
@@ -617,7 +617,7 @@ export function ensureDemoPendingDispositionBatches() {
       sourceType: 'staging',
     },
     {
-      // 同物料同含量、不同暂存位置 → 可与 A 勾选合并
+      // 同物料同含量、不同所在仓/罐 → 可与 A 勾选合并
       id: 'mb-demo-staging-b',
       batchNo: 'BO-DISPOSE-STG-B',
       itemId: 'pi-paint',
@@ -753,7 +753,7 @@ export function listFeedableBatches(itemId, order, options = {}) {
         return b.id === reextractId && b.status === 'await_reextract'
       }
       if (source === 'recycle') {
-        // 待回用；或「允许回流」物料的车间暂存批
+        // 待回用；或「允许回流」物料的待合并入库批次
         if (b.status === 'await_reuse') return recycleBatchPassesAssayGate(b)
         if (b.status === 'await_staging' && isProcessItemAllowRecycle(b.itemId)) {
           return recycleBatchPassesAssayGate(b)

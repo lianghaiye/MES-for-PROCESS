@@ -73,7 +73,7 @@
         >
           合并入库（{{ selectedStagingKeys.length }}）
         </a-button>
-        <span class="selection-count">已选 {{ selectedStagingKeys.length }} 项暂存</span>
+        <span class="selection-count">已选 {{ selectedStagingKeys.length }} 项</span>
         <a-button
           type="link"
           size="small"
@@ -196,7 +196,7 @@
                   size="small"
                   style="width: 100%"
                   :options="decideDispositionOptions"
-                  placeholder="回用 / 再提 / 入库 / 进暂存 / 废弃"
+                  placeholder="回用 / 再提 / 入库 / 待合并入库 / 废弃"
                   @change="onDecideDispositionChange"
                 />
               </a-form-item>
@@ -218,7 +218,7 @@
           </a-row>
         </a-form>
         <p class="section-hint">
-          进暂存池不生成入库单，须在本页勾选后「合并入库」。入仓库、入储罐会立刻生成生产入库单。
+          待合并入库不生成入库单，须在本页勾选后「合并入库」。入仓库、入储罐会立刻生成生产入库单。
         </p>
       </div>
     </a-modal>
@@ -286,7 +286,7 @@
           </a-row>
         </a-form>
         <p class="section-hint">
-          须同物料、含量相同；可跨批令与暂存位置。确认后生成待入库的生产入库单。
+          须同物料、含量相同；可跨批令与当前所在仓/罐。确认后生成待入库的生产入库单。
         </p>
       </div>
     </a-modal>
@@ -333,7 +333,7 @@ const { openTab } = useTabs()
 
 /** 与批次指令列表同壳：提示条文案 */
 const pageHint =
-  '汇总待判定、车间暂存、待回用、待再提产出。待判定可确认去向（含进暂存池）；车间暂存可勾选「合并入库」生成生产入库单。硬门禁须化验合格后才能确认回用/再提/入仓入罐/进暂存。暂存批不可发货；仅物料允许回流时可回流投料。'
+  '汇总待判定、待合并入库、待回用、待再提产出。待判定可确认去向（含待合并入库）；待合并入库可勾选「合并入库」生成生产入库单。硬门禁须化验合格后才能确认回用/再提/入仓入罐/待合并入库。待合并入库的批次不可发货；仅物料允许回流时可回流投料。'
 
 /** 列序对齐批次指令：序号 → 状态 → 业务列；状态不再叫「放行状态」 */
 const columns = [
@@ -439,7 +439,7 @@ const rowSelection = computed(() => ({
     selectedRowKeys.value = keys
   },
   getCheckboxProps: (record) => ({
-    // 仅车间暂存可勾选合并；其它行保留但不参与合并
+    // 仅待合并入库可勾选合并；其它行保留但不参与合并
     disabled: record.status !== 'await_staging',
   }),
 }))
@@ -566,7 +566,7 @@ const formalLocationOptions = computed(() => {
 function locationPlaceholder(disposition) {
   if (disposition === 'tank') return '选择储罐'
   if (disposition === 'warehouse') return '选择仓库'
-  if (disposition === 'staging') return '选择暂存仓/罐'
+  if (disposition === 'staging') return '选择仓/罐'
   if (disposition === 'reuse') return '回流罐或仓'
   if (disposition === 'reextract') return '待再提位置'
   if (disposition === 'scrap') return '废弃位置'
@@ -715,12 +715,12 @@ const mergeSummary = computed(() => {
 function openMerge() {
   const list = mergeSelectedRows.value
   if (!list.length) {
-    message.warning('请勾选车间暂存产出')
+    message.warning('请勾选待合并入库产出')
     return
   }
   const itemId = list[0].itemId
   if (list.some((row) => row.itemId !== itemId)) {
-    message.warning('只能合并同一物料的暂存批')
+    message.warning('只能合并同一物料的待合并入库批次')
     return
   }
   const contentKey = (c) => {

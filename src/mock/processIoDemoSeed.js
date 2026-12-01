@@ -107,7 +107,7 @@ export function buildProcessDemoInboundOrders() {
       handler: 'admin1',
       creator: 'admin1',
       createdAt: t0.at,
-      remark: '演示：车间暂存合并入库（同物料同含量）',
+      remark: '演示：待合并入库（同物料同含量）',
       workOrders: [{ workOrderId: 'bo-demo-dispose', workOrderNo: 'BO-DEMO-DISPOSE' }],
       lineItems: [
         createInboundLine({

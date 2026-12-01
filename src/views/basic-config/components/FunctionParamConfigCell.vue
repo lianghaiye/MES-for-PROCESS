@@ -331,7 +331,7 @@ function onOutboundIssueRuleChange(mode) {
   toastSave(setOutboundIssueRule(mode), '已更新出库规则')
 }
 function onWorkshopStagingMergeContentModeChange(mode) {
-  toastSave(setWorkshopStagingMergeContentMode(mode), '已更新车间暂存合并含量规则')
+  toastSave(setWorkshopStagingMergeContentMode(mode), '已更新待合并入库含量规则')
 }
 function onProcessRouteModeChange(value) {
   toastSave(setProcessRouteMode(value), '已更新工艺路线模式')
