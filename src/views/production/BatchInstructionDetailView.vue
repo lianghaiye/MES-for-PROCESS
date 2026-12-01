@@ -921,9 +921,7 @@
       wrap-class-name="batch-step-confirm-modal-wrap"
       :mask-closable="false"
       destroy-on-close
-      :ok-button-props="{ disabled: stepConfirmSubmitBlocked }"
       @cancel="stepOpen = false"
-      @ok="saveStep"
     >
       <a-alert
         v-if="priorAssayHintForStep"
@@ -1134,6 +1132,24 @@
           @update:model="(v) => Object.assign(formValues, v)"
         />
       </div>
+      <template #footer>
+        <a-button @click="stepOpen = false">取消</a-button>
+        <a-button
+          type="primary"
+          ghost
+          :loading="stepSaving"
+          :disabled="stepConfirmSubmitBlocked"
+          @click="saveStep({ close: true })"
+          >确认并关闭</a-button
+        >
+        <a-button
+          type="primary"
+          :loading="stepSaving"
+          :disabled="stepConfirmSubmitBlocked"
+          @click="saveStep({ close: false })"
+          >确认</a-button
+        >
+      </template>
     </a-modal>
 
     <a-modal
@@ -1144,7 +1160,6 @@
       :mask-closable="false"
       destroy-on-close
       @cancel="openFeed = false"
-      @ok="saveFeed"
     >
       <a-alert
         v-if="priorAssayHintForFeed"
@@ -1191,7 +1206,7 @@
         size="small"
         bordered
         row-key="key"
-        :scroll="{ x: 1900, y: 360 }"
+        :scroll="{ x: 1980, y: 360 }"
         :row-class-name="(record) => (record.included === false ? 'draft-row-skipped' : '')"
         :locale="{ emptyText: '本阶段没有计划投料，可勾选补加或换阶段' }"
       >
@@ -1361,6 +1376,16 @@
             </a-tag>
             <span v-else>—</span>
           </template>
+          <template v-else-if="column.key === 'action'">
+            <a-button
+              type="link"
+              size="small"
+              danger
+              :disabled="feedLineDrafts.length <= 1"
+              @click="removeFeedDraftRow(record)"
+              >删除</a-button
+            >
+          </template>
         </template>
       </a-table>
 
@@ -1426,6 +1451,15 @@
           </template>
         </a-table>
       </div>
+      <template #footer>
+        <a-button @click="openFeed = false">取消</a-button>
+        <a-button type="primary" ghost :loading="feedSaving" @click="saveFeed({ close: true })"
+          >确认并关闭</a-button
+        >
+        <a-button type="primary" :loading="feedSaving" @click="saveFeed({ close: false })"
+          >确认</a-button
+        >
+      </template>
     </a-modal>
 
     <SelectMaterialBatchModal
@@ -1456,7 +1490,6 @@
       class="batch-assay-modal"
       :mask-closable="false"
       destroy-on-close
-      :footer="null"
       @cancel="assayOpen = false"
     >
       <a-alert
@@ -1529,9 +1562,11 @@
           :message="assayFinishedHint"
         />
       </div>
-      <div class="assay-modal-footer">
-        <a-button @click="assayOpen = false">关闭</a-button>
-      </div>
+      <template #footer>
+        <a-button @click="assayOpen = false">取消</a-button>
+        <a-button type="primary" ghost @click="assayOpen = false">确认并关闭</a-button>
+        <a-button type="primary" @click="keepAssayModalOpen">确认</a-button>
+      </template>
     </a-modal>
 
     <QcTaskDetailDrawer v-model:open="assayQcDrawerOpen" :task="assayQcPreviewTask" />
@@ -1544,7 +1579,6 @@
       destroy-on-close
       wrap-class-name="output-register-modal-wrap"
       @cancel="openOutput = false"
-      @ok="saveOutput"
     >
       <div class="modal-basic-card step-report-card">
         <div class="section-title">基本信息</div>
@@ -1870,6 +1904,15 @@
           </template>
         </a-table>
       </div>
+      <template #footer>
+        <a-button @click="openOutput = false">取消</a-button>
+        <a-button type="primary" ghost :loading="outputSaving" @click="saveOutput({ close: true })"
+          >确认并关闭</a-button
+        >
+        <a-button type="primary" :loading="outputSaving" @click="saveOutput({ close: false })"
+          >确认</a-button
+        >
+      </template>
     </a-modal>
     <a-modal
       :open="deviationLogsOpen"
@@ -2325,6 +2368,7 @@ const feedDraftColumns = computed(() => {
     { title: '指导量', key: 'guideQty', width: 150, align: 'right' },
     { title: '化验单号', key: 'qcNo', width: 140, ellipsis: true },
     { title: '检验结论', key: 'qcResult', width: 110 },
+    { title: '操作', key: 'action', width: 72, fixed: 'right' },
   )
   return cols
 })
@@ -5126,7 +5170,26 @@ function openStep(step) {
   stepOpen.value = true
 }
 
-function saveStep() {
+const feedSaving = ref(false)
+const outputSaving = ref(false)
+const stepSaving = ref(false)
+
+function removeFeedDraftRow(record) {
+  const list = feedLineDrafts.value || []
+  if (list.length <= 1) {
+    message.warning('至少保留一行投料明细')
+    return
+  }
+  feedLineDrafts.value = list.filter((row) => row.key !== record.key)
+}
+
+function keepAssayModalOpen() {
+  // 化验以行内「发起」为主；确认仅表示继续留在弹窗操作
+  message.success('可继续发起化验')
+}
+
+function saveStep({ close = true } = {}) {
+  stepSaving.value = true
   try {
     confirmStep(
       order.value.id,
@@ -5135,20 +5198,23 @@ function saveStep() {
       { ...formValues },
       { equipmentId: stepExecEquipmentId.value },
     )
-    stepOpen.value = false
+    if (close) stepOpen.value = false
     if (order.value?.status === 'done') {
       message.success('本步已确认，批次指令已自动完成')
     } else if (allRouteStepsConfirmed(order.value) && completionErrors(order.value).length) {
       message.warning('本步已确认；完成条件未齐，未能自动关单，原因见详情页提示')
     } else {
-      message.success('本步已确认，已写入批记录')
+      message.success(close ? '本步已确认，已写入批记录' : '本步已确认，已写入批记录；可继续调整')
     }
   } catch (error) {
     message.error(error.message)
+  } finally {
+    stepSaving.value = false
   }
 }
 
-function saveFeed() {
+function saveFeed({ close = true } = {}) {
+  feedSaving.value = true
   try {
     const lines = []
     let usedFifo = false
@@ -5216,20 +5282,27 @@ function saveFeed() {
       return
     }
     postFeeds(order.value.id, lines)
-    openFeed.value = false
+    if (close) {
+      openFeed.value = false
+    } else {
+      buildFeedLineDrafts()
+    }
     let tip = '投料已记账，原料批次重量和罐液位已扣减'
     if (isReextractOrder.value) tip = '再提投料已记账'
     else if (usedRecycle && !usedFifo && usedPick) tip = '回流投料已记账'
     else if (usedFifo && usedPick) tip = '投料已记账，部分选手选批次、部分按库位近效先出扣减'
     else if (usedFifo) tip = '投料已记账，已按所选储罐/库位扣减'
     if (pendingContent) tip += '；有效含量待补录（可手补或化验回填）'
+    if (!close) tip += '；可继续投料'
     message.success(tip)
   } catch (error) {
     message.error(error.message)
+  } finally {
+    feedSaving.value = false
   }
 }
 
-function saveOutput() {
+function saveOutput({ close = true } = {}) {
   // 仅提交勾选「本次」且实产 > 0 的行
   const postedRows = (outputDrafts.value || []).filter(
     (row) => row.included !== false && Number(row.actual) > 0,
@@ -5255,6 +5328,7 @@ function saveOutput() {
     message.warning(`${missingSpawnFormula.item} 已勾选开下游，请选择下游配方`)
     return
   }
+  outputSaving.value = true
   try {
     postOutput(order.value.id, {
       deviation: deviation.value,
@@ -5275,6 +5349,7 @@ function saveOutput() {
     })
   } catch (error) {
     message.error(error.message)
+    outputSaving.value = false
     return
   }
   const pendingOutputContent = postedRows.some(
@@ -5304,7 +5379,7 @@ function saveOutput() {
       } else skipped.push(result.task?.qcNo || label)
     })
   })
-  // 手动勾选：确认时一并开下游，关窗；漏勾可到「产出与追溯」补开
+  // 手动勾选：确认时一并开下游；漏勾可到「产出与追溯」补开
   const spawnedNos = []
   const spawnFailed = []
   postedRows
@@ -5330,37 +5405,39 @@ function saveOutput() {
         spawnFailed.push(`${row.item}：${error.message || '开下游失败'}`)
       }
     })
-  openOutput.value = false
   assayListTick.value += 1
+  if (close) {
+    openOutput.value = false
+  } else {
+    buildOutputDrafts()
+  }
   const lead = outputSaveLead(postedRows)
   const stockOnly = postedRows.every((row) => isStockOutputDisposition(row.disposition))
   const contentTip = pendingOutputContent ? '；有效含量待补录（可手补或产出化验回填）' : ''
-  const spawnTip = spawnedNos.length
-    ? `；已开下游指令 ${spawnedNos.join('、')}（待下发）`
-    : spawnFailed.length
-      ? ''
-      : ''
+  const stayTip = close ? '' : '；可继续登记'
+  const spawnTip = spawnedNos.length ? `；已开下游指令 ${spawnedNos.join('、')}（待下发）` : ''
   const spawnFailTip = spawnFailed.length ? `；开下游未成功：${spawnFailed.join('；')}` : ''
+  outputSaving.value = false
   if (failed.length || spawnFailed.length) {
     message.warning(
-      `${lead}${failed.length ? `。化验单未全部生成：${failed.join('；')}` : ''}${contentTip}${spawnTip}${spawnFailTip}`,
+      `${lead}${failed.length ? `。化验单未全部生成：${failed.join('；')}` : ''}${contentTip}${spawnTip}${spawnFailTip}${stayTip}`,
     )
     return
   }
   if (created.length) {
-    message.success(`${lead}，已生成化验单 ${created.join('、')}${contentTip}${spawnTip}`)
+    message.success(`${lead}，已生成化验单 ${created.join('、')}${contentTip}${spawnTip}${stayTip}`)
     return
   }
   if (skipped.length) {
     message.success(
-      `${lead}。已关联既有化验单 ${skipped.join('、')}（多次过账共用，未新建）${contentTip}${spawnTip}`,
+      `${lead}。已关联既有化验单 ${skipped.join('、')}（多次过账共用，未新建）${contentTip}${spawnTip}${stayTip}`,
     )
     return
   }
   message.success(
     stockOnly
-      ? `${lead}，得率差已计算。已生成生产入库单，仓管确认入库后才可发货${contentTip}${spawnTip}`
-      : `${lead}，得率差已计算${contentTip}${spawnTip}`,
+      ? `${lead}，得率差已计算。已生成生产入库单，仓管确认入库后才可发货${contentTip}${spawnTip}${stayTip}`
+      : `${lead}，得率差已计算${contentTip}${spawnTip}${stayTip}`,
   )
 }
 
@@ -6040,9 +6117,11 @@ function finish() {
   color: #1f2329;
 }
 
-.assay-modal-footer {
+.batch-modal-footer {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 16px;
 }
 
