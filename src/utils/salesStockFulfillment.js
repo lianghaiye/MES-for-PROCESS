@@ -1,3 +1,5 @@
+import { salesLineInventoryNeed } from '@/utils/packSpec'
+
 /** 避免与 salesStockAllocationStore / stockBatch 演示种子形成循环依赖 */
 function getFreeQtyByItemCode(itemCode) {
   return require('@/store/salesStockAllocationStore').getFreeQtyByItemCode(itemCode)
@@ -92,7 +94,7 @@ export function buildLineStockFulfillmentPlan(lines, options = {}) {
 
   for (const line of lines || []) {
     const code = String(line?.productCode || '').trim()
-    const need = Math.max(0, Number(line?.salesQty ?? line?.qty) || 0)
+    const need = Math.max(0, Number(salesLineInventoryNeed(line)) || 0)
     const mode = normalizeStockFulfillmentMode(line?.stockFulfillmentMode)
     const already = Math.max(0, Number(getAllocatedQty(line)) || 0)
     if (code && !freeLeft.has(code)) {

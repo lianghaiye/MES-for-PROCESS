@@ -88,27 +88,30 @@
               :formatter="inputNumberFormatter"
               :parser="inputNumberParser"
               style="width: 100%"
+              @change="onSalesQtyChange"
             />
           </a-form-item>
         </a-col>
         <a-col :span="8">
           <a-form-item label="单位" required>
-            <a-input v-model:value="draft.unit" size="small" placeholder="如 吨" />
+            <a-input :value="draft.unit" size="small" disabled />
           </a-form-item>
         </a-col>
         <a-col :span="8">
           <a-form-item label="包装规格">
             <a-select
-              v-if="packSpecOptions.length"
-              v-model:value="draft.packSpecId"
+              :value="packSpecSelectValue"
               size="small"
-              allow-clear
-              placeholder="请选择包装规格"
+              placeholder="不指定包装"
               :options="packSpecOptions"
               @change="onPackSpecChange"
             />
-            <span v-else>—</span>
-            <div class="field-hint">销售数量按单位计，包装规格只说明装运形态</div>
+            <div class="field-hint">不指定包装按库存单位；选定件装后按包装单位下单</div>
+          </a-form-item>
+        </a-col>
+        <a-col :span="8">
+          <a-form-item label="折合库存数量">
+            <span class="readonly-text">{{ inventoryQtyText }}</span>
           </a-form-item>
         </a-col>
         <a-col :span="8">
@@ -119,29 +122,6 @@
               allow-clear
               placeholder="选填"
               :maxlength="100"
-            />
-          </a-form-item>
-        </a-col>
-        <a-col :span="8">
-          <a-form-item label="库存履约" required>
-            <a-select
-              v-model:value="draft.stockFulfillmentMode"
-              size="small"
-              :options="stockFulfillmentModeOpts"
-              @change="onStockFulfillmentModeChange"
-            />
-          </a-form-item>
-        </a-col>
-        <a-col v-if="isPreferStockDraft" :span="8">
-          <a-form-item label="占用现货数">
-            <a-input-number
-              v-model:value="draft.preferStockTakeQty"
-              size="small"
-              :min="0"
-              :max="Number(draft.salesQty) || undefined"
-              :precision="0"
-              placeholder="填写要用的现货数量，空则尽量占满"
-              style="width: 100%"
             />
           </a-form-item>
         </a-col>
@@ -356,14 +336,15 @@ import { inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 
 const MAX_LINE_FILE_SIZE = 200 * 1024 * 1024
 import { materialInfoState } from '@/store/materialInfoStore'
-import { listEnabledPackSpecs, packSpecOptionLabel } from '@/utils/packSpec'
-import { resolveSalesListPrice } from '@/utils/tradePrice'
 import {
-  STOCK_FULFILLMENT_MODE,
-  STOCK_FULFILLMENT_MODE_OPTIONS,
-  normalizePreferStockTakeQty,
-  normalizeStockFulfillmentMode,
-} from '@/utils/salesStockFulfillment'
+  PACK_SPEC_NONE_LABEL,
+  PACK_SPEC_NONE_VALUE,
+  applyPackSpecToSalesLine,
+  buildPackSpecSelectOptions,
+  formatInventoryQtyCell,
+} from '@/utils/packSpec'
+import { resolveSalesListPrice } from '@/utils/tradePrice'
+import { normalizeStockFulfillmentMode } from '@/utils/salesStockFulfillment'
 import { productInfoState } from '@/store/productInfoStore'
 import { getOwnActiveBomForItem } from '@/store/productBomStore'
 import {
@@ -422,7 +403,7 @@ const manualBusinessTypeOpts = [
   CUSTOM_SALES_BUSINESS_TYPE,
 ].map((v) => ({ label: v, value: v }))
 
-const stockFulfillmentModeOpts = STOCK_FULFILLMENT_MODE_OPTIONS
+const draft = reactive(createDraft())
 
 const lineMaster = computed(() => {
   const id = draft.productId
@@ -435,42 +416,45 @@ const lineMaster = computed(() => {
 })
 
 const packSpecOptions = computed(() => {
-  const unit = draft.unit || lineMaster.value?.inventoryUnit || ''
-  return listEnabledPackSpecs(lineMaster.value).map((row) => ({
-    value: row.id,
-    label: packSpecOptionLabel(row, unit),
-  }))
+  const inventoryUnit = lineMaster.value?.inventoryUnit || draft.inventoryUnit || 'kg'
+  return buildPackSpecSelectOptions(lineMaster.value, inventoryUnit)
 })
 
+const packSpecSelectValue = computed(() =>
+  draft.packSpecId ? draft.packSpecId : PACK_SPEC_NONE_VALUE,
+)
+
+const inventoryQtyText = computed(() => formatInventoryQtyCell(draft))
+
+function syncDraftPackFields({ updatePrice = false } = {}) {
+  const master = lineMaster.value || { inventoryUnit: draft.inventoryUnit || draft.unit || 'kg' }
+  const packId = packSpecSelectValue.value
+  let inventoryListPrice
+  if (updatePrice && !contractPriceLocked.value) {
+    inventoryListPrice = resolveSalesListPrice(master, {
+      packSpecId: packId === PACK_SPEC_NONE_VALUE ? '' : packId,
+    }).price
+  }
+  applyPackSpecToSalesLine(draft, master, packId, {
+    updatePrice: updatePrice && !contractPriceLocked.value,
+    inventoryListPrice,
+  })
+}
+
 function onPackSpecChange(id) {
-  const unit = draft.unit || lineMaster.value?.inventoryUnit || ''
-  const spec = listEnabledPackSpecs(lineMaster.value).find((row) => row.id === id) || null
-  draft.packSpecName = spec?.name || ''
-  draft.packSpecText = spec ? packSpecOptionLabel(spec, unit) : ''
-  if (contractPriceLocked.value) return
-  const listPrice = resolveSalesListPrice(lineMaster.value, { packSpecId: id }).price
-  if (listPrice > 0) {
-    draft.listUnitPriceExTax = listPrice
-    draft.unitPriceExTax = listPrice
+  draft.packSpecId = !id || id === PACK_SPEC_NONE_VALUE ? '' : id
+  syncDraftPackFields({ updatePrice: true })
+  if (!contractPriceLocked.value && Number(draft.listUnitPriceExTax) > 0) {
+    draft.unitPriceExTax = draft.listUnitPriceExTax
     priceEditMode.value = 'unitPriceExTax'
     onUnitPriceExTaxEdit()
   }
 }
 
-const isPreferStockDraft = computed(
-  () =>
-    normalizeStockFulfillmentMode(draft.stockFulfillmentMode) ===
-    STOCK_FULFILLMENT_MODE.PREFER_STOCK,
-)
-
-function onStockFulfillmentModeChange(val) {
-  draft.stockFulfillmentMode = normalizeStockFulfillmentMode(val)
-  if (draft.stockFulfillmentMode !== STOCK_FULFILLMENT_MODE.PREFER_STOCK) {
-    draft.preferStockTakeQty = null
-  }
+function onSalesQtyChange() {
+  syncDraftPackFields({ updatePrice: false })
+  onTaxRateEdit()
 }
-
-const draft = reactive(createDraft())
 
 const isSpuDraft = computed(() => isSpuLine(draft))
 
@@ -593,6 +577,7 @@ watch(
       draft.businessType = '自产销售'
     }
     syncFieldsFromProduct()
+    syncDraftPackFields({ updatePrice: false })
   },
 )
 
@@ -634,15 +619,19 @@ function createDraft(line = {}) {
     productCode: line.productCode || '',
     specModel: line.specModel || '',
     material: line.material || '',
-    unit: line.unit || '件',
+    unit: line.unit || 'kg',
+    inventoryUnit: line.inventoryUnit || '',
     packSpecId: line.packSpecId || '',
-    packSpecName: line.packSpecName || '',
-    packSpecText: line.packSpecText || '',
+    packSpecName: line.packSpecName || PACK_SPEC_NONE_LABEL,
+    packSpecText: line.packSpecText || PACK_SPEC_NONE_LABEL,
+    packConvertText: line.packConvertText || '—',
+    packContentQty: line.packContentQty ?? null,
+    inventoryQty: line.inventoryQty ?? null,
     externalJobNo: line.externalJobNo || '',
     salesQty: line.salesQty ?? line.qty ?? 1,
     deliveryMode: line.deliveryMode || '整件',
     stockFulfillmentMode: normalizeStockFulfillmentMode(line.stockFulfillmentMode),
-    preferStockTakeQty: normalizePreferStockTakeQty(line.preferStockTakeQty),
+    preferStockTakeQty: null,
     deliveryDate: line.deliveryDate || '',
     needIndustrialLabel: Boolean(line.needIndustrialLabel),
     listUnitPriceExTax: line.listUnitPriceExTax ?? line.unitPriceExTax ?? 0,
@@ -893,19 +882,19 @@ function handleSave() {
     specModel: draft.specModel || '',
     material: draft.material || '',
     unit: draft.unit.trim(),
+    inventoryUnit: draft.inventoryUnit || '',
     packSpecId: draft.packSpecId || '',
-    packSpecName: draft.packSpecName || '',
-    packSpecText: draft.packSpecText || '',
+    packSpecName: draft.packSpecName || PACK_SPEC_NONE_LABEL,
+    packSpecText: draft.packSpecText || PACK_SPEC_NONE_LABEL,
+    packConvertText: draft.packConvertText || '—',
+    packContentQty: draft.packContentQty ?? null,
+    inventoryQty: draft.inventoryQty ?? null,
     externalJobNo: String(draft.externalJobNo || '').trim(),
     salesQty: Number(draft.salesQty),
     qty: Number(draft.salesQty),
     deliveryMode: draft.deliveryMode,
     stockFulfillmentMode: normalizeStockFulfillmentMode(draft.stockFulfillmentMode),
-    preferStockTakeQty:
-      normalizeStockFulfillmentMode(draft.stockFulfillmentMode) ===
-      STOCK_FULFILLMENT_MODE.PREFER_STOCK
-        ? normalizePreferStockTakeQty(draft.preferStockTakeQty)
-        : null,
+    preferStockTakeQty: null,
     deliveryDate: draft.deliveryDate,
     needIndustrialLabel: Boolean(draft.needIndustrialLabel),
     listUnitPriceExTax: Number(draft.listUnitPriceExTax) || 0,
@@ -1032,6 +1021,12 @@ function handleSave() {
 .line-edit-form :deep(.ant-col-24 .ant-form-item-control-input-content) {
   display: block;
   min-height: auto;
+}
+
+.readonly-text {
+  font-size: 13px;
+  line-height: 32px;
+  color: rgba(0, 0, 0, 0.88);
 }
 
 .field-hint {

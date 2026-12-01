@@ -107,6 +107,7 @@ const EVICTABLE_KEYS = [
   'i_doms_assembly_work_orders',
   'i_doms_disassembly_work_orders',
   'i_doms_sales_orders',
+  'i_doms_sales_demand_pool',
   'i_doms_delivery_orders',
   'i_doms_purchase_orders',
   'i_doms_purchase_requisitions',

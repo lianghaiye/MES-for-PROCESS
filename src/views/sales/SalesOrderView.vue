@@ -104,6 +104,7 @@
           <FileTextOutlined />
           申请发货
         </a-button>
+        <a-button size="small" @click="openParticipateScheduling">参与排产</a-button>
         <a-button size="small" @click="openChangeDeliveryModeModal">变更交付方式</a-button>
         <a-dropdown>
           <a-button size="small">
@@ -196,9 +197,6 @@
           </template>
           <template v-else-if="column.key === 'totalIssuedQty'">
             {{ formatQty(record.totalIssuedQty) }}
-          </template>
-          <template v-else-if="column.key === 'downPaymentAmount'">
-            {{ formatMoney(record.downPaymentAmount) }}
           </template>
           <template v-else-if="column.key === 'lineAmountInTax'">
             ￥{{ formatOrderMoney(resolveOrderAmounts(record).lineAmountInTax) }}
@@ -421,6 +419,7 @@ import {
   resolveSalesOrderChangeStatus,
 } from '@/store/salesPriceChangeStore'
 import { salesOrderChangeStatusColor } from '@/utils/salesPriceChange'
+import { listOpenDemandIdsBySalesOrder } from '@/store/salesDemandPoolStore'
 import {
   normalizeSalesOrderProgressStatus,
   salesDeliveryStatusColor,
@@ -541,18 +540,6 @@ const baseColumns = [
   { title: '紧急度', key: 'urgency', dataIndex: 'urgency', width: 80 },
   { title: '业务员', dataIndex: 'salesperson', width: 90 },
   { title: '库存状态', key: 'inventoryStatus', dataIndex: 'inventoryStatus', width: 90 },
-  { title: '结算类型', dataIndex: 'settlementType', width: 90 },
-  { title: '付款比例', dataIndex: 'paymentRatio', width: 90 },
-  {
-    title: '首付金额',
-    key: 'downPaymentAmount',
-    dataIndex: 'downPaymentAmount',
-    width: 110,
-    align: 'right',
-  },
-  { title: '销售渠道', dataIndex: 'salesChannel', width: 90 },
-  { title: '所属区域', dataIndex: 'region', width: 90 },
-  { title: '订单来源', dataIndex: 'orderSource', width: 100 },
   { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 140 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
   { title: '审核时间', key: 'approvedAt', dataIndex: 'approvedAt', width: 140 },
@@ -568,7 +555,7 @@ const {
   displayColumns: rawDisplayColumns,
   tableScrollX: rawTableScrollX,
   defaultColumnSettings,
-} = useTableColumnSettings('sales-order-list-v3', baseColumns, { minScrollX: 3300 })
+} = useTableColumnSettings('sales-order-list-v4', baseColumns, { minScrollX: 2800 })
 
 const displayColumns = computed(() => {
   void functionParamState.params.enableSalesOrderDiscount
@@ -961,6 +948,34 @@ function openDeliveryModal() {
     return
   }
   openDeliveryForOrder(order)
+}
+
+function openParticipateScheduling() {
+  if (!selectedRowKeys.value.length) {
+    message.warning('请先勾选已审核且有待排需求的销售订单')
+    return
+  }
+  const demandIds = []
+  const orderIds = []
+  for (const id of selectedRowKeys.value) {
+    const ids = listOpenDemandIdsBySalesOrder(id)
+    if (ids.length) {
+      demandIds.push(...ids)
+      orderIds.push(id)
+    }
+  }
+  if (!demandIds.length) {
+    message.warning('所选订单暂无待排流程需求（需已审核且有配方缺口）')
+    return
+  }
+  const salesOrderId = orderIds.length === 1 ? orderIds[0] : ''
+  const q = new URLSearchParams()
+  if (salesOrderId) q.set('salesOrderId', salesOrderId)
+  q.set('demandIds', demandIds.join(','))
+  q.set('merge', '1')
+  const path = `/planning/sales-demand-pool?${q.toString()}`
+  openTab('/planning/sales-demand-pool', '销售需求池')
+  router.push(path)
 }
 
 function openChangeDeliveryModeModal() {

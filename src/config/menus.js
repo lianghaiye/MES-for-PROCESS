@@ -85,6 +85,11 @@ export const sideMenus = {
   planning: [
     { key: 'production-plan', label: '生产计划', path: '/planning/production-plan' },
     {
+      key: 'sales-demand-pool',
+      label: '销售需求池',
+      path: '/planning/sales-demand-pool',
+    },
+    {
       key: 'shift-energy-report',
       label: '班组交班',
       path: '/planning/shift-energy-report',
@@ -467,6 +472,7 @@ export const routeTitles = {
   '/contracts/changes/:id': '变更单详情',
   '/planning/production-plan': '生产计划',
   '/planning/production-plan/:id': '生产计划详情',
+  '/planning/sales-demand-pool': '销售需求池',
   '/planning/shift-energy-report': '班组交班',
   '/planning/design-task': '设计任务',
   '/planning/replenish-center': '库存预警',

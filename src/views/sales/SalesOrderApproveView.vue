@@ -51,29 +51,11 @@
                 <template v-else-if="column.key === 'deliveryMode'">
                   {{ line.deliveryMode || '—' }}
                 </template>
-                <template v-else-if="column.key === 'stockFulfillmentMode'">
-                  <a-select
-                    v-if="canApprove && isSelfMadeLine(line)"
-                    v-model:value="line.stockFulfillmentMode"
-                    size="small"
-                    style="width: 100%"
-                    :options="stockFulfillmentModeOpts"
-                    @change="(val) => onFulfillmentModeChange(line, val)"
-                  />
-                  <span v-else>{{ stockFulfillmentModeLabel(line.stockFulfillmentMode) }}</span>
+                <template v-else-if="column.key === 'inventoryQty'">
+                  {{ formatInventoryQtyCell(line) }}
                 </template>
-                <template v-else-if="column.key === 'preferStockTakeQty'">
-                  <a-input-number
-                    v-if="canApprove && isSelfMadeLine(line) && isPreferStockLine(line)"
-                    v-model:value="line.preferStockTakeQty"
-                    size="small"
-                    :min="0"
-                    :max="Number(line.salesQty ?? line.qty) || undefined"
-                    :precision="0"
-                    placeholder="填写要用的现货数量，空则尽量占满"
-                    style="width: 100%"
-                  />
-                  <span v-else>{{ formatPreferStockTakeQty(line.preferStockTakeQty) }}</span>
+                <template v-else-if="column.key === 'packSpec'">
+                  {{ line.packSpecText || line.packSpecName || '不指定包装' }}
                 </template>
                 <template v-else-if="column.key === 'stockTakeQty'">
                   {{ previewTakeQty(line) }}
@@ -106,7 +88,7 @@
                 >预计占用现货：{{ formatQty(fulfillmentSummary.stockTake) }}</span
               >
               <span class="summary-item"
-                >预计排产：{{ formatQty(fulfillmentSummary.planQty) }}</span
+                >预计进需求池：{{ formatQty(fulfillmentSummary.planQty) }}</span
               >
               <span class="summary-item">不含税：{{ formatMoney(summary.amountExTax) }}</span>
               <span class="summary-item">含税：{{ formatMoney(summary.amountInTax) }}</span>
@@ -118,7 +100,8 @@
           <div class="subsection">
             <div class="section-title">库存提醒</div>
             <p class="stock-remind-tip">
-              审核通过前按当前现存量与他单占用评估；通过后将按履约结果做初始软占用。「优先现货」可填「占用现货数」：填多少就用多少现货，其余排产。
+              审核通过后：现货做软占用；有生效配方的流程型自制缺口进入销售需求池，由计划合并排产（不按一单自动建生产计划）。可在销售单「参与排产」或「计划排产
+              → 销售需求池」合并。
             </p>
             <SalesOrderStockRemindPanel :order="record" />
           </div>
@@ -199,14 +182,10 @@ import { salesOrderStatusColor, salesDeliveryStatusColor } from '@/utils/salesOr
 import SalesOrderBasicInfoSection from './components/SalesOrderBasicInfoSection.vue'
 import SalesOrderStockRemindPanel from './components/SalesOrderStockRemindPanel.vue'
 import {
-  STOCK_FULFILLMENT_MODE,
-  STOCK_FULFILLMENT_MODE_OPTIONS,
   buildLineStockFulfillmentPlan,
-  formatPreferStockTakeQty,
   listStockOnlyShortfalls,
-  normalizeStockFulfillmentMode,
-  stockFulfillmentModeLabel,
 } from '@/utils/salesStockFulfillment'
+import { formatInventoryQtyCell } from '@/utils/packSpec'
 import {
   ensureStockTransferDemoMocksForOrder,
   getLineAllocatedQty,
@@ -223,7 +202,6 @@ const route = useRoute()
 const router = useRouter()
 const opinion = ref('')
 const listPath = '/sales/orders'
-const stockFulfillmentModeOpts = STOCK_FULFILLMENT_MODE_OPTIONS
 
 const moneyKeys = new Set([
   'unitPriceExTax',
@@ -319,20 +297,6 @@ function isSelfMadeLine(line) {
   return isSelfMadeBusinessType(resolveLineBusinessType(line, record.value))
 }
 
-function onFulfillmentModeChange(line, val) {
-  line.stockFulfillmentMode = normalizeStockFulfillmentMode(val)
-  if (line.stockFulfillmentMode !== STOCK_FULFILLMENT_MODE.PREFER_STOCK) {
-    line.preferStockTakeQty = null
-  }
-}
-
-function isPreferStockLine(line) {
-  return (
-    normalizeStockFulfillmentMode(line?.stockFulfillmentMode) ===
-    STOCK_FULFILLMENT_MODE.PREFER_STOCK
-  )
-}
-
 function previewTakeQty(line) {
   if (!isSelfMadeLine(line)) return '—'
   const row = fulfillmentByLineId.value.get(line.id)
@@ -373,14 +337,16 @@ function buildApproveConfirmContent() {
   const shortfalls = listStockOnlyShortfalls(rows)
 
   const lines = [
-    '通过后将按明细「库存履约」拆分处理：',
-    `用自由备货发货：${stockItemCnt}项，共${formatQty(stockTake)}件。`,
-    `需要安排生产：${planItemCnt}项，排产数量${formatQty(planQty)}`,
+    '通过后按折合库存数量对现货与缺口拆分：',
+    `用自由备货发货：${stockItemCnt}项，共${formatQty(stockTake)}。`,
+    planItemCnt > 0
+      ? `流程型缺口 ${planItemCnt} 项、合计 ${formatQty(planQty)} 已进入需求池，由计划合并排产（不按一单建生产计划）。`
+      : '无排产缺口进入需求池。',
   ]
   if (shortfalls.length) {
     lines.push(
       '',
-      '以下「仅现货」行自由备货不足，仍可审核通过（按现有量占用，缺口记缺货，不排产）：',
+      '以下行自由备货不足，仍可审核通过（按现有量占用，缺口记缺货，不进需求池）：',
       ...shortfalls.map((r) => `· ${r.productName || r.productCode}：缺 ${formatQty(r.shortfall)}`),
     )
   }

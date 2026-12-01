@@ -7,6 +7,11 @@ import {
   validateFulfillmentPathForApprove,
 } from '@/constants/salesOrderFulfillment'
 import { createProductionPlanFromSalesOrder } from '@/store/productionPlanStore'
+import {
+  cancelDemandsBySalesOrder,
+  isProcessManufacturedLine,
+  upsertDemandsFromSalesOrder,
+} from '@/store/salesDemandPoolStore'
 import { buildEbomSnapshotFromBom } from '@/utils/ebomSnapshot'
 import { buildLineAccessoryKits, buildOrderAccessoryKits } from '@/mock/accessoryPacks'
 import { normalizeDeliveryMode } from '@/utils/salesDeliveryMode'
@@ -66,6 +71,8 @@ import {
   SALES_ORDER_STATUS,
 } from '@/utils/salesOrderStatus'
 import { persistJson } from '@/utils/safeStorage'
+import { ensureProcessDemandDemoSalesOrders } from '@/mock/salesDemandPoolSeed'
+import { salesLineInventoryNeed } from '@/utils/packSpec'
 
 const STORAGE_KEY = 'i_doms_sales_orders'
 /** v13：回款登记联动演示（合同→订单、订单→发货） */
@@ -131,7 +138,8 @@ function loadInitialSalesOrders() {
   ensureEcnDemoBootstrap()
   const stored = loadFromStorage() || []
   const orders = stored.filter((order) => !isMockSalesOrder(order))
-  return hydrateApprovedSelfProdOrders(migrateSalesOrderStatuses(orders))
+  const withProcessPool = ensureProcessDemandDemoSalesOrders(orders)
+  return hydrateApprovedSelfProdOrders(migrateSalesOrderStatuses(withProcessPool))
 }
 
 function touchOrder(order) {
@@ -380,148 +388,204 @@ export function approveSalesOrder(id, opinion = '') {
 
   let purchaseReqNo
   let planOrderNo
+  let processDemandCount = 0
   let outsourceWorkOrderCodes = []
   let maintenanceWorkOrderCodes = []
   let designTaskCount = 0
   const stockHints = []
 
   if (selfMadeLines.length) {
-    const standardLines = []
-    const customLines = []
-    const designTasksByLineId = new Map()
-
+    const processLines = []
+    const discreteSelfMade = []
     for (const line of selfMadeLines) {
-      const lineBusinessType = resolveLineBusinessType(line, order)
-      if (!line.productId && !isCustomSalesBusinessType(lineBusinessType)) {
-        return {
-          ok: false,
-          message: `订单「${order.orderNo}」明细「${line.productName || '未命名'}」未关联产品，请重新选择产品`,
-        }
-      }
-      if (isCustomSalesBusinessType(lineBusinessType) && !line.productName?.trim()) {
-        return {
-          ok: false,
-          message: `订单「${order.orderNo}」定制销售明细请填写产品名称`,
-        }
-      }
-
-      line.bomFulfillmentPath = normalizeBomFulfillmentPath(line.bomFulfillmentPath)
-      if (!line.bomFulfillmentPath) {
-        const ownBom = line.productId ? getOwnActiveBomForItem('product', line.productId) : null
-        if (isCustomSalesBusinessType(lineBusinessType) || !ownBom) {
-          line.bomFulfillmentPath = BOM_FULFILLMENT_PATH.DESIGN_REQUIRED
-        } else {
-          line.bomFulfillmentPath = BOM_FULFILLMENT_PATH.USE_CATALOG_BOM
-        }
-      }
-
-      const pathCheck = validateFulfillmentPathForApprove(line, order)
-      if (!pathCheck.ok) {
-        return { ok: false, message: `订单「${order.orderNo}」${pathCheck.message}` }
-      }
-
-      if (line.bomFulfillmentPath === BOM_FULFILLMENT_PATH.DESIGN_REQUIRED) {
-        const product = line.productId
-          ? productInfoState.products.find((p) => p.id === line.productId)
-          : null
-        if (
-          isCustomSalesBusinessType(lineBusinessType) ||
-          isCustomProductAttribute(product?.productAttribute)
-        ) {
-          line.productAttr = line.productAttr || '定制产品'
-        }
-        line.bomId = ''
-        line.bomName = ''
-        line.bomVersion = ''
-        customLines.push(line)
-        continue
-      }
-      standardLines.push(line)
+      if (isProcessManufacturedLine(line)) processLines.push(line)
+      else discreteSelfMade.push(line)
     }
 
-    for (const line of standardLines) {
-      const bom = getOwnActiveBomForItem('product', line.productId)
-      if (!bom) {
-        return {
-          ok: false,
-          message: `产品「${line.productName}」无自有生效 BOM，请改选「需设计任务」或先为该 SKU 维护并启用产品 BOM`,
-        }
+    // 流程型自制：不算 BOM / 不建离散生产计划，缺口进销售需求池，由计划合并排产
+    if (processLines.length) {
+      for (const line of processLines) {
+        line.deliveryMode = normalizeDeliveryMode(line, order)
+        line.stockFulfillmentMode = normalizeStockFulfillmentMode(line.stockFulfillmentMode)
+        line.bomFulfillmentPath = BOM_FULFILLMENT_PATH.USE_CATALOG_BOM
+        line.bomId = line.bomId || ''
+        line.bomName = line.bomName || ''
+        line.bomVersion = line.bomVersion || ''
       }
-      line.bomId = bom.id
-      line.bomName = bom.bomName
-      line.bomVersion = bom.version
-      line.deliveryMode = normalizeDeliveryMode(line, order)
-      line.stockFulfillmentMode = normalizeStockFulfillmentMode(line.stockFulfillmentMode)
-      const salesQty = Number(line.salesQty ?? line.qty) || 1
-      line.ebomSnapshot = buildEbomSnapshotFromBom(bom, salesQty)
-      if (!line.lineAccessoryKits?.length) {
-        line.lineAccessoryKits = buildLineAccessoryKits(line)
+      const processFulfillment = buildLineStockFulfillmentPlan(processLines, {
+        forceFullPlanLineIds: new Set(),
+        getAllocatedQty: (line) => getLineAllocatedQty(order.id, line.id),
+      })
+      const processShortfalls = listStockOnlyShortfalls(processFulfillment)
+      if (processShortfalls.length) {
+        stockHints.push(
+          `「仅现货」自由备货不足仍已通过：${processShortfalls
+            .map((r) => `「${r.productName || r.productCode}」缺 ${r.shortfall}`)
+            .join('；')}`,
+        )
       }
-    }
-
-    for (const line of customLines) {
-      line.deliveryMode = normalizeDeliveryMode(line, order)
-      line.stockFulfillmentMode = normalizeStockFulfillmentMode(line.stockFulfillmentMode)
-      const task = createDesignTaskFromSalesLine(order, line)
-      designTasksByLineId.set(line.id, task)
-      designTaskCount += 1
-    }
-
-    const fulfillmentRows = buildLineStockFulfillmentPlan(standardLines, {
-      forceFullPlanLineIds: new Set(),
-      getAllocatedQty: (line) => getLineAllocatedQty(order.id, line.id),
-    })
-    // 仅现货库存不足仍允许审核：按现有自由备货占用，缺口记库存状态，不拦截、不排产
-    const stockOnlyShortfalls = listStockOnlyShortfalls(fulfillmentRows)
-    if (stockOnlyShortfalls.length) {
-      stockHints.push(
-        `「仅现货」自由备货不足仍已通过：${stockOnlyShortfalls
-          .map((r) => `「${r.productName || r.productCode}」缺 ${r.shortfall}`)
-          .join('；')}`,
+      const fulfillByLineId = new Map(processFulfillment.map((r) => [r.lineId, r]))
+      for (const line of processLines) {
+        const row = fulfillByLineId.get(line.id)
+        line.stockTakeQty = row?.stockTake ?? 0
+        line.planProduceQty = row?.planQty ?? 0
+      }
+      const pooled = upsertDemandsFromSalesOrder(
+        order,
+        processLines.filter((l) => (Number(l.planProduceQty) || 0) > 0),
       )
-    }
-
-    const fulfillByLineId = new Map(fulfillmentRows.map((r) => [r.lineId, r]))
-    for (const line of standardLines) {
-      const row = fulfillByLineId.get(line.id)
-      line.stockTakeQty = row?.stockTake ?? 0
-      line.planProduceQty = row?.planQty ?? 0
-    }
-    for (const line of customLines) {
-      const need = Number(line.salesQty ?? line.qty) || 0
-      line.stockTakeQty = 0
-      line.planProduceQty = need
-    }
-
-    const planLines = [
-      ...standardLines.filter((l) => (Number(l.planProduceQty) || 0) > 0),
-      ...customLines,
-    ]
-    if (planLines.length) {
-      if (!order.orderAccessoryKits?.length && standardLines.length) {
-        order.orderAccessoryKits = buildOrderAccessoryKits(order)
-      }
-      const plan = createProductionPlanFromSalesOrder(
-        { ...order, lineItems: planLines },
-        {
-          lineItemsOverride: planLines,
-          designingLineIds: new Set(customLines.map((l) => l.id)),
-          designTasksByLineId,
-        },
-      )
-      planOrderNo = plan.orderNo
-      const coveredOnly = standardLines.filter(
+      processDemandCount = pooled.length
+      const coveredOnly = processLines.filter(
         (l) => (Number(l.planProduceQty) || 0) <= 0 && (Number(l.stockTakeQty) || 0) > 0,
       )
       if (coveredOnly.length) {
         stockHints.push(
-          `${coveredOnly.length} 行已由自由备货覆盖，未生成生产计划行（${coveredOnly
+          `${coveredOnly.length} 行流程产品已由自由备货覆盖，未进入需求池（${coveredOnly
             .map((l) => l.productName || l.productCode)
             .join('、')}）`,
         )
+      } else if (!processDemandCount && processLines.length) {
+        stockHints.push('流程型自制明细均由自由备货覆盖，未进入需求池')
       }
-    } else if (standardLines.length) {
-      stockHints.push('自产明细均由自由备货覆盖，未生成生产计划')
+    }
+
+    if (discreteSelfMade.length) {
+      const standardLines = []
+      const customLines = []
+      const designTasksByLineId = new Map()
+
+      for (const line of discreteSelfMade) {
+        const lineBusinessType = resolveLineBusinessType(line, order)
+        if (!line.productId && !isCustomSalesBusinessType(lineBusinessType)) {
+          return {
+            ok: false,
+            message: `订单「${order.orderNo}」明细「${line.productName || '未命名'}」未关联产品，请重新选择产品`,
+          }
+        }
+        if (isCustomSalesBusinessType(lineBusinessType) && !line.productName?.trim()) {
+          return {
+            ok: false,
+            message: `订单「${order.orderNo}」定制销售明细请填写产品名称`,
+          }
+        }
+
+        line.bomFulfillmentPath = normalizeBomFulfillmentPath(line.bomFulfillmentPath)
+        if (!line.bomFulfillmentPath) {
+          const ownBom = line.productId ? getOwnActiveBomForItem('product', line.productId) : null
+          if (isCustomSalesBusinessType(lineBusinessType) || !ownBom) {
+            line.bomFulfillmentPath = BOM_FULFILLMENT_PATH.DESIGN_REQUIRED
+          } else {
+            line.bomFulfillmentPath = BOM_FULFILLMENT_PATH.USE_CATALOG_BOM
+          }
+        }
+
+        const pathCheck = validateFulfillmentPathForApprove(line, order)
+        if (!pathCheck.ok) {
+          return { ok: false, message: `订单「${order.orderNo}」${pathCheck.message}` }
+        }
+
+        if (line.bomFulfillmentPath === BOM_FULFILLMENT_PATH.DESIGN_REQUIRED) {
+          const product = line.productId
+            ? productInfoState.products.find((p) => p.id === line.productId)
+            : null
+          if (
+            isCustomSalesBusinessType(lineBusinessType) ||
+            isCustomProductAttribute(product?.productAttribute)
+          ) {
+            line.productAttr = line.productAttr || '定制产品'
+          }
+          line.bomId = ''
+          line.bomName = ''
+          line.bomVersion = ''
+          customLines.push(line)
+          continue
+        }
+        standardLines.push(line)
+      }
+
+      for (const line of standardLines) {
+        const bom = getOwnActiveBomForItem('product', line.productId)
+        if (!bom) {
+          return {
+            ok: false,
+            message: `产品「${line.productName}」无自有生效 BOM，请改选「需设计任务」或先为该 SKU 维护并启用产品 BOM`,
+          }
+        }
+        line.bomId = bom.id
+        line.bomName = bom.bomName
+        line.bomVersion = bom.version
+        line.deliveryMode = normalizeDeliveryMode(line, order)
+        line.stockFulfillmentMode = normalizeStockFulfillmentMode(line.stockFulfillmentMode)
+        const inventoryQty = Number(salesLineInventoryNeed(line)) || 1
+        line.ebomSnapshot = buildEbomSnapshotFromBom(bom, inventoryQty)
+        if (!line.lineAccessoryKits?.length) {
+          line.lineAccessoryKits = buildLineAccessoryKits(line)
+        }
+      }
+
+      for (const line of customLines) {
+        line.deliveryMode = normalizeDeliveryMode(line, order)
+        line.stockFulfillmentMode = normalizeStockFulfillmentMode(line.stockFulfillmentMode)
+        const task = createDesignTaskFromSalesLine(order, line)
+        designTasksByLineId.set(line.id, task)
+        designTaskCount += 1
+      }
+
+      const fulfillmentRows = buildLineStockFulfillmentPlan(standardLines, {
+        forceFullPlanLineIds: new Set(),
+        getAllocatedQty: (line) => getLineAllocatedQty(order.id, line.id),
+      })
+      const stockOnlyShortfalls = listStockOnlyShortfalls(fulfillmentRows)
+      if (stockOnlyShortfalls.length) {
+        stockHints.push(
+          `「仅现货」自由备货不足仍已通过：${stockOnlyShortfalls
+            .map((r) => `「${r.productName || r.productCode}」缺 ${r.shortfall}`)
+            .join('；')}`,
+        )
+      }
+
+      const fulfillByLineId = new Map(fulfillmentRows.map((r) => [r.lineId, r]))
+      for (const line of standardLines) {
+        const row = fulfillByLineId.get(line.id)
+        line.stockTakeQty = row?.stockTake ?? 0
+        line.planProduceQty = row?.planQty ?? 0
+      }
+      for (const line of customLines) {
+        const need = Number(salesLineInventoryNeed(line)) || 0
+        line.stockTakeQty = 0
+        line.planProduceQty = need
+      }
+
+      const planLines = [
+        ...standardLines.filter((l) => (Number(l.planProduceQty) || 0) > 0),
+        ...customLines,
+      ]
+      if (planLines.length) {
+        if (!order.orderAccessoryKits?.length && standardLines.length) {
+          order.orderAccessoryKits = buildOrderAccessoryKits(order)
+        }
+        const plan = createProductionPlanFromSalesOrder(
+          { ...order, lineItems: planLines },
+          {
+            lineItemsOverride: planLines,
+            designingLineIds: new Set(customLines.map((l) => l.id)),
+            designTasksByLineId,
+          },
+        )
+        planOrderNo = plan.orderNo
+        const coveredOnly = standardLines.filter(
+          (l) => (Number(l.planProduceQty) || 0) <= 0 && (Number(l.stockTakeQty) || 0) > 0,
+        )
+        if (coveredOnly.length) {
+          stockHints.push(
+            `${coveredOnly.length} 行已由自由备货覆盖，未生成生产计划行（${coveredOnly
+              .map((l) => l.productName || l.productCode)
+              .join('、')}）`,
+          )
+        }
+      } else if (standardLines.length) {
+        stockHints.push('自产明细均由自由备货覆盖，未生成生产计划')
+      }
     }
   }
 
@@ -726,6 +790,9 @@ export function approveSalesOrder(id, opinion = '') {
     )
   }
   if (shipAccessoryFulfillHint) hints.push(shipAccessoryFulfillHint)
+  if (processDemandCount > 0) {
+    hints.push(`已进入需求池（${processDemandCount} 行），由计划合并排产`)
+  }
   if (planOrderNo) {
     let planHint = `已自动生成生产计划 ${planOrderNo}`
     if (designTaskCount > 0) {
@@ -821,6 +888,7 @@ export function revokeSalesOrderApproval(id) {
   order.approver = ''
   order.approvedAt = ''
   releaseOrderAllocations(order.id)
+  cancelDemandsBySalesOrder(order.id)
   order.inventoryStatus = buildOrderInventoryStatus(order)
   touchOrder(order)
   pushApprovalRecord(order, { result: '已反审', opinion: '' })

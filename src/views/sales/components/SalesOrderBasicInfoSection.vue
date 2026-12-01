@@ -53,18 +53,20 @@ const metaItems = computed(() => {
 
 const fields = computed(() => {
   const o = props.order
+  // 与新增/编辑销售订单表头对齐（已去掉结算币种、技术规范、结算类型、付款比例、首付/定金）
   const list = [
     { key: 'orderNo', label: '销售单号' },
     { key: 'urgency', label: '紧急度' },
     { key: 'contractType', label: '合同类型' },
     { key: 'contractNo', label: '合同编号' },
-    { key: 'settlementCurrency', label: '结算币种' },
     { key: 'orderType', label: '订单类型' },
     { key: 'customerName', label: '客户名称' },
     { key: 'contactPerson', label: '联系人' },
     { key: 'contactPhone', label: '联系人电话' },
     { key: 'deliveryAddress', label: '交货地址' },
     { key: 'deliveryMethod', label: '交货方式' },
+    { key: 'reminderDate', label: '交货日期' },
+    { key: 'salesperson', label: '业务员' },
     {
       key: 'discountStrategy',
       label: '折扣策略',
@@ -86,19 +88,6 @@ const fields = computed(() => {
       label: '整单优惠',
       format: () =>
         o.orderDiscountTotal > 0 ? `￥${Number(o.orderDiscountTotal).toFixed(2)}` : '—',
-    },
-    { key: 'techSpecCode', label: '技术规范编码' },
-    { key: 'reminderDate', label: '交货日期' },
-    { key: 'salesperson', label: '业务员' },
-    { key: 'settlementType', label: '结算类型' },
-    { key: 'paymentRatio', label: '付款比例' },
-    {
-      key: 'downPaymentAmount',
-      label: '首付/定金金额',
-      format: () =>
-        o.downPaymentAmount != null && o.downPaymentAmount !== ''
-          ? `￥${Number(o.downPaymentAmount).toFixed(2)}`
-          : '—',
     },
     { key: 'remark', label: '备注', fullRow: true },
   ]

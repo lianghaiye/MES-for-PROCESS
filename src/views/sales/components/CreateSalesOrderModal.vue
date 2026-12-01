@@ -448,49 +448,28 @@
                 </template>
 
                 <template v-else-if="column.key === 'unit'">
-                  <a-input v-model:value="record.unit" size="small" />
+                  <span class="readonly-cell">{{ record.unit || '—' }}</span>
                 </template>
 
                 <template v-else-if="column.key === 'packSpec'">
                   <a-select
-                    v-if="linePackOptions(record).length"
-                    v-model:value="record.packSpecId"
+                    :value="packSpecSelectValue(record)"
                     size="small"
-                    allow-clear
-                    placeholder="请选择包装规格"
+                    placeholder="不指定包装"
                     style="width: 100%"
                     :options="linePackOptions(record)"
-                    @change="() => onPackSpecChange(record)"
+                    @change="(val) => onPackSpecChange(record, val)"
                   />
-                  <span v-else class="readonly-cell">—</span>
+                </template>
+
+                <template v-else-if="column.key === 'inventoryQty'">
+                  <span class="readonly-cell" :title="formatInventoryQtyCell(record)">
+                    {{ formatInventoryQtyCell(record) }}
+                  </span>
                 </template>
 
                 <template v-else-if="column.key === 'needIndustrialLabel'">
                   <a-checkbox v-model:checked="record.needIndustrialLabel" />
-                </template>
-
-                <template v-else-if="column.key === 'stockFulfillmentMode'">
-                  <a-select
-                    v-model:value="record.stockFulfillmentMode"
-                    size="small"
-                    style="width: 100%"
-                    :options="stockFulfillmentModeOpts"
-                    @change="(val) => onStockFulfillmentModeChange(record, val)"
-                  />
-                </template>
-
-                <template v-else-if="column.key === 'preferStockTakeQty'">
-                  <a-input-number
-                    v-if="isPreferStockMode(record)"
-                    v-model:value="record.preferStockTakeQty"
-                    size="small"
-                    :min="0"
-                    :max="Number(record.salesQty ?? record.qty) || undefined"
-                    :precision="0"
-                    placeholder="填写要用的现货数量，空则尽量占满"
-                    style="width: 100%"
-                  />
-                  <span v-else class="readonly-cell">—</span>
                 </template>
 
                 <template v-else-if="column.key === 'deliveryDate'">
@@ -649,10 +628,7 @@
               </template>
             </a-table>
             <div class="fulfillment-hint">
-              库存履约说明：优先现货 —
-              自由备货能覆盖则不排产，缺口才进生产计划；可填「占用现货数」控制用多少现货，其余排产（空则尽量占满）；强制按单生产/采购
-              — 全量排产且不新占自由备货；仅现货 —
-              只占用自由备货且不排产，库存不足仍可审核通过（缺口记缺货）。审核时确认占用与排产结果。
+              包装规格默认「不指定包装」时按库存单位下单；选定件装后销售数量按包装单位计，「折合库存数量」供履约与排产。有生效配方的流程型自制缺口进入销售需求池，由计划合并排产。
             </div>
           </div>
         </div>
@@ -660,7 +636,7 @@
         <div v-if="showShipAccessoriesSection" class="section-block ship-accessory-section">
           <div class="section-title">随货配件</div>
           <p class="ship-accessory-tip">
-            审核通过时按库存履约转单：优先现货只转缺口；强制按单生产/采购即使库存足够也全量转采购/生产/外协。外购与外购销售合并一张采购申请。
+            审核通过后外购与外购销售合并一张采购申请；流程型自制缺口进入销售需求池合并排产。
           </p>
           <SalesOrderShipAccessorySection
             :order="form"
@@ -934,11 +910,7 @@ import {
 import SalesOrderShipAccessorySection from './SalesOrderShipAccessorySection.vue'
 import { summarizeShipAccessoryGaps } from '@/utils/salesOrderShipAccessories'
 import { ensureStockTransferDemoMocksForOrder } from '@/store/salesStockAllocationStore'
-import {
-  STOCK_FULFILLMENT_MODE,
-  STOCK_FULFILLMENT_MODE_OPTIONS,
-  normalizeStockFulfillmentMode,
-} from '@/utils/salesStockFulfillment'
+import { normalizeStockFulfillmentMode } from '@/utils/salesStockFulfillment'
 import { getCustomerOptions, getCustomerByName } from '@/store/customerStore'
 import { CONTRACT_CASH_DIRECTION } from '@/constants/salesContract'
 import { checkContractQuotaWarning, getSalesContractByNo } from '@/store/salesContractStore'
@@ -949,7 +921,13 @@ import {
   formatPricingRule,
   isContentPricing,
 } from '@/utils/salesContentPricing'
-import { defaultPackSpec, listEnabledPackSpecs, packSpecOptionLabel } from '@/utils/packSpec'
+import {
+  PACK_SPEC_NONE_LABEL,
+  PACK_SPEC_NONE_VALUE,
+  applyPackSpecToSalesLine,
+  buildPackSpecSelectOptions,
+  formatInventoryQtyCell,
+} from '@/utils/packSpec'
 import {
   DISCOUNT_STRATEGIES,
   DISCOUNT_STRATEGY_LABELS,
@@ -1111,8 +1089,7 @@ const columnDefs = [
   { key: 'salesQty', title: '销售数量', width: 90 },
   { key: 'unit', title: '单位', width: 70 },
   { key: 'packSpec', title: '包装规格', width: 200 },
-  { key: 'stockFulfillmentMode', title: '库存履约', width: 168 },
-  { key: 'preferStockTakeQty', title: '占用现货数', width: 118 },
+  { key: 'inventoryQty', title: '折合库存数量', width: 160 },
   { key: 'deliveryDate', title: '交货日期', width: 120 },
   {
     key: 'externalJobNo',
@@ -1323,7 +1300,7 @@ function mapContractLineToSalesLine(contractLine, contract) {
     productName: contractLine.productName || '',
     specModel: contractLine.specModel || '',
     material: contractLine.material || '',
-    unit: contractLine.unit || '件',
+    unit: contractLine.unit || 'kg',
     businessType: '自产销售',
     deliveryMode: '整件',
     salesQty: qty,
@@ -1337,7 +1314,13 @@ function mapContractLineToSalesLine(contractLine, contract) {
     supplementDesc: contractLine.supplementDesc || '',
     deliveryDate: contractLine.deliveryDate || headerDeliveryDateText(),
     bomFulfillmentPath: BOM_FULFILLMENT_PATH.DESIGN_REQUIRED,
+    stockFulfillmentMode: normalizeStockFulfillmentMode(),
   })
+  applyPackSpecToSalesLine(
+    line,
+    lineMaster(line) || { inventoryUnit: line.unit || 'kg' },
+    PACK_SPEC_NONE_VALUE,
+  )
   applyHeaderDeliveryDateToLine(line)
   // 含税合同：按含税口径反算不含税；不含税合同：按不含税推含税
   recalcLine(line, 'unitPrice', !taxInclusive)
@@ -1498,7 +1481,6 @@ watch(
 )
 const orderTypeOpts = orderTypeOptions.map((v) => ({ label: v, value: v }))
 const deliveryMethodOpts = deliveryMethodOptions.map((v) => ({ label: v, value: v }))
-const stockFulfillmentModeOpts = STOCK_FULFILLMENT_MODE_OPTIONS
 const salespersonOpts = salespersonOptions.map((v) => ({ label: v, value: v }))
 const pricingModeOptions = SALES_PRICING_MODE_OPTIONS
 
@@ -1552,20 +1534,6 @@ watch(
 
 function toggleBasicInfo() {
   basicInfoCollapsed.value = !basicInfoCollapsed.value
-}
-
-function onStockFulfillmentModeChange(record, val) {
-  record.stockFulfillmentMode = normalizeStockFulfillmentMode(val)
-  if (record.stockFulfillmentMode !== STOCK_FULFILLMENT_MODE.PREFER_STOCK) {
-    record.preferStockTakeQty = null
-  }
-}
-
-function isPreferStockMode(record) {
-  return (
-    normalizeStockFulfillmentMode(record?.stockFulfillmentMode) ===
-    STOCK_FULFILLMENT_MODE.PREFER_STOCK
-  )
 }
 
 const orderAmount = computed(() => orderPricing.value.orderAmount)
@@ -1692,6 +1660,11 @@ function normalizeLineItem(item, orderBusinessType = '自产销售') {
   }
   syncLineAttachmentSummary(line)
   ensureLinePricingFields(line)
+  applyPackSpecToSalesLine(
+    line,
+    lineMaster(line) || { inventoryUnit: line.inventoryUnit || line.unit || 'kg' },
+    line.packSpecId || PACK_SPEC_NONE_VALUE,
+  )
   return line
 }
 
@@ -1832,6 +1805,7 @@ function setLineDiscountPercent(record, percent) {
 }
 
 function onLineFieldChange(record) {
+  syncLinePackFields(record, { updatePrice: false })
   // 数量/税率等：在允许行折扣时按折扣率重算，否则保留单价
   const mode = isLineDiscountDisabled(form.discountStrategy) ? 'unitPrice' : 'discount'
   recalcLine(record, mode)
@@ -1902,16 +1876,25 @@ function repriceLinesForCustomer() {
     const master = line.productId
       ? productInfoState.products.find((p) => p.id === line.productId)
       : null
-    const listPrice =
-      resolveSalesListPrice(master, { packSpecId: line.packSpecId }).price ||
-      Number(line.listUnitPriceExTax ?? line.unitPriceExTax) ||
-      0
+    const inventoryListPrice = resolveSalesListPrice(master, {
+      packSpecId: line.packSpecId || '',
+    }).price
+    applyPackSpecToSalesLine(
+      line,
+      master || { inventoryUnit: line.inventoryUnit || line.unit },
+      line.packSpecId || PACK_SPEC_NONE_VALUE,
+      {
+        updatePrice: true,
+        inventoryListPrice:
+          inventoryListPrice || Number(line.listUnitPriceExTax ?? line.unitPriceExTax) || 0,
+      },
+    )
     const pricing = resolveSalesLinePrice({
       customer,
       contract,
       productId: line.productId,
       productCode: line.productCode,
-      listPriceFromProduct: listPrice,
+      listPriceFromProduct: Number(line.listUnitPriceExTax) || 0,
     })
     line.listUnitPriceExTax = pricing.listUnitPriceExTax
     line.lineDiscountRate = pricing.lineDiscountRate
@@ -2046,10 +2029,10 @@ function mapPickerToSalesLine(payload) {
   const bomItemType = payload.itemType === '产品' ? 'product' : 'material'
   const bom = getOwnActiveBomForItem(bomItemType, payload.id)
   const master = resolveMasterRecord(payload)
-  const pack = defaultPackSpec(master)
-  const inventoryUnit = payload.inventoryUnit || master?.inventoryUnit || '件'
+  const inventoryUnit = payload.inventoryUnit || master?.inventoryUnit || 'kg'
+  // 默认「不指定包装」：单价按库存单位；指定包装后再折成包装单位价
   const listPrice =
-    resolveSalesListPrice(master, { packSpecId: pack?.id }).price || Number(payload.unitPrice) || 0
+    resolveSalesListPrice(master, { packSpecId: '' }).price || Number(payload.unitPrice) || 0
   const customer = getCustomerByName(form.customerName)
   const contract = form.contractNo ? getSalesContractByNo(form.contractNo) : null
   const contractPriceHit = (contract?.priceItems || []).find(
@@ -2069,7 +2052,7 @@ function mapPickerToSalesLine(payload) {
     listPriceFromProduct: listPrice,
   })
 
-  return createLineItem({
+  const line = createLineItem({
     productId: payload.id,
     bomId: bom?.id || '',
     businessType: '自产销售',
@@ -2090,9 +2073,10 @@ function mapPickerToSalesLine(payload) {
     matchingRequirements: master?.matchingRequirements || master?.remark || '',
     category: payload.categoryName || master?.categoryName || '',
     unit: inventoryUnit,
-    packSpecId: pack?.id || '',
-    packSpecName: pack?.name || '',
-    packSpecText: pack ? packSpecOptionLabel(pack, inventoryUnit) : '',
+    inventoryUnit,
+    packSpecId: PACK_SPEC_NONE_VALUE,
+    packSpecName: PACK_SPEC_NONE_LABEL,
+    packSpecText: PACK_SPEC_NONE_LABEL,
     bomName: bom?.bomName || '',
     bomVersion: bom?.version || '',
     bomFulfillmentPath: bom
@@ -2107,7 +2091,10 @@ function mapPickerToSalesLine(payload) {
     unitPriceExTax: 0,
     unitPriceInTax: 0,
     deliveryDate: headerDeliveryDateText(),
+    stockFulfillmentMode: normalizeStockFulfillmentMode(),
   })
+  applyPackSpecToSalesLine(line, master, PACK_SPEC_NONE_VALUE)
+  return line
 }
 
 function onProductsSelected(rows) {
@@ -2145,8 +2132,11 @@ function addManualProductLine() {
     salesQty: 1,
     taxRate: 13,
     unit: '件',
+    inventoryUnit: '件',
     deliveryDate: headerDeliveryDateText(),
+    stockFulfillmentMode: normalizeStockFulfillmentMode(),
   })
+  applyPackSpecToSalesLine(line, { inventoryUnit: '件' }, PACK_SPEC_NONE_VALUE)
   recalcLine(line)
   form.lineItems.push(line)
   recalcAll()
@@ -2177,28 +2167,34 @@ function lineMaster(record) {
 
 function linePackOptions(record) {
   const master = lineMaster(record)
-  const unit = record?.unit || master?.inventoryUnit || ''
-  return listEnabledPackSpecs(master).map((row) => ({
-    value: row.id,
-    label: packSpecOptionLabel(row, unit),
-  }))
+  const inventoryUnit = master?.inventoryUnit || record?.inventoryUnit || 'kg'
+  return buildPackSpecSelectOptions(master, inventoryUnit)
 }
 
-function applyPackSpec(record, spec, inventoryUnit) {
-  record.packSpecId = spec?.id || ''
-  record.packSpecName = spec?.name || ''
-  record.packSpecText = spec ? packSpecOptionLabel(spec, inventoryUnit) : ''
+function packSpecSelectValue(record) {
+  return record?.packSpecId ? record.packSpecId : PACK_SPEC_NONE_VALUE
 }
 
-function onPackSpecChange(record) {
+function syncLinePackFields(record, { updatePrice = false } = {}) {
   const master = lineMaster(record)
-  const unit = record.unit || master?.inventoryUnit || ''
-  const spec = listEnabledPackSpecs(master).find((row) => row.id === record.packSpecId) || null
-  applyPackSpec(record, spec, unit)
-  if (record.priceSource === 'contract') return
-  const listPrice = resolveSalesListPrice(master, { packSpecId: record.packSpecId }).price
-  if (listPrice > 0) {
-    record.listUnitPriceExTax = listPrice
+  const inventoryUnit = master?.inventoryUnit || record.inventoryUnit || record.unit || 'kg'
+  const packId = packSpecSelectValue(record)
+  let inventoryListPrice
+  if (updatePrice && record.priceSource !== 'contract') {
+    inventoryListPrice = resolveSalesListPrice(master, {
+      packSpecId: packId === PACK_SPEC_NONE_VALUE ? '' : packId,
+    }).price
+  }
+  applyPackSpecToSalesLine(record, master || { inventoryUnit }, packId, {
+    updatePrice: updatePrice && record.priceSource !== 'contract',
+    inventoryListPrice,
+  })
+}
+
+function onPackSpecChange(record, val) {
+  record.packSpecId = !val || val === PACK_SPEC_NONE_VALUE ? '' : val
+  syncLinePackFields(record, { updatePrice: true })
+  if (record.priceSource !== 'contract' && Number(record.listUnitPriceExTax) > 0) {
     recalcLine(record, 'discount', true)
   }
   recalcAll()

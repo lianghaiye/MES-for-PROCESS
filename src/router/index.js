@@ -518,6 +518,12 @@ const routes = [
         meta: { title: '生产计划详情', listPath: '/planning/production-plan' },
       },
       {
+        path: 'planning/sales-demand-pool',
+        name: 'planning-sales-demand-pool',
+        component: () => import('@/views/planning/SalesDemandPoolView.vue'),
+        meta: { title: '销售需求池' },
+      },
+      {
         path: 'planning/shift-energy-report',
         name: 'planning-shift-energy-report',
         component: () => import('@/views/planning/ShiftEnergyReportView.vue'),

@@ -7,6 +7,7 @@ import dayjs from 'dayjs'
 import { stockState } from '@/store/stockStore'
 import { persistJson } from '@/utils/safeStorage'
 import { normalizeUrgency } from '@/constants/urgency'
+import { salesLineInventoryNeed } from '@/utils/packSpec'
 
 /** 延迟取主数据，避免与 productInfo/materialInfo → demo seed → 本 store 循环初始化 */
 function getProductInfoState() {
@@ -236,7 +237,7 @@ export function allocateStockOnSalesApprove(salesOrder, lines = [], options = {}
   for (const line of lines) {
     const code = String(line.productCode || '').trim()
     if (!code) continue
-    const need = Number(line.salesQty ?? line.qty) || 0
+    const need = Number(salesLineInventoryNeed(line)) || 0
     if (need <= 0) continue
     const free = getFreeQtyByItemCode(code)
     const take = takeByLineId
@@ -615,7 +616,7 @@ export function releaseAllocationOnShip(salesOrderId, salesLineId, shipQty) {
  */
 export function buildLineStockReminder(line, salesOrder) {
   const code = String(line?.productCode || '').trim()
-  const need = Number(line?.salesQty ?? line?.qty) || 0
+  const need = Number(salesLineInventoryNeed(line)) || 0
   const onHand = getOnHandQtyByItemCode(code)
   const myAlloc = salesOrder?.id ? getLineAllocatedQty(salesOrder.id, line.id) : 0
   const others = listOtherOrderAllocations(code, {

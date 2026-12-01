@@ -85,7 +85,7 @@ function ensurePlanNumbers(plans) {
 }
 
 const SEED_VERSION_KEY = 'i_doms_feed_plan_seed_v'
-const CURRENT_SEED_VERSION = '3'
+const CURRENT_SEED_VERSION = '4'
 
 function planSeedRow({
   id,
@@ -102,6 +102,7 @@ function planSeedRow({
   splitTo,
   remark,
   createdAt,
+  demandLinks,
 }) {
   const range = periodType === FEED_PLAN_PERIOD.CUSTOM ? [period.start, period.end] : undefined
   return {
@@ -126,6 +127,7 @@ function planSeedRow({
     createdAt,
     executedAt: '',
     executedBy: '',
+    demandLinks: Array.isArray(demandLinks) ? demandLinks : [],
   }
 }
 
@@ -151,11 +153,23 @@ function seedPlans() {
         period: month,
         workCenterId: 'wc-paint',
         targetQty: 1200,
-        source: FEED_PLAN_SOURCE.MPS,
-        sourceRef: 'MPS-2026-11',
+        source: FEED_PLAN_SOURCE.SALES_ORDER,
+        sourceRef: 'SO-PROC-POOL-002',
         splitTo: FEED_PLAN_SPLIT.NONE,
-        remark: '配漆车间本月面漆，尚未拆下级。',
+        remark: '销售需求合并演示：部分纳入 SO-PROC-POOL-002 面漆需求。',
         createdAt: '2026-11-18 09:00',
+        demandLinks: [
+          {
+            demandId: 'sd-proc-pool-2a',
+            salesOrderId: 'so-proc-pool-2',
+            salesOrderNo: 'SO-PROC-POOL-002',
+            salesLineId: 'line-proc-pool-2a',
+            productCode: 'FG-PAINT',
+            productName: '醇酸面漆',
+            qty: 1200,
+            at: '2026-11-20 10:00',
+          },
+        ],
       }),
     )
   }
@@ -249,14 +263,27 @@ function normalizePlanRow(row) {
 function mergeSeedPlans(list) {
   const next = (Array.isArray(list) ? list : []).map(normalizePlanRow)
   seedPlans().forEach((demo) => {
-    const sameIdentity = next.some((row) => row.id === demo.id || row.planNo === demo.planNo)
+    const idx = next.findIndex((row) => row.id === demo.id || row.planNo === demo.planNo)
+    if (idx >= 0) {
+      // 已有种子计划时仍回写销售需求关联，保证与需求池演示数据双向挂钩
+      if (demo.demandLinks?.length) {
+        next[idx] = {
+          ...next[idx],
+          demandLinks: demo.demandLinks,
+          source: demo.source,
+          sourceRef: demo.sourceRef,
+          remark: demo.remark || next[idx].remark,
+        }
+      }
+      return
+    }
     const sameSlot = next.some(
       (row) =>
         row.formulaId === demo.formulaId &&
         row.periodKey === demo.periodKey &&
         String(row.workCenterId || '') === String(demo.workCenterId || ''),
     )
-    if (sameIdentity || sameSlot) return
+    if (sameSlot) return
     if (demo.parentId && !next.some((row) => row.id === demo.parentId)) return
     next.push(demo)
   })
@@ -699,10 +726,84 @@ function newPlanId() {
   return `fp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 }
 
+/** 未开启计划在整棵子树上都没有未作废槽次时可删（含级联下级）。 */
+export function canDeleteFeedPlan(id) {
+  if (!id || !getFeedPlan(id)) return false
+  if (resolveFeedPlanStatus(id) !== FEED_PLAN_STATUS.OPEN) return false
+  const ids = [id, ...collectDescendantIds(id)]
+  return ids.every(
+    (planId) => listOrdersByFeedPlan(planId).filter((o) => o.status !== 'cancelled').length === 0,
+  )
+}
+
+/** 按权重把总量分到各项，末项吃掉尾差，保证合计等于 total。 */
+function allocateByWeights(total, weights) {
+  const n = weights.length
+  if (!n) return []
+  const sumW = weights.reduce((a, b) => a + (Number(b) || 0), 0)
+  if (!(sumW > 0)) return distributeTargetQty(total, n)
+  const rows = weights.map((w, index) => {
+    if (index === n - 1) return 0
+    return Math.floor(((Number(total) * (Number(w) || 0)) / sumW) * 1000) / 1000
+  })
+  const used = rows.slice(0, -1).reduce((a, b) => a + b, 0)
+  rows[n - 1] = Math.round((Number(total) - used) * 1000) / 1000
+  return rows
+}
+
+/**
+ * 主计划目标量变更后，按现有份额比例重分到直接下级，并递归到更深层。
+ * 下级原目标量全为 0 时退化为均分。
+ */
+function redistributeDescendantTargetQty(parentId, newTotal) {
+  const kids = childPlans(parentId)
+  if (!kids.length) return
+  const weights = kids.map((row) => Number(row.targetQty) || 0)
+  const qtys = allocateByWeights(newTotal, weights)
+  const yieldFallback = Number(getFeedPlan(parentId)?.theoreticalYield)
+  kids.forEach((child, index) => {
+    const qty = roundNumber(qtys[index], 3)
+    child.targetQty = qty
+    const yieldRate = Number(child.theoreticalYield) || yieldFallback
+    child.theoreticalYield = yieldRate
+    child.theoreticalOutput = theoreticalOutput(qty, yieldRate)
+    redistributeDescendantTargetQty(child.id, qty)
+  })
+}
+
+/** 把主计划的产品/配方/工作中心/来源同步到全部下级；目标量按比例重分（期间不覆盖）。 */
+function syncDescendantsIdentity(parent, { prevTargetQty } = {}) {
+  if (!parent?.id) return
+  const yieldRate = Number(parent.theoreticalYield)
+  collectDescendantIds(parent.id).forEach((childId) => {
+    const child = getFeedPlan(childId)
+    if (!child) return
+    child.formulaId = parent.formulaId
+    child.itemId = parent.itemId
+    child.workCenterId = parent.workCenterId || ''
+    child.source = parent.source
+    child.sourceRef = parent.sourceRef || ''
+    child.theoreticalYield = yieldRate
+    child.theoreticalOutput = theoreticalOutput(child.targetQty, yieldRate)
+    appendOperationLog(child, '随主计划同步', parent.planNo || parent.id)
+  })
+  const nextTargetQty = Number(parent.targetQty) || 0
+  const prev = prevTargetQty == null ? nextTargetQty : Number(prevTargetQty) || 0
+  if (Math.abs(nextTargetQty - prev) > 1e-9) {
+    redistributeDescendantTargetQty(parent.id, nextTargetQty)
+    appendOperationLog(parent, '同步下级目标量', `按比例重分 ${prev} → ${nextTargetQty}`)
+  }
+}
+
 export function saveFeedPlan(payload, id) {
-  if (id && resolveFeedPlanStatus(id) !== FEED_PLAN_STATUS.OPEN) {
+  // 空串视为新增；避免编辑时 id 未传到却走新建
+  const editId = id != null && String(id).trim() !== '' ? String(id).trim() : ''
+  if (editId && resolveFeedPlanStatus(editId) !== FEED_PLAN_STATUS.OPEN) {
     throw new Error('只有未开启的计划可以编辑')
   }
+  const existing = editId ? getFeedPlan(editId) : null
+  if (editId && !existing) throw new Error('计划不存在')
+
   const period = buildFeedPlanPeriod(payload.periodType, payload.date, payload.range)
   if (!period) throw new Error('请选择期间')
   const formula = getFormula(payload.formulaId)
@@ -712,7 +813,7 @@ export function saveFeedPlan(payload, id) {
   const workCenterId = String(payload.workCenterId || '').trim()
   const duplicated = feedPlanState.plans.find(
     (row) =>
-      row.id !== id &&
+      row.id !== editId &&
       row.formulaId === formula.id &&
       row.periodKey === period.periodKey &&
       String(row.workCenterId || '') === workCenterId,
@@ -728,14 +829,53 @@ export function saveFeedPlan(payload, id) {
   if (!Object.values(FEED_PLAN_SOURCE).includes(source)) {
     throw new Error('请选择计划来源')
   }
+
+  // 编辑时：有下级则不允许改期间类型/期间键，避免与子计划脱节
+  const hasChildren = editId ? childPlans(editId).length > 0 : false
+  if (editId && hasChildren) {
+    if (payload.periodType !== existing.periodType || period.periodKey !== existing.periodKey) {
+      throw new Error('已有下级计划时不能改期间，请先删除下级或只改产品/配方等信息')
+    }
+  }
+
+  // 子计划编辑时产品/配方/工作中心跟主计划走，不允许单独改
+  let parentId = payload.parentId || ''
+  if (editId && existing.parentId) {
+    parentId = existing.parentId
+    const parent = getFeedPlan(parentId)
+    if (parent) {
+      if (
+        formula.itemId !== parent.itemId ||
+        formula.id !== parent.formulaId ||
+        workCenterId !== String(parent.workCenterId || '')
+      ) {
+        throw new Error('子计划的产品、配方、工作中心须与主计划一致，请编辑主计划')
+      }
+    }
+  }
+
+  // 编辑时：主产品、计划编号不可改（主/子计划）
+  if (editId) {
+    if (formula.itemId !== existing.itemId) {
+      throw new Error('不能修改主产品')
+    }
+  }
+
   const draft = {
-    periodType: payload.periodType,
-    ...period,
+    periodType: hasChildren && existing ? existing.periodType : payload.periodType,
+    ...(hasChildren && existing
+      ? {
+          periodKey: existing.periodKey,
+          periodLabel: existing.periodLabel,
+          start: existing.start,
+          end: existing.end,
+        }
+      : period),
     formulaId: formula.id,
-    itemId: formula.itemId,
+    itemId: existing ? existing.itemId : formula.itemId,
     workCenterId,
     targetQty: roundNumber(targetQty, 3),
-    parentId: payload.parentId || '',
+    parentId,
     source,
     sourceRef: String(payload.sourceRef || '').trim(),
     splitTo: payload.splitTo || FEED_PLAN_SPLIT.NONE,
@@ -749,13 +889,14 @@ export function saveFeedPlan(payload, id) {
   assertParent(draft, draft.parentId)
 
   const customNo = String(payload.planNo || '').trim()
-  if (customNo) {
-    const clash = feedPlanState.plans.find((row) => row.id !== id && row.planNo === customNo)
+  // 仅新增允许指定/校验计划编号；编辑一律保留原编号
+  if (!editId && customNo) {
+    const clash = feedPlanState.plans.find((row) => row.planNo === customNo)
     if (clash) throw new Error('计划编号已存在')
   }
 
   let row
-  if (!id) {
+  if (!editId) {
     const parent = draft.parentId ? getFeedPlan(draft.parentId) : null
     let planNo
     let rootPlanNo
@@ -783,18 +924,18 @@ export function saveFeedPlan(payload, id) {
     appendOperationLog(row, '新增计划')
     feedPlanState.plans.unshift(row)
   } else {
-    row = getFeedPlan(id)
-    if (!row) throw new Error('计划不存在')
+    row = existing
+    const prevTargetQty = Number(existing.targetQty) || 0
     Object.assign(row, draft)
-    if (customNo) {
-      row.planNo = customNo
-      if (!row.parentId) row.rootPlanNo = customNo
-    }
+    // 计划编号保持原值，不随表单改写
     appendOperationLog(row, '编辑计划')
+    if (!row.parentId && hasChildren) {
+      syncDescendantsIdentity(row, { prevTargetQty })
+    }
   }
 
   const splitTo = draft.splitTo
-  if (!id && splitTo && splitTo !== FEED_PLAN_SPLIT.NONE) {
+  if (!editId && splitTo && splitTo !== FEED_PLAN_SPLIT.NONE) {
     // 新增时勾选的「跳过休息日」仅对拆日生效
     splitFeedPlan(row.id, splitTo, {
       replace: true,
@@ -1167,16 +1308,15 @@ export function listGeneratableFeedPlanOptions() {
 }
 
 export function deleteFeedPlan(id) {
-  const index = feedPlanState.plans.findIndex((row) => row.id === id)
-  if (index < 0) return { ok: false, message: '计划不存在' }
-  const linked = listOrdersByFeedPlan(id).filter((o) => o.status !== 'cancelled')
-  if (linked.length) {
+  const plan = getFeedPlan(id)
+  if (!plan) return { ok: false, message: '计划不存在' }
+  if (resolveFeedPlanStatus(id) !== FEED_PLAN_STATUS.OPEN) {
+    return { ok: false, message: '只有未开启的计划可以删除' }
+  }
+  if (!canDeleteFeedPlan(id)) {
     return { ok: false, message: '还有未作废的槽次，请先作废再删计划' }
   }
-  const children = childPlans(id)
-  if (children.length) {
-    return { ok: false, message: '请先删除下级计划' }
-  }
-  feedPlanState.plans.splice(index, 1)
-  return { ok: true }
+  const removeIds = new Set([id, ...collectDescendantIds(id)])
+  feedPlanState.plans = feedPlanState.plans.filter((row) => !removeIds.has(row.id))
+  return { ok: true, deleted: removeIds.size }
 }

@@ -51,6 +51,13 @@
                 >
                   申请发货
                 </a-button>
+                <a-button
+                  v-if="openDemandIds.length"
+                  size="small"
+                  @click="handleParticipateScheduling"
+                >
+                  参与排产
+                </a-button>
                 <a-button size="small" @click="handleChangeDeliveryMode">变更交付方式</a-button>
                 <a-button size="small" @click="handleGenerateContract">生成合同</a-button>
                 <a-button size="small" @click="handleComplete">完成</a-button>
@@ -77,6 +84,7 @@
               <a-tab-pane key="shipping" :tab="`发货信息 (${shippingTabCount})`" />
               <a-tab-pane key="inbound" :tab="`入库信息 (${inboundRows.length})`" />
               <a-tab-pane key="purchase" :tab="`采购 (${purchaseTabCount})`" />
+              <a-tab-pane key="demand-plan" :tab="`排产 (${demandPlanTabCount})`" />
               <a-tab-pane key="outsourcing" :tab="`外协 (${relations.outsourcingOrders.length})`" />
               <a-tab-pane key="attachments" :tab="`附件 (${relations.attachments.length})`" />
               <a-tab-pane
@@ -298,11 +306,11 @@
                       {{ line.deliveryMode || '整件' }}
                     </a-tag>
                   </template>
-                  <template v-else-if="column.key === 'stockFulfillmentMode'">
-                    {{ stockFulfillmentModeLabel(line.stockFulfillmentMode) }}
+                  <template v-else-if="column.key === 'inventoryQty'">
+                    {{ formatInventoryQtyCell(line) }}
                   </template>
-                  <template v-else-if="column.key === 'preferStockTakeQty'">
-                    {{ formatPreferStockTakeQty(line.preferStockTakeQty) }}
+                  <template v-else-if="column.key === 'packSpec'">
+                    {{ line.packSpecText || line.packSpecName || '不指定包装' }}
                   </template>
                   <template
                     v-else-if="column.key === 'stockTakeQty' || column.key === 'planProduceQty'"
@@ -312,6 +320,15 @@
                         ? '—'
                         : formatQty(line[column.dataIndex])
                     }}
+                  </template>
+                  <template v-else-if="column.key === 'planIncludeStatus'">
+                    <a-tag
+                      v-if="linePlanIncludeStatus(line)"
+                      :color="linePlanIncludeStatus(line).color"
+                    >
+                      {{ linePlanIncludeStatus(line).label }}
+                    </a-tag>
+                    <span v-else>—</span>
                   </template>
                   <template v-else-if="column.key === 'lineDiscountRate'">
                     {{ formatDiscountRatePercent(line.lineDiscountRate) }}
@@ -510,6 +527,72 @@
                   </template>
                   <template v-else>
                     {{ row[column.dataIndex] || '—' }}
+                  </template>
+                </template>
+              </a-table>
+            </DetailSectionCard>
+          </template>
+
+          <template v-else-if="activeTab === 'demand-plan'">
+            <DetailSectionCard title="销售需求池">
+              <a-table
+                :columns="demandPoolColumns"
+                :data-source="salesDemandRows"
+                row-key="id"
+                size="small"
+                bordered
+                :pagination="false"
+                :scroll="{ x: 900 }"
+                class="sub-table"
+                :locale="{ emptyText: '暂无流程型排产需求（审核后有配方缺口才入池）' }"
+              >
+                <template #bodyCell="{ column, record: row }">
+                  <template v-if="column.key === 'status'">
+                    <a-tag :color="demandStatusColor[row.status] || 'default'">
+                      {{ demandStatusLabel[row.status] || '—' }}
+                    </a-tag>
+                  </template>
+                  <template v-else-if="column.key === 'qty'">
+                    {{ formatQty(row.qty) }}
+                  </template>
+                  <template v-else-if="column.key === 'allocatedQty'">
+                    {{ formatQty(row.allocatedQty) }}
+                  </template>
+                  <template v-else-if="column.key === 'remainingQty'">
+                    {{ formatQty(row.remainingQty) }}
+                  </template>
+                  <template v-else>
+                    {{ row[column.dataIndex] ?? '—' }}
+                  </template>
+                </template>
+              </a-table>
+            </DetailSectionCard>
+            <DetailSectionCard title="关联生产计划">
+              <a-table
+                :columns="feedPlanLinkColumns"
+                :data-source="linkedFeedPlans"
+                row-key="id"
+                size="small"
+                bordered
+                :pagination="false"
+                :scroll="{ x: 900 }"
+                class="sub-table"
+                :locale="{ emptyText: '尚未合并到生产计划' }"
+              >
+                <template #bodyCell="{ column, record: row }">
+                  <template v-if="column.key === 'planNo'">
+                    <a class="link-code" @click.prevent="goFeedPlanDetail(row)">{{
+                      row.planNo || '—'
+                    }}</a>
+                  </template>
+                  <template v-else-if="column.key === 'linkedQty'">
+                    {{ formatQty(row.linkedQty) }}
+                  </template>
+                  <template v-else-if="column.key === 'targetQty'">
+                    {{ formatQty(row.targetQty) }}
+                  </template>
+                  <template v-else>
+                    {{ row[column.dataIndex] ?? '—' }}
                   </template>
                 </template>
               </a-table>
@@ -1245,6 +1328,16 @@ export default { name: 'SalesOrderDetailView' }
 <script setup>
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import { formatQty } from '@/utils/numberFormat'
+import {
+  DEMAND_STATUS_COLOR,
+  DEMAND_STATUS_LABEL,
+  getDemandStatusForSalesLine,
+  listDemandsBySalesOrder,
+  listFeedPlansForSalesOrder,
+  listOpenDemandIdsBySalesOrder,
+  salesDemandPoolState,
+} from '@/store/salesDemandPoolStore'
+import { feedPlanState } from '@/store/feedPlanStore'
 import { normalizeProcurementDocSource } from '@/constants/procurementDocSource'
 import { computed, onActivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -1319,7 +1412,7 @@ import {
   shouldShowLiveStockRemind,
   ensureStockTransferDemoMocksForOrder,
 } from '@/store/salesStockAllocationStore'
-import { stockFulfillmentModeLabel, formatPreferStockTakeQty } from '@/utils/salesStockFulfillment'
+import { formatInventoryQtyCell } from '@/utils/packSpec'
 import { buildEligibleDeliveryModeLines } from '@/utils/changeDeliveryMode'
 import {
   deliveryStatusColor,
@@ -1645,6 +1738,76 @@ const finalAmountExTaxTooltip =
 const purchaseTabCount = computed(
   () => relations.value.purchaseRequisitions.length + relations.value.purchaseOrders.length,
 )
+
+const demandStatusLabel = DEMAND_STATUS_LABEL
+const demandStatusColor = DEMAND_STATUS_COLOR
+
+const salesDemandRows = computed(() => {
+  void salesDemandPoolState.demands
+  if (!order.value?.id) return []
+  return listDemandsBySalesOrder(order.value.id)
+})
+
+const openDemandIds = computed(() => {
+  void salesDemandPoolState.demands
+  if (!order.value?.id) return []
+  return listOpenDemandIdsBySalesOrder(order.value.id)
+})
+
+const linePlanIncludeStatusMap = computed(() => {
+  void salesDemandPoolState.demands
+  const map = new Map()
+  if (!order.value?.id) return map
+  for (const line of order.value.lineItems || []) {
+    const st = getDemandStatusForSalesLine(order.value.id, line.id)
+    if (st) map.set(line.id, st)
+  }
+  return map
+})
+
+function linePlanIncludeStatus(line) {
+  return linePlanIncludeStatusMap.value.get(line?.id) || null
+}
+
+function handleParticipateScheduling() {
+  const ids = openDemandIds.value
+  if (!ids.length) {
+    message.warning('本单暂无待排流程需求')
+    return
+  }
+  const path = `/planning/sales-demand-pool?salesOrderId=${encodeURIComponent(order.value.id)}&demandIds=${encodeURIComponent(ids.join(','))}&merge=1`
+  openTab('/planning/sales-demand-pool', '销售需求池')
+  router.push(path)
+}
+
+const linkedFeedPlans = computed(() => {
+  void salesDemandPoolState.demands
+  void feedPlanState.plans
+  if (!order.value?.id) return []
+  return listFeedPlansForSalesOrder(order.value.id)
+})
+
+const demandPlanTabCount = computed(
+  () => salesDemandRows.value.length + linkedFeedPlans.value.length,
+)
+
+const demandPoolColumns = [
+  { title: '产品编码', dataIndex: 'productCode', key: 'productCode', width: 120 },
+  { title: '产品名称', dataIndex: 'productName', key: 'productName', width: 140 },
+  { title: '交期', dataIndex: 'deliveryDate', key: 'deliveryDate', width: 110 },
+  { title: '需求量', key: 'qty', width: 90, align: 'right' },
+  { title: '已纳入', key: 'allocatedQty', width: 90, align: 'right' },
+  { title: '待排', key: 'remainingQty', width: 90, align: 'right' },
+  { title: '状态', key: 'status', width: 100 },
+]
+
+const feedPlanLinkColumns = [
+  { title: '计划号', key: 'planNo', width: 140 },
+  { title: '计划名称', dataIndex: 'planName', key: 'planName', width: 160 },
+  { title: '期间', dataIndex: 'periodLabel', key: 'periodLabel', width: 140 },
+  { title: '本单纳入量', key: 'linkedQty', width: 110, align: 'right' },
+  { title: '目标投料', key: 'targetQty', width: 110, align: 'right' },
+]
 
 const bomChangedLines = computed(() =>
   (order.value?.lineItems || []).filter((line) => line.productId && lineBomVersionHint(line)),
@@ -2506,6 +2669,13 @@ function handleTerminate() {
 
 function handleBack() {
   router.push('/sales/orders')
+}
+
+function goFeedPlanDetail(row) {
+  if (!row?.id) return
+  const path = `/planning/production-plan/${row.id}`
+  openTab(path, row.planNo || '生产计划详情')
+  router.push(path)
 }
 
 function goPurchaseReq(id) {
