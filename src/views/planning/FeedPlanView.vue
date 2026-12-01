@@ -856,10 +856,11 @@ const productLocked = computed(() => Boolean(editingId.value))
 const planNoLocked = computed(() => Boolean(editingId.value))
 /** 子计划：配方、工作中心不可单独改 */
 const childIdentityLocked = computed(() => editingChild.value)
-/** 有下级的主计划、或子计划：期间锁定；无下级主计划未开启时可改期间 */
-const periodFieldsLocked = computed(
-  () => Boolean(editingId.value) && (editingChild.value || editingHasChildren.value),
-)
+/**
+ * 期间锁定：仅「已有下级」时不可改。
+ * 主计划无子计划时可改期间类型/期间；有子计划则锁死。
+ */
+const periodFieldsLocked = computed(() => Boolean(editingId.value) && editingHasChildren.value)
 
 function countDescendantPlans(planId) {
   return childPlans(planId).reduce((sum, row) => sum + 1 + countDescendantPlans(row.id), 0)

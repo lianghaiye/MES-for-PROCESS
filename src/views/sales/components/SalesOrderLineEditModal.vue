@@ -102,27 +102,15 @@
             <a-select
               :value="packSpecSelectValue"
               size="small"
-              placeholder="不指定包装"
+              placeholder="散装"
               :options="packSpecOptions"
               @change="onPackSpecChange"
             />
-            <div class="field-hint">不指定包装按库存单位；选定件装后按包装单位下单</div>
           </a-form-item>
         </a-col>
         <a-col :span="8">
           <a-form-item label="折合库存数量">
             <span class="readonly-text">{{ inventoryQtyText }}</span>
-          </a-form-item>
-        </a-col>
-        <a-col :span="8">
-          <a-form-item label="外部工号">
-            <a-input
-              v-model:value="draft.externalJobNo"
-              size="small"
-              allow-clear
-              placeholder="选填"
-              :maxlength="100"
-            />
           </a-form-item>
         </a-col>
         <a-col :span="8">
@@ -295,6 +283,17 @@
             />
           </a-form-item>
         </a-col>
+        <a-col :span="8">
+          <a-form-item label="外部工号">
+            <a-input
+              v-model:value="draft.externalJobNo"
+              size="small"
+              allow-clear
+              placeholder="选填"
+              :maxlength="100"
+            />
+          </a-form-item>
+        </a-col>
         <a-col :span="24">
           <a-form-item label="补充说明">
             <a-textarea v-model:value="draft.supplementDesc" :rows="2" placeholder="补充说明" />
@@ -372,6 +371,7 @@ import { isSpuLine, validateSalesLinesSkuResolved } from '@/utils/spuLineResolve
 import {
   SALES_PRICING_MODE,
   SALES_PRICING_MODE_OPTIONS,
+  applyProductContentPricingToLine,
   isContentPricing,
   toContentPercent,
 } from '@/utils/salesContentPricing'
@@ -779,9 +779,16 @@ function onDeliveryDateChange(date) {
 }
 
 function onPricingModeChange(mode) {
-  if (mode === SALES_PRICING_MODE.CONTENT && !(Number(draft.contentStep) > 0)) {
-    draft.contentStep = 0.1
+  draft.pricingMode = mode || SALES_PRICING_MODE.FLAT
+  if (draft.pricingMode === SALES_PRICING_MODE.CONTENT) {
+    applyProductContentPricingToLine(draft, lineMaster.value, { force: false })
+    if (!(Number(draft.contentStep) > 0)) draft.contentStep = 0.1
+    return
   }
+  draft.baseContent = null
+  draft.contentStep = null
+  draft.priceStepUp = null
+  draft.priceStepDown = null
 }
 
 function formatMoney(val) {

@@ -37,7 +37,7 @@ export const VARIANT_AXIS_SOURCE = {
   MATERIAL_GRADE: 'materialGrade',
 }
 
-/** 系统固定变体轴：规格型号、材质（不可删除） */
+/** 系统固定变体轴：仅规格型号（流程型不再锁定材质牌号） */
 export const DEFAULT_VARIANT_AXES = [
   {
     key: 'specModel',
@@ -48,21 +48,12 @@ export const DEFAULT_VARIANT_AXES = [
     source: VARIANT_AXIS_SOURCE.ENUM,
     enumValues: [],
   },
-  {
-    key: 'material',
-    label: '材质',
-    code: 'MATERIAL',
-    required: true,
-    locked: true,
-    source: VARIANT_AXIS_SOURCE.MATERIAL_GRADE,
-    enumValues: [],
-  },
 ]
 
-/** 产品族固定 SKU 编码规则：族编码-规格编码-材质编码 */
-export const PRODUCT_SKU_CODE_PATTERN = '{SPU_CODE}-{SPEC}-{MATERIAL}'
+/** 产品族默认 SKU 编码规则：族编码-规格编码（可再拼自定义轴编码） */
+export const PRODUCT_SKU_CODE_PATTERN = '{SPU_CODE}-{SPEC}'
 
-/** 合并系统固定轴：保证规格型号、材质始终存在且 locked */
+/** 合并系统固定轴：保证规格型号始终存在且 locked；历史「材质」轴降为可删自定义轴 */
 export function ensureLockedVariantAxes(axes = []) {
   const list = Array.isArray(axes) ? axes.map((a) => ({ ...a })) : []
   const byKey = new Map(list.map((a) => [a.key, a]))
@@ -85,6 +76,19 @@ export function ensureLockedVariantAxes(axes = []) {
   })
 
   const lockedKeys = new Set(DEFAULT_VARIANT_AXES.map((a) => a.key))
-  const rest = list.filter((a) => a.key && !lockedKeys.has(a.key))
+  const rest = list
+    .filter((a) => a.key && !lockedKeys.has(a.key))
+    .map((a) => {
+      // 原系统锁定的材质轴：保留数据但可删除、不再绑材质牌号库
+      if (a.key === 'material' || a.source === VARIANT_AXIS_SOURCE.MATERIAL_GRADE) {
+        return {
+          ...a,
+          locked: false,
+          required: false,
+          source: VARIANT_AXIS_SOURCE.ENUM,
+        }
+      }
+      return a
+    })
   return [...locked, ...rest]
 }

@@ -254,8 +254,6 @@
           <PackSpecTab
             v-model:pack-specs="form.packSpecs"
             :inventory-unit="form.inventoryUnit"
-            v-model:output-tax-rate="form.outputTaxRate"
-            v-model:input-tax-rate="form.inputTaxRate"
             :disabled="viewOnly"
           />
         </div>
@@ -303,30 +301,6 @@
                     style="width: 100%"
                     addon-after="%"
                   />
-                </a-form-item>
-              </a-col>
-              <a-col :span="8">
-                <a-form-item label="标准包装量">
-                  <a-input-group compact class="qty-with-unit">
-                    <a-input-number
-                      v-model:value="form.standardPackQty"
-                      size="small"
-                      :min="0"
-                      :precision="4"
-                      :disabled="viewOnly"
-                      placeholder="选填"
-                      class="qty-with-unit-input"
-                    />
-                    <a-select
-                      v-model:value="form.standardPackUnit"
-                      size="small"
-                      :options="unitOpts"
-                      :disabled="viewOnly"
-                      class="qty-with-unit-select"
-                      placeholder="单位"
-                      :get-popup-container="popupContainer"
-                    />
-                  </a-input-group>
                 </a-form-item>
               </a-col>
             </a-row>

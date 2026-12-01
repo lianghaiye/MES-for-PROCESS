@@ -10,7 +10,7 @@
   >
     <a-steps :current="step" size="small" style="margin-bottom: 16px">
       <a-step title="选择产品族" />
-      <a-step title="选择规格与材质" />
+      <a-step title="选择规格与变体" />
     </a-steps>
 
     <template v-if="step === 0">

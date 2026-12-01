@@ -82,6 +82,7 @@
           <a-tab-pane key="feed" tab="投料明细" />
           <a-tab-pane key="assay" :tab="`取样检验与放行 (${assayRows.length})`" />
           <a-tab-pane key="ebr" tab="批记录（EBR）" />
+          <a-tab-pane key="stepConfirm" :tab="`确认记录 (${stepConfirmLatestRows.length})`" />
           <a-tab-pane key="output" tab="产出与追溯" />
           <a-tab-pane key="route" tab="工艺路线" />
           <a-tab-pane key="log" :tab="`操作日志 (${operationLogs.length})`" />
@@ -694,6 +695,77 @@
                 <a-tag v-else-if="record.source === 'qc'" color="purple">过程检</a-tag>
                 <a-tag v-else color="default">手工</a-tag>
               </template>
+            </template>
+          </a-table>
+        </DetailSectionCard>
+      </div>
+
+      <div v-show="detailTab === 'stepConfirm'" class="batch-tab-pane">
+        <DetailSectionCard title="各步最新确认">
+          <p class="section-hint">
+            展示每步当前生效的确认内容；重新确认会覆盖本步最新值，历史仍保留在下方。
+          </p>
+          <a-table
+            :columns="stepConfirmLatestColumns"
+            :data-source="stepConfirmLatestRows"
+            :pagination="false"
+            size="small"
+            row-key="id"
+            :scroll="{ x: 1100 }"
+            :locale="{ emptyText: '还没有确认本步记录' }"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'round'">
+                <span>第 {{ record.round }} 次</span>
+                <a-tag v-if="record.reconfirm" color="processing" style="margin-left: 6px"
+                  >重新确认</a-tag
+                >
+              </template>
+              <template v-else-if="column.key === 'summary'">{{ record.summaryText }}</template>
+            </template>
+            <template #expandedRowRender="{ record }">
+              <a-table
+                :columns="stepConfirmFieldColumns"
+                :data-source="record.detailRows"
+                :pagination="false"
+                size="small"
+                row-key="key"
+                :locale="{ emptyText: '本次确认无字段明细' }"
+              />
+            </template>
+          </a-table>
+        </DetailSectionCard>
+
+        <DetailSectionCard title="确认历史">
+          <p class="section-hint">含被覆盖的旧确认；「最新」标记当前生效版本。</p>
+          <a-table
+            :columns="stepConfirmHistoryColumns"
+            :data-source="stepConfirmHistoryRows"
+            :pagination="
+              stepConfirmHistoryRows.length > 10 ? { pageSize: 10, size: 'small' } : false
+            "
+            size="small"
+            row-key="id"
+            :scroll="{ x: 1100 }"
+            :locale="{ emptyText: '还没有确认历史' }"
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'status'">
+                <a-tag v-if="!record.superseded" color="success">最新</a-tag>
+                <a-tag v-else color="default">已覆盖</a-tag>
+              </template>
+              <template v-else-if="column.key === 'round'">第 {{ record.round }} 次</template>
+              <template v-else-if="column.key === 'summary'">{{ record.summaryText }}</template>
+            </template>
+            <template #expandedRowRender="{ record }">
+              <a-table
+                :columns="stepConfirmFieldColumns"
+                :data-source="record.detailRows"
+                :pagination="false"
+                size="small"
+                row-key="key"
+                :locale="{ emptyText: '本次确认无字段明细' }"
+              />
             </template>
           </a-table>
         </DetailSectionCard>
@@ -2306,6 +2378,28 @@ const logColumns = [
   { title: '操作人', dataIndex: 'operator', width: 120 },
   { title: '说明', dataIndex: 'remark' },
 ]
+const stepConfirmLatestColumns = [
+  { title: '阶段', dataIndex: 'stepText', width: 140 },
+  { title: '确认次序', key: 'round', width: 140 },
+  { title: '确认人', dataIndex: 'operator', width: 110 },
+  { title: '确认时间', dataIndex: 'at', width: 170 },
+  { title: '执行设备', dataIndex: 'equipmentText', width: 140, ellipsis: true },
+  { title: '摘要', key: 'summary', ellipsis: true },
+]
+const stepConfirmHistoryColumns = [
+  { title: '状态', key: 'status', width: 88 },
+  { title: '阶段', dataIndex: 'stepText', width: 140 },
+  { title: '确认次序', key: 'round', width: 100 },
+  { title: '确认人', dataIndex: 'operator', width: 110 },
+  { title: '确认时间', dataIndex: 'at', width: 170 },
+  { title: '执行设备', dataIndex: 'equipmentText', width: 140, ellipsis: true },
+  { title: '摘要', key: 'summary', ellipsis: true },
+]
+const stepConfirmFieldColumns = [
+  { title: '类型', dataIndex: 'kindLabel', width: 88 },
+  { title: '项目', dataIndex: 'name', width: 180, ellipsis: true },
+  { title: '值', dataIndex: 'valueText' },
+]
 const balanceColumns = [
   { title: '序号', key: 'seq', width: 56, align: 'center' },
   { title: '产出类型', dataIndex: 'roleLabel', width: 100 },
@@ -3204,6 +3298,61 @@ const balanceRows = computed(() => {
     rows.push(build(null, [row], index))
   })
   return rows.map((row, index) => ({ ...row, seq: index + 1 }))
+})
+
+function mapStepConfirmLog(row) {
+  const stepText = `${row.stepNo || ''}${row.stepName ? ` ${row.stepName}` : ''}`.trim() || '—'
+  const paramBits = (row.params || []).map((p) => `${p.key}=${p.value}`)
+  const fieldBits = (row.fields || [])
+    .filter((f) => {
+      const code = String(f.code || '').toUpperCase()
+      return !['OP_OPERATOR', 'OP_OPERATED_AT'].includes(code)
+    })
+    .map((f) => `${f.name}=${f.value ?? '—'}`)
+  const summaryText = [...paramBits, ...fieldBits].join('；') || '—'
+  const detailRows = [
+    ...(row.params || []).map((p, i) => ({
+      key: `p-${row.id}-${i}`,
+      kindLabel: '参数',
+      name: p.key,
+      valueText: p.value == null || p.value === '' ? '—' : String(p.value),
+    })),
+    ...(row.fields || []).map((f, i) => ({
+      key: `f-${row.id}-${i}`,
+      kindLabel: f.valueSource === 'system' ? '系统' : '表单',
+      name: f.name || f.code || '—',
+      valueText: f.value == null || f.value === '' ? '—' : String(f.value),
+    })),
+  ]
+  return {
+    ...row,
+    id: row.id || `scl-${row.stepNo}-${row.round}-${row.at}`,
+    stepText,
+    operator: row.operator || '—',
+    at: row.at || '—',
+    equipmentText: row.equipmentText || '—',
+    summaryText,
+    detailRows,
+  }
+}
+
+/** 各步当前生效确认（未 superseded） */
+const stepConfirmLatestRows = computed(() => {
+  const logs = order.value?.stepConfirmLogs || []
+  return logs
+    .filter((row) => !row.superseded)
+    .slice()
+    .sort((a, b) => Number(a.stepNo) - Number(b.stepNo))
+    .map(mapStepConfirmLog)
+})
+
+/** 全部确认历史：时间倒序 */
+const stepConfirmHistoryRows = computed(() => {
+  const logs = order.value?.stepConfirmLogs || []
+  return logs
+    .slice()
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
+    .map(mapStepConfirmLog)
 })
 
 const ebrRows = computed(() => {

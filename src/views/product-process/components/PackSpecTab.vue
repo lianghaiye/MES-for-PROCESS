@@ -7,9 +7,9 @@
       </a-button>
     </div>
     <p class="section-desc">
-      每件含量折回库存单位{{
+      只维护装法与换算（每件含量折回库存单位{{
         inventoryUnit ? `（${inventoryUnit}）` : ''
-      }}。销售单价、采购单价按库存单位，后缀写成元/kg，不是按包装单位。销项税、进项税按产品维护，各包装规格共用。
+      }}）。销售/采购单价与计价方式在「销售」「采购」页维护，与散装或件装无关。
     </p>
     <a-table
       :columns="columns"
@@ -28,12 +28,6 @@
         </template>
         <template v-else-if="column.key === 'convert'">
           {{ formatPackSpecText(record, inventoryUnit) }}
-        </template>
-        <template v-else-if="column.key === 'salesPrice'">
-          {{ formatPackPrice(record.salesPrice, inventoryUnit) }}
-        </template>
-        <template v-else-if="column.key === 'purchasePrice'">
-          {{ formatPackPrice(record.purchasePrice, inventoryUnit) }}
         </template>
         <template v-else-if="column.key === 'status'">
           <a-tag :color="record.enabled === false ? 'default' : 'success'">
@@ -54,7 +48,7 @@
     <a-modal
       v-model:open="modalOpen"
       :title="editingId ? '编辑包装规格' : '新增包装规格'"
-      :width="720"
+      :width="520"
       :mask-closable="false"
       ok-text="确定"
       cancel-text="取消"
@@ -109,88 +103,6 @@
               />
             </a-form-item>
           </a-col>
-          <a-col :span="12">
-            <a-form-item label="销售单价">
-              <a-input-number
-                v-model:value="draft.salesPrice"
-                size="small"
-                :min="0"
-                :precision="2"
-                style="width: 100%"
-                placeholder="不含税，可空"
-                :addon-after="priceAddon"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="销项税">
-              <a-input-number
-                v-model:value="outputTaxRateModel"
-                size="small"
-                :min="0"
-                :max="100"
-                :precision="2"
-                :disabled="disabled"
-                style="width: 100%"
-                placeholder="各规格共用"
-                addon-after="%"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="销售含税">
-              <a-input-number
-                :value="inclTax(draft.salesPrice, outputTaxRate)"
-                size="small"
-                :precision="2"
-                disabled
-                style="width: 100%"
-                placeholder="自动计算"
-                :addon-after="priceAddon"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="采购单价">
-              <a-input-number
-                v-model:value="draft.purchasePrice"
-                size="small"
-                :min="0"
-                :precision="2"
-                style="width: 100%"
-                placeholder="不含税，可空"
-                :addon-after="priceAddon"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="进项税">
-              <a-input-number
-                v-model:value="inputTaxRateModel"
-                size="small"
-                :min="0"
-                :max="100"
-                :precision="2"
-                :disabled="disabled"
-                style="width: 100%"
-                placeholder="各规格共用"
-                addon-after="%"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="12">
-            <a-form-item label="采购含税">
-              <a-input-number
-                :value="inclTax(draft.purchasePrice, inputTaxRate)"
-                size="small"
-                :precision="2"
-                disabled
-                style="width: 100%"
-                placeholder="自动计算"
-                :addon-after="priceAddon"
-              />
-            </a-form-item>
-          </a-col>
           <a-col :span="24">
             <a-form-item label="备注" class="remark-item">
               <a-textarea v-model:value="draft.remark" size="small" :rows="2" :maxlength="100" />
@@ -205,48 +117,23 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { createEmptyPackSpec, formatPackPrice, formatPackSpecText } from '@/utils/packSpec'
+import { createEmptyPackSpec, formatPackSpecText } from '@/utils/packSpec'
 import { getAllEnabledUnitOptions, unitState } from '@/store/unitStore'
 
 const props = defineProps({
   packSpecs: { type: Array, default: () => [] },
   inventoryUnit: { type: String, default: '' },
-  outputTaxRate: { type: [Number, String], default: null },
-  inputTaxRate: { type: [Number, String], default: null },
   disabled: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['update:packSpecs', 'update:outputTaxRate', 'update:inputTaxRate'])
+const emit = defineEmits(['update:packSpecs'])
 
 const columns = [
   { title: '规格名称', key: 'name', dataIndex: 'name' },
-  { title: '换算', key: 'convert', width: 180 },
-  { title: '销售单价', key: 'salesPrice', width: 140, align: 'right' },
-  { title: '采购单价', key: 'purchasePrice', width: 140, align: 'right' },
+  { title: '换算', key: 'convert', width: 220 },
   { title: '状态', key: 'status', width: 88 },
   { title: '操作', key: 'actions', width: 120 },
 ]
-
-const priceAddon = computed(() => `元/${props.inventoryUnit || '库存单位'}`)
-
-const outputTaxRateModel = computed({
-  get: () =>
-    props.outputTaxRate == null || props.outputTaxRate === '' ? null : props.outputTaxRate,
-  set: (value) => emit('update:outputTaxRate', value),
-})
-
-const inputTaxRateModel = computed({
-  get: () => (props.inputTaxRate == null || props.inputTaxRate === '' ? null : props.inputTaxRate),
-  set: (value) => emit('update:inputTaxRate', value),
-})
-
-function inclTax(ex, rate) {
-  if (ex == null || ex === '' || rate == null || rate === '') return null
-  const n = Number(ex)
-  const tax = Number(rate)
-  if (!Number.isFinite(n) || !Number.isFinite(tax)) return null
-  return Number((n * (1 + tax / 100)).toFixed(2))
-}
 
 const modalOpen = ref(false)
 const editingId = ref('')

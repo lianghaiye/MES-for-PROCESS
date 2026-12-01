@@ -93,12 +93,6 @@
                 <template v-else-if="column.key === 'convert'">
                   {{ formatPackSpecText(row, record.inventoryUnit) }}
                 </template>
-                <template v-else-if="column.key === 'salesPrice'">
-                  {{ formatPackPrice(row.salesPrice, record.inventoryUnit) }}
-                </template>
-                <template v-else-if="column.key === 'purchasePrice'">
-                  {{ formatPackPrice(row.purchasePrice, record.inventoryUnit) }}
-                </template>
                 <template v-else-if="column.key === 'status'">
                   <a-tag :color="row.enabled === false ? 'default' : 'success'">
                     {{ row.enabled === false ? '停用' : '启用' }}
@@ -243,7 +237,8 @@ import {
   isPlanStrategyMts,
   formatStorageConditions,
 } from '@/mock/productInfoOptions'
-import { formatPackPrice, formatPackSpecText, normalizePackSpecs } from '@/utils/packSpec'
+import { formatPackSpecText, normalizePackSpecs } from '@/utils/packSpec'
+import { SALES_PRICING_MODE, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
 import { inboundQcOptions } from '@/mock/materialInfoOptions'
 import { hydratePurchaseSuppliers, calcPurchasePriceInclTax } from '@/utils/purchaseSuppliers'
 import {
@@ -435,8 +430,6 @@ const packSpecs = computed(() => {
 const packSpecColumns = [
   { title: '规格名称', key: 'name', dataIndex: 'name' },
   { title: '换算说明', key: 'convert' },
-  { title: '销售单价', key: 'salesPrice', width: 140, align: 'right' },
-  { title: '采购单价', key: 'purchasePrice', width: 140, align: 'right' },
   { title: '状态', key: 'status', width: 88 },
 ]
 
@@ -528,20 +521,61 @@ const salesFields = computed(() => {
   const rate = Number(r.outputTaxRate)
   const incl =
     Number.isFinite(ex) && Number.isFinite(rate) ? Number((ex * (1 + rate / 100)).toFixed(2)) : ex
-  const pack =
-    r.standardPackQty != null && r.standardPackQty !== ''
-      ? `${r.standardPackQty}${r.standardPackUnit ? ` ${r.standardPackUnit}` : ''}`
-      : ''
-  return [
-    { key: 'unitPrice', label: '标准单价(不含税)', value: displayMoney(r.unitPrice) },
-    { key: 'unitPriceInclTax', label: '标准单价(含税)', value: displayMoney(incl) },
+  const contentMode = r.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+  const modeLabel =
+    SALES_PRICING_MODE_OPTIONS.find((o) => o.value === r.defaultSalesPricingMode)?.label ||
+    '按档次一口价'
+  const unit = String(r.inventoryUnit || '').trim()
+  const moneySuffix = unit ? ` 元/${unit}` : ''
+  const fields = [
+    { key: 'pricingMode', label: '默认计价方式', value: modeLabel },
+    {
+      key: 'unitPrice',
+      label: contentMode ? '基准单价(不含税)' : '标准单价(不含税)',
+      value: displayMoney(r.unitPrice) === '—' ? '—' : `${displayMoney(r.unitPrice)}${moneySuffix}`,
+    },
+    {
+      key: 'unitPriceInclTax',
+      label: contentMode ? '基准单价(含税)' : '标准单价(含税)',
+      value: displayMoney(incl) === '—' ? '—' : `${displayMoney(incl)}${moneySuffix}`,
+    },
     {
       key: 'outputTaxRate',
       label: '销项税',
       value: r.outputTaxRate == null || r.outputTaxRate === '' ? '—' : `${r.outputTaxRate}%`,
     },
-    { key: 'standardPackQty', label: '标准包装量', value: display(pack) },
   ]
+  if (contentMode) {
+    fields.push(
+      {
+        key: 'salesBaseContent',
+        label: '基准含量(%)',
+        value:
+          r.salesBaseContent == null || r.salesBaseContent === ''
+            ? '—'
+            : String(r.salesBaseContent),
+      },
+      {
+        key: 'salesContentStep',
+        label: '档距(%)',
+        value:
+          r.salesContentStep == null || r.salesContentStep === ''
+            ? '—'
+            : String(r.salesContentStep),
+      },
+      {
+        key: 'salesPriceStepUp',
+        label: '每高一档加',
+        value: displayMoney(r.salesPriceStepUp),
+      },
+      {
+        key: 'salesPriceStepDown',
+        label: '每低一档减',
+        value: displayMoney(r.salesPriceStepDown),
+      },
+    )
+  }
+  return fields
 })
 
 const purchaseFields = computed(() => {

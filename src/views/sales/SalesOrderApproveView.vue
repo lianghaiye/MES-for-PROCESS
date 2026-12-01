@@ -55,7 +55,7 @@
                   {{ formatInventoryQtyCell(line) }}
                 </template>
                 <template v-else-if="column.key === 'packSpec'">
-                  {{ line.packSpecText || line.packSpecName || '不指定包装' }}
+                  {{ line.packSpecText || line.packSpecName || '散装' }}
                 </template>
                 <template v-else-if="column.key === 'stockTakeQty'">
                   {{ previewTakeQty(line) }}

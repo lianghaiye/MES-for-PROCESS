@@ -455,7 +455,7 @@
                   <a-select
                     :value="packSpecSelectValue(record)"
                     size="small"
-                    placeholder="不指定包装"
+                    placeholder="散装"
                     style="width: 100%"
                     :options="linePackOptions(record)"
                     @change="(val) => onPackSpecChange(record, val)"
@@ -628,7 +628,7 @@
               </template>
             </a-table>
             <div class="fulfillment-hint">
-              包装规格默认「不指定包装」时按库存单位下单；选定件装后销售数量按包装单位计，「折合库存数量」供履约与排产。有生效配方的流程型自制缺口进入销售需求池，由计划合并排产。
+              包装规格默认「散装」时按库存单位下单；选定件装后销售数量按包装单位计，「折合库存数量」供履约与排产。有生效配方的流程型自制缺口进入销售需求池，由计划合并排产。
             </div>
           </div>
         </div>
@@ -918,8 +918,10 @@ import { resolveSalesLinePrice } from '@/utils/customerPrice'
 import {
   SALES_PRICING_MODE,
   SALES_PRICING_MODE_OPTIONS,
+  applyProductContentPricingToLine,
   formatPricingRule,
   isContentPricing,
+  readProductSalesPricingDefaults,
 } from '@/utils/salesContentPricing'
 import {
   PACK_SPEC_NONE_LABEL,
@@ -1091,13 +1093,6 @@ const columnDefs = [
   { key: 'packSpec', title: '包装规格', width: 200 },
   { key: 'inventoryQty', title: '折合库存数量', width: 160 },
   { key: 'deliveryDate', title: '交货日期', width: 120 },
-  {
-    key: 'externalJobNo',
-    title: '外部工号',
-    dataIndex: 'externalJobNo',
-    width: 130,
-    ellipsis: true,
-  },
   { key: 'pricingRule', title: '计价方式', width: 220 },
   { key: 'unitPriceExTax', title: '单价（不含税）', width: 120 },
   { key: 'unitPriceInTax', title: '单价（含税）', width: 110 },
@@ -1106,6 +1101,13 @@ const columnDefs = [
   { key: 'totalPriceInTax', title: '总价（含税）', width: 100 },
   { key: 'lineDiscountPercent', title: '行折扣(%)', width: 90 },
   { key: 'lineDiscountAmount', title: '行优惠金额', width: 100 },
+  {
+    key: 'externalJobNo',
+    title: '外部工号',
+    dataIndex: 'externalJobNo',
+    width: 130,
+    ellipsis: true,
+  },
   { key: 'supplementDesc', title: '补充说明', width: 90 },
   { key: 'lineAttachment', title: '上传附件', width: 120 },
   { key: 'action', title: '操作', width: 150, fixed: 'right' },
@@ -2030,7 +2032,7 @@ function mapPickerToSalesLine(payload) {
   const bom = getOwnActiveBomForItem(bomItemType, payload.id)
   const master = resolveMasterRecord(payload)
   const inventoryUnit = payload.inventoryUnit || master?.inventoryUnit || 'kg'
-  // 默认「不指定包装」：单价按库存单位；指定包装后再折成包装单位价
+  // 默认「散装」：单价按库存单位；指定包装后再折成包装单位价
   const listPrice =
     resolveSalesListPrice(master, { packSpecId: '' }).price || Number(payload.unitPrice) || 0
   const customer = getCustomerByName(form.customerName)
@@ -2092,8 +2094,12 @@ function mapPickerToSalesLine(payload) {
     unitPriceInTax: 0,
     deliveryDate: headerDeliveryDateText(),
     stockFulfillmentMode: normalizeStockFulfillmentMode(),
+    pricingMode: readProductSalesPricingDefaults(master).pricingMode,
   })
   applyPackSpecToSalesLine(line, master, PACK_SPEC_NONE_VALUE)
+  if (line.pricingMode === SALES_PRICING_MODE.CONTENT) {
+    applyProductContentPricingToLine(line, master, { force: true })
+  }
   return line
 }
 
@@ -2203,8 +2209,8 @@ function onPackSpecChange(record, val) {
 function onLinePricingModeChange(record, mode) {
   record.pricingMode = mode || SALES_PRICING_MODE.FLAT
   if (record.pricingMode === SALES_PRICING_MODE.CONTENT) {
+    applyProductContentPricingToLine(record, lineMaster(record), { force: false })
     if (!(Number(record.contentStep) > 0)) record.contentStep = 0.1
-    openLineEdit(record)
     return
   }
   record.baseContent = null

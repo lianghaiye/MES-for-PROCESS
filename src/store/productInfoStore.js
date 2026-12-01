@@ -18,8 +18,8 @@ import {
 } from '@/utils/productStatus'
 
 const STORAGE_KEY = 'i_doms_product_info'
-/** v21：锂盐产出角色口径（卤水副产、洗渣水/母液回收等） */
-const DATA_VERSION = 24
+/** v26：包装规格不再维护销售/采购单价，取价统一走销售/采购页 */
+const DATA_VERSION = 26
 
 export { PRODUCT_STATUS, isProductActive, isProductArchived, normalizeProductStatus }
 let codeSeq = 20000

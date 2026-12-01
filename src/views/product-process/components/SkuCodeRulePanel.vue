@@ -3,7 +3,7 @@
     <div class="panel-line">
       <span class="panel-title">SKU 编码规则</span>
       <span class="panel-desc">{{
-        readonly ? '固定：族编码-规格-材质' : '由族编码与各属性编码按序拼接'
+        readonly ? '固定：族编码-规格（自定义属性编码按序追加）' : '由族编码与各属性编码按序拼接'
       }}</span>
       <span class="preview-inline">预览 {{ previewCode }}</span>
     </div>

@@ -1,8 +1,8 @@
 /** 产品自有包装规格：1 个包装单位 = N 个库存单位。散装不设固定含量。 */
 
-/** 销售明细「不指定包装」：按库存单位下单，不定件装（用哨兵值，避免 Select 把空串当未选） */
+/** 销售明细「散装」：按库存单位下单，不定件装（用哨兵值，避免 Select 把空串当未选） */
 export const PACK_SPEC_NONE_VALUE = '__pack_none__'
-export const PACK_SPEC_NONE_LABEL = '不指定包装'
+export const PACK_SPEC_NONE_LABEL = '散装'
 
 export function createEmptyPackSpec(partial = {}) {
   return {
@@ -13,24 +13,8 @@ export function createEmptyPackSpec(partial = {}) {
     isBulk: Boolean(partial.isBulk),
     isDefault: Boolean(partial.isDefault),
     enabled: partial.enabled !== false,
-    salesPrice: priceOrNull(partial.salesPrice),
-    purchasePrice: priceOrNull(partial.purchasePrice),
     remark: partial.remark || '',
   }
-}
-
-function priceOrNull(value) {
-  if (value == null || value === '') return null
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
-}
-
-/** 不含税单价，按库存单位。 */
-export function formatPackPrice(value, inventoryUnit) {
-  const n = priceOrNull(value)
-  if (n == null) return '—'
-  const unit = String(inventoryUnit || '').trim()
-  return unit ? `${n.toFixed(2)} 元/${unit}` : n.toFixed(2)
 }
 
 export function formatPackSpecText(row, inventoryUnit) {
@@ -153,7 +137,7 @@ export function formatInventoryQtyCell(line) {
   return main
 }
 
-/** 把包装选择同步到销售行：单位、折合库存、换算文案；可选回写销售单位口径单价 */
+/** 把包装选择同步到销售行：单位、折合库存、换算文案；可选按产品库存单价×件含量回写销售单位价 */
 export function applyPackSpecToSalesLine(line, master, packSpecId, options = {}) {
   const inventoryUnit = String(master?.inventoryUnit || line.inventoryUnit || '').trim() || 'kg'
   const id = normalizePackSpecId(packSpecId)
@@ -181,7 +165,7 @@ export function applyPackSpecToSalesLine(line, master, packSpecId, options = {})
   return line
 }
 
-/** 销售明细包装规格下拉（默认含「不指定包装」） */
+/** 销售明细包装规格下拉（默认含「散装」） */
 export function buildPackSpecSelectOptions(master, inventoryUnit) {
   const unit = String(inventoryUnit || master?.inventoryUnit || '').trim() || 'kg'
   const rows = listEnabledPackSpecs(master).filter((row) => !row.isBulk)
@@ -220,12 +204,6 @@ export function validatePackSpecs(list) {
       if (!Number.isFinite(qty) || qty <= 0) {
         return { ok: false, message: `「${name}」的每件含量须大于 0` }
       }
-    }
-    if (priceOrNull(row.salesPrice) != null && Number(row.salesPrice) < 0) {
-      return { ok: false, message: `「${name}」的销售单价不能小于 0` }
-    }
-    if (priceOrNull(row.purchasePrice) != null && Number(row.purchasePrice) < 0) {
-      return { ok: false, message: `「${name}」的采购单价不能小于 0` }
     }
     if (row.enabled !== false && row.isDefault) defaultCount += 1
   }

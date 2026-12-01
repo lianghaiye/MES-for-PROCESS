@@ -98,6 +98,8 @@ function hydrateFeedSteps(orders) {
       ...order,
       formActuals: Array.isArray(order.formActuals) ? order.formActuals : [],
       ebrEntries: Array.isArray(order.ebrEntries) ? order.ebrEntries : [],
+      // 确认本步流水：重新确认会覆盖「当前」实绩，历史仍保留在此
+      stepConfirmLogs: Array.isArray(order.stepConfirmLogs) ? order.stepConfirmLogs : [],
       stepQcMap: order.stepQcMap && typeof order.stepQcMap === 'object' ? order.stepQcMap : {},
       outputQcRecords,
       theoreticalFeeds: (order.theoreticalFeeds || []).map((line) => {
@@ -1593,12 +1595,13 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
   order.ebrEntries = (order.ebrEntries || []).filter(
     (row) => !(Number(row.stepNo) === Number(step.stepNo) && !row.source),
   )
-  order.ebrEntries.push({
+  const confirmSnapshot = {
     stepNo: step.stepNo,
     stepName: step.name || '',
     templateId: formTemplate?.templateId || '',
     templateName: formTemplate?.templateName || '',
     equipmentText: step.equipmentName || '',
+    equipmentId: step.equipmentId || '',
     params: paramRows.map((row) => ({ key: row.key, value: row.value })),
     fields: resolvedFormRows.map((row) => ({
       code: row.fieldCode,
@@ -1608,12 +1611,37 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
     })),
     operator: recordOperator,
     at: recordAt,
+  }
+  order.ebrEntries.push({
+    ...confirmSnapshot,
+  })
+
+  // 确认流水：本步旧「最新」改为历史，再追加本次为最新（重新确认可追溯）
+  if (!Array.isArray(order.stepConfirmLogs)) order.stepConfirmLogs = []
+  const prevLatest = order.stepConfirmLogs.filter(
+    (row) => Number(row.stepNo) === Number(step.stepNo) && !row.superseded,
+  )
+  prevLatest.forEach((row) => {
+    row.superseded = true
+  })
+  const round =
+    order.stepConfirmLogs.filter((row) => Number(row.stepNo) === Number(step.stepNo)).length + 1
+  order.stepConfirmLogs.push({
+    id: `scl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    ...confirmSnapshot,
+    round,
+    superseded: false,
+    reconfirm: round > 1,
   })
 
   if (!order.confirmedSteps.includes(step.stepNo)) order.confirmedSteps.push(step.stepNo)
   // 旧批次无快照时，确认后补上，便于详情回看
   if (!step.formTemplate && formTemplate) step.formTemplate = formTemplate
-  appendOperationLog(order, '确认工序', step.name || String(step.stepNo))
+  appendOperationLog(
+    order,
+    round > 1 ? '重新确认工序' : '确认工序',
+    `${step.name || step.stepNo}（第 ${round} 次）`,
+  )
   tryAutoCompleteOrder(order.id, { log: true })
   return order
 }

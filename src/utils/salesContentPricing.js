@@ -14,6 +14,61 @@ export function isContentPricing(line) {
   return line?.pricingMode === SALES_PRICING_MODE.CONTENT
 }
 
+/** 从产品主数据读取默认销售计价（含量规则一次维护，下单带出） */
+export function readProductSalesPricingDefaults(master) {
+  if (!master) {
+    return {
+      pricingMode: SALES_PRICING_MODE.FLAT,
+      baseContent: null,
+      contentStep: null,
+      priceStepUp: null,
+      priceStepDown: null,
+    }
+  }
+  const mode =
+    master.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      ? SALES_PRICING_MODE.CONTENT
+      : SALES_PRICING_MODE.FLAT
+  return {
+    pricingMode: mode,
+    baseContent: toContentPercent(master.salesBaseContent),
+    contentStep: Number(master.salesContentStep) > 0 ? Number(master.salesContentStep) : null,
+    priceStepUp:
+      master.salesPriceStepUp == null || master.salesPriceStepUp === ''
+        ? null
+        : Number(master.salesPriceStepUp),
+    priceStepDown:
+      master.salesPriceStepDown == null || master.salesPriceStepDown === ''
+        ? null
+        : Number(master.salesPriceStepDown),
+  }
+}
+
+/**
+ * 把产品默认含量规则落到销售行。
+ * @param {{ force?: boolean }} options force=true 时覆盖行上已有规则（切换计价方式时用）
+ */
+export function applyProductContentPricingToLine(line, master, options = {}) {
+  if (!line) return line
+  const defaults = readProductSalesPricingDefaults(master)
+  const force = Boolean(options.force)
+  if (line.pricingMode !== SALES_PRICING_MODE.CONTENT) return line
+
+  if (force || toContentPercent(line.baseContent) == null) {
+    line.baseContent = defaults.baseContent
+  }
+  if (force || !(Number(line.contentStep) > 0)) {
+    line.contentStep = defaults.contentStep > 0 ? defaults.contentStep : 0.1
+  }
+  if (force || line.priceStepUp == null || line.priceStepUp === '') {
+    line.priceStepUp = defaults.priceStepUp == null ? 0 : defaults.priceStepUp
+  }
+  if (force || line.priceStepDown == null || line.priceStepDown === '') {
+    line.priceStepDown = defaults.priceStepDown == null ? 0 : defaults.priceStepDown
+  }
+  return line
+}
+
 /** 批次含量可能是 0.986，订单上写的是 98.6。大于 1 视为已经是百分数。 */
 export function toContentPercent(value) {
   const n = Number(value)

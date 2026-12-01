@@ -51,13 +51,6 @@ export const salesOrderDetailLineColumns = [
     width: 100,
   },
   { key: 'deliveryDate', title: '交货日期', dataIndex: 'deliveryDate', width: 110 },
-  {
-    key: 'externalJobNo',
-    title: '外部工号',
-    dataIndex: 'externalJobNo',
-    width: 120,
-    ellipsis: true,
-  },
   { key: 'pricingRule', title: '计价方式', width: 220, ellipsis: true },
   {
     key: 'unitPriceExTax',
@@ -101,6 +94,13 @@ export const salesOrderDetailLineColumns = [
     dataIndex: 'lineDiscountAmount',
     width: 100,
     align: 'right',
+  },
+  {
+    key: 'externalJobNo',
+    title: '外部工号',
+    dataIndex: 'externalJobNo',
+    width: 120,
+    ellipsis: true,
   },
   {
     key: 'supplementDesc',

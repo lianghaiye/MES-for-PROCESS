@@ -73,10 +73,10 @@ function createLineItem(partial = {}) {
     contentStep: null,
     priceStepUp: null,
     priceStepDown: null,
-    /** 包装规格：空=不指定包装；指定后销售数量按包装单位，inventoryQty 为折合库存 */
+    /** 包装规格：空=散装；指定后销售数量按包装单位，inventoryQty 为折合库存 */
     packSpecId: '',
-    packSpecName: '不指定包装',
-    packSpecText: '不指定包装',
+    packSpecName: '散装',
+    packSpecText: '散装',
     packConvertText: '—',
     packContentQty: null,
     inventoryUnit: '',

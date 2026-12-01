@@ -388,8 +388,6 @@
               <PackSpecTab
                 v-model:pack-specs="form.packSpecs"
                 :inventory-unit="form.inventoryUnit"
-                v-model:output-tax-rate="form.outputTaxRate"
-                v-model:input-tax-rate="form.inputTaxRate"
                 :disabled="viewOnly"
               />
             </div>
@@ -468,26 +466,26 @@
               <a-form layout="inline" class="horizontal-form">
                 <a-row :gutter="[12, 12]" style="width: 100%">
                   <a-col :span="6">
-                    <a-form-item label="标准单价(不含税)" class="label-wide">
-                      <a-input-number
-                        v-model:value="form.unitPrice"
+                    <a-form-item label="默认计价方式">
+                      <a-select
+                        v-model:value="form.defaultSalesPricingMode"
                         size="small"
-                        :min="0"
-                        :precision="2"
-                        placeholder="请输入标准单价(不含税)"
+                        :options="salesPricingModeOpts"
+                        :disabled="viewOnly"
                         style="width: 100%"
                       />
                     </a-form-item>
                   </a-col>
                   <a-col :span="6">
-                    <a-form-item label="标准单价(含税)" class="label-wide">
+                    <a-form-item :label="salesUnitPriceLabel" class="label-wide">
                       <a-input-number
-                        :value="unitPriceInclTax"
+                        v-model:value="form.unitPrice"
                         size="small"
+                        :min="0"
                         :precision="2"
-                        disabled
-                        placeholder="自动计算"
+                        :placeholder="salesUnitPricePlaceholder"
                         style="width: 100%"
+                        :addon-after="salesPriceAddon"
                       />
                     </a-form-item>
                   </a-col>
@@ -506,29 +504,78 @@
                     </a-form-item>
                   </a-col>
                   <a-col :span="6">
-                    <a-form-item label="标准包装量">
-                      <a-input-group compact class="qty-with-unit">
+                    <a-form-item :label="salesUnitPriceInclLabel" class="label-wide">
+                      <a-input-number
+                        :value="unitPriceInclTax"
+                        size="small"
+                        :precision="2"
+                        disabled
+                        placeholder="自动计算"
+                        style="width: 100%"
+                        :addon-after="salesPriceAddon"
+                      />
+                    </a-form-item>
+                  </a-col>
+                  <template v-if="form.defaultSalesPricingMode === 'content'">
+                    <a-col :span="6">
+                      <a-form-item label="基准含量(%)">
                         <a-input-number
-                          v-model:value="form.standardPackQty"
+                          v-model:value="form.salesBaseContent"
+                          size="small"
+                          :min="0"
+                          :max="100"
+                          :precision="4"
+                          :disabled="viewOnly"
+                          placeholder="如 98.5"
+                          style="width: 100%"
+                        />
+                      </a-form-item>
+                    </a-col>
+                    <a-col :span="6">
+                      <a-form-item label="档距(%)">
+                        <a-input-number
+                          v-model:value="form.salesContentStep"
                           size="small"
                           :min="0"
                           :precision="4"
                           :disabled="viewOnly"
-                          placeholder="选填"
-                          class="qty-with-unit-input"
+                          placeholder="如 0.1"
+                          style="width: 100%"
                         />
-                        <a-select
-                          v-model:value="form.standardPackUnit"
+                      </a-form-item>
+                    </a-col>
+                    <a-col :span="6">
+                      <a-form-item label="每高一档加">
+                        <a-input-number
+                          v-model:value="form.salesPriceStepUp"
                           size="small"
-                          :options="unitOpts"
+                          :min="0"
+                          :precision="4"
                           :disabled="viewOnly"
-                          class="qty-with-unit-select"
-                          placeholder="单位"
-                          :get-popup-container="popupContainer"
+                          placeholder="不含税"
+                          style="width: 100%"
                         />
-                      </a-input-group>
-                    </a-form-item>
-                  </a-col>
+                      </a-form-item>
+                    </a-col>
+                    <a-col :span="6">
+                      <a-form-item label="每低一档减">
+                        <a-input-number
+                          v-model:value="form.salesPriceStepDown"
+                          size="small"
+                          :min="0"
+                          :precision="4"
+                          :disabled="viewOnly"
+                          placeholder="不含税"
+                          style="width: 100%"
+                        />
+                      </a-form-item>
+                    </a-col>
+                    <a-col :span="24">
+                      <div class="field-hint">
+                        计价方式与基准价按产品维护，与散装/件装无关；下单自动带出。订单按基准估算，发货用批次实测含量结算。
+                      </div>
+                    </a-col>
+                  </template>
                 </a-row>
               </a-form>
             </div>
@@ -1161,6 +1208,7 @@ import { addSpu, updateSpu, generateSpuCode } from '@/store/spuStore'
 import { batchGenerateSkus, listSkusForSpu } from '@/utils/spuSkuSave'
 import { matrixRowsToSkuCombos } from '@/utils/spuMatrix'
 import { hydrateMaterialAxisFromSkus } from '@/utils/spuVariant'
+import { SALES_PRICING_MODE, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
 import {
   PRODUCT_SKU_CODE_PATTERN,
   SPU_BOM_STRATEGY,
@@ -1214,6 +1262,7 @@ const bomStrategyOpts = Object.entries(SPU_BOM_STRATEGY_LABELS).map(([value, lab
   value,
   label,
 }))
+const salesPricingModeOpts = SALES_PRICING_MODE_OPTIONS
 
 const bomStrategyHelp = computed(
   () =>
@@ -1278,6 +1327,23 @@ const unitPriceInclTax = computed(() => {
   return Number((ex * (1 + r / 100)).toFixed(2))
 })
 
+const isContentSalesPricing = computed(
+  () => form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT,
+)
+const salesUnitPriceLabel = computed(() =>
+  isContentSalesPricing.value ? '基准单价(不含税)' : '标准单价(不含税)',
+)
+const salesUnitPriceInclLabel = computed(() =>
+  isContentSalesPricing.value ? '基准单价(含税)' : '标准单价(含税)',
+)
+const salesUnitPricePlaceholder = computed(() =>
+  isContentSalesPricing.value ? '基准含量下的不含税单价' : '请输入标准单价(不含税)',
+)
+const salesPriceAddon = computed(() => {
+  const unit = String(form.inventoryUnit || '').trim()
+  return unit ? `元/${unit}` : '元/库存单位'
+})
+
 function formatMoney(val) {
   if (val == null || val === '') return '—'
   const n = Number(val)
@@ -1317,10 +1383,6 @@ function applyPurchaseSupplierSync() {
     createEmptyPurchaseSupplier(r),
   )
   form.production.purchaseControlStrategy = form.purchaseControlStrategy
-}
-
-function popupContainer(trigger) {
-  return trigger?.parentNode || document.body
 }
 
 /** 产品族已落库后，才允许维护族模板 BOM（需关联 spuId） */
@@ -1547,6 +1609,11 @@ const form = reactive({
   stockUnit: undefined,
   uomRelation: '',
   unitPrice: undefined,
+  defaultSalesPricingMode: SALES_PRICING_MODE.FLAT,
+  salesBaseContent: undefined,
+  salesContentStep: undefined,
+  salesPriceStepUp: undefined,
+  salesPriceStepDown: undefined,
   purchaseUnitPrice: undefined,
   purchaseSuppliers: [],
   purchaseControlStrategy: PURCHASE_CONTROL_STRATEGY.RECEIVED_QTY,
@@ -1847,6 +1914,11 @@ function resetForm() {
   form.stockUnit = undefined
   form.uomRelation = ''
   form.unitPrice = undefined
+  form.defaultSalesPricingMode = SALES_PRICING_MODE.FLAT
+  form.salesBaseContent = undefined
+  form.salesContentStep = undefined
+  form.salesPriceStepUp = undefined
+  form.salesPriceStepDown = undefined
   form.purchaseUnitPrice = undefined
   form.purchaseSuppliers = []
   form.purchaseControlStrategy = PURCHASE_CONTROL_STRATEGY.RECEIVED_QTY
@@ -1929,6 +2001,14 @@ function loadEditRecord(record) {
   onUnitManageFlatChange(applyUnitManageToFlat(form.inventoryUnit, form.auxUnits))
   form.uomRelation = source.uomRelation || form.uomRelation || ''
   form.unitPrice = source.unitPrice
+  form.defaultSalesPricingMode =
+    source.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      ? SALES_PRICING_MODE.CONTENT
+      : SALES_PRICING_MODE.FLAT
+  form.salesBaseContent = source.salesBaseContent
+  form.salesContentStep = source.salesContentStep
+  form.salesPriceStepUp = source.salesPriceStepUp
+  form.salesPriceStepDown = source.salesPriceStepDown
   form.purchaseUnitPrice = source.purchaseUnitPrice
   form.packContentQty = source.packContentQty ?? source.packageContent ?? source.minOrderQty
   form.packContentUnit =
@@ -2408,6 +2488,26 @@ function buildProductPayload() {
     standardSpec: form.standardSpec || '',
     techParams: form.techParams?.trim() || '',
     unitPrice: form.unitPrice ?? 0,
+    defaultSalesPricingMode:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? SALES_PRICING_MODE.CONTENT
+        : SALES_PRICING_MODE.FLAT,
+    salesBaseContent:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesBaseContent ?? null)
+        : null,
+    salesContentStep:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesContentStep ?? null)
+        : null,
+    salesPriceStepUp:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesPriceStepUp ?? null)
+        : null,
+    salesPriceStepDown:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesPriceStepDown ?? null)
+        : null,
     purchaseUnitPrice: form.purchaseUnitPrice ?? 0,
     purchaseSuppliers: Array.isArray(form.purchaseSuppliers)
       ? form.purchaseSuppliers.map((r) => createEmptyPurchaseSupplier(r))
@@ -2506,6 +2606,26 @@ function buildMaterialPayload() {
             : 'per_piece_length')
       : '',
     unitPrice: form.unitPrice ?? 0,
+    defaultSalesPricingMode:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? SALES_PRICING_MODE.CONTENT
+        : SALES_PRICING_MODE.FLAT,
+    salesBaseContent:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesBaseContent ?? null)
+        : null,
+    salesContentStep:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesContentStep ?? null)
+        : null,
+    salesPriceStepUp:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesPriceStepUp ?? null)
+        : null,
+    salesPriceStepDown:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? (form.salesPriceStepDown ?? null)
+        : null,
     purchaseUnitPrice: form.purchaseUnitPrice ?? 0,
     purchaseSuppliers: Array.isArray(form.purchaseSuppliers)
       ? form.purchaseSuppliers.map((r) => createEmptyPurchaseSupplier(r))

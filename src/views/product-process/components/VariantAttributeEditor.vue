@@ -4,8 +4,7 @@
       <div class="section-head-text">
         <span class="section-title">属性与值域</span>
         <span v-if="!enumOnly" class="section-sub"
-          >规格型号、材质为系统预设；材质默认展示牌号库全部项，可删除本产品不适用的材质以减少
-          SKU</span
+          >规格型号为系统预设；可按需添加自定义属性（枚举值域）生成变体 SKU</span
         >
       </div>
       <a-button size="small" type="dashed" :disabled="disabled" @click="addAxis">
@@ -48,13 +47,6 @@
             :disabled="disabled || isLockedAxis(axis)"
             @change="onSourceChange(axis)"
           />
-          <a
-            v-if="!enumOnly && axis.source === VARIANT_AXIS_SOURCE.MATERIAL_GRADE"
-            class="grade-link"
-            @click.prevent="openMaterialGrades"
-          >
-            材质管理
-          </a>
         </div>
         <a-button
           v-if="!isLockedAxis(axis) || enumOnly"
@@ -102,36 +94,6 @@
           + 值
         </a-button>
       </div>
-      <div v-else-if="axis.source === VARIANT_AXIS_SOURCE.MATERIAL_GRADE" class="axis-values grade">
-        <a-tag
-          v-for="(val, valIndex) in axis.enumValues"
-          :key="`${axis.key}-mg-${val.materialGradeId || val.code || valIndex}`"
-          closable
-          color="cyan"
-          class="grade-tag"
-          :title="gradeTagTitle(val)"
-          @close.prevent="removeEnumValue(axis, valIndex)"
-        >
-          <span class="grade-tag-name">{{ val.name }}</span>
-          <span v-if="val.code" class="grade-tag-code">{{ val.code }}</span>
-        </a-tag>
-        <a-select
-          v-if="availableMaterialGradeOpts(axis).length"
-          size="small"
-          class="grade-select"
-          show-search
-          allow-clear
-          placeholder="补选材质牌号"
-          :disabled="disabled"
-          :options="availableMaterialGradeOpts(axis)"
-          :filter-option="filterGradeOption"
-          :value="undefined"
-          @select="(id) => addMaterialGradeValue(axis, id)"
-        />
-        <span v-if="!axis.enumValues?.length" class="enum-hint"
-          >已清空本族材质；可从右侧补选或去材质管理维护</span
-        >
-      </div>
     </div>
 
     <SkuCodeRulePanel
@@ -150,7 +112,6 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue'
 import {
   DEFAULT_VARIANT_AXES,
@@ -159,9 +120,7 @@ import {
   ensureLockedVariantAxes,
 } from '@/constants/spu'
 import { defaultSkuCodePattern } from '@/utils/variantAxisTemplate'
-import { materialGradeToAxisValue, normalizeAxisEnumValues } from '@/utils/spuVariant'
-import { materialGradeState, getMaterialGradeById } from '@/store/materialGradeStore'
-import { useTabs } from '@/composables/useTabs'
+import { normalizeAxisEnumValues } from '@/utils/spuVariant'
 import SkuCodeRulePanel from './SkuCodeRulePanel.vue'
 
 const props = defineProps({
@@ -169,28 +128,20 @@ const props = defineProps({
   skuCodePattern: { type: String, default: '' },
   spuCode: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
-  /** 仅枚举值域（包装管理：不强制规格/材质锁定） */
+  /** 仅枚举值域（包装管理：不强制规格锁定） */
   enumOnly: { type: Boolean, default: false },
   showSkuCodeRule: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['update:variantAxes', 'update:skuCodePattern'])
 
-const router = useRouter()
-const { openTab } = useTabs()
-
 const localAxes = ref([])
 const skuCodePatternLocal = ref('')
 const addingEnumKey = ref('')
 const enumDraft = ref('')
 const enumInputRef = ref()
-/** 记录用户已显式编辑过材质值域的轴，避免再次被全库默认值覆盖 */
-const materialTouchedKeys = ref(new Set())
 
-const sourceOpts = [
-  { label: '枚举值域', value: VARIANT_AXIS_SOURCE.ENUM },
-  { label: '材质牌号', value: VARIANT_AXIS_SOURCE.MATERIAL_GRADE },
-]
+const sourceOpts = [{ label: '枚举值域', value: VARIANT_AXIS_SOURCE.ENUM }]
 
 const lockedKeys = new Set(DEFAULT_VARIANT_AXES.map((a) => a.key))
 
@@ -203,47 +154,24 @@ function isLockedAxis(axis) {
   return Boolean(axis?.locked) || lockedKeys.has(axis?.key)
 }
 
-function allMaterialGradeValues() {
-  void materialGradeState.items
-  return materialGradeState.items.map((g) => materialGradeToAxisValue(g)).filter((v) => v?.name)
-}
-
-function seedMaterialAxisDefaults(axes, { forceEmitKeys = false } = {}) {
-  let changed = false
-  const next = (axes || []).map((axis) => {
-    if (axis.source !== VARIANT_AXIS_SOURCE.MATERIAL_GRADE) return axis
-    const touched = materialTouchedKeys.value.has(axis.key)
-    if (axis.enumValues?.length || (touched && !forceEmitKeys)) return axis
-    changed = true
-    return { ...axis, enumValues: allMaterialGradeValues() }
-  })
-  return { axes: next, changed }
-}
-
 watch(
-  () => [props.variantAxes, props.skuCodePattern, materialGradeState.items.length],
+  () => [props.variantAxes, props.skuCodePattern],
   () => {
     const mapped = (props.variantAxes || []).map((axis, index) => ({
       ...axis,
       key: axis.key || `axis-${index}`,
-      source: props.enumOnly ? VARIANT_AXIS_SOURCE.ENUM : axis.source || VARIANT_AXIS_SOURCE.ENUM,
+      source: VARIANT_AXIS_SOURCE.ENUM,
       enumValues: normalizeAxisEnumValues(axis.enumValues),
     }))
-    let axes = props.enumOnly ? mapped : ensureLockedVariantAxes(mapped)
     if (!props.enumOnly) {
-      const seeded = seedMaterialAxisDefaults(axes)
-      axes = seeded.axes
-      localAxes.value = axes
+      localAxes.value = ensureLockedVariantAxes(mapped)
       skuCodePatternLocal.value = PRODUCT_SKU_CODE_PATTERN
-      if (seeded.changed) {
-        nextTick(() => emitAxes())
+      if (props.skuCodePattern !== PRODUCT_SKU_CODE_PATTERN) {
+        emit('update:skuCodePattern', PRODUCT_SKU_CODE_PATTERN)
       }
     } else {
-      localAxes.value = axes
+      localAxes.value = mapped
       skuCodePatternLocal.value = props.skuCodePattern || defaultSkuCodePattern(localAxes.value)
-    }
-    if (!props.enumOnly && props.skuCodePattern !== PRODUCT_SKU_CODE_PATTERN) {
-      emit('update:skuCodePattern', PRODUCT_SKU_CODE_PATTERN)
     }
   },
   { immediate: true, deep: true },
@@ -308,15 +236,8 @@ function removeAxis(index) {
 }
 
 function onSourceChange(axis) {
-  if (axis.source === VARIANT_AXIS_SOURCE.ENUM && !axis.enumValues?.length) {
-    axis.enumValues = []
-  }
-  if (axis.source === VARIANT_AXIS_SOURCE.MATERIAL_GRADE) {
-    materialTouchedKeys.value.delete(axis.key)
-    if (!axis.enumValues?.length) {
-      axis.enumValues = allMaterialGradeValues()
-    }
-  }
+  axis.source = VARIANT_AXIS_SOURCE.ENUM
+  if (!axis.enumValues?.length) axis.enumValues = []
   emitAxes()
 }
 
@@ -338,58 +259,8 @@ function confirmEnumValue(axis) {
 
 function removeEnumValue(axis, index) {
   if (props.disabled) return
-  if (axis.source === VARIANT_AXIS_SOURCE.MATERIAL_GRADE) {
-    materialTouchedKeys.value = new Set([...materialTouchedKeys.value, axis.key])
-  }
   axis.enumValues.splice(index, 1)
   emitAxes()
-}
-
-function availableMaterialGradeOpts(axis) {
-  void materialGradeState.items
-  const selectedIds = new Set(
-    (axis.enumValues || []).map((v) => String(v.materialGradeId || '')).filter(Boolean),
-  )
-  const selectedNames = new Set((axis.enumValues || []).map((v) => v.name).filter(Boolean))
-  return materialGradeState.items
-    .filter((g) => !selectedIds.has(String(g.id)) && !selectedNames.has(g.name))
-    .map((g) => ({
-      label: g.code ? `${g.name}（${g.code}）` : g.name,
-      value: g.id,
-      searchText: `${g.name} ${g.code || ''} ${g.description || ''}`,
-    }))
-}
-
-function filterGradeOption(input, option) {
-  const text = String(option?.searchText || option?.label || '').toLowerCase()
-  return text.includes(String(input || '').toLowerCase())
-}
-
-function addMaterialGradeValue(axis, gradeId) {
-  if (props.disabled || !gradeId) return
-  const grade = getMaterialGradeById(gradeId)
-  const value = materialGradeToAxisValue(grade)
-  if (!value?.name) return
-  const exists = (axis.enumValues || []).some(
-    (v) =>
-      (v.materialGradeId && String(v.materialGradeId) === String(value.materialGradeId)) ||
-      v.name === value.name,
-  )
-  if (exists) return
-  materialTouchedKeys.value = new Set([...materialTouchedKeys.value, axis.key])
-  axis.enumValues = [...(axis.enumValues || []), value]
-  emitAxes()
-}
-
-function gradeTagTitle(val) {
-  const parts = [val?.name, val?.code, val?.description].filter(Boolean)
-  return parts.join(' · ')
-}
-
-function openMaterialGrades() {
-  const path = '/basic-config/material-grades'
-  openTab(path, '材质管理')
-  router.push(path)
 }
 </script>
 

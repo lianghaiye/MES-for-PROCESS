@@ -14,7 +14,7 @@ export const salesOrderLineExportFields = [
   {
     key: 'packSpecText',
     title: '包装规格',
-    getValue: (row) => cell(row, 'packSpecText') || cell(row, 'packSpecName') || '不指定包装',
+    getValue: (row) => cell(row, 'packSpecText') || cell(row, 'packSpecName') || '散装',
   },
   {
     key: 'inventoryQty',

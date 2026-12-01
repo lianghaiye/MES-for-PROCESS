@@ -197,7 +197,6 @@ export const sideMenus = {
     { key: 'work-centers', label: '工作中心', path: '/basic-config/work-centers' },
     { key: 'employee-groups', label: '员工组别', path: '/basic-config/employee-groups' },
     { key: 'defect-items', label: '不良品项', path: '/basic-config/defect-items' },
-    { key: 'material-grades', label: '材质管理', path: '/basic-config/material-grades' },
     { key: 'units', label: '单位管理', path: '/basic-config/units' },
     {
       key: 'process-param-units',
@@ -617,7 +616,6 @@ export const routeTitles = {
   '/basic-config/work-centers': '工作中心',
   '/basic-config/employee-groups': '员工组别',
   '/basic-config/defect-items': '不良品项',
-  '/basic-config/material-grades': '材质管理',
   '/basic-config/units': '单位管理',
   '/basic-config/process-param-units': '工艺参数单位',
   '/basic-config/packaging': '包装管理',

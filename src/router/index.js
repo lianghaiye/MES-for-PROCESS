@@ -1463,9 +1463,11 @@ const routes = [
       },
       {
         path: 'basic-config/material-grades',
-        name: 'basic-config-material-grades',
-        component: () => import('@/views/basic-config/MaterialGradeView.vue'),
-        meta: { title: '材质管理' },
+        redirect: '/basic-config/units',
+      },
+      {
+        path: 'basic-config/material-grades/create',
+        redirect: '/basic-config/units',
       },
       {
         path: 'basic-config/units',
