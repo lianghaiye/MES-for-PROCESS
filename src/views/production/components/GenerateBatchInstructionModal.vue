@@ -80,16 +80,21 @@
                 <div class="plan-metric-value">{{ theoreticalYieldText }}</div>
               </div>
               <div class="plan-metric-item">
-                <div class="plan-metric-label">理论产出</div>
-                <div class="plan-metric-value accent">{{ theoreticalOutputText }}</div>
+                <div class="plan-metric-label">
+                  {{ splitMode === 'by_output' ? '反算投料' : '理论产出' }}
+                </div>
+                <div class="plan-metric-value accent">
+                  {{ splitMode === 'by_output' ? reverseFeedText : theoreticalOutputText }}
+                </div>
               </div>
             </div>
           </a-col>
           <a-col :span="24">
             <a-form-item label="拆分方式">
-              <a-radio-group v-model:value="splitMode" size="small" @change="refreshPreview">
+              <a-radio-group v-model:value="splitMode" size="small" @change="onSplitModeChange">
                 <a-radio-button value="by_count">按张数</a-radio-button>
                 <a-radio-button value="by_qty">按投料量</a-radio-button>
+                <a-radio-button value="by_output">按目标产出</a-radio-button>
               </a-radio-group>
             </a-form-item>
           </a-col>
@@ -105,7 +110,7 @@
               />
             </a-form-item>
           </a-col>
-          <a-col v-else :span="8">
+          <a-col v-else-if="splitMode === 'by_qty'" :span="8">
             <a-form-item label="本次投料量" required>
               <a-input-number
                 v-model:value="demandQty"
@@ -114,7 +119,22 @@
                 :step="0.001"
                 :formatter="inputNumberFormatter"
                 :parser="inputNumberParser"
-                addon-after="kg"
+                :addon-after="feedUnit"
+                style="width: 100%"
+                @change="refreshPreview"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-else :span="8">
+            <a-form-item label="目标产出" required>
+              <a-input-number
+                v-model:value="targetOutputQty"
+                size="small"
+                :min="0.001"
+                :step="0.001"
+                :formatter="inputNumberFormatter"
+                :parser="inputNumberParser"
+                :addon-after="outputUnit"
                 style="width: 100%"
                 @change="refreshPreview"
               />
@@ -125,9 +145,14 @@
               <a-switch v-model:checked="ceil" size="small" @change="refreshPreview" />
             </a-form-item>
           </a-col>
-          <a-col v-if="splitMode === 'by_qty'" :span="8">
+          <a-col v-if="splitMode === 'by_qty' || splitMode === 'by_output'" :span="8">
             <a-form-item label="预计张数">
               <a-input :value="String(preview.length || 0)" size="small" disabled />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="splitMode === 'by_output'" :span="8">
+            <a-form-item label="理论产出合计">
+              <a-input :value="theoreticalOutputText" size="small" disabled />
             </a-form-item>
           </a-col>
           <a-col :span="24">
@@ -203,7 +228,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { round3, splitPlanFeedQty, theoreticalOutput } from '@/utils/processBatchMath'
+import {
+  feedQtyFromTargetOutput,
+  round3,
+  splitPlanFeedQty,
+  theoreticalOutput,
+} from '@/utils/processBatchMath'
 import { inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import { getFormula, itemLabel, itemUnit, listFormulas } from '@/store/processFormulaStore'
 import { createTankChargeFromPlan, previewNextBatchNos } from '@/store/batchInstructionStore'
@@ -234,6 +264,8 @@ const feedPlanId = ref()
 const itemId = ref()
 const formulaId = ref()
 const demandQty = ref(100)
+/** 按目标产出：主产品目标量，反算投料后再拆批 */
+const targetOutputQty = ref(null)
 const batchCount = ref(1)
 const splitMode = ref('by_count')
 const ceil = ref(false)
@@ -305,8 +337,26 @@ const theoreticalYieldText = computed(() => {
   if (!Number.isFinite(rate) || rate < 0) return '—'
   return rate <= 1 ? `${Math.round(rate * 1000) / 10}%` : String(rate)
 })
+const yieldRate = computed(() => {
+  const y = Number(selectedFormula.value?.theoreticalYield)
+  return Number.isFinite(y) && y > 0 ? y : 0
+})
+/** 按目标产出反算得到的投料量（拆批前） */
+const reverseFeedQty = computed(() => {
+  if (splitMode.value !== 'by_output') return 0
+  if (!(yieldRate.value > 0)) return 0
+  return feedQtyFromTargetOutput(targetOutputQty.value, yieldRate.value)
+})
+const reverseFeedText = computed(() => {
+  if (!(reverseFeedQty.value > 0)) {
+    if (splitMode.value === 'by_output' && !(yieldRate.value > 0)) return '配方未维护有效得率'
+    return '—'
+  }
+  return `${reverseFeedQty.value} ${feedUnit.value}`
+})
 const metricFeedQty = computed(() => {
   if (sumQty.value > 0) return sumQty.value
+  if (splitMode.value === 'by_output') return reverseFeedQty.value
   if (splitMode.value === 'by_qty') return Number(demandQty.value) || 0
   if (baseQty.value > 0) return round3(batchCount.value * baseQty.value)
   return 0
@@ -314,13 +364,13 @@ const metricFeedQty = computed(() => {
 const theoreticalOutputText = computed(() => {
   const formula = selectedFormula.value
   const qty = metricFeedQty.value
-  if (!formula || !(qty > 0) || !Number.isFinite(Number(formula.theoreticalYield))) return '—'
-  return `${theoreticalOutput(qty, formula.theoreticalYield)} ${outputUnit.value}`
+  if (!formula || !(qty > 0) || !(yieldRate.value > 0)) return '—'
+  return `${theoreticalOutput(qty, yieldRate.value)} ${outputUnit.value}`
 })
 const columns = [
   { title: '序号', key: 'seq', width: 56, align: 'center' },
   { title: '批次号', key: 'batchNo', width: 180 },
-  { title: '计划投料量 (kg)', key: 'qty', width: 150 },
+  { title: '计划投料量', key: 'qty', width: 150 },
   { title: '说明', key: 'note' },
 ]
 /** 倒序展示，余数/取整补足行固定在顶部可见。提交仍按拆分顺序。 */
@@ -331,10 +381,16 @@ const hint = computed(() => {
   const ceilTip = ceil.value
     ? '余数不足一个基准批量时向上取整为完整批量。'
     : '整批等于基准批量，余数单独一张。'
-  if (splitMode.value === 'by_qty') {
-    return `${planTip}按投料量拆分，${ceilTip}本次合计 ${sumQty.value} kg。批次号已按编码规则预填，可改。`
+  const unit = feedUnit.value
+  if (splitMode.value === 'by_output') {
+    if (!(yieldRate.value > 0)) return `${planTip}按目标产出须配方维护大于 0 的理论得率。`
+    const out = Number(targetOutputQty.value) || 0
+    return `${planTip}按目标产出 ${out} ${outputUnit.value} 反算投料 ${reverseFeedQty.value} ${unit} 后拆分，${ceilTip}向上取整后理论产出可能略高于目标。明细倒序；批次号可改。`
   }
-  return `${planTip}按张数拆分，${ceilTip}本次合计 ${sumQty.value} kg。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
+  if (splitMode.value === 'by_qty') {
+    return `${planTip}按投料量拆分，${ceilTip}本次合计 ${sumQty.value} ${unit}。批次号已按编码规则预填，可改。`
+  }
+  return `${planTip}按张数拆分，${ceilTip}本次合计 ${sumQty.value} ${unit}。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
 })
 
 watch(
@@ -350,6 +406,7 @@ function resetForm() {
   itemId.value = undefined
   formulaId.value = undefined
   demandQty.value = props.presetDemand || 100
+  targetOutputQty.value = null
   batchCount.value = 1
   splitMode.value = 'by_count'
   ceil.value = true
@@ -357,6 +414,28 @@ function resetForm() {
   remark.value = ''
   workCenterId.value = undefined
   preview.value = []
+}
+
+/** 切换拆分方式时尽量互带数量，避免清空重填 */
+function onSplitModeChange() {
+  const formula = selectedFormula.value
+  const y = Number(formula?.theoreticalYield)
+  if (splitMode.value === 'by_output') {
+    if (!(Number(targetOutputQty.value) > 0) && formula && y > 0) {
+      const feed =
+        Number(demandQty.value) > 0
+          ? Number(demandQty.value)
+          : baseQty.value > 0
+            ? round3(batchCount.value * baseQty.value)
+            : 0
+      if (feed > 0) targetOutputQty.value = theoreticalOutput(feed, y)
+    }
+  } else if (splitMode.value === 'by_qty') {
+    if (!(Number(demandQty.value) > 0) && Number(targetOutputQty.value) > 0 && y > 0) {
+      demandQty.value = feedQtyFromTargetOutput(targetOutputQty.value, y)
+    }
+  }
+  refreshPreview()
 }
 
 function formulasOfProduct(productId) {
@@ -385,7 +464,11 @@ function onPlanChange() {
   formulaId.value = plan.formulaId
   workCenterId.value = plan.workCenterId || undefined
   const remaining = planFeedCoverage(plan.id).remaining
-  if (remaining > 0) demandQty.value = remaining
+  if (remaining > 0) {
+    demandQty.value = remaining
+    const y = Number(formula?.theoreticalYield)
+    if (y > 0) targetOutputQty.value = theoreticalOutput(remaining, y)
+  }
   const typeLabel = FEED_PLAN_PERIOD_LABEL[plan.periodType] || '计划'
   sourceLabel.value =
     props.presetSource || `${typeLabel} ${plan.periodLabel || plan.planNo || ''}`.trim()
@@ -481,6 +564,22 @@ function refreshPreview() {
         nextPreviewRow(base, prev[index]?.batchNo || ''),
       )
     }
+  } else if (splitMode.value === 'by_output') {
+    const y = Number(formula.theoreticalYield)
+    const out = Number(targetOutputQty.value)
+    if (!(out > 0) || !(y > 0) || !(base > 0)) {
+      preview.value = []
+      return
+    }
+    const qty = feedQtyFromTargetOutput(out, y)
+    if (!(qty > 0)) {
+      preview.value = []
+      return
+    }
+    // 明细仍按「计划投料量」拆批；提交逻辑与按投料量相同
+    rows = splitPlanFeedQty(qty, base, { ceil: ceil.value }).map((row, index) =>
+      nextPreviewRow(row.qty, prev[index]?.batchNo || ''),
+    )
   } else {
     const qty = Number(demandQty.value)
     if (!(qty > 0) || !(base > 0)) {
@@ -508,8 +607,14 @@ function submit() {
     message.warning('请选择工作中心')
     return
   }
+  if (splitMode.value === 'by_output' && !(Number(formula.theoreticalYield) > 0)) {
+    message.warning('按目标产出须配方理论得率大于 0')
+    return
+  }
   if (!preview.value.length) {
-    message.warning('没有可生成的批次')
+    message.warning(
+      splitMode.value === 'by_output' ? '请填写目标产出并确认配方得率有效' : '没有可生成的批次',
+    )
     return
   }
   const qtys = preview.value.map((row) => Number(row.qty))

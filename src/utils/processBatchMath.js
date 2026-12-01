@@ -121,6 +121,17 @@ export function theoreticalOutput(baseBatchQty, yieldRate) {
   return round3(base * y)
 }
 
+/**
+ * 按目标主产品产出反算目标投料量（投料 = 产出 ÷ 理论得率）。
+ * 得率须 > 0；与 theoreticalOutput 互为近似逆运算（受 round3 影响）。
+ */
+export function feedQtyFromTargetOutput(targetOutput, yieldRate) {
+  const out = Number(targetOutput)
+  const y = Number(yieldRate)
+  if (!(out > 0) || !(y > 0)) return 0
+  return round3(out / y)
+}
+
 export function yieldGap(actual, theoretical) {
   return round3((Number(actual) || 0) - (Number(theoretical) || 0))
 }
