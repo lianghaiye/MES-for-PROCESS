@@ -424,7 +424,9 @@
             >
               <a-form-item label="拆分规则">
                 <a-space :size="16" wrap>
-                  <a-checkbox v-model:checked="form.skipRestDays">跳过休息日</a-checkbox>
+                  <a-checkbox v-model:checked="form.skipRestDays">
+                    跳过休息日（周六/周日）
+                  </a-checkbox>
                   <!-- 法定假日过滤未落地，先置灰占位 -->
                   <a-checkbox v-model:checked="form.skipHolidays" disabled>
                     跳过法定假日
@@ -527,7 +529,9 @@
             <a-col v-if="splitTo === FEED_PLAN_SPLIT.DAY" :span="24">
               <a-form-item label="拆分规则">
                 <a-space :size="16" wrap>
-                  <a-checkbox v-model:checked="splitSkipRestDays">跳过休息日</a-checkbox>
+                  <a-checkbox v-model:checked="splitSkipRestDays">
+                    跳过休息日（周六/周日）
+                  </a-checkbox>
                   <!-- 法定假日过滤未落地，先置灰占位 -->
                   <a-checkbox v-model:checked="splitSkipHolidays" disabled>
                     跳过法定假日
@@ -537,7 +541,9 @@
             </a-col>
           </a-row>
         </a-form>
-        <div class="split-hint">目标量均分到下级，拆完可改。下级之和不必等于上级。</div>
+        <div class="split-hint">
+          目标量均分到下级，拆完可改。下级之和不必等于上级。拆到日且勾选「跳过休息日」时不生成周六、周日计划。
+        </div>
       </div>
       <template #footer>
         <a-button @click="splitOpen = false">取消</a-button>
