@@ -1,4 +1,4 @@
-import { isWholeMachineLine, isScatterLine, normalizeDeliveryMode } from '@/utils/salesDeliveryMode'
+import { isScatterLine, normalizeDeliveryMode } from '@/utils/salesDeliveryMode'
 import { calcSalesLineAppliedShipQty, calcSalesLineShippedQty } from '@/utils/salesLineShipped'
 import { enrichOutboundLineStock } from '@/utils/outboundLineHelpers'
 import { productInfoState } from '@/store/productInfoStore'
@@ -136,9 +136,16 @@ function buildDeliveryLineBase(line, order) {
   const { unitPriceExTax, unitPriceInTax } = resolveDeliveryLineUnitPrices(line, order)
   const shipQty = shipLocked ? 0 : remainShipQty
   const shipWeight = roundDeliveryDecimal(Number(line.shipWeight ?? line.itemWeightKg ?? 0), 4)
+  const master =
+    (line.productId && productInfoState.products.find((p) => p.id === line.productId)) ||
+    (line.productCode && productInfoState.products.find((p) => p.code === line.productCode)) ||
+    null
+  const inventoryUnit =
+    String(line.inventoryUnit || master?.inventoryUnit || line.unit || '').trim() || 'kg'
 
   return {
     ...JSON.parse(JSON.stringify(line)),
+    inventoryUnit,
     orderQty,
     shippedQty,
     confirmedOutboundQty,
@@ -188,10 +195,9 @@ export function refreshDeliveryLineStock(line) {
   return line
 }
 
-/** 将销售订单明细转为申请发货明细行（仅整机行；已取消行不再发货） */
+/** 将销售订单明细转为申请发货明细行（已取消行不再发货） */
 export function mapSalesLineToDeliveryLine(line, order) {
   if (line?.cancelled) return null
-  if (order && !isWholeMachineLine(line, order)) return null
   return buildDeliveryLineBase(line, order)
 }
 
@@ -227,6 +233,8 @@ export function recalcDeliveryLine(line) {
       line.settlementLots = settled.rows
       line.settlementText = settled.text
       line.shipWeight = settled.weighSum
+      // 流程行业：过磅合计即本次发货数量（库存/销售单位一致时）
+      line.shipQty = settled.weighSum
       line.unitPriceExTax = settled.unitEx
       line.unitPriceInTax = settled.unitIn
       line.deliveryUnitPriceExTax = settled.unitEx

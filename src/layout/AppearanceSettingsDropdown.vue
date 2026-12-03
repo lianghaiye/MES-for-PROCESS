@@ -54,7 +54,7 @@ import {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: calc(var(--fs-nav, 12px) + 2px);
   color: var(--primary, #307068);
   cursor: pointer;
   line-height: 1;
@@ -78,13 +78,13 @@ import {
 }
 
 .appearance-panel .panel-title {
-  font-size: 13px;
+  font-size: var(--fs-body, 12px);
   font-weight: 600;
   color: var(--text-1, rgba(0, 0, 0, 0.88));
 }
 
 .appearance-panel .panel-hint {
-  font-size: 12px;
+  font-size: var(--fs-aux, 11px);
   color: var(--text-3, rgba(0, 0, 0, 0.45));
   margin-top: -4px;
 }

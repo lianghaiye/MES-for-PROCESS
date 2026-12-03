@@ -590,13 +590,24 @@
               />
             </a-form-item>
           </a-col>
-          <a-col v-if="indicatorKind === 'basic'" :span="6">
-            <a-form-item label="按数量统计">
+          <a-col v-if="showBatchWriteback" :span="6">
+            <a-form-item label="回写批次">
               <a-switch
-                :checked="Boolean(model.countByQty)"
+                :checked="Boolean(model.writeBackToBatch)"
                 checked-children="开"
                 un-checked-children="关"
-                @update:checked="(v) => update('countByQty', Boolean(v))"
+                @update:checked="onWriteBackChange"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="showBatchWriteback" :span="8">
+            <a-form-item label="作为含量依据">
+              <a-switch
+                :checked="Boolean(model.asContentBasis)"
+                :disabled="!model.writeBackToBatch"
+                checked-children="是"
+                un-checked-children="否"
+                @update:checked="(v) => update('asContentBasis', Boolean(v))"
               />
             </a-form-item>
           </a-col>
@@ -615,11 +626,9 @@
           {{
             indicatorKind === 'composite'
               ? '父项级标准；子项另有判定。人工判定项在录入时选择合格/不合格/让步合格/部分合格。'
-              : model.countByQty
-                ? '开启「按数量统计」后，录入时填写合格数/不合格数：不合格数大于 0 则本项未达标；合计不超过质检数量。'
-                : model.judgeRule === 'manual'
-                  ? '录入时除实测值外，须选择本项结论（可自定义选项文案，并映射质检通过/不通过/部分通过）。'
-                  : '单项合格提示；可配合模板「整单合格规则」约束判定通过。'
+              : model.judgeRule === 'manual'
+                ? '录入时除实测值外，须选择本项结论（可自定义选项文案，并映射质检通过/不通过/部分通过）。'
+                : '单项合格提示；可配合模板「整单合格规则」约束判定通过。'
           }}
         </div>
       </div>
@@ -658,11 +667,19 @@ const props = defineProps({
   /** @deprecated 分类已取消，保留 prop 以免调用方报错 */
   showCategory: { type: Boolean, default: false },
   showSyncToLibrary: { type: Boolean, default: false },
+  /** 仅化验指标库：回写批次 / 作为含量依据 */
+  showBatchWriteback: { type: Boolean, default: false },
   /** 过程采集等场景：隐藏合格判定配置，强制不做质检判定 */
   hideJudge: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:model'])
+
+function onWriteBackChange(checked) {
+  update('writeBackToBatch', Boolean(checked))
+  if (!checked) update('asContentBasis', false)
+  else if (props.model.asContentBasis) update('writeBackToBatch', true)
+}
 
 const basicTypeOpts = qcFieldLibraryBasicTypeOptions
 const unitPositionOpts = QC_UNIT_POSITION_OPTIONS

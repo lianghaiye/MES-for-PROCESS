@@ -127,9 +127,10 @@
           <template v-else-if="column.key === 'location'">{{
             locationName(record.locationId)
           }}</template>
-          <template v-else-if="column.key === 'content'">{{
-            formatContentPctText(record.content)
-          }}</template>
+          <template v-else-if="column.key === 'content'">
+            <div>{{ formatContentPctText(record.content) }}</div>
+            <div v-if="batchAttrText(record)" class="attr-line">{{ batchAttrText(record) }}</div>
+          </template>
           <template v-else-if="column.key === 'qty'">{{
             formatQtyWithUnit(record.qty, record.unit)
           }}</template>
@@ -301,6 +302,7 @@ import { useTabs } from '@/composables/useTabs'
 import ListFilterBar from '@/components/ListFilterBar.vue'
 import { formatQtyWithUnit } from '@/utils/numberFormat'
 import { formatContentPctText } from '@/utils/batchContent'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { displayInspectConclusion, inspectConclusionColor } from '@/utils/inspectConclusion'
 import { resolveBatchInspectInfo } from '@/utils/resolveBatchInspect'
 import {
@@ -531,6 +533,10 @@ function inspectConclusionOf(order, output, row) {
   if (fromLink) return fromLink
   const batch = getMaterialBatch(row.batchId)
   return resolveBatchInspectInfo(batch).qcResult || '—'
+}
+
+function batchAttrText(record) {
+  return formatBatchQcAttrs(getMaterialBatch(record.batchId))
 }
 
 function locationName(id) {

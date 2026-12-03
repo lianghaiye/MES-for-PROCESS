@@ -21,6 +21,7 @@ alwaysApply: true
 | 新增 / 编辑整页 | `form-page-shell.mdc` + `form-horizontal-layout.mdc` |
 | 列表页结构 | `list-page-zones.mdc`（检索/工具栏/表格/分页见对应 `list-*.mdc`） |
 | 设计总则 / Token | `design-principles.mdc`、`design-tokens.mdc` |
+| 字号 / 导航字号 | `typography.mdc`（随界面密度，禁止裸写 px） |
 
 ## 开做前自检（最短）
 

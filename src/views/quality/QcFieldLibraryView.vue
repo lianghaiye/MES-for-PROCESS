@@ -107,6 +107,11 @@
           <template v-else-if="column.key === 'standard'">
             {{ buildStandardText(record) || '—' }}
           </template>
+          <template v-else-if="column.key === 'writeBack'">
+            <template v-if="record.asContentBasis">含量依据</template>
+            <template v-else-if="record.writeBackToBatch">回写</template>
+            <template v-else>—</template>
+          </template>
           <template v-else-if="column.key === 'createdAt'">
             {{ formatDateTimeMinute(record.createdAt) }}
           </template>
@@ -211,6 +216,7 @@ const columns = [
   { title: '必填', key: 'required', width: 80, align: 'center' },
   { title: '单位', key: 'unit', width: 96 },
   { title: '合格标准', key: 'standard', width: 160, ellipsis: true },
+  { title: '回写批次', key: 'writeBack', width: 120 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
   { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 150 },
   { title: '操作', key: 'action', width: 160, fixed: 'right' },

@@ -323,7 +323,8 @@
               {{ formatInventoryQty(record.currentLength) }}
             </template>
             <template v-else-if="column.key === 'content'">
-              {{ formatBatchContent(record) }}
+              <div>{{ formatBatchContent(record) }}</div>
+              <div v-if="formatBatchQcAttrs(record)">{{ formatBatchQcAttrs(record) }}</div>
             </template>
             <template v-else-if="column.key === 'unitCost'">
               {{ formatInventoryMoney(record.unitCost) }}
@@ -489,7 +490,8 @@
                 }}
               </template>
               <template v-else-if="column.key === 'content'">
-                {{ formatBatchContent(record) }}
+                <div>{{ formatBatchContent(record) }}</div>
+                <div v-if="formatBatchQcAttrs(record)">{{ formatBatchQcAttrs(record) }}</div>
               </template>
               <template v-else-if="column.key === 'unitCost'">
                 {{ formatInventoryMoney(record.unitCost) }}
@@ -659,6 +661,7 @@ export default { name: 'InventoryDetailView' }
 
 <script setup>
 import { computed, h, reactive, ref, watch } from 'vue'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { message } from 'ant-design-vue'

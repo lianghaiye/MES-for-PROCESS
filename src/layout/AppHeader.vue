@@ -210,7 +210,7 @@ async function handleLogout() {
 }
 
 .logo {
-  font-size: 20px;
+  font-size: var(--fs-logo, 16px);
   font-weight: 700;
   color: var(--primary, #307068);
   margin-right: 16px;
@@ -224,11 +224,18 @@ async function handleLogout() {
   border-bottom: none;
   line-height: calc(var(--header-height, 48px) - 2px);
   overflow: hidden;
+  font-size: var(--fs-nav, 14px);
 
-  /* 「更多」子菜单图标与溢出省略号视觉统一 */
+  :deep(.ant-menu-item),
+  :deep(.ant-menu-submenu-title),
+  :deep(.ant-menu-title-content) {
+    font-size: var(--fs-nav, 14px);
+  }
+
+  /* 「更多」子菜单图标与一级菜单字号对齐 */
   :deep(.ant-menu-submenu-title) {
     .anticon {
-      font-size: 16px;
+      font-size: var(--fs-nav, 14px);
     }
   }
 }
@@ -241,7 +248,7 @@ async function handleLogout() {
 }
 
 .header-icon {
-  font-size: 18px;
+  font-size: var(--fs-nav, 14px);
   color: var(--primary, #307068);
   cursor: pointer;
 }
@@ -254,7 +261,7 @@ async function handleLogout() {
 }
 
 .username {
-  font-size: 13px;
+  font-size: var(--fs-body, 12px);
   color: var(--text-1, rgba(0, 0, 0, 0.85));
   max-width: 120px;
   overflow: hidden;
@@ -287,7 +294,7 @@ async function handleLogout() {
 
   .msg-pop__title {
     font-weight: 600;
-    font-size: 14px;
+    font-size: var(--fs-body, 12px);
     color: rgba(0, 0, 0, 0.88);
   }
 
@@ -295,7 +302,7 @@ async function handleLogout() {
     padding: 28px 16px;
     text-align: center;
     color: rgba(0, 0, 0, 0.45);
-    font-size: 13px;
+    font-size: var(--fs-aux, 11px);
   }
 
   .msg-pop__list {
@@ -319,7 +326,7 @@ async function handleLogout() {
   }
 
   .msg-pop__item-title {
-    font-size: 13px;
+    font-size: var(--fs-body, 12px);
     font-weight: 600;
     color: rgba(0, 0, 0, 0.88);
     overflow: hidden;
@@ -329,7 +336,7 @@ async function handleLogout() {
 
   .msg-pop__item-body {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--fs-aux, 11px);
     color: rgba(0, 0, 0, 0.55);
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -339,7 +346,7 @@ async function handleLogout() {
 
   .msg-pop__item-time {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--fs-aux, 11px);
     color: rgba(0, 0, 0, 0.35);
   }
 

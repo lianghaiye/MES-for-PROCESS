@@ -188,7 +188,7 @@
     </div>
 
     <div v-if="form.lineItems.length" class="section-block section-block--lines">
-      <div class="section-title">整件发货</div>
+      <div class="section-title">发货清单</div>
       <a-divider class="section-divider" />
       <div
         ref="lineTablePanelRef"
@@ -262,7 +262,7 @@
                 }}
               </template>
               <template v-else-if="column.key === 'orderQty'">
-                {{ formatDeliveryQty(record.orderQty) }}
+                {{ formatOrderQtyWithUnit(record) }}
               </template>
               <template v-else-if="column.key === 'unitPriceExTax'">
                 {{ formatDeliveryPrice(record.unitPriceExTax) }}
@@ -270,16 +270,16 @@
               <template v-else-if="column.key === 'unitPriceInTax'">
                 {{ formatDeliveryPrice(record.unitPriceInTax) }}
               </template>
-              <template v-else-if="column.key === 'deliveryMode'">
-                <a-tag :color="record.deliveryMode === '散件' ? 'orange' : 'blue'">
-                  {{ record.deliveryMode || '整件' }}
-                </a-tag>
-              </template>
               <template v-else-if="column.key === 'variantAttr'">
                 <a-tooltip v-if="record.variantAttr" :title="record.variantAttr">
                   <span>{{ record.variantAttr }}</span>
                 </a-tooltip>
                 <span v-else>—</span>
+              </template>
+              <template v-else-if="column.key === 'pricingMode'">
+                <a-tag :color="isContentPricing(record) ? 'purple' : 'default'">
+                  {{ pricingModeLabel(record) }}
+                </a-tag>
               </template>
               <template v-else-if="column.key === 'shipQty'">
                 <a-input-number
@@ -291,25 +291,13 @@
                   :formatter="deliveryDecimalFormatter"
                   :parser="deliveryDecimalParser"
                   style="width: 100%"
+                  :addon-after="record.unit || undefined"
                   :disabled="isDeliveryLineFieldsDisabled(record)"
                   @change="onLineCalc(record)"
                 />
               </template>
               <template v-else-if="column.key === 'barcodeBatchNo'">
                 <span :title="record.barcodeBatchNo || ''">{{ record.barcodeBatchNo || '—' }}</span>
-              </template>
-              <template v-else-if="column.key === 'shipWeight'">
-                <a-input-number
-                  v-model:value="record.shipWeight"
-                  size="small"
-                  :min="0"
-                  :precision="4"
-                  :formatter="deliveryDecimalFormatter"
-                  :parser="deliveryDecimalParser"
-                  style="width: 100%"
-                  :disabled="isDeliveryLineFieldsDisabled(record)"
-                  @change="onLineCalc(record)"
-                />
               </template>
               <template v-else-if="column.key === 'deliveryAmountExTax'">
                 {{ formatDeliveryPrice(record.deliveryAmountExTax) }}
@@ -330,10 +318,10 @@
                 />
               </template>
               <template v-else-if="column.key === 'stockQty'">
-                {{ formatDeliveryQty(record.stockQty) }}
+                {{ formatStockWithUnit(record.stockQty, record) }}
               </template>
               <template v-else-if="column.key === 'warehouseStockQty'">
-                {{ formatDeliveryQty(record.warehouseStockQty) }}
+                {{ formatStockWithUnit(record.warehouseStockQty, record) }}
               </template>
               <template v-else-if="column.key === 'lineRemark'">
                 <SalesLineLongTextCell
@@ -351,220 +339,11 @@
                   :disabled="!isDeliveryLineIncluded(record)"
                   @click="openLineEdit(record)"
                 >
-                  编辑
+                  {{ isContentPricing(record) ? '含量结算' : '编辑' }}
                 </a-button>
                 <span v-else class="line-locked-hint">{{ deliveryLineLockedHint(record) }}</span>
               </template>
               <template v-else>{{ displayCell(record, column) }}</template>
-            </template>
-          </a-table>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="form.scatterShipments.length" class="section-block section-block--lines">
-      <div class="section-title">散件发运</div>
-      <a-divider class="section-divider" />
-      <div
-        ref="scatterTablePanelRef"
-        class="line-table-panel"
-        :class="{ 'panel-scrolling': isScatterTableScrolling }"
-        :style="scatterTablePanelStyle"
-      >
-        <div class="line-table-body" :class="{ 'is-scrolling': isScatterTableScrolling }">
-          <a-table
-            :columns="scatterLineColumns"
-            :data-source="form.scatterShipments"
-            row-key="salesLineId"
-            size="small"
-            bordered
-            :pagination="false"
-            :scroll="scatterTableScroll"
-            v-model:expanded-row-keys="expandedScatterRowKeys"
-            :row-class-name="deliveryLineRowClassName"
-          >
-            <template #headerCell="{ column }">
-              <template v-if="column.key === 'shipProgress'">
-                <span class="th-nowrap">
-                  发货进度
-                  <a-tooltip :title="SHIP_PROGRESS_TOOLTIP">
-                    <QuestionCircleOutlined class="th-tip-icon" />
-                  </a-tooltip>
-                </span>
-              </template>
-              <template v-else-if="column.key === 'selected'">
-                <span class="th-nowrap">
-                  纳入本单
-                  <a-tooltip title="勾选后本票发运该产品；取消勾选则本行不发货，置灰且不可编辑。">
-                    <QuestionCircleOutlined class="th-tip-icon" />
-                  </a-tooltip>
-                </span>
-              </template>
-              <template v-else>
-                <span class="th-nowrap">{{ column.title }}</span>
-              </template>
-            </template>
-            <template #bodyCell="{ column, record, index }">
-              <template v-if="column.key === 'index'">{{ index + 1 }}</template>
-              <template v-else-if="column.key === 'selected'">
-                <a-checkbox
-                  :checked="isDeliveryLineIncluded(record)"
-                  :disabled="isDeliveryLineShipLocked(record)"
-                  @change="(e) => onDeliveryLineIncludeChange(record, e.target.checked)"
-                />
-              </template>
-              <template v-else-if="column.key === 'productName'">
-                <span>{{ record.productName || '—' }}</span>
-                <a-tag
-                  v-if="lineHasShipAttachmentHint(record)"
-                  color="orange"
-                  class="ship-att-hint-tag"
-                >
-                  有发货附件
-                </a-tag>
-              </template>
-              <template v-else-if="column.key === 'lineShipStatus'">
-                <a-tag :color="lineShipStatusColor(record.lineShipStatus)">
-                  {{ record.lineShipStatus }}
-                </a-tag>
-              </template>
-              <template v-else-if="column.key === 'shipProgress'">
-                {{
-                  formatShipProgress(
-                    record.confirmedOutboundQty ?? record.shippedQty,
-                    record.appliedShipQty ?? record.shippedQty,
-                    record.orderQty,
-                  )
-                }}
-              </template>
-              <template v-else-if="column.key === 'orderQty'">
-                {{ formatDeliveryQty(record.orderQty) }}
-              </template>
-              <template v-else-if="column.key === 'unitPriceExTax'">
-                {{ formatDeliveryPrice(record.unitPriceExTax) }}
-              </template>
-              <template v-else-if="column.key === 'unitPriceInTax'">
-                {{ formatDeliveryPrice(record.unitPriceInTax) }}
-              </template>
-              <template v-else-if="column.key === 'deliveryMode'">
-                <a-tag :color="record.deliveryMode === '散件' ? 'orange' : 'blue'">
-                  {{ record.deliveryMode || '散件' }}
-                </a-tag>
-              </template>
-              <template v-else-if="column.key === 'variantAttr'">
-                <a-tooltip v-if="record.variantAttr" :title="record.variantAttr">
-                  <span>{{ record.variantAttr }}</span>
-                </a-tooltip>
-                <span v-else>—</span>
-              </template>
-              <template v-else-if="column.key === 'shipWeight'">
-                <a-input-number
-                  v-model:value="record.shipWeight"
-                  size="small"
-                  :min="0"
-                  :precision="4"
-                  :formatter="deliveryDecimalFormatter"
-                  :parser="deliveryDecimalParser"
-                  style="width: 100%"
-                  :disabled="isDeliveryLineFieldsDisabled(record)"
-                  @change="onScatterLinePriceChange(record)"
-                />
-              </template>
-              <template v-else-if="column.key === 'deliveryAmountExTax'">
-                {{ formatDeliveryPrice(record.deliveryAmountExTax) }}
-              </template>
-              <template v-else-if="column.key === 'deliveryAmountInTax'">
-                {{ formatDeliveryPrice(record.deliveryAmountInTax) }}
-              </template>
-              <template v-else-if="column.key === 'shipWarehouse'">
-                <a-select
-                  v-model:value="record.shipWarehouse"
-                  allow-clear
-                  size="small"
-                  placeholder="请选择"
-                  style="width: 100%"
-                  :options="warehouseOpts"
-                  :disabled="isDeliveryLineFieldsDisabled(record)"
-                  @change="() => onLineWarehouseChange(record)"
-                />
-              </template>
-              <template v-else-if="column.key === 'stockQty'">
-                {{ formatDeliveryQty(record.stockQty) }}
-              </template>
-              <template v-else-if="column.key === 'warehouseStockQty'">
-                {{ formatDeliveryQty(record.warehouseStockQty) }}
-              </template>
-              <template v-else-if="column.key === 'lineRemark'">
-                <SalesLineLongTextCell
-                  v-if="!isDeliveryLineFieldsDisabled(record)"
-                  :value="record.lineRemark"
-                  @edit="openLongTextEdit(record, 'lineRemark')"
-                />
-                <span v-else>{{ record.lineRemark || '—' }}</span>
-              </template>
-              <template v-else-if="column.key === 'scatterAction'">
-                <a-space v-if="!isDeliveryLineShipLocked(record)" :size="0">
-                  <a-button
-                    type="link"
-                    size="small"
-                    :disabled="!isDeliveryLineIncluded(record)"
-                    @click="openScatterLineEdit(record)"
-                  >
-                    编辑
-                  </a-button>
-                  <a-button
-                    type="link"
-                    size="small"
-                    :disabled="!isDeliveryLineIncluded(record)"
-                    @click="openScatterDrawer(record)"
-                  >
-                    选择发运物料
-                  </a-button>
-                </a-space>
-                <span v-else class="line-locked-hint">{{ deliveryLineLockedHint(record) }}</span>
-              </template>
-              <template v-else>{{ displayCell(record, column) }}</template>
-            </template>
-            <template #expandedRowRender="{ record }">
-              <div class="scatter-picks-panel">
-                <div class="scatter-picks-title">已选发运物料</div>
-                <a-table
-                  v-if="selectedMaterialPicks(record).length"
-                  :columns="scatterPickColumns"
-                  :data-source="selectedMaterialPicks(record)"
-                  :row-key="(r) => r.materialId"
-                  size="small"
-                  bordered
-                  :pagination="false"
-                >
-                  <template #bodyCell="{ column, record: mat }">
-                    <template v-if="column.key === 'shipProgress'">
-                      {{
-                        formatMaterialShipProgress(
-                          mat.shippedQty,
-                          mat.appliedQty,
-                          mat.orderDemandQty ?? mat.demandQty,
-                        )
-                      }}
-                    </template>
-                    <template v-else-if="column.key === 'pickAction'">
-                      <a-button
-                        type="link"
-                        size="small"
-                        danger
-                        :disabled="isDeliveryLineFieldsDisabled(record)"
-                        @click="removeScatterMaterialPick(record, mat)"
-                      >
-                        删除
-                      </a-button>
-                    </template>
-                  </template>
-                </a-table>
-                <a-empty v-else description="请点击「选择发运物料」勾选 EBOM" :image="false" />
-                <div v-if="record.remark" class="scatter-line-remark">
-                  发运备注：{{ record.remark }}
-                </div>
-              </div>
             </template>
           </a-table>
         </div>
@@ -576,7 +355,7 @@
       ref="attachmentSectionRef"
       v-model="form.shipAttachments"
       :line-items="form.lineItems"
-      :scatter-shipments="form.scatterShipments"
+      :scatter-shipments="[]"
       :sales-order="currentSalesOrder()"
       :sales-order-id="form.salesOrderId || ''"
       :warehouse="form.outboundWarehouse || ''"
@@ -584,14 +363,6 @@
       :anchor-line-items="accessoryReshipAnchorLines"
       :show-bring-standard-kit="isAccessoryReship"
       title="随货配件"
-    />
-
-    <ScatterShipDrawer
-      v-model:open="scatterDrawerOpen"
-      :shipment="activeScatterShipment"
-      :sales-order="currentSalesOrder()"
-      :exclude-delivery-id="props.record?.id || ''"
-      @save="onScatterDrawerSave"
     />
 
     <DeliveryLineEditModal
@@ -658,16 +429,11 @@ import {
   resolveDeliveryVariantAttr,
   isDeliveryLineShipLocked,
 } from '@/utils/deliveryLine'
-import { contentSettlementReady, isContentPricing } from '@/utils/salesContentPricing'
 import {
-  getSelectedMaterialPicks,
-  initScatterShipment,
-  refreshScatterShipmentMeta,
-  removeMaterialPickFromShipment,
-  sumSelectedShipQty,
-  formatMaterialShipProgress,
-} from '@/utils/shipEbom'
-import ScatterShipDrawer from './ScatterShipDrawer.vue'
+  contentSettlementReady,
+  isContentPricing,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
 import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import SalesLineLongTextCell from './SalesLineLongTextCell.vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
@@ -726,9 +492,6 @@ const { isActive, shellTitle, handleCancel, closeAfterSave } = useFormCreateModa
   },
 })
 const saving = ref(false)
-const scatterDrawerOpen = ref(false)
-const activeScatterShipment = ref(null)
-const expandedScatterRowKeys = ref([])
 const lineEditOpen = ref(false)
 const lineEditTarget = ref(null)
 const lineEditShowShipQty = ref(true)
@@ -748,45 +511,20 @@ const lineColumns = [
   { title: '发货进度', key: 'shipProgress', width: 160, align: 'right' },
   { title: '编码', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 100, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 72 },
   { title: '变体属性', key: 'variantAttr', dataIndex: 'variantAttr', width: 140, ellipsis: true },
-  { title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
-  { title: '订单数量', key: 'orderQty', width: 96, align: 'right' },
+  { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
+  { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
   { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
   { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
-  { title: '单位', dataIndex: 'unit', width: 56, align: 'center' },
   { title: '出库仓库', key: 'shipWarehouse', width: 120 },
   { title: '库存数', key: 'stockQty', width: 100, align: 'right' },
   { title: '当前仓库数量', key: 'warehouseStockQty', width: 110, align: 'right' },
-  { title: '本次发货数量', key: 'shipQty', width: 120, align: 'right' },
+  { title: '本次发货数量', key: 'shipQty', width: 140, align: 'right' },
   { title: '条码号/批次号', key: 'barcodeBatchNo', width: 160, ellipsis: true },
-  { title: '发货重量', key: 'shipWeight', width: 110, align: 'right' },
   { title: '发货总额（不含税）', key: 'deliveryAmountExTax', width: 148, align: 'right' },
   { title: '发货总额（含税）', key: 'deliveryAmountInTax', width: 124, align: 'right' },
-  { title: '包装形式', dataIndex: 'packagingForm', width: 88, ellipsis: true },
-  { title: '交付方式', key: 'deliveryMode', width: 88, align: 'center' },
   { title: '备注', key: 'lineRemark', width: 140 },
   { title: '操作', key: 'action', width: 72, fixed: 'right' },
-]
-
-const scatterLineColumns = computed(() =>
-  lineColumns
-    .filter((c) => c.key !== 'shipQty')
-    .map((c) =>
-      c.key === 'action' ? { title: '操作', key: 'scatterAction', width: 168, fixed: 'right' } : c,
-    ),
-)
-
-const scatterPickColumns = [
-  { title: '物料名称', dataIndex: 'name', width: 160, ellipsis: true },
-  { title: '编码', dataIndex: 'code', width: 120, ellipsis: true },
-  { title: '规格', dataIndex: 'spec', width: 100, ellipsis: true },
-  { title: '发货进度', key: 'shipProgress', width: 130, align: 'right' },
-  { title: '需求数量', dataIndex: 'demandQty', width: 88, align: 'right' },
-  { title: '可用库存', dataIndex: 'availableStock', width: 88, align: 'right' },
-  { title: '本次发运', dataIndex: 'shipQty', width: 88, align: 'right' },
-  { title: '单位', dataIndex: 'unit', width: 56 },
-  { title: '操作', key: 'pickAction', width: 64, align: 'center' },
 ]
 
 const form = reactive({
@@ -823,16 +561,6 @@ const {
 } = useInventoryLineTableScroll({
   scrollX: 2900,
   getRowCount: () => form.lineItems?.length || 0,
-})
-
-const {
-  panelRef: scatterTablePanelRef,
-  panelStyle: scatterTablePanelStyle,
-  tableScroll: scatterTableScroll,
-  isScrolling: isScatterTableScrolling,
-} = useInventoryLineTableScroll({
-  scrollX: 2800,
-  getRowCount: () => form.scatterShipments?.length || 0,
 })
 
 const prevHeaderWarehouse = ref(undefined)
@@ -1007,7 +735,6 @@ function resetForm() {
   form.lineItems = []
   form.scatterShipments = []
   form.shipAttachments = []
-  expandedScatterRowKeys.value = []
   prevHeaderWarehouse.value = undefined
 }
 
@@ -1024,7 +751,7 @@ function onHeaderWarehouseChange(newVal) {
   const changed = newVal !== oldVal
   prevHeaderWarehouse.value = newVal
 
-  const hasLines = form.lineItems.length > 0 || form.scatterShipments.length > 0
+  const hasLines = form.lineItems.length > 0
   if (!changed || !newVal || !hasLines) return
 
   Modal.confirm({
@@ -1033,10 +760,6 @@ function onHeaderWarehouseChange(newVal) {
     cancelText: '否',
     onOk: () => {
       form.lineItems.forEach((line) => {
-        line.shipWarehouse = newVal
-        refreshDeliveryLineStock(line)
-      })
-      form.scatterShipments.forEach((line) => {
         line.shipWarehouse = newVal
         refreshDeliveryLineStock(line)
       })
@@ -1083,17 +806,22 @@ function loadFromRecord(record) {
     refreshDeliveryLineStock(line)
     return line
   })
-  form.scatterShipments = JSON.parse(JSON.stringify(record.scatterShipments || []))
-  form.scatterShipments.forEach((s) => {
-    if (s.selected == null) s.selected = true
-    s.shipWeight = roundDeliveryDecimal(s.shipWeight ?? s.itemWeightKg ?? 0, 4)
-    s.unitPriceInTax = roundDeliveryDecimal(s.unitPriceInTax ?? 0, 4)
-    if (!s.shipWarehouse) s.shipWarehouse = form.outboundWarehouse || ''
-    s.variantAttr = resolveDeliveryVariantAttr(s)
-    recalcDeliveryLine(s)
-    refreshScatterShipmentMeta(s)
-    refreshDeliveryLineStock(s)
+  // 历史散件行并入发货清单，不再单独维护散件发运
+  ;(record.scatterShipments || []).forEach((s) => {
+    const id = s.salesLineId || s.id
+    if (!id || form.lineItems.some((line) => (line.salesLineId || line.id) === id)) return
+    const line = JSON.parse(JSON.stringify(s))
+    if (line.selected == null) line.selected = true
+    if (!(Number(line.shipQty) > 0) && Number(line.shipSets) > 0)
+      line.shipQty = Number(line.shipSets)
+    line.unitPriceInTax = roundDeliveryDecimal(line.unitPriceInTax ?? 0, 4)
+    if (!line.shipWarehouse) line.shipWarehouse = form.outboundWarehouse || ''
+    line.variantAttr = resolveDeliveryVariantAttr(line)
+    recalcDeliveryLine(line)
+    refreshDeliveryLineStock(line)
+    form.lineItems.push(line)
   })
+  form.scatterShipments = []
   form.shipAttachments = enrichShipAttachmentsWithShipStatus(
     JSON.parse(JSON.stringify(record.shipAttachments || [])),
     salesOrderState.orders.find((o) => o.id === record.salesOrderId) || null,
@@ -1101,7 +829,6 @@ function loadFromRecord(record) {
   )
   restoreExcludedSalesLines()
   pruneShipAttachmentsToCurrentDelivery()
-  syncExpandedScatterRows()
 }
 
 function restoreExcludedSalesLines() {
@@ -1117,19 +844,6 @@ function restoreExcludedSalesLines() {
     if (!mapped.shipWarehouse) mapped.shipWarehouse = form.outboundWarehouse || ''
     refreshDeliveryLineStock(mapped)
     form.lineItems.push(mapped)
-  })
-  const scatterIds = new Set(
-    (form.scatterShipments || []).map((line) => line.salesLineId || line.id),
-  )
-  ;(so.lineItems || []).forEach((line) => {
-    const mapped = initScatterShipment(line, so)
-    if (!mapped) return
-    const id = mapped.salesLineId || mapped.id
-    if (!id || scatterIds.has(id)) return
-    mapped.selected = false
-    if (!mapped.shipWarehouse) mapped.shipWarehouse = form.outboundWarehouse || ''
-    refreshDeliveryLineStock(mapped)
-    form.scatterShipments.push(mapped)
   })
 }
 
@@ -1168,7 +882,6 @@ function currentDeliveryLinesForAttachments() {
     })
   }
   ;(form.lineItems || []).forEach(push)
-  ;(form.scatterShipments || []).forEach(push)
   return lines
 }
 
@@ -1199,15 +912,6 @@ function savableWholeLines() {
   return (form.lineItems || []).filter(
     (line) =>
       isDeliveryLineIncluded(line) && !isDeliveryLineShipLocked(line) && Number(line.shipQty) > 0,
-  )
-}
-
-function savableScatterShipments() {
-  return (form.scatterShipments || []).filter(
-    (ship) =>
-      isDeliveryLineIncluded(ship) &&
-      !isDeliveryLineShipLocked(ship) &&
-      getSelectedMaterialPicks(ship).length > 0,
   )
 }
 
@@ -1270,14 +974,9 @@ function populateFromSalesOrder(so) {
   form.lineItems = (so.lineItems || [])
     .map((line) => mapSalesLineToDeliveryLine(line, so))
     .filter(Boolean)
-  form.scatterShipments = (so.lineItems || [])
-    .map((line) => initScatterShipment(line, so))
-    .filter(Boolean)
-  form.scatterShipments.forEach((s) => refreshScatterShipmentMeta(s))
+  form.scatterShipments = []
   markDeliveryLinesIncluded(form.lineItems)
-  markDeliveryLinesIncluded(form.scatterShipments)
   applyDefaultWarehouseToLines(form.lineItems)
-  applyDefaultWarehouseToLines(form.scatterShipments)
   form.shipAttachments =
     showShipAttachmentUi.value && so.shipAccessories?.length
       ? cloneOrderShipAccessoriesForDelivery(so, {
@@ -1287,7 +986,6 @@ function populateFromSalesOrder(so) {
   if (showShipAttachmentUi.value) {
     rebuildShipAttachmentsFromCurrentDelivery({ merge: false })
   }
-  syncExpandedScatterRows()
 }
 
 function onSalesOrderChange(id) {
@@ -1295,23 +993,23 @@ function onSalesOrderChange(id) {
   populateFromSalesOrder(so)
 }
 
-function selectedMaterialPicks(record) {
-  return getSelectedMaterialPicks(record)
+function formatOrderQtyWithUnit(record) {
+  const qty = formatDeliveryQty(record.orderQty)
+  if (qty === '-') return qty
+  const unit = String(record.unit || '').trim()
+  return unit ? `${qty} ${unit}` : qty
 }
 
-function syncExpandedScatterRows() {
-  expandedScatterRowKeys.value = form.scatterShipments
-    .filter((s) => getSelectedMaterialPicks(s).length > 0)
-    .map((s) => s.salesLineId)
+function formatStockWithUnit(value, record) {
+  const qty = formatDeliveryQty(value)
+  if (qty === '-') return qty
+  const unit = String(record?.inventoryUnit || record?.unit || '').trim()
+  return unit ? `${qty} ${unit}` : qty
 }
 
-function openScatterDrawer(ship) {
-  if (!isDeliveryLineIncluded(ship) || isDeliveryLineShipLocked(ship)) {
-    message.info('该产品已发完或未纳入本单，不可再选择发运物料')
-    return
-  }
-  activeScatterShipment.value = ship
-  scatterDrawerOpen.value = true
+function pricingModeLabel(record) {
+  const mode = record?.pricingMode
+  return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
 }
 
 function openLineEdit(record) {
@@ -1339,59 +1037,12 @@ function confirmLongTextEdit() {
   longTextEdit.open = false
 }
 
-function openScatterLineEdit(record) {
-  if (!isDeliveryLineIncluded(record) || isDeliveryLineShipLocked(record)) {
-    message.info('该产品已发完或未纳入本单，不可编辑')
-    return
-  }
-  lineEditTarget.value = record
-  lineEditShowShipQty.value = false
-  lineEditOpen.value = true
-}
-
 function onLineEditSaved(updated) {
   const wholeIdx = form.lineItems.findIndex((line) => line.id === updated.id)
-  if (wholeIdx !== -1) {
-    Object.assign(form.lineItems[wholeIdx], updated)
-    recalcDeliveryLine(form.lineItems[wholeIdx])
-    refreshDeliveryLineStock(form.lineItems[wholeIdx])
-    return
-  }
-  const scatterIdx = form.scatterShipments.findIndex(
-    (ship) => ship.salesLineId === updated.salesLineId || ship.id === updated.id,
-  )
-  if (scatterIdx !== -1) {
-    Object.assign(form.scatterShipments[scatterIdx], updated)
-    recalcDeliveryLine(form.scatterShipments[scatterIdx])
-    refreshScatterShipmentMeta(form.scatterShipments[scatterIdx])
-    refreshDeliveryLineStock(form.scatterShipments[scatterIdx])
-  }
-}
-
-function onScatterLinePriceChange(record) {
-  recalcDeliveryLine(record)
-}
-
-function onScatterDrawerSave(payload) {
-  if (!activeScatterShipment.value) return
-  Object.assign(activeScatterShipment.value, payload)
-  if (payload.shipSets != null) {
-    activeScatterShipment.value.shipSets = payload.shipSets
-  }
-  refreshScatterShipmentMeta(activeScatterShipment.value)
-  const id = activeScatterShipment.value.salesLineId
-  if (
-    getSelectedMaterialPicks(activeScatterShipment.value).length &&
-    !expandedScatterRowKeys.value.includes(id)
-  ) {
-    expandedScatterRowKeys.value = [...expandedScatterRowKeys.value, id]
-  }
-  syncExpandedScatterRows()
-}
-
-function removeScatterMaterialPick(shipment, mat) {
-  removeMaterialPickFromShipment(shipment, mat.materialId)
-  syncExpandedScatterRows()
+  if (wholeIdx === -1) return
+  Object.assign(form.lineItems[wholeIdx], updated)
+  recalcDeliveryLine(form.lineItems[wholeIdx])
+  refreshDeliveryLineStock(form.lineItems[wholeIdx])
 }
 
 function onLineCalc(record) {
@@ -1494,32 +1145,6 @@ function validateWholeMachineLines() {
   return true
 }
 
-function validateScatterShipments() {
-  const ships = (form.scatterShipments || []).filter(
-    (ship) => isDeliveryLineIncluded(ship) && !isDeliveryLineShipLocked(ship),
-  )
-  for (const ship of ships) {
-    if (!getSelectedMaterialPicks(ship).length) {
-      message.warning(`散件行「${ship.productName}」请选择发运物料；若不发请取消纳入本单`)
-      return false
-    }
-    if (isContentPricing(ship) && !contentSettlementReady(ship)) {
-      message.warning(`「${ship.productName}」请先编辑明细，填写含量结算`)
-      return false
-    }
-    const sets = Number(ship.shipSets)
-    const maxSets =
-      ship.maxShipSets != null
-        ? Number(ship.maxShipSets)
-        : Math.max(0, Number(ship.orderQty) - Number(ship.appliedShipQty || 0))
-    if (Number.isFinite(sets) && sets > maxSets + 1e-9) {
-      message.warning(`散件「${ship.productName}」发货套数不能大于可发套数 ${maxSets}`)
-      return false
-    }
-  }
-  return true
-}
-
 function validateShipAttachments() {
   if (!showShipAttachmentUi.value) return true
   return attachmentSectionRef.value?.validate() !== false
@@ -1548,22 +1173,18 @@ function handleOk() {
   }
 
   const wholeLines = savableWholeLines()
-  const scatterLines = savableScatterShipments()
   const unlockedWhole = (form.lineItems || []).filter(
     (l) => isDeliveryLineIncluded(l) && !isDeliveryLineShipLocked(l),
-  )
-  const unlockedScatter = (form.scatterShipments || []).filter(
-    (s) => isDeliveryLineIncluded(s) && !isDeliveryLineShipLocked(s),
   )
   const selectedAtt = (form.shipAttachments || []).filter(
     (a) => a.selected !== false && (Number(a.shipQty) || 0) > 0,
   )
 
-  if (!form.lineItems.length && !form.scatterShipments.length && !selectedAtt.length) {
+  if (!form.lineItems.length && !selectedAtt.length) {
     message.warning('请选择销售订单并确认有可发运明细或随货配件')
     return
   }
-  if (!wholeLines.length && !scatterLines.length && !selectedAtt.length) {
+  if (!wholeLines.length && !selectedAtt.length) {
     message.warning(
       isAccessoryReship.value
         ? '请至少纳入一条未发完产品，或勾选随货配件并填写数量'
@@ -1571,13 +1192,12 @@ function handleOk() {
     )
     return
   }
-  if (!isAccessoryReship.value && !wholeLines.length && !scatterLines.length) {
+  if (!isAccessoryReship.value && !wholeLines.length) {
     message.warning('请至少纳入一条未发完产品并填写发货数量')
     return
   }
 
   if (unlockedWhole.length && !validateWholeMachineLines()) return
-  if (unlockedScatter.length && !validateScatterShipments()) return
   if (!validateShipAttachments()) return
 
   if (isEdit.value) {
@@ -1613,7 +1233,7 @@ function handleOk() {
     deliveryType: form.deliveryType || DELIVERY_TYPE.SALES,
     deliveryKind: isAccessoryReship.value ? DELIVERY_KIND.ACCESSORY_RESHIP : DELIVERY_KIND.NORMAL,
     lineItems: JSON.parse(JSON.stringify(wholeLines)),
-    scatterShipments: JSON.parse(JSON.stringify(scatterLines)),
+    scatterShipments: [],
     shipAttachments: JSON.parse(
       JSON.stringify(
         showShipAttachmentUi.value || isEdit.value || isAccessoryReship.value
@@ -1639,13 +1259,9 @@ function handleOk() {
     }
     if (isApplyMode.value) {
       const wholeQty = (payload.lineItems || []).reduce((s, l) => s + (Number(l.shipQty) || 0), 0)
-      const scatterQty = (payload.scatterShipments || []).reduce(
-        (s, ship) => s + sumSelectedShipQty(ship),
-        0,
-      )
       addDeliveryApplication(payload.salesOrderId, {
         ...payload,
-        totalShipQty: wholeQty + scatterQty + accessoryQty,
+        totalShipQty: wholeQty + accessoryQty,
       })
       message.success('发货申请已记录')
       emit('confirmed', payload)
@@ -1739,27 +1355,6 @@ export default { name: 'DeliveryFormModal' }
 
 .section-divider {
   margin: 8px 0 12px;
-}
-
-.scatter-picks-panel {
-  margin: 4px 0 8px 48px;
-  padding: 10px 12px;
-  background: #fafafa;
-  border: 1px dashed #e8e8e8;
-  border-radius: 4px;
-}
-
-.scatter-picks-title {
-  font-weight: 600;
-  font-size: 13px;
-  margin-bottom: 8px;
-  color: rgba(0, 0, 0, 0.88);
-}
-
-.scatter-line-remark {
-  margin-top: 8px;
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.65);
 }
 
 :deep(.ant-table-expanded-row > .ant-table-cell) {

@@ -65,6 +65,16 @@
               <span class="info-label">单位：</span>
               <span class="info-value">{{ displayUnit(record) }}</span>
             </a-col>
+            <a-col :span="12">
+              <span class="info-label">回写批次：</span>
+              <span class="info-value">{{
+                record.writeBackToBatch || record.asContentBasis ? '是' : '否'
+              }}</span>
+            </a-col>
+            <a-col :span="12">
+              <span class="info-label">作为含量依据：</span>
+              <span class="info-value">{{ record.asContentBasis ? '是' : '否' }}</span>
+            </a-col>
             <a-col :span="24">
               <span class="info-label">输入提示：</span>
               <span class="info-value">{{ record.placeholder || '—' }}</span>

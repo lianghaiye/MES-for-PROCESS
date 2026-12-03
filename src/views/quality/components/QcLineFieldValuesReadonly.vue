@@ -78,6 +78,9 @@
                 <a-tag v-if="item.keyForSheetPass" color="warning" class="key-item-tag"
                   >关键项</a-tag
                 >
+                <a-tag v-if="writebackHintText(item.code)" color="processing">{{
+                  writebackHintText(item.code)
+                }}</a-tag>
               </div>
               <a-tag v-if="item.judge === 'pass'" color="success" class="judge-tag">合格</a-tag>
               <a-tag v-else-if="item.judge === 'fail'" color="error" class="judge-tag"
@@ -119,6 +122,7 @@ export default { name: 'QcLineFieldValuesReadonly' }
 
 <script setup>
 import { computed } from 'vue'
+import { writebackHintText } from '@/utils/qcBatchWriteback'
 import { isQcConclusionField, isQcInspectRemarkField } from '@/utils/qcConclusionField'
 import {
   buildStandardText,

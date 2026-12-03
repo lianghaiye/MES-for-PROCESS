@@ -137,6 +137,13 @@ function onMenuClick({ key }) {
   :deep(.ant-menu) {
     border-inline-end: none;
     flex: 1;
+    font-size: var(--fs-nav, 14px);
+  }
+
+  :deep(.ant-menu-item),
+  :deep(.ant-menu-submenu-title),
+  :deep(.ant-menu-title-content) {
+    font-size: var(--fs-nav, 14px);
   }
 
   :deep(.ant-menu-item-selected),
@@ -163,7 +170,7 @@ function onMenuClick({ key }) {
       min-width: 16px;
       height: 16px;
       line-height: 16px;
-      font-size: 10px;
+      font-size: var(--fs-tag, 11px);
       padding: 0 4px;
       box-shadow: none;
     }

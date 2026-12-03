@@ -32,14 +32,6 @@
               <span>{{ draft.specModel || '—' }}</span>
             </div>
             <div class="preview-row">
-              <span class="preview-label">材质</span>
-              <span>{{ draft.material || '—' }}</span>
-            </div>
-            <div class="preview-row">
-              <span class="preview-label">图号</span>
-              <span>{{ draft.drawingNo || '—' }}</span>
-            </div>
-            <div class="preview-row">
               <span class="preview-label">变体属性</span>
               <span>{{ draft.variantAttr || '—' }}</span>
             </div>
@@ -86,7 +78,12 @@
       <div v-if="contentPricing" class="settle-block">
         <div class="settle-title">含量结算</div>
         <div class="field-hint">
-          {{ pricingRuleText }}。结算金额按各批过磅净重，不按本次发货数量。
+          {{
+            pricingRuleText
+          }}。先选批次（自动带出批次含量），再填过磅净重；金额按各批净重结算，过磅合计回写为本次发货数量。
+        </div>
+        <div v-if="!batchOptions.length" class="field-hint warn-hint">
+          当前产品没有可用已放行批次，请手填实测含量与过磅净重。
         </div>
         <div v-for="(lot, index) in draft.settlementLots" :key="lot.key" class="lot-card">
           <a-form layout="inline" class="horizontal-form">
@@ -97,7 +94,9 @@
                     v-model:value="lot.batchId"
                     size="small"
                     allow-clear
-                    placeholder="可手填含量"
+                    show-search
+                    option-filter-prop="label"
+                    placeholder="选择批次带出含量"
                     :options="batchOptions"
                     @change="(id) => onLotBatchChange(lot, id)"
                   />
@@ -111,8 +110,9 @@
                     :min="0"
                     :max="100"
                     :precision="4"
-                    placeholder="如 98.6"
+                    placeholder="选批次后自动带出，可改"
                     style="width: 100%"
+                    addon-after="%"
                     @change="recalcPreview"
                   />
                 </a-form-item>
@@ -125,6 +125,7 @@
                     :min="0"
                     :precision="4"
                     style="width: 100%"
+                    :addon-after="draft.inventoryUnit || draft.unit || 'kg'"
                     @change="recalcPreview"
                   />
                 </a-form-item>
@@ -170,7 +171,7 @@
           </a-form-item>
         </a-col>
         <a-col v-if="showShipQty" :span="8">
-          <a-form-item required>
+          <a-form-item :required="!contentPricing">
             <template #label>
               <span class="field-label">
                 <UnorderedListOutlined />
@@ -184,25 +185,10 @@
               :formatter="deliveryDecimalFormatter"
               :parser="deliveryDecimalParser"
               style="width: 100%"
+              :disabled="contentPricing"
+              :addon-after="draft.unit || undefined"
+              :placeholder="contentPricing ? '由过磅合计回写' : '请输入'"
               @change="recalcPreview"
-            />
-          </a-form-item>
-        </a-col>
-        <a-col v-if="!contentPricing" :span="8">
-          <a-form-item>
-            <template #label>
-              <span class="field-label">
-                <UnorderedListOutlined />
-                发货重量
-              </span>
-            </template>
-            <a-input-number
-              v-model:value="draft.shipWeight"
-              :min="0"
-              :precision="4"
-              :formatter="deliveryDecimalFormatter"
-              :parser="deliveryDecimalParser"
-              style="width: 100%"
             />
           </a-form-item>
         </a-col>
@@ -244,6 +230,7 @@ import {
 } from '@/utils/deliveryLine'
 import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
 import { getMaterialBatch, listMaterialBatches } from '@/store/materialBatchStore'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { isProcessOutputBatchUsable } from '@/store/batchInstructionStore'
 import {
   bagCountFromTons,
@@ -301,23 +288,39 @@ const bagHint = computed(() => {
   const bags = bagCountFromTons(settledPreview.value.weighSum, draft.unit)
   return bags == null ? '' : `按 800 公斤/袋折合 ${formatDeliveryQty(bags)} 袋`
 })
-const batchOptions = computed(() =>
-  listMaterialBatches()
+const batchOptions = computed(() => {
+  const productId = String(draft.productId || '').trim()
+  const productCode = String(draft.productCode || '').trim()
+  const unit = String(draft.inventoryUnit || draft.unit || '').trim()
+  return listMaterialBatches()
     .filter((batch) => {
       if (!(Number(batch.qty) > 0)) return false
-      if (draft.productId && batch.itemId !== draft.productId) return false
-      // 须已入库确认；流程产出另过硬门禁检单
       if (batch.status !== 'released') return false
+      const sameId = productId && batch.itemId === productId
+      const sameCode =
+        productCode &&
+        (batch.itemCode === productCode ||
+          String(batch.itemId || '') === productId ||
+          String(batch.itemId || '') === productCode)
+      if (productId || productCode) {
+        if (!sameId && !sameCode) return false
+      }
       if (batch.sourceType && batch.sourceType !== 'purchase') {
         return isProcessOutputBatchUsable(batch)
       }
       return true
     })
-    .map((batch) => ({
-      value: batch.id,
-      label: `${batch.batchNo} · 余 ${batch.qty}${batch.content != null ? ` · ${toContentPercent(batch.content)}%` : ''}`,
-    })),
-)
+    .map((batch) => {
+      const contentPct = toContentPercent(batch.content)
+      const contentText = contentPct != null ? ` · 含量 ${contentPct}%` : ' · 无含量'
+      const attrText = formatBatchQcAttrs(batch)
+      const attrSuffix = attrText ? ` · ${attrText}` : ''
+      return {
+        value: batch.id,
+        label: `${batch.batchNo} · 余 ${batch.qty}${unit ? ` ${unit}` : ''}${contentText}${attrSuffix}`,
+      }
+    })
+})
 
 watch(
   () => props.open,
@@ -344,6 +347,7 @@ function createDraft(line = {}) {
     unitPriceExTax: roundDeliveryDecimal(line.unitPriceExTax ?? 0, 4),
     unitPriceInTax: roundDeliveryDecimal(line.unitPriceInTax ?? 0, 4),
     unit: line.unit || '',
+    inventoryUnit: line.inventoryUnit || line.unit || '',
     shippedQty: roundDeliveryDecimal(line.shippedQty ?? 0, 4),
     confirmedOutboundQty: roundDeliveryDecimal(
       line.confirmedOutboundQty ?? line.shippedQty ?? 0,
@@ -416,7 +420,12 @@ function onLotBatchChange(lot, id) {
   if (!batch) return
   lot.batchNo = batch.batchNo || ''
   const content = toContentPercent(batch.content)
-  if (content != null) lot.content = content
+  if (content != null) {
+    lot.content = content
+  } else {
+    lot.content = null
+    message.info(`批次 ${batch.batchNo || ''} 无含量记录，请手填实测含量`)
+  }
   if (!(Number(lot.weighQty) > 0)) lot.weighQty = Number(batch.qty) || null
   recalcPreview()
 }
@@ -426,7 +435,17 @@ function handleCancel() {
 }
 
 function handleSave() {
-  if (props.showShipQty) {
+  if (contentPricing.value) {
+    if (!contentSettlementReady(draft)) {
+      message.warning('请为每个批次填写实测含量和过磅净重')
+      return
+    }
+    recalcDeliveryLine(draft)
+    if (!(Number(draft.shipQty) > 0)) {
+      message.warning('过磅合计须大于 0')
+      return
+    }
+  } else if (props.showShipQty) {
     const shipQty = Number(draft.shipQty)
     if (!shipQty && shipQty !== 0) {
       message.warning('请填写本次发货数量')
@@ -440,10 +459,6 @@ function handleSave() {
       message.warning(`本次发货数量不能超过可发数量 ${formatDeliveryQty(maxShipQty.value)}`)
       return
     }
-  }
-  if (contentPricing.value && !contentSettlementReady(draft)) {
-    message.warning('请为每个批次填写实测含量和过磅净重')
-    return
   }
 
   recalcDeliveryLine(draft)
@@ -494,6 +509,10 @@ function handleSave() {
   margin-bottom: 8px;
   font-size: 14px;
   font-weight: 600;
+}
+
+.warn-hint {
+  color: #d46b08;
 }
 
 .settle-flat {

@@ -50,12 +50,18 @@ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
   "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
 ```
 
-| 层级 | 字号/字重/行高 | 用途 |
-|------|----------------|------|
-| 页面大标题 | 20px / 600 / 28px | 列表页标题、表单页标题（大档基准；随密度略收） |
-| 区块标题 | 16px / 600 / 24px | 「基本信息」等区块 |
-| 正文默认 | 随界面密度 | label、按钮、弹窗内容 |
-| 辅助说明 | 12px / 400 / 18px | 表头、占位符、校验错误 |
+字号按**角色 + 界面密度**取值，细则见 **`typography.mdc`**（含导航字号）。  
+禁止页面裸写 `font-size: Npx`；使用 `--fs-*` 变量。
+
+| 角色 | Token | 大 | 中 | 小（默认） |
+|------|--------|----|----|------------|
+| Logo | `--fs-logo` | 20 | 18 | 16 |
+| 页面标题 | `--fs-page-title` | 20 | 18 | 16 |
+| 顶栏一级菜单 | `--fs-nav` | 16 | 15 | 14 |
+| 区块标题 | `--fs-section` | 16 | 15 | 14 |
+| 正文（侧栏/页签/表格等） | `--fs-body` | 14 | 13 | 12 |
+| 表头 | `--fs-table-head` | 13 | 12.5 | 12 |
+| 辅助 / Tag | `--fs-aux` / `--fs-tag` | 12 | 12 | 11 |
 
 ### 界面密度三档（强制）
 
@@ -63,13 +69,14 @@ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
 实现：`html[data-ui-density]` + CSS 变量（见 `uiAppearanceStore` / `ui-density.less`）。  
 禁止页面内再写死 `controlHeight: 32` / 控件高 `32px`。
 
-| 档 | 正文 | 控件高 | 表格行高 | 顶栏高 | 内容区 padding |
-|----|------|--------|----------|--------|----------------|
+| 档 | 正文/导航 | 控件高 | 表格行高 | 顶栏高 | 内容区 padding |
+|----|-----------|--------|----------|--------|----------------|
 | 大 large | 14 | 32 | 48 | 56 | 12 |
 | 中 medium | 13 | 30 | 44 | 52 | 10 |
 | 小 small（默认） | 12 | 28 | 40 | 48 | 8 |
 
-列表表格细则仍见 `list-table-box.mdc`；存储字段名兼容历史为 `tableDensity`。
+**导航硬规则**：顶栏一级菜单与左侧侧栏同用 `--fs-nav`（16/15/14）；页签 / 表格跟 `--fs-body`。详见 `typography.mdc`。  
+列表表格细则见 `list-table-box.mdc`；存储字段名兼容历史为 `tableDensity`。
 
 数字类（金额、数量、单号）建议 `font-variant-numeric: tabular-nums`。
 

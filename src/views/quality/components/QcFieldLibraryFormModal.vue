@@ -12,6 +12,7 @@
       <QcFieldEditorForm
         :model="form"
         show-code
+        show-batch-writeback
         :code-disabled="isEdit"
         @update:model="onModelUpdate"
       />
@@ -138,6 +139,8 @@ function emptyForm() {
     syncToLibrary: false,
     manualOptionItems: [],
     countByQty: false,
+    writeBackToBatch: false,
+    asContentBasis: false,
   }
 }
 
@@ -194,6 +197,8 @@ function loadRecord(record) {
     ...complex,
     children: loadChildrenForEdit(complex.children || record.children || []),
     standardText: record.standardText || buildStandardText({ ...record, ...standard }),
+    writeBackToBatch: Boolean(record.writeBackToBatch || record.asContentBasis),
+    asContentBasis: Boolean(record.asContentBasis),
   })
 }
 
@@ -327,6 +332,8 @@ function handleSave() {
       (form.type === 'composite'
         ? buildStandardText({ ...form, ...standard }) || '含子项分别判定'
         : buildStandardText({ ...form, ...standard, options })),
+    writeBackToBatch: Boolean(form.writeBackToBatch || form.asContentBasis),
+    asContentBasis: Boolean(form.asContentBasis),
   }
 
   saving.value = true

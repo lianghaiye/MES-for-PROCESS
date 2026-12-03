@@ -4,6 +4,7 @@ import { materialInfoState } from '@/store/materialInfoStore'
 import { getStockQty, stockState } from '@/store/stockStore'
 import { getBatchById, listBatches, sumDedicatedQty } from '@/store/stockBatchStore'
 import { formatContentPctText } from '@/utils/batchContent'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { getLineBatchAllocations } from '@/utils/outboundBatchAllocate'
 import {
   getSoftAllocatedQtyByItemCode,
@@ -131,6 +132,23 @@ export function formatOutboundLineContentText(line = {}, allocations) {
   }
   if (line.content != null && line.content !== '') return formatContentPctText(line.content)
   return '—'
+}
+
+/** 出库行带出的批次属性（不含有效含量）。 */
+export function formatOutboundLineAttrText(line = {}, allocations) {
+  const list =
+    Array.isArray(allocations) && allocations.length ? allocations : getLineBatchAllocations(line)
+  const texts = []
+  const seen = new Set()
+  list.forEach((row) => {
+    const batch = row?.batchId ? getBatchById(row.batchId) : null
+    const text = formatBatchQcAttrs(batch)
+    if (text && !seen.has(text)) {
+      seen.add(text)
+      texts.push(text)
+    }
+  })
+  return texts.join('；')
 }
 
 export function calcLineTotalPrice(line = {}) {

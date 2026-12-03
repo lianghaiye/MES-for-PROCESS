@@ -70,6 +70,15 @@ function resolveEffectiveTheme() {
 function applyDensityCssVars(root, density) {
   const tokens = getUiDensityTokens(density)
   const px = (n) => `${n}px`
+  /* 字号角色（typography.mdc）：nav === body */
+  root.style.setProperty('--fs-logo', px(tokens.logoSize))
+  root.style.setProperty('--fs-page-title', px(tokens.pageTitleSize))
+  root.style.setProperty('--fs-section', px(tokens.sectionSize))
+  root.style.setProperty('--fs-body', px(tokens.fontSize))
+  root.style.setProperty('--fs-nav', px(tokens.navSize))
+  root.style.setProperty('--fs-table-head', px(tokens.headSize))
+  root.style.setProperty('--fs-aux', px(tokens.auxSize))
+  root.style.setProperty('--fs-tag', px(tokens.tagSize))
   root.style.setProperty('--font-size-base', px(tokens.fontSize))
   root.style.setProperty('--control-height', px(tokens.controlHeight))
   root.style.setProperty('--control-height-inner', px(tokens.controlHeight - 2))

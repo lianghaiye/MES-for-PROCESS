@@ -601,6 +601,7 @@
                       </template>
                       <template v-else-if="column.key === 'content'">
                         <span>{{ record.contentText }}</span>
+                        <div v-if="record.qcAttrText">{{ record.qcAttrText }}</div>
                         <a-button
                           v-if="record.contentPending && order.status === 'running'"
                           type="link"
@@ -842,6 +843,7 @@
               </template>
               <template v-else-if="column.key === 'content'">
                 <span>{{ record.contentText }}</span>
+                <div v-if="record.qcAttrText">{{ record.qcAttrText }}</div>
                 <a-button
                   v-if="record.contentPending && order.status === 'running'"
                   type="link"
@@ -1511,6 +1513,7 @@
             </template>
             <template v-else-if="column.key === 'content'">
               <span>{{ record.contentText }}</span>
+              <div v-if="record.qcAttrText">{{ record.qcAttrText }}</div>
               <a-button
                 v-if="record.contentPending && order.status === 'running'"
                 type="link"
@@ -1891,6 +1894,7 @@
             <template v-if="column.key === 'seq'">{{ record.seq }}</template>
             <template v-else-if="column.key === 'content'">
               <span>{{ record.contentText }}</span>
+              <div v-if="record.qcAttrText">{{ record.qcAttrText }}</div>
               <a-button
                 v-if="record.contentPending && order.status === 'running'"
                 type="link"
@@ -2277,6 +2281,7 @@ import {
 } from '@/utils/qcProcessConfig'
 import { isQcConclusionField, isQcInspectRemarkField } from '@/utils/qcConclusionField'
 import { formatFieldValueWithUnit } from '@/utils/qcFieldStandard'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import {
   getMaterialBatch,
   isProcessItemAllowWorkshopStaging,
@@ -2913,6 +2918,7 @@ function mapFeedPostingRow(row, feedIndex, { itemLabelText, unit, seq } = {}) {
     qtyText: formatQtyWithUnit(row.qty, unit || itemUnit(row.itemId) || ''),
     contentPending: Boolean(row.contentPending),
     contentText: row.contentPending ? '待补录' : contentWithUnit(row.contentUsed),
+    qcAttrText: formatBatchQcAttrs(getMaterialBatch(row.materialBatchId)),
   }
 }
 
@@ -3599,6 +3605,7 @@ const outRows = computed(() =>
       remainQty,
       contentPending,
       contentText: contentPending ? '待补录' : contentWithUnit(contentFrac),
+      qcAttrText: formatBatchQcAttrs(batch),
       stepText: row.stepNo ? `${row.stepNo}${step?.name ? ` ${step.name}` : ''}`.trim() : '—',
       assaySchemeText: assayMeta.assaySchemeText,
       assayTypeLabel: assayMeta.assayTypeLabel,

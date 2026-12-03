@@ -9,9 +9,15 @@ export const TABLE_DENSITY_LABELS = {
 }
 
 /**
- * 整站密度 token（表格字段与历史 TABLE_DENSITY_TOKENS 兼容）
+ * 整站密度 token（含字号角色；表格字段与历史兼容）
  * @typedef {{
  *   fontSize: number,
+ *   logoSize: number,
+ *   pageTitleSize: number,
+ *   sectionSize: number,
+ *   navSize: number,
+ *   auxSize: number,
+ *   tagSize: number,
  *   controlHeight: number,
  *   bodySize: number,
  *   bodyLineHeight: number,
@@ -33,6 +39,12 @@ export const TABLE_DENSITY_LABELS = {
 export const UI_DENSITY_TOKENS = {
   large: {
     fontSize: 14,
+    logoSize: 20,
+    pageTitleSize: 20,
+    sectionSize: 16,
+    navSize: 16,
+    auxSize: 12,
+    tagSize: 12,
     controlHeight: 32,
     bodySize: 14,
     bodyLineHeight: 22,
@@ -50,6 +62,12 @@ export const UI_DENSITY_TOKENS = {
   },
   medium: {
     fontSize: 13,
+    logoSize: 18,
+    pageTitleSize: 18,
+    sectionSize: 15,
+    navSize: 15,
+    auxSize: 12,
+    tagSize: 12,
     controlHeight: 30,
     bodySize: 13,
     bodyLineHeight: 20,
@@ -67,6 +85,12 @@ export const UI_DENSITY_TOKENS = {
   },
   small: {
     fontSize: 12,
+    logoSize: 16,
+    pageTitleSize: 16,
+    sectionSize: 14,
+    navSize: 14,
+    auxSize: 11,
+    tagSize: 11,
     controlHeight: 28,
     bodySize: 12,
     bodyLineHeight: 18,

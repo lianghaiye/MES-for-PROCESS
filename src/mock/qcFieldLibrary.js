@@ -136,6 +136,10 @@ export function createQcLibraryField(partial = {}) {
     bizScopes: Array.isArray(partial.bizScopes)
       ? [...new Set(partial.bizScopes.map((s) => String(s || '').trim()).filter(Boolean))]
       : [],
+    /** 实测值记到批次上展示，不参与折算 */
+    writeBackToBatch: Boolean(partial.writeBackToBatch || partial.asContentBasis),
+    /** 实测值写入批次有效含量。全库只能有一个 */
+    asContentBasis: Boolean(partial.asContentBasis),
     ...standard,
     ...complex,
     creator: partial.creator || 'admin1',
@@ -473,5 +477,7 @@ export function libraryFieldToTemplateField(lib = {}) {
     isPresetConclusion: false,
     isSystemFixed: false,
     libraryFieldId: lib.id || '',
+    writeBackToBatch: Boolean(lib.writeBackToBatch || lib.asContentBasis),
+    asContentBasis: Boolean(lib.asContentBasis),
   }
 }

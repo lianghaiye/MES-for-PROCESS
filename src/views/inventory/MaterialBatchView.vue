@@ -17,6 +17,9 @@
             <a-tag :color="color(record.status)">{{ BATCH_STATUS_LABEL[record.status] }}</a-tag>
           </template>
           <template v-else-if="column.key === 'item'">{{ itemLabel(record.itemId) }}</template>
+          <template v-else-if="column.key === 'qcAttrs'">{{
+            formatBatchQcAttrs(record) || '—'
+          }}</template>
           <template v-else-if="column.key === 'expiryDate'">
             {{ record.expiryDate || '—' }}
           </template>
@@ -153,6 +156,7 @@ import { traceByBatch } from '@/store/batchInstructionStore'
 import { findMasterItemByCode } from '@/utils/stockAlertDisplay'
 import { resolveExpiryAlert } from '@/utils/expiryAlert'
 import '@/styles/process-batch-page.less'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 
 const open = ref(false)
 const shipQty = ref(10)
@@ -176,6 +180,7 @@ const columns = [
   { title: '放行状态', key: 'status', width: 90 },
   { title: '重量', dataIndex: 'qty', align: 'right', width: 90 },
   { title: '有效含量', dataIndex: 'content', align: 'right', width: 80 },
+  { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
   { title: '失效日期', key: 'expiryDate', dataIndex: 'expiryDate', width: 120 },
   { title: '效期预警', key: 'expiryAlert', width: 120 },
   { title: '位置', key: 'loc', width: 120 },

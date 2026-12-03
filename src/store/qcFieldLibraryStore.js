@@ -222,18 +222,28 @@ export function addQcLibraryField(payload = {}, operator = 'admin1') {
     return { ok: false, message: '请选择字段类型' }
   }
   const now = nowText()
+  const asContentBasis = Boolean(payload.asContentBasis)
   const row = createQcLibraryField({
     ...payload,
     id: `qcf-${Date.now()}`,
     code,
     status: payload.status || '启用',
+    writeBackToBatch: asContentBasis || Boolean(payload.writeBackToBatch),
+    asContentBasis,
     creator: operator,
     createdAt: now,
     updater: operator,
     updatedAt: now,
   })
+  if (asContentBasis) clearOtherContentBasis(row.id)
   qcFieldLibraryState.fields.unshift(row)
   return { ok: true, field: row }
+}
+
+function clearOtherContentBasis(keepId) {
+  qcFieldLibraryState.fields.forEach((field) => {
+    if (field.id !== keepId && field.asContentBasis) field.asContentBasis = false
+  })
 }
 
 export function updateQcLibraryField(id, payload = {}, operator = 'admin1') {
@@ -298,9 +308,22 @@ export function updateQcLibraryField(id, payload = {}, operator = 'admin1') {
       payload.matrixAllowAddRow != null
         ? Boolean(payload.matrixAllowAddRow)
         : row.matrixAllowAddRow !== false,
+    writeBackToBatch:
+      payload.writeBackToBatch != null
+        ? Boolean(payload.writeBackToBatch)
+        : Boolean(row.writeBackToBatch),
+    asContentBasis:
+      payload.asContentBasis != null
+        ? Boolean(payload.asContentBasis)
+        : Boolean(row.asContentBasis),
     updater: operator,
     updatedAt: nowText(),
   })
+  if (row.asContentBasis) {
+    row.writeBackToBatch = true
+    clearOtherContentBasis(row.id)
+  }
+  if (!row.writeBackToBatch) row.asContentBasis = false
   return { ok: true, field: row }
 }
 

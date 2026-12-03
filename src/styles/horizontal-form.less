@@ -19,9 +19,9 @@
     padding-bottom: 0;
 
     > label {
-      height: 32px;
-      line-height: 32px;
-      font-size: 13px;
+      height: var(--control-height, 28px);
+      line-height: var(--control-height, 28px);
+      font-size: var(--fs-body, 12px);
       white-space: nowrap;
 
       &::after {
@@ -150,11 +150,11 @@
     line-height: 1;
   }
 
-  /* 统一中号高度，避免左侧 small 按钮相对右侧 radio 偏矮/显偏下 */
+  /* 统一控件高度，避免左侧 small 按钮相对右侧 radio 偏矮/显偏下 */
   .ant-btn {
-    height: 32px !important;
+    height: var(--control-height, 28px) !important;
     padding-inline: 15px;
-    font-size: 14px;
+    font-size: var(--fs-body, 12px);
     border-radius: 6px;
     display: inline-flex !important;
     align-items: center !important;
@@ -165,8 +165,8 @@
   .ant-btn.ant-btn-icon-only,
   .ant-btn.ant-btn-text,
   .ant-btn.ant-btn-link {
-    width: 32px;
-    min-width: 32px;
+    width: var(--control-height, 28px);
+    min-width: var(--control-height, 28px);
     padding-inline: 0;
   }
 
@@ -183,10 +183,10 @@
   }
 
   .ant-radio-button-wrapper {
-    height: 32px !important;
-    line-height: 30px !important;
+    height: var(--control-height, 28px) !important;
+    line-height: var(--control-height-inner, 26px) !important;
     padding-inline: 12px;
-    font-size: 14px;
+    font-size: var(--fs-body, 12px);
   }
 }
 
@@ -352,7 +352,7 @@
   background: transparent !important;
   box-shadow: none !important;
   color: #307068 !important;
-  font-size: 14px;
+  font-size: var(--fs-body, 12px);
   line-height: 1.2;
   height: auto !important;
   cursor: pointer;
@@ -364,7 +364,7 @@
 }
 
 .list-filter-auto-toggle-icon {
-  font-size: 12px;
+  font-size: var(--fs-aux, 11px);
   line-height: 1;
   transform: translateY(-0.5px);
 }

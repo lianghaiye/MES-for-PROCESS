@@ -161,7 +161,7 @@ function onOpsMenuClick({ key }) {
     border: 1px solid #e5e6eb;
     background: #f5f7fa;
     color: rgba(0, 0, 0, 0.65);
-    font-size: 18px;
+    font-size: calc(var(--fs-nav, 12px) + 2px);
     line-height: 1;
     transition:
       background 0.2s,
@@ -192,8 +192,8 @@ function onOpsMenuClick({ key }) {
 
     .ant-tabs-tab-btn {
       color: rgba(0, 0, 0, 0.65);
-      font-size: 13px;
-      line-height: 20px;
+      font-size: var(--fs-nav, 12px);
+      line-height: calc(var(--fs-nav, 12px) + 8px);
       text-shadow: none;
       max-width: 160px;
       overflow: hidden;
@@ -204,7 +204,7 @@ function onOpsMenuClick({ key }) {
     .ant-tabs-tab-remove {
       margin-left: 6px;
       color: rgba(0, 0, 0, 0.35);
-      font-size: 12px;
+      font-size: var(--fs-aux, 11px);
 
       &:hover {
         color: rgba(0, 0, 0, 0.65);

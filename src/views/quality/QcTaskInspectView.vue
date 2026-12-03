@@ -230,6 +230,9 @@
                             <a-tag v-if="field.keyForSheetPass" color="warning" class="key-item-tag"
                               >关键项</a-tag
                             >
+                            <a-tag v-if="writebackHintText(field.code)" color="processing">{{
+                              writebackHintText(field.code)
+                            }}</a-tag>
                           </div>
                           <a-tag
                             v-if="judgeHint(record, field) === 'pass'"
@@ -554,6 +557,7 @@ import {
   toFactoryQcInspectTask,
 } from '@/store/factoryQcStore'
 import { formatQty } from '@/utils/numberFormat'
+import { writebackHintText } from '@/utils/qcBatchWriteback'
 import {
   getDispositionFieldLabels,
   isMultiBucketDisposition,

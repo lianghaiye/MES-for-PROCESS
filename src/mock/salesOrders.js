@@ -232,11 +232,28 @@ export function cloneSalesOrders() {
   return JSON.parse(JSON.stringify(mockSalesOrders))
 }
 
+function lineTextIncludes(order, field, needle) {
+  if (!needle) return true
+  const q = String(needle).trim().toLowerCase()
+  if (!q) return true
+  return (order.lineItems || []).some((line) =>
+    String(line?.[field] || '')
+      .toLowerCase()
+      .includes(q),
+  )
+}
+
 export function filterSalesOrders(list, filters) {
   return list.filter((order) => {
     if (filters.orderNo && !order.orderNo.includes(filters.orderNo)) return false
     if (filters.contractNo && !(order.contractNo || '').includes(filters.contractNo)) return false
     if (filters.customerName && order.customerName !== filters.customerName) return false
+    if (filters.productName && !lineTextIncludes(order, 'productName', filters.productName))
+      return false
+    if (filters.productCode && !lineTextIncludes(order, 'productCode', filters.productCode))
+      return false
+    if (filters.specModel && !lineTextIncludes(order, 'specModel', filters.specModel)) return false
+    if (filters.material && !lineTextIncludes(order, 'material', filters.material)) return false
     if (filters.orderSource && order.orderSource !== filters.orderSource) return false
     if (filters.salesperson && order.salesperson !== filters.salesperson) return false
     if (filters.progressStatus && order.progressStatus !== filters.progressStatus) return false

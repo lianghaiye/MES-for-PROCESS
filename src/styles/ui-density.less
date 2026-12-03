@@ -1,9 +1,17 @@
 /**
- * 全站界面密度：CSS 变量由 uiAppearanceStore.applyToDocument 写入
- * 选择器优先 data-ui-density；data-table-density 仍作表格兼容
+ * 全站界面密度 + 字号角色（typography.mdc）
+ * CSS 变量由 uiAppearanceStore.applyToDocument 写入
  */
 
 html {
+  --fs-logo: 16px;
+  --fs-page-title: 16px;
+  --fs-section: 14px;
+  --fs-body: 12px;
+  --fs-nav: 14px;
+  --fs-table-head: 12px;
+  --fs-aux: 11px;
+  --fs-tag: 11px;
   --font-size-base: 12px;
   --control-height: 28px;
   --control-height-inner: 26px;
@@ -29,10 +37,10 @@ html {
 html,
 body,
 #app {
-  font-size: var(--font-size-base, 12px);
+  font-size: var(--fs-body, var(--font-size-base, 12px));
 }
 
-/* —— 布局壳 —— */
+/* —— 布局壳：间距 —— */
 .app-header {
   height: var(--header-height, 48px) !important;
   line-height: var(--header-height, 48px) !important;
@@ -68,7 +76,6 @@ body,
     calc(var(--table-card-pad-y, 6px) + 4px) !important;
 }
 
-/* 主从视图左侧单据卡（待出库等） */
 .order-card {
   padding: var(--order-card-pad-y, 6px) var(--order-card-pad-x, 8px) !important;
   margin-bottom: var(--order-card-gap, 4px) !important;
@@ -89,9 +96,138 @@ body,
   padding-bottom: var(--filter-pad-y, 8px);
 }
 
-/* 打印预览不跟密度（保持可读） */
+/* —— 导航 = 正文（盖过 Ant Design CSS-in-JS / 页面写死 px） —— */
+.app-header .logo {
+  font-size: var(--fs-logo) !important;
+}
+
+/* 顶栏一级菜单：大 16 / 中 15 / 小 14 */
+.app-header .top-menu,
+.app-header .top-menu.ant-menu,
+.app-header .top-menu .ant-menu-item,
+.app-header .top-menu .ant-menu-submenu-title,
+.app-header .top-menu .ant-menu-title-content,
+.app-header .top-menu .ant-menu-item .ant-menu-title-content,
+.app-header .top-menu .ant-menu-submenu-title .ant-menu-title-content {
+  font-size: var(--fs-nav) !important;
+}
+
+.app-header .top-menu .ant-menu-submenu-title .anticon {
+  font-size: var(--fs-nav) !important;
+}
+
+.app-header .header-icon {
+  font-size: var(--fs-nav) !important;
+}
+
+.app-header .username {
+  font-size: var(--fs-body) !important;
+}
+
+/* 左侧导航与顶栏一级菜单同档 */
+.app-sidebar .ant-menu,
+.app-sidebar .ant-menu-item,
+.app-sidebar .ant-menu-submenu-title,
+.app-sidebar .ant-menu-title-content,
+.app-sidebar .ant-menu-item .ant-menu-title-content,
+.app-sidebar .ant-menu-submenu-title .ant-menu-title-content {
+  font-size: var(--fs-nav) !important;
+}
+
+.app-sidebar .menu-badge .ant-badge-count {
+  font-size: var(--fs-tag) !important;
+}
+
+.global-tabs .ant-tabs-tab-btn {
+  font-size: var(--fs-body) !important;
+  line-height: calc(var(--fs-body) + 8px) !important;
+}
+
+.global-tabs .ant-tabs-tab-remove {
+  font-size: var(--fs-aux) !important;
+}
+
+.global-tabs .tabs-ops-trigger {
+  font-size: calc(var(--fs-body) + 2px) !important;
+}
+
+/* —— 业务区：不依赖 .list-page，直接打表/筛选/按钮 —— */
+.horizontal-form .ant-form-item-label > label,
+.filter-form .ant-form-item-label > label {
+  font-size: var(--fs-body) !important;
+  height: var(--control-height) !important;
+  line-height: var(--control-height) !important;
+}
+
+.ant-table,
+.ant-table-wrapper,
+.table-card .ant-table,
+.list-page .table-card .ant-table {
+  font-size: var(--fs-body) !important;
+}
+
+.ant-table-thead > tr > th,
+.table-card .ant-table-thead > tr > th,
+.list-page .table-card .ant-table-thead > tr > th {
+  font-size: var(--fs-table-head) !important;
+}
+
+.ant-table-tbody > tr > td,
+.table-card .ant-table-tbody > tr > td,
+.list-page .table-card .ant-table-tbody > tr > td {
+  font-size: var(--fs-body) !important;
+}
+
+.summary-bar .ant-alert-message,
+.list-page .summary-bar .ant-alert-message {
+  font-size: var(--fs-body) !important;
+}
+
+.ant-pagination,
+.table-pagination,
+.list-page .ant-pagination {
+  font-size: var(--fs-aux) !important;
+}
+
+.ant-btn {
+  font-size: var(--fs-body) !important;
+}
+
+.ant-tag {
+  font-size: var(--fs-tag) !important;
+}
+
+.ant-input,
+.ant-select-selection-item,
+.ant-select-selection-placeholder,
+.ant-picker-input > input {
+  font-size: var(--fs-body) !important;
+}
+
+.page-header .order-no,
+.page-header .page-title,
+.form-create-page .page-title,
+.list-page .page-title {
+  font-size: var(--fs-page-title);
+}
+
+.section-title,
+.block-head > span:first-child,
+.modal-basic-card .section-title {
+  font-size: var(--fs-section);
+}
+
+/* 打印预览不跟密度 */
 @media print {
   html {
+    --fs-logo: 20px;
+    --fs-page-title: 20px;
+    --fs-section: 16px;
+    --fs-body: 14px;
+    --fs-nav: 14px;
+    --fs-table-head: 13px;
+    --fs-aux: 12px;
+    --fs-tag: 12px;
     --font-size-base: 14px;
     --control-height: 32px;
     --control-height-inner: 30px;
@@ -105,6 +241,8 @@ body,
 .sheet-table,
 .print-preview,
 .bom-print-preview {
+  --fs-body: 14px;
+  --fs-table-head: 13px;
   --font-size-base: 14px;
   --td-body-size: 14px;
   --td-body-lh: 22px;

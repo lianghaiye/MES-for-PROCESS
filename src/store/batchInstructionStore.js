@@ -7,6 +7,7 @@ import {
   theoreticalOutput,
   yieldGap,
 } from '@/utils/processBatchMath'
+import { applyQcAttrsToBatch, parseQcTaskBatchWriteback } from '@/utils/qcBatchWriteback'
 import {
   getFormula,
   itemLabel,
@@ -703,8 +704,12 @@ export function syncBatchOutputQcFromTask(task) {
         itemId: byCode?.id || matchedQc?.itemId || '',
         role: matchedQc?.role || '',
         content: frac,
+        overwrite: true,
       })
     }
+    applyOutputQcAttrs(order, task, {
+      stepNo: stepNo > 0 ? stepNo : undefined,
+    })
   }
   return true
 }
@@ -783,8 +788,12 @@ export function syncBatchStepQcFromTask(task) {
     `${label} ${task.qcResult || task.qcStatus || ''}`.trim(),
     task.inspector || undefined,
   )
-  // 过程检完成后：尝试把含量回填到本步「含量待化验」的投料行
-  if (String(task.bizScope || '') === '生产过程检' && task.qcStatus === '已完成') {
+  // 只有投料前核对回写批次。中控取样、转序放行不写批次。
+  if (
+    String(task.bizScope || '') === '生产过程检' &&
+    task.assayType === 'feed_check' &&
+    task.qcStatus === '已完成'
+  ) {
     const frac = extractContentFractionFromQcTask(task)
     if (frac != null) {
       const code = String(task.itemCode || '').trim()
@@ -796,8 +805,14 @@ export function syncBatchStepQcFromTask(task) {
         (order.feeds || []).find((feed) => Number(feed.stepNo) === stepNo && feed.contentPending)
           ?.itemId ||
         ''
-      backfillFeedContentFromAssay(order.id, { stepNo, itemId, content: frac })
+      backfillFeedContentFromAssay(order.id, { stepNo, itemId, content: frac, overwrite: true })
+      const feed = (order.feeds || []).find(
+        (row) => Number(row.stepNo) === stepNo && (!itemId || row.itemId === itemId),
+      )
+      const batch = feed?.materialBatchId ? getMaterialBatch(feed.materialBatchId) : null
+      if (batch && !(Number(batch.content) > 0)) batch.content = frac
     }
+    applyFeedQcAttrs(order, task, stepNo)
   }
   return true
 }
@@ -1788,7 +1803,10 @@ export function postFeeds(id, lines = []) {
  * 回填/补录投料含量。content 按 0~1 小数存储（与 contentUsed 一致）。
  * 可按 feedId 精确补录，或按步骤/物料批量回填待补行。
  */
-export function backfillFeedContentFromAssay(orderId, { stepNo, itemId, content, feedId } = {}) {
+export function backfillFeedContentFromAssay(
+  orderId,
+  { stepNo, itemId, content, feedId, overwrite = false } = {},
+) {
   const order = getBatchOrder(orderId)
   if (!order) return { ok: false, updated: 0, message: '批次指令不存在' }
   const frac = Number(content)
@@ -1804,7 +1822,8 @@ export function backfillFeedContentFromAssay(orderId, { stepNo, itemId, content,
     } else {
       if (step > 0 && Number(feed.stepNo) !== step) return
       if (itemId && feed.itemId !== itemId) return
-      if (!feed.contentPending && feed.contentUsed != null && feed.contentUsed !== '') return
+      if (!overwrite && !feed.contentPending && feed.contentUsed != null && feed.contentUsed !== '')
+        return
     }
     feed.contentUsed = frac
     feed.contentPending = false
@@ -1828,7 +1847,7 @@ export function backfillFeedContentFromAssay(orderId, { stepNo, itemId, content,
  */
 export function backfillOutputContentFromAssay(
   orderId,
-  { stepNo, itemId, role, content, outputId, batchId } = {},
+  { stepNo, itemId, role, content, outputId, batchId, overwrite = false } = {},
 ) {
   const order = getBatchOrder(orderId)
   if (!order) return { ok: false, updated: 0, message: '批次指令不存在' }
@@ -1849,8 +1868,8 @@ export function backfillOutputContentFromAssay(
       if (step > 0 && Number(out.stepNo) !== step) return
       if (itemId && out.itemId !== itemId) return
       if (role && out.role !== role) return
-      // 已有含量且非待补：跳过，避免覆盖手填
-      if (!out.contentPending && out.contentUsed != null && out.contentUsed !== '') return
+      if (!overwrite && !out.contentPending && out.contentUsed != null && out.contentUsed !== '')
+        return
     }
     out.contentUsed = frac
     out.contentPending = false
@@ -1872,30 +1891,33 @@ export function backfillOutputContentFromAssay(
   return { ok: true, updated }
 }
 
-/** 从质检单解析有效含量（0~1）；无则 null。供投料/产出回填与登记预填共用。 */
+/** 从质检单解析有效含量（0~1）。只认指标库「作为含量依据」，不再按字段名猜测。 */
 export function extractContentFractionFromQcTask(task) {
-  for (const line of task?.lineItems || []) {
-    if (line.content != null && line.content !== '') {
-      const n = Number(line.content)
-      if (Number.isFinite(n) && n > 0) return Math.abs(n) <= 1 ? n : n / 100
-    }
-  }
-  const bags = []
-  if (Array.isArray(task?.templateFields)) bags.push(task.templateFields)
-  ;(task?.lineItems || []).forEach((line) => {
-    if (Array.isArray(line.templateFields)) bags.push(line.templateFields)
+  return parseQcTaskBatchWriteback(task).contentFraction
+}
+
+function applyOutputQcAttrs(order, task, { stepNo } = {}) {
+  const { attrs } = parseQcTaskBatchWriteback(task)
+  if (!attrs.length) return
+  const step = Number(stepNo)
+  const code = String(task.itemCode || '').trim()
+  const byCode = code ? listProcessItems().find((item) => String(item.code || '') === code) : null
+  ;(order.outputs || []).forEach((out) => {
+    if (step > 0 && Number(out.stepNo) !== step) return
+    if (byCode?.id && out.itemId !== byCode.id) return
+    const batch = out.batchId ? getMaterialBatch(out.batchId) : null
+    applyQcAttrsToBatch(batch, attrs)
   })
-  for (const fields of bags) {
-    for (const field of fields) {
-      const label = `${field?.name || ''}${field?.code || ''}${field?.label || ''}`
-      if (!/含量|content|品位|浓度|assay/i.test(label)) continue
-      const raw = field.value ?? field.actual ?? field.result
-      const n = Number(raw)
-      if (!Number.isFinite(n) || !(n > 0)) continue
-      return Math.abs(n) <= 1 ? n : n / 100
-    }
-  }
-  return null
+}
+
+function applyFeedQcAttrs(order, task, stepNo) {
+  const { attrs } = parseQcTaskBatchWriteback(task)
+  if (!attrs.length) return
+  ;(order.feeds || []).forEach((feed) => {
+    if (Number(feed.stepNo) !== Number(stepNo)) return
+    const batch = feed.materialBatchId ? getMaterialBatch(feed.materialBatchId) : null
+    applyQcAttrsToBatch(batch, attrs)
+  })
 }
 
 export function postOutput(id, { rows, locationId, deviation, stepNo }) {

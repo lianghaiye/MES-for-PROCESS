@@ -94,6 +94,8 @@ export function flattenSalesOrderLines(orders = []) {
         packagingForm: line.packagingForm || '',
         supplementDesc: line.supplementDesc || '',
         lineRemark: line.lineRemark || '',
+        pricingMode: line.pricingMode || 'flat',
+        cancelled: Boolean(line.cancelled),
       })
     })
   }
@@ -125,15 +127,21 @@ export function filterSalesOrderLines(rows = [], filters = {}) {
   const f = filters || {}
   return rows.filter((row) => {
     if (f.orderNo && !includesText(row.orderNo, f.orderNo)) return false
+    if (f.contractNo && !includesText(row.contractNo, f.contractNo)) return false
     if (f.customerName && row.customerName !== f.customerName) return false
     if (f.productName && !includesText(row.productName, f.productName)) return false
     if (f.productCode && !includesText(row.productCode, f.productCode)) return false
+    if (f.specModel && !includesText(row.specModel, f.specModel)) return false
+    if (f.material && !includesText(row.material, f.material)) return false
+    if (f.orderSource && row.orderSource !== f.orderSource) return false
     if (f.salesperson && row.salesperson !== f.salesperson) return false
     if (f.progressStatus && row.progressStatus !== f.progressStatus) return false
     if (f.lineDeliveryStatus && row.lineDeliveryStatus !== f.lineDeliveryStatus) return false
+    if (f.deliveryStatus && row.lineDeliveryStatus !== f.deliveryStatus) return false
     if (f.businessType && row.businessType !== f.businessType) return false
     if (f.deliveryMode && row.deliveryMode !== f.deliveryMode) return false
     if (!inDateRange(row.deliveryDate, f.deliveryDateRange)) return false
+    if (!inDateRange(row.documentDate, f.documentDateRange)) return false
     if (f.snMatchedLineIds instanceof Set) {
       if (!f.snMatchedLineIds.has(row.lineId)) return false
     } else if (f.snCode) {
@@ -189,4 +197,7 @@ export const SALES_LINE_ORDER_MERGE_KEYS = [
   'region',
   'createdAt',
   'creator',
+  'changeStatus',
+  'contractNo',
+  'action',
 ]

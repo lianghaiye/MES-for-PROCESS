@@ -492,7 +492,7 @@ export function pickFieldStandardProps(partial = {}) {
     standardValue: partial.standardValue ?? '',
     passOptions: Array.isArray(partial.passOptions) ? [...partial.passOptions] : [],
     standardText: partial.standardText || '',
-    countByQty: Boolean(partial.countByQty),
+    countByQty: false,
   }
   if (judgeRule === QC_FIELD_JUDGE_RULE.MANUAL) {
     base.manualOptionItems = normalizeManualOptionItems(partial)

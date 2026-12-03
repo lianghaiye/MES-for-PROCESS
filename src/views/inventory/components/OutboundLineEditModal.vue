@@ -210,6 +210,7 @@
               </div>
             </template>
             <div class="vl-tip">有效含量：{{ contentText }}（只读，来自拣选批次）</div>
+            <div v-if="batchAttrText" class="vl-tip">{{ batchAttrText }}</div>
           </a-form-item>
         </a-col>
       </a-row>
@@ -268,6 +269,7 @@ import {
 import {
   canOutboundBatchPick,
   enrichOutboundLine,
+  formatOutboundLineAttrText,
   formatOutboundLineContentText,
   isOutboundDualUnitLine,
   resolveOutboundStockUnit,
@@ -439,6 +441,25 @@ const contentText = computed(() => {
     return formatOutboundLineContentText(line, res.allocations)
   }
   return formatOutboundLineContentText(line)
+})
+
+const batchAttrText = computed(() => {
+  void stockBatchState.batches
+  const line = draft.value
+  if (!line) return ''
+  if (manualPick.value) return formatOutboundLineAttrText(line)
+  if (!line.itemCode || !line.shipWarehouse || !(Number(line.shipQty) > 0)) {
+    return formatOutboundLineAttrText(line)
+  }
+  const res = allocateOutboundBatches({
+    warehouse: line.shipWarehouse,
+    itemCode: line.itemCode,
+    demandQty: line.shipQty,
+    rule: getOutboundIssueRule(),
+    line,
+  })
+  if (res.ok && res.allocations?.length) return formatOutboundLineAttrText(line, res.allocations)
+  return formatOutboundLineAttrText(line)
 })
 
 const batchOpts = computed(() => {

@@ -148,7 +148,7 @@
     </div>
 
     <div v-if="form.lineItems.length" class="section-block">
-      <div class="section-title">整件发货</div>
+      <div class="section-title">发货清单</div>
       <a-divider class="section-divider" />
       <a-table
         :columns="lineColumns"
@@ -157,7 +157,7 @@
         size="small"
         bordered
         :pagination="false"
-        :scroll="{ x: 1960 }"
+        :scroll="{ x: 1600 }"
       >
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">{{ index + 1 }}</template>
@@ -175,19 +175,19 @@
               )
             }}
           </template>
+          <template v-else-if="column.key === 'pricingMode'">
+            <a-tag :color="isContentPricing(record) ? 'purple' : 'default'">
+              {{ pricingModeLabel(record) }}
+            </a-tag>
+          </template>
           <template v-else-if="column.key === 'orderQty'">
-            {{ formatDeliveryQty(record.orderQty) }}
+            {{ formatOrderQtyWithUnit(record) }}
           </template>
           <template v-else-if="column.key === 'unitPriceExTax'">
             {{ formatDeliveryPrice(record.unitPriceExTax) }}
           </template>
           <template v-else-if="column.key === 'unitPriceInTax'">
             {{ formatDeliveryPrice(record.unitPriceInTax) }}
-          </template>
-          <template v-else-if="column.key === 'deliveryMode'">
-            <a-tag :color="record.deliveryMode === '散件' ? 'orange' : 'blue'">
-              {{ record.deliveryMode || '整件' }}
-            </a-tag>
           </template>
           <template v-else-if="column.key === 'shipQty'">
             <a-input-number
@@ -196,6 +196,7 @@
               :min="0"
               :precision="3"
               style="width: 100%"
+              :addon-after="record.unit || undefined"
               @change="onLineCalc(record)"
             />
           </template>
@@ -231,103 +232,10 @@
       </a-table>
     </div>
 
-    <div v-if="form.scatterShipments.length" class="section-block">
-      <div class="section-title">散件发运</div>
-      <a-divider class="section-divider" />
-      <a-table
-        :columns="scatterLineColumns"
-        :data-source="form.scatterShipments"
-        row-key="salesLineId"
-        size="small"
-        bordered
-        :pagination="false"
-        :scroll="{ x: 1848 }"
-        v-model:expanded-row-keys="expandedScatterRowKeys"
-      >
-        <template #bodyCell="{ column, record, index }">
-          <template v-if="column.key === 'index'">{{ index + 1 }}</template>
-          <template v-else-if="column.key === 'lineShipStatus'">
-            <a-tag :color="lineShipStatusColor(record.lineShipStatus)">
-              {{ record.lineShipStatus }}
-            </a-tag>
-          </template>
-          <template v-else-if="column.key === 'shipProgress'">
-            {{ formatScatterShipProgress(record) }}
-          </template>
-          <template v-else-if="column.key === 'orderQty'">
-            {{ formatDeliveryQty(record.orderQty) }}
-          </template>
-          <template v-else-if="column.key === 'unitPriceExTax'">
-            {{ formatDeliveryPrice(record.unitPriceExTax) }}
-          </template>
-          <template v-else-if="column.key === 'unitPriceInTax'">
-            {{ formatDeliveryPrice(record.unitPriceInTax) }}
-          </template>
-          <template v-else-if="column.key === 'deliveryMode'">
-            <a-tag :color="record.deliveryMode === '散件' ? 'orange' : 'blue'">
-              {{ record.deliveryMode || '散件' }}
-            </a-tag>
-          </template>
-          <template v-else-if="column.key === 'deliveryAmountExTax'">
-            {{ formatDeliveryPrice(record.deliveryAmountExTax) }}
-          </template>
-          <template v-else-if="column.key === 'deliveryAmountInTax'">
-            {{ formatDeliveryPrice(record.deliveryAmountInTax) }}
-          </template>
-          <template v-else-if="column.key === 'lineRemark'">
-            <a-input v-model:value="record.lineRemark" size="small" placeholder="请输入" />
-          </template>
-          <template v-else-if="column.key === 'scatterAction'">
-            <a-button type="link" size="small" @click="openScatterDrawer(record)">
-              选择发运物料
-            </a-button>
-          </template>
-          <template v-else>{{ displayCell(record, column) }}</template>
-        </template>
-        <template #expandedRowRender="{ record }">
-          <div class="scatter-picks-panel">
-            <div class="scatter-picks-title">已选发运物料</div>
-            <a-table
-              v-if="selectedMaterialPicks(record).length"
-              :columns="scatterPickColumns"
-              :data-source="selectedMaterialPicks(record)"
-              :row-key="(r) => r.materialId"
-              size="small"
-              bordered
-              :pagination="false"
-            >
-              <template #bodyCell="{ column, record: mat }">
-                <template v-if="column.key === 'pickAction'">
-                  <a-button
-                    type="link"
-                    size="small"
-                    danger
-                    @click="removeScatterMaterialPick(record, mat)"
-                  >
-                    删除
-                  </a-button>
-                </template>
-              </template>
-            </a-table>
-            <a-empty v-else description="请点击「选择发运物料」勾选 EBOM" :image="false" />
-            <div v-if="record.remark" class="scatter-line-remark">
-              发运备注：{{ record.remark }}
-            </div>
-          </div>
-        </template>
-      </a-table>
-    </div>
-
     <DeliveryLineEditModal
       v-model:open="lineEditOpen"
       :line="lineEditTarget"
       @saved="onContentSettleSaved"
-    />
-
-    <ScatterShipDrawer
-      v-model:open="scatterDrawerOpen"
-      :shipment="activeScatterShipment"
-      @save="onScatterDrawerSave"
     />
 
     <template #footer>
@@ -355,16 +263,12 @@ import {
   formatShipProgress,
   lineShipStatusColor,
 } from '@/utils/deliveryLine'
-import { contentSettlementReady, isContentPricing } from '@/utils/salesContentPricing'
-import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import {
-  formatScatterShipProgress,
-  getSelectedMaterialPicks,
-  initScatterShipment,
-  refreshScatterShipmentMeta,
-  removeMaterialPickFromShipment,
-} from '@/utils/shipEbom'
-import ScatterShipDrawer from './ScatterShipDrawer.vue'
+  contentSettlementReady,
+  isContentPricing,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
+import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import { isSalesOutboundByOrder } from '@/store/functionParamStore'
 import {
   formatAllocationsBarcode,
@@ -378,11 +282,8 @@ const props = defineProps({
 
 const emit = defineEmits(['update:open', 'confirmed'])
 
-const scatterDrawerOpen = ref(false)
 const lineEditOpen = ref(false)
 const lineEditTarget = ref(null)
-const activeScatterShipment = ref(null)
-const expandedScatterRowKeys = ref([])
 
 const lineColumns = [
   { title: '序号', key: 'index', width: 52, align: 'center', fixed: 'left' },
@@ -391,40 +292,17 @@ const lineColumns = [
   { title: '发货进度', key: 'shipProgress', width: 110, align: 'right' },
   { title: '编码', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 100, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 72 },
   { title: '变体属性', dataIndex: 'specAttr', width: 88 },
-  { title: '订单数量', key: 'orderQty', width: 88, align: 'right' },
+  { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
+  { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
   { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
   { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
-  { title: '单位', dataIndex: 'unit', width: 56, align: 'center' },
-  { title: '本次发货数量', key: 'shipQty', width: 112, align: 'right' },
+  { title: '本次发货数量', key: 'shipQty', width: 140, align: 'right' },
   { title: '条码号/批次号', key: 'barcodeBatchNo', width: 160, ellipsis: true },
   { title: '发货总额（不含税）', key: 'deliveryAmountExTax', width: 148, align: 'right' },
   { title: '发货总额（含税）', key: 'deliveryAmountInTax', width: 124, align: 'right' },
-  { title: '包装形式', dataIndex: 'packagingForm', width: 88, ellipsis: true },
-  { title: '交付方式', key: 'deliveryMode', width: 88, align: 'center' },
   { title: '备注', key: 'lineRemark', width: 120 },
   { title: '操作', key: 'action', width: 140, fixed: 'right' },
-]
-
-const scatterLineColumns = computed(() =>
-  lineColumns
-    .filter((c) => c.key !== 'shipQty')
-    .map((c) =>
-      c.key === 'action' ? { title: '操作', key: 'scatterAction', width: 108, fixed: 'right' } : c,
-    ),
-)
-
-const scatterPickColumns = [
-  { title: '物料名称', dataIndex: 'name', width: 160, ellipsis: true },
-  { title: '编码', dataIndex: 'code', width: 120, ellipsis: true },
-  { title: '规格', dataIndex: 'spec', width: 100, ellipsis: true },
-  { title: '需求数量', dataIndex: 'demandQty', width: 88, align: 'right' },
-  { title: '可用库存', dataIndex: 'availableStock', width: 88, align: 'right' },
-  { title: '本次发运', dataIndex: 'shipQty', width: 88, align: 'right' },
-  { title: '单位', dataIndex: 'unit', width: 56 },
-  { title: '供应型态', dataIndex: 'supplyType', width: 88 },
-  { title: '操作', key: 'pickAction', width: 64, align: 'center' },
 ]
 
 const form = reactive({
@@ -478,46 +356,20 @@ watch(
     form.lineItems = (so.lineItems || [])
       .map((line) => mapSalesLineToDeliveryLine(line, so))
       .filter(Boolean)
-    form.scatterShipments = (so.lineItems || [])
-      .map((line) => initScatterShipment(line, so))
-      .filter(Boolean)
-    form.scatterShipments.forEach((s) => refreshScatterShipmentMeta(s))
-    syncExpandedScatterRows()
+    form.scatterShipments = []
   },
 )
 
-function selectedMaterialPicks(record) {
-  return getSelectedMaterialPicks(record)
+function formatOrderQtyWithUnit(record) {
+  const qty = formatDeliveryQty(record.orderQty)
+  if (qty === '-') return qty
+  const unit = String(record.unit || '').trim()
+  return unit ? `${qty} ${unit}` : qty
 }
 
-function syncExpandedScatterRows() {
-  expandedScatterRowKeys.value = form.scatterShipments
-    .filter((s) => getSelectedMaterialPicks(s).length > 0)
-    .map((s) => s.salesLineId)
-}
-
-function openScatterDrawer(ship) {
-  activeScatterShipment.value = ship
-  scatterDrawerOpen.value = true
-}
-
-function onScatterDrawerSave(payload) {
-  if (!activeScatterShipment.value) return
-  Object.assign(activeScatterShipment.value, payload)
-  refreshScatterShipmentMeta(activeScatterShipment.value)
-  const id = activeScatterShipment.value.salesLineId
-  if (
-    getSelectedMaterialPicks(activeScatterShipment.value).length &&
-    !expandedScatterRowKeys.value.includes(id)
-  ) {
-    expandedScatterRowKeys.value = [...expandedScatterRowKeys.value, id]
-  }
-  syncExpandedScatterRows()
-}
-
-function removeScatterMaterialPick(shipment, mat) {
-  removeMaterialPickFromShipment(shipment, mat.materialId)
-  syncExpandedScatterRows()
+function pricingModeLabel(record) {
+  const mode = record?.pricingMode
+  return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
 }
 
 function onLineCalc(record) {
@@ -586,7 +438,7 @@ function handleCancel() {
   emit('update:open', false)
 }
 
-function validateWholeMachineLines() {
+function validateDeliveryLines() {
   for (const line of form.lineItems) {
     const shipQty = Number(line.shipQty)
     if (!shipQty && shipQty !== 0) {
@@ -600,7 +452,9 @@ function validateWholeMachineLines() {
     const maxQty = Number(line.orderQty) - Number(line.shippedQty)
     if (shipQty > maxQty + 1e-9) {
       message.warning(
-        `「${line.productName}」本次发货数量不能超过可发数量 ${formatDeliveryQty(maxQty)}`,
+        `「${line.productName}」本次发货数量不能超过可发数量 ${formatDeliveryQty(maxQty)}${
+          line.unit ? ` ${line.unit}` : ''
+        }`,
       )
       return false
     }
@@ -611,16 +465,6 @@ function validateWholeMachineLines() {
     const pre = refreshLineBatchPreview(line)
     if (!pre.ok) {
       message.error(`「${line.productName}」${pre.message}`)
-      return false
-    }
-  }
-  return true
-}
-
-function validateScatterShipments() {
-  for (const ship of form.scatterShipments) {
-    if (!getSelectedMaterialPicks(ship).length) {
-      message.warning(`散件行「${ship.productName}」请选择发运物料`)
       return false
     }
   }
@@ -646,15 +490,12 @@ function handleConfirm() {
     return
   }
 
-  const hasWhole = form.lineItems.length > 0
-  const hasScatter = form.scatterShipments.length > 0
-  if (!hasWhole && !hasScatter) {
-    message.warning('本单无整机或散件可发运明细')
+  if (!form.lineItems.length) {
+    message.warning('本单无可发运明细')
     return
   }
 
-  if (hasWhole && !validateWholeMachineLines()) return
-  if (hasScatter && !validateScatterShipments()) return
+  if (!validateDeliveryLines()) return
 
   form.lineItems.forEach(recalcDeliveryLine)
 
@@ -662,6 +503,7 @@ function handleConfirm() {
     ...JSON.parse(JSON.stringify(form)),
     deliveryDate: form.deliveryDate ? form.deliveryDate.format('YYYY-MM-DD') : '',
     salesOrderId: props.salesOrder?.id,
+    scatterShipments: [],
   })
   message.success('发货申请已提交')
   emit('update:open', false)
@@ -685,32 +527,6 @@ function handleConfirm() {
 
 .section-divider {
   margin: 8px 0 12px;
-}
-
-.scatter-picks-panel {
-  margin: 4px 0 8px 48px;
-  padding: 10px 12px;
-  background: #fafafa;
-  border: 1px dashed #e8e8e8;
-  border-radius: 4px;
-}
-
-.scatter-picks-title {
-  font-weight: 600;
-  font-size: 13px;
-  margin-bottom: 8px;
-  color: rgba(0, 0, 0, 0.88);
-}
-
-.scatter-line-remark {
-  margin-top: 8px;
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.65);
-}
-
-:deep(.ant-table-expanded-row > .ant-table-cell) {
-  padding: 8px 12px !important;
-  background: #fff;
 }
 
 :deep(.ant-table-cell) {
