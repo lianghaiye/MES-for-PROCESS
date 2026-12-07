@@ -185,7 +185,19 @@
           </template>
           <a-col v-else-if="seg.type === SEGMENT_TYPE.BIZ_FIELD" :span="12">
             <a-form-item label="业务字段" required>
+              <a-select
+                v-if="isProductSkuBusiness"
+                v-model:value="seg.fieldKey"
+                size="small"
+                allow-clear
+                show-search
+                :disabled="readonly"
+                placeholder="选择 SKU 字段"
+                :options="PRODUCT_SKU_BIZ_FIELD_OPTIONS"
+                style="width: 100%"
+              />
               <a-input
+                v-else
                 v-model:value="seg.fieldKey"
                 size="small"
                 allow-clear
@@ -226,6 +238,7 @@ import { message } from 'ant-design-vue'
 import {
   BUSINESS_OPTIONS,
   DATE_FORMAT_OPTIONS,
+  PRODUCT_SKU_BIZ_FIELD_OPTIONS,
   RULE_STATUS,
   SEGMENT_COUNT_OPTIONS,
   SEGMENT_TYPE,
@@ -255,6 +268,7 @@ const visible = computed({
 
 const isEdit = computed(() => Boolean(props.record?.id) && props.mode !== 'create')
 const readonly = computed(() => props.mode === 'view')
+const isProductSkuBusiness = computed(() => form.business === 'product_sku')
 const modalTitle = computed(() => {
   if (props.mode === 'view') return '编码规则数据-查看'
   if (isEdit.value) return '编码规则数据-编辑'
@@ -289,10 +303,21 @@ const separatorForm = computed({
 })
 
 const previewText = computed(() =>
-  previewCodeByRule({
-    ...form,
-    segments: form.segments,
-  }),
+  previewCodeByRule(
+    {
+      ...form,
+      segments: form.segments,
+    },
+    isProductSkuBusiness.value
+      ? {
+          fields: {
+            spuCode: 'F0001',
+            spec: 'DN50',
+            variantTail: 'A',
+          },
+        }
+      : {},
+  ),
 )
 
 function resetForm() {

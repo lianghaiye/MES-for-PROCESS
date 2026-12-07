@@ -339,9 +339,6 @@
                 <template v-if="column.key === 'variantAxes'">
                   {{ (record.variantAxes || []).map((a) => a.label).join(' + ') || '—' }}
                 </template>
-                <template v-else-if="column.key === 'bomStrategy'">
-                  {{ bomStrategyLabel(record.bomStrategy) }}
-                </template>
                 <template v-else-if="column.key === 'skuCount'">
                   {{ listSkusForSpu(record.id).length }}
                 </template>
@@ -352,9 +349,6 @@
                     >
                     <a-button type="link" size="small" @click="openMatrix(record)"
                       >变体矩阵</a-button
-                    >
-                    <a-button type="link" size="small" @click="openTemplateBom(record)"
-                      >配方维护</a-button
                     >
                   </a-space>
                 </template>
@@ -519,7 +513,6 @@ import { saveMasterItem, deleteMasterItem, cloneMasterItem } from '@/utils/maste
 import { spuState, listSpus, updateSpu } from '@/store/spuStore'
 import { listSkusForSpu, batchGenerateSkus } from '@/utils/spuSkuSave'
 import { matrixRowsToSkuCombos } from '@/utils/spuMatrix'
-import { SPU_BOM_STRATEGY_LABELS } from '@/constants/spu'
 import VariantSkuMatrixPreview from '@/views/product-process/components/VariantSkuMatrixPreview.vue'
 import ImportExcelModal from '@/components/ImportExcelModal.vue'
 import ImportExportHistoryModal from '@/components/ImportExportHistoryModal.vue'
@@ -883,19 +876,14 @@ const templateColumns = [
   { title: '名称', dataIndex: 'name', width: 140 },
   { title: '分类', dataIndex: 'categoryName', width: 100 },
   { title: '变体维度', key: 'variantAxes', width: 140 },
-  { title: 'BOM策略', key: 'bomStrategy', width: 100 },
   { title: 'SKU数', key: 'skuCount', width: 72 },
-  { title: '操作', key: 'templateAction', width: 220, fixed: 'right' },
+  { title: '操作', key: 'templateAction', width: 180, fixed: 'right' },
 ]
 
 const pagedTemplateList = computed(() => {
   const start = (pagination.current - 1) * pagination.pageSize
   return filteredTemplateList.value.slice(start, start + pagination.pageSize)
 })
-
-function bomStrategyLabel(v) {
-  return SPU_BOM_STRATEGY_LABELS[v] || v || '—'
-}
 
 /** 编号排序：ascend / descend / undefined */
 const codeSortOrder = ref()
@@ -1122,13 +1110,6 @@ function generateMatrixSkus() {
   message.success(`已生成/更新 ${results.length} 个 SKU（新建 ${created}）`)
   matrixSpu.value = { ...matrixSpu.value, enabledCombinations: enabledKeys }
   matrixPreviewRef.value?.rebuildMatrix?.()
-}
-
-function openTemplateBom(record) {
-  router.push({
-    path: '/product-process/bom/new',
-    query: { itemType: 'spu', itemId: record.id, itemName: record.name, bomType: '基准BOM' },
-  })
 }
 
 function confirmDelete(record) {

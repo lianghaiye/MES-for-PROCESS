@@ -385,6 +385,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import { ArrowLeftOutlined, QuestionCircleOutlined } from '@ant-design/icons-vue'
@@ -591,7 +592,7 @@ const processKpiCards = computed(() => {
       tone: 'teal',
       label: '主元素收率',
       value: pctText(k.recovery),
-      tip: '（产出×有效含量）÷（投料×有效含量）。投料/产出缺有效含量时为 —。',
+      tip: `（产出×${contentBasisLabel()}）÷（投料×${contentBasisLabel()}）。投料/产出缺${contentBasisLabel()}时为 —。`,
     },
     {
       key: 'yieldGap',
@@ -687,7 +688,10 @@ const compareTips = {
   theory: '这张子计划的目标投料量 × 理论得率。',
   output: '主产出实收。下级批次的产出计入这一周。',
   cycle: '已完成批次从创建到完成的平均小时数。下级已完成批次一并计入。',
-  recovery: '（产出 × 有效含量）÷（投料 × 有效含量）。投料或产出缺有效含量时为 —。',
+  get recovery() {
+    const name = contentBasisLabel()
+    return `（产出 × ${name}）÷（投料 × ${name}）。投料或产出缺${name}时为 —。`
+  },
   gap: '已完成批次的实际产出减理论产出，取平均。下级已完成批次一并计入。',
 }
 

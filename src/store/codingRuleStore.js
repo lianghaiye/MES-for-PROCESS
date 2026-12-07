@@ -5,6 +5,9 @@ const STORAGE_KEY = 'i_doms_coding_rules_v2'
 const SEQ_STORAGE_KEY = 'i_doms_coding_rule_seq_v1'
 const SEED_VERSION_KEY = 'i_doms_coding_rules_seed_v'
 const CURRENT_SEED_VERSION = '2'
+/** 本地增量补种：不抬 SEED_VERSION，避免冲掉用户已改规则 */
+const BUILTIN_PATCH_KEY = 'i_doms_coding_rules_builtin_patch'
+const BUILTIN_PATCH_VERSION = 'product_sku_v1'
 
 export const RULE_STATUS = {
   ENABLED: '启用',
@@ -85,7 +88,15 @@ export const BUSINESS_OPTIONS = [
   { label: '质量管理-质检单', value: 'qc_task' },
   { label: '质量管理-报废单', value: 'scrap_order' },
   { label: '物品管理-产品物料编码', value: 'material_code' },
+  { label: '物品管理-产品SKU编码', value: 'product_sku' },
   { label: '工艺管理-配方', value: 'formula' },
+]
+
+/** 产品 SKU 编码可用的业务字段（生成时由变体上下文传入） */
+export const PRODUCT_SKU_BIZ_FIELD_OPTIONS = [
+  { label: '族编码', value: 'spuCode' },
+  { label: '规格编码', value: 'spec' },
+  { label: '变体后缀（自定义轴拼接）', value: 'variantTail' },
 ]
 
 export const BUSINESS_LABEL = Object.fromEntries(BUSINESS_OPTIONS.map((o) => [o.value, o.label]))
@@ -158,6 +169,28 @@ function normalizeRule(row) {
     createdAt: row.createdAt || '',
     updatedAt: row.updatedAt || '',
     creator: row.creator || 'admin',
+  }
+}
+
+/** 默认与历史「族编码-规格」一致；可在编码规则里改成加流水/日期等 */
+function buildProductSkuSeedRule(now = dayjs().format('YYYY-MM-DD HH:mm')) {
+  return {
+    id: 'cr-product-sku',
+    code: 'AUTO_PRODUCT_SKU',
+    name: '物品管理-产品SKU编码',
+    business: 'product_sku',
+    segmentCount: 2,
+    separator: '-',
+    segments: [
+      { type: SEGMENT_TYPE.BIZ_FIELD, fieldKey: 'spuCode' },
+      { type: SEGMENT_TYPE.BIZ_FIELD, fieldKey: 'spec' },
+    ],
+    status: RULE_STATUS.ENABLED,
+    builtin: true,
+    remark: '变体 SKU：族编码 + 规格编码。可增「变体后缀」或流水号；字段由生成矩阵传入。',
+    creator: 'admin',
+    createdAt: now,
+    updatedAt: now,
   }
 }
 
@@ -289,6 +322,7 @@ function seedRules() {
         },
       ],
     },
+    buildProductSkuSeedRule(now),
     {
       id: 'cr-formula',
       code: 'AUTO_FORMULA',
@@ -360,6 +394,34 @@ export const codingRuleState = reactive({
   rules: loadFromStorage() || seedRules(),
   seqMap: loadSeqMap(),
 })
+
+/** 已有本地库时补种 product_sku，不重置用户规则 */
+function ensureProductSkuBuiltin() {
+  try {
+    if (localStorage.getItem(BUILTIN_PATCH_KEY) === BUILTIN_PATCH_VERSION) {
+      if (codingRuleState.rules.some((r) => r.business === 'product_sku')) return
+    }
+  } catch {
+    /* ignore */
+  }
+  if (codingRuleState.rules.some((r) => r.business === 'product_sku')) {
+    try {
+      localStorage.setItem(BUILTIN_PATCH_KEY, BUILTIN_PATCH_VERSION)
+    } catch {
+      /* ignore */
+    }
+    return
+  }
+  const now = dayjs().format('YYYY-MM-DD HH:mm')
+  codingRuleState.rules.push(normalizeRule(buildProductSkuSeedRule(now)))
+  try {
+    localStorage.setItem(BUILTIN_PATCH_KEY, BUILTIN_PATCH_VERSION)
+  } catch {
+    /* ignore */
+  }
+}
+
+ensureProductSkuBuiltin()
 
 watch(
   () => codingRuleState.rules,
@@ -507,6 +569,34 @@ export function peekCodesByBusiness(business, count = 1, context = {}) {
     codes.push(parts.join(sep))
   }
   return codes
+}
+
+/**
+ * 按多组上下文预览编码（各行业务字段可不同；流水只在内存递增，不落库）。
+ * 用于 SKU 变体矩阵预览。
+ */
+export function peekCodesByBusinessContexts(business, contexts = []) {
+  const rule = getEnabledRuleByBusiness(business)
+  if (!rule) return contexts.map(() => null)
+  const seqView = { ...codingRuleState.seqMap }
+  const sep = rule.separator == null ? '-' : String(rule.separator)
+  return contexts.map((context) => {
+    const at = context?.at || dayjs()
+    const parts = (rule.segments || []).map((seg) => {
+      if (seg.type !== SEGMENT_TYPE.SERIAL) {
+        return resolveSegmentValue(seg, { ...(context || {}), at, ruleId: rule.id })
+      }
+      const period = resetKey(seg.serialReset, at)
+      const key = `${rule.id}::${seg.id || 'serial'}::${period}`
+      const start = Number(seg.serialStart) || 1
+      const current = seqView[key]
+      const next = Number.isFinite(Number(current)) ? Number(current) + 1 : start
+      seqView[key] = next
+      const len = Number(seg.serialLength) || 4
+      return String(next).padStart(len, '0')
+    })
+    return parts.join(sep)
+  })
 }
 
 /** 预览编码（不消耗流水号） */

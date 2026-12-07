@@ -2,112 +2,106 @@
   <div class="pending-outbound-page list-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="出库单号">
-              <a-input
-                v-model:value="filters.docNo"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="出库类型">
-              <a-select
-                v-model:value="filters.outboundType"
-                allow-clear
-                placeholder="请选择"
-                size="small"
-                :options="outboundTypeOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="状态">
-              <a-select
-                v-model:value="filters.status"
-                allow-clear
-                placeholder="请选择"
-                size="small"
-                :options="statusOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="源单号">
-              <a-input
-                v-model:value="filters.sourceOrderNo"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="出库仓库">
-              <a-select
-                v-model:value="filters.warehouse"
-                allow-clear
-                placeholder="请选择"
-                size="small"
-                :options="warehouseOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="物品名称">
-              <a-input
-                v-model:value="filters.itemName"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="物品编码">
-              <a-input
-                v-model:value="filters.itemCode"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="规格型号">
-              <a-input
-                v-model:value="filters.specModel"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="创建时间">
-              <a-range-picker
-                v-model:value="filters.createdAtRange"
-                size="small"
-                style="width: 100%"
-                :placeholder="['开始日期', '结束日期']"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item" label=" ">
-              <a-space :size="8">
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+        <ListFilterBar
+          :field-count="10"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <a-form-item label="出库单号">
+            <a-input
+              v-model:value="filters.docNo"
+              allow-clear
+              placeholder="请输入"
+              size="small"
+              @press-enter="handleSearch"
+            />
+          </a-form-item>
+          <a-form-item label="出库类型">
+            <a-select
+              v-model:value="filters.outboundType"
+              allow-clear
+              placeholder="请选择"
+              size="small"
+              :options="outboundTypeOpts"
+            />
+          </a-form-item>
+          <a-form-item label="状态">
+            <a-select
+              v-model:value="filters.status"
+              allow-clear
+              placeholder="请选择"
+              size="small"
+              :options="statusOpts"
+            />
+          </a-form-item>
+          <a-form-item label="源单号">
+            <a-input
+              v-model:value="filters.sourceOrderNo"
+              allow-clear
+              placeholder="请输入"
+              size="small"
+              @press-enter="handleSearch"
+            />
+          </a-form-item>
+          <a-form-item label="位置类型">
+            <a-select
+              v-model:value="filters.locationType"
+              allow-clear
+              placeholder="请选择"
+              size="small"
+              :options="locationTypeOpts"
+              @change="onFilterLocationTypeChange"
+            />
+          </a-form-item>
+          <a-form-item label="出库位置">
+            <a-select
+              v-model:value="filters.warehouse"
+              allow-clear
+              show-search
+              option-filter-prop="label"
+              :placeholder="filters.locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+              size="small"
+              :options="warehouseOpts"
+            />
+          </a-form-item>
+          <a-form-item label="物品名称">
+            <a-input
+              v-model:value="filters.itemName"
+              allow-clear
+              placeholder="请输入"
+              size="small"
+              @press-enter="handleSearch"
+            />
+          </a-form-item>
+          <a-form-item label="物品编码">
+            <a-input
+              v-model:value="filters.itemCode"
+              allow-clear
+              placeholder="请输入"
+              size="small"
+              @press-enter="handleSearch"
+            />
+          </a-form-item>
+          <a-form-item label="规格型号">
+            <a-input
+              v-model:value="filters.specModel"
+              allow-clear
+              placeholder="请输入"
+              size="small"
+              @press-enter="handleSearch"
+            />
+          </a-form-item>
+          <a-form-item label="创建时间">
+            <a-range-picker
+              v-model:value="filters.createdAtRange"
+              size="small"
+              style="width: 100%"
+              :placeholder="['开始日期', '结束日期']"
+            />
+          </a-form-item>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -169,96 +163,107 @@
     </div>
 
     <!-- 卡片主从视图 -->
-    <div v-if="layoutMode === 'split'" class="master-detail">
-      <div class="list-card">
-        <div class="list-title-row">
-          <a-checkbox
-            :checked="allPageSelected"
-            :indeterminate="pageIndeterminate"
-            @change="onToggleSelectAllPage"
-          />
-          <span class="list-title">待出库单列表</span>
-          <span v-if="selectedOrderIds.length" class="selected-count"
-            >已选 {{ selectedOrderIds.length }}</span
-          >
-        </div>
-        <div class="list-body">
-          <div
-            v-for="row in pagedOrders"
-            :key="row.id"
-            class="order-card"
-            :class="{ active: selectedId === row.id, checked: selectedOrderIds.includes(row.id) }"
-            @click="selectOrder(row.id)"
-          >
+    <MasterDetailSplit
+      v-if="layoutMode === 'split'"
+      class="master-detail"
+      storage-key="pending-outbound-list"
+    >
+      <template #master>
+        <div class="list-card">
+          <div class="list-title-row">
             <a-checkbox
-              class="card-checkbox"
-              :checked="selectedOrderIds.includes(row.id)"
-              @click.stop
-              @change="(e) => toggleSelectOrder(row.id, e.target.checked)"
+              :checked="allPageSelected"
+              :indeterminate="pageIndeterminate"
+              @change="onToggleSelectAllPage"
             />
-            <div class="card-content">
-              <div class="card-head">
-                <a-tag :color="outboundStatusColor(row.status)" class="status-tag">
-                  {{ row.status }}
-                </a-tag>
-                <a-dropdown :trigger="['click']">
-                  <a-button type="text" size="small" class="more-btn" @click.stop>
-                    <EllipsisOutlined />
-                  </a-button>
-                  <template #overlay>
-                    <a-menu @click="({ key }) => onCardAction(key, row)">
-                      <a-menu-item v-if="canEditOutbound(row)" key="edit">编辑</a-menu-item>
-                      <a-menu-item v-if="canConfirm(row)" key="confirm">确认出库</a-menu-item>
-                      <a-menu-item v-if="canRefuseOutbound(row)" key="refuse" danger>
-                        拒绝出库
-                      </a-menu-item>
-                      <a-menu-item v-if="canDeleteOutbound(row)" key="delete" danger>
-                        删除
-                      </a-menu-item>
-                      <a-menu-item key="detail">打开详情</a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
-              </div>
-              <div class="card-code">{{ row.docNo }}</div>
-              <div class="card-name">{{ row.outboundType }} · {{ row.warehouse || '—' }}</div>
-              <div class="card-meta">
-                <span>{{ outboundSourceLabel(row.sourceChannel) }}</span>
-                <span class="meta-divider">·</span>
-                <span>数量 {{ formatOutboundQtyRatio(row, formatQty) }}</span>
-              </div>
-              <div v-if="row.handler || row.creator" class="card-meta">
-                <span>申请人 {{ row.handler || row.creator }}</span>
+            <span class="list-title">待出库单列表</span>
+            <span v-if="selectedOrderIds.length" class="selected-count"
+              >已选 {{ selectedOrderIds.length }}</span
+            >
+          </div>
+          <div class="list-body">
+            <div
+              v-for="row in pagedOrders"
+              :key="row.id"
+              class="order-card"
+              :class="{ active: selectedId === row.id, checked: selectedOrderIds.includes(row.id) }"
+              @click="selectOrder(row.id)"
+            >
+              <a-checkbox
+                class="card-checkbox"
+                :checked="selectedOrderIds.includes(row.id)"
+                @click.stop
+                @change="(e) => toggleSelectOrder(row.id, e.target.checked)"
+              />
+              <div class="card-content">
+                <div class="card-head">
+                  <a-tag :color="outboundStatusColor(row.status)" class="status-tag">
+                    {{ row.status }}
+                  </a-tag>
+                  <a-dropdown :trigger="['click']">
+                    <a-button type="text" size="small" class="more-btn" @click.stop>
+                      <EllipsisOutlined />
+                    </a-button>
+                    <template #overlay>
+                      <a-menu @click="({ key }) => onCardAction(key, row)">
+                        <a-menu-item v-if="canEditOutbound(row)" key="edit">编辑</a-menu-item>
+                        <a-menu-item v-if="canConfirm(row)" key="confirm">确认出库</a-menu-item>
+                        <a-menu-item v-if="canRefuseOutbound(row)" key="refuse" danger>
+                          拒绝出库
+                        </a-menu-item>
+                        <a-menu-item v-if="canDeleteOutbound(row)" key="delete" danger>
+                          删除
+                        </a-menu-item>
+                        <a-menu-item key="detail">打开详情</a-menu-item>
+                      </a-menu>
+                    </template>
+                  </a-dropdown>
+                </div>
+                <div class="card-code">{{ row.docNo }}</div>
+                <div class="card-name">
+                  {{ row.outboundType }} · {{ locationTypeLabel(row.warehouse) }} ·
+                  {{ row.warehouse || '—' }}
+                </div>
+                <div class="card-meta">
+                  <span>{{ outboundSourceLabel(row.sourceChannel) }}</span>
+                  <span class="meta-divider">·</span>
+                  <span>数量 {{ formatOutboundQtyRatio(row, formatQty) }}</span>
+                </div>
+                <div v-if="row.handler || row.creator" class="card-meta">
+                  <span>申请人 {{ row.handler || row.creator }}</span>
+                </div>
               </div>
             </div>
           </div>
+          <div class="list-pagination">
+            <a-pagination
+              v-model:current="pagination.current"
+              :total="filteredOrders.length"
+              :page-size="pagination.pageSize"
+              size="small"
+              simple
+            />
+          </div>
         </div>
-        <div class="list-pagination">
-          <a-pagination
-            v-model:current="pagination.current"
-            :total="filteredOrders.length"
-            :page-size="pagination.pageSize"
-            size="small"
-            simple
+      </template>
+
+      <template #detail>
+        <div class="detail-card">
+          <OutboundOrderDetailPanel
+            :order-id="selectedId"
+            v-model:detail-tab="detailTab"
+            @approve="selectedRecord && handleApprove(selectedRecord)"
+            @confirm="selectedRecord && handleConfirmOne(selectedRecord)"
+            @refuse="selectedRecord && openRefuse([selectedRecord])"
+            @delete="selectedRecord && confirmDelete(selectedRecord)"
+            @initiate-qc="selectedRecord && handleInitiateQc(selectedRecord)"
+            @print="selectedRecord && openPrintOne(selectedRecord)"
+            @open-full="selectedRecord && goDetail(selectedRecord)"
+            @saved="handleSearch"
           />
         </div>
-      </div>
-
-      <div class="detail-card">
-        <OutboundOrderDetailPanel
-          :order-id="selectedId"
-          v-model:detail-tab="detailTab"
-          @approve="selectedRecord && handleApprove(selectedRecord)"
-          @confirm="selectedRecord && handleConfirmOne(selectedRecord)"
-          @refuse="selectedRecord && openRefuse([selectedRecord])"
-          @delete="selectedRecord && confirmDelete(selectedRecord)"
-          @initiate-qc="selectedRecord && handleInitiateQc(selectedRecord)"
-          @print="selectedRecord && openPrintOne(selectedRecord)"
-          @open-full="selectedRecord && goDetail(selectedRecord)"
-          @saved="handleSearch"
-        />
-      </div>
-    </div>
+      </template>
+    </MasterDetailSplit>
 
     <!-- 表格视图 -->
     <template v-else>
@@ -379,6 +384,9 @@
             <template v-else-if="column.key === 'shipQty'">
               {{ formatQtyWithUnit(record.shipQty, record.unit) }}
             </template>
+            <template v-else-if="column.key === 'locationType'">
+              {{ locationTypeLabel(record.warehouse) }}
+            </template>
             <template v-else-if="column.key === 'warehouse'">
               {{ record.warehouse || '—' }}
             </template>
@@ -490,7 +498,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import {
   PlusOutlined,
-  SearchOutlined,
   ReloadOutlined,
   DeleteOutlined,
   CheckOutlined,
@@ -504,10 +511,19 @@ import { formatOutboundQtyRatio } from '@/mock/outboundOrders'
 import {
   outboundTypeOptions,
   outboundStatusColor,
-  warehouseOptions,
   outboundSourceLabel,
   isOutboundBusinessSource,
 } from '@/mock/outboundOptions'
+import {
+  getInboundLocationSelectOptions,
+  inboundLocationTypeOptions,
+  INBOUND_LOCATION_TYPE,
+  resolveInboundLocationType,
+} from '@/utils/inboundBatchDisplay'
+import { warehouseState } from '@/store/warehouseStore'
+import { materialBatchState } from '@/store/materialBatchStore'
+import ListFilterBar from '@/components/ListFilterBar.vue'
+import MasterDetailSplit from '@/components/MasterDetailSplit.vue'
 import {
   outboundState,
   confirmOutbound,
@@ -564,6 +580,7 @@ const filters = reactive({
   sourceOrderNo: '',
   itemName: '',
   itemCode: '',
+  locationType: undefined,
   warehouse: undefined,
   specModel: '',
   material: '',
@@ -577,9 +594,23 @@ const outboundTypeOpts = outboundTypeOptions.map((v) =>
   typeof v === 'string' ? { label: v, value: v } : v,
 )
 const statusOpts = PENDING_OUTBOUND_STATUSES.map((v) => ({ label: v, value: v }))
-const warehouseOpts = warehouseOptions.map((w) =>
-  typeof w === 'string' ? { label: w, value: w } : { label: w.label, value: w.value },
-)
+const locationTypeOpts = inboundLocationTypeOptions
+const warehouseOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  return getInboundLocationSelectOptions(filters.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
+})
+
+function onFilterLocationTypeChange() {
+  const allowed = new Set(warehouseOpts.value.map((o) => o.value))
+  if (filters.warehouse && !allowed.has(filters.warehouse)) {
+    filters.warehouse = undefined
+  }
+}
+
+function locationTypeLabel(warehouse) {
+  return resolveInboundLocationType(warehouse) === INBOUND_LOCATION_TYPE.TANK ? '储罐' : '仓库'
+}
 
 const allLines = computed(() => flattenPendingOutboundLines(outboundState.orders))
 
@@ -638,7 +669,8 @@ const baseColumns = [
   { title: '物品编码', key: 'itemCode', dataIndex: 'itemCode', width: 120, ellipsis: true },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '出库数量', key: 'shipQty', width: 110, align: 'right' },
-  { title: '出库仓库', key: 'warehouse', dataIndex: 'warehouse', width: 100 },
+  { title: '位置类型', key: 'locationType', width: 90 },
+  { title: '出库位置', key: 'warehouse', dataIndex: 'warehouse', width: 120 },
   { title: '源单号', key: 'sourceOrderNo', dataIndex: 'sourceOrderNo', width: 140, ellipsis: true },
   { title: '销售单号', key: 'salesOrderNo', dataIndex: 'salesOrderNo', width: 140, ellipsis: true },
   {
@@ -660,7 +692,7 @@ const baseColumns = [
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
   // v3：物品名称列排在物品编码前（覆盖本地已存列序）
-  useTableColumnSettings('pending-outbound-list-v3', baseColumns, { minScrollX: 3000 })
+  useTableColumnSettings('pending-outbound-list-v4', baseColumns, { minScrollX: 3200 })
 
 const pageOrderRowSpans = computed(() => buildPendingOutboundLineRowSpans(pagedList.value))
 const orderMergeKeySet = new Set(PENDING_OUTBOUND_ORDER_MERGE_KEYS)
@@ -774,14 +806,19 @@ function rowIndex(index) {
   return (pagination.current - 1) * pagination.pageSize + index + 1
 }
 
+/** 地址栏带入单号 / 物料编码时写入筛选。query 被清掉（从统计页看全部）时同步清空，避免还停在上一颗物料 */
 function applyFiltersFromRouteQuery() {
   const docNo = String(route.query.docNo || route.query.keyword || '').trim()
   const itemCode = String(route.query.itemCode || '').trim()
   const sourceOrderNo = String(route.query.sourceOrderNo || '').trim()
-  if (!docNo && !itemCode && !sourceOrderNo) return
-  if (docNo) filters.docNo = docNo
-  if (itemCode) filters.itemCode = itemCode
-  if (sourceOrderNo) filters.sourceOrderNo = sourceOrderNo
+  const changed =
+    filters.docNo !== docNo ||
+    filters.itemCode !== itemCode ||
+    filters.sourceOrderNo !== sourceOrderNo
+  if (!changed) return
+  filters.docNo = docNo
+  filters.itemCode = itemCode
+  filters.sourceOrderNo = sourceOrderNo
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }
@@ -805,6 +842,7 @@ function handleReset() {
     sourceOrderNo: '',
     itemName: '',
     itemCode: '',
+    locationType: undefined,
     warehouse: undefined,
     specModel: '',
     material: '',
@@ -965,7 +1003,12 @@ function handleConfirmOutbound() {
   if (qcBlocked.length) {
     Modal.warning({
       title: '无法确认出库',
-      content: '出厂质检结果不符合出库要求，请重新发起出厂质检',
+      content:
+        qcBlocked
+          .map((b) => b.message)
+          .filter(Boolean)
+          .slice(0, 3)
+          .join('；') || '出厂质检待检或不合格，不可确认出库',
     })
   }
   const otherBlocked = blocked.filter((b) => !b.qcBlocked)
@@ -1209,19 +1252,21 @@ function handleBatchInitiateQc() {
 
 .master-detail {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
+  gap: 0;
+  align-items: stretch;
+  height: calc(100vh - 220px);
   min-height: 520px;
 }
 
 .list-card {
-  width: 22%;
-  min-width: 240px;
-  max-width: 280px;
-  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 220px);
+  height: 100%;
+  max-height: none;
 
   .list-title-row {
     display: flex;
@@ -1260,7 +1305,8 @@ function handleBatchInitiateQc() {
   flex: 1;
   min-width: 0;
   padding: 8px 12px 10px;
-  max-height: calc(100vh - 220px);
+  height: 100%;
+  max-height: none;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1358,15 +1404,18 @@ function handleBatchInitiateQc() {
 @media (max-width: 960px) {
   .master-detail {
     flex-direction: column;
+    height: auto;
   }
 
   .list-card {
     width: 100%;
     max-width: none;
+    height: auto;
     max-height: 360px;
   }
 
   .detail-card {
+    height: auto;
     max-height: none;
   }
 }

@@ -9,7 +9,7 @@ import { MESSAGE_NOTIFY_CATALOG, getMessageTypeByCode } from '@/constants/messag
 
 const STORAGE_KEY = 'i_doms_message_notify'
 /** 升版本会重置本地 Inbox 种子（配置仍按类型合并） */
-const DATA_VERSION = 3
+const DATA_VERSION = 4
 
 function nowText() {
   return dayjs().format('YYYY-MM-DD HH:mm')
@@ -188,10 +188,10 @@ function seedInbox() {
     row({
       id: 'msg-seed-9',
       typeCode: 'DELIVERY_PENDING_APPROVE',
-      title: '发货申请待审 · SH20260513001',
-      body: '发货申请 SH20260513001 待审核。',
-      linkPath: '/sales/delivery/do-seed-1',
-      bizNo: 'SH20260513001',
+      title: '发货申请待审 · SH-PROC-PEND-001',
+      body: '流程发货单 SH-PROC-PEND-001（醇酸面漆）待处理。',
+      linkPath: '/sales/delivery/do-proc-pending-1',
+      bizNo: 'SH-PROC-PEND-001',
       createdAt: at(4, 'hour'),
     }),
     row({

@@ -338,6 +338,13 @@
                     @click="openOutputFor(record.stepNo)"
                     >产出</a-button
                   >
+                  <a-button
+                    v-if="canRecordStepParams(record)"
+                    type="link"
+                    size="small"
+                    @click="openParamRecord(record)"
+                    >记录过程参数</a-button
+                  >
                   <a-tooltip :title="stepConfirmListBlockTip(record)">
                     <span class="step-confirm-btn-wrap">
                       <a-button
@@ -608,7 +615,7 @@
                           size="small"
                           @click="openFeedContentPatch(record)"
                         >
-                          补录有效含量
+                          补录{{ contentBasisLabel() }}
                         </a-button>
                       </template>
                     </template>
@@ -850,7 +857,7 @@
                   size="small"
                   @click="openOutputContentPatch(record)"
                 >
-                  补录有效含量
+                  补录{{ contentBasisLabel() }}
                 </a-button>
               </template>
               <template v-else-if="column.key === 'assayGate'">
@@ -1072,7 +1079,9 @@
       <div v-if="stepFeedSummary.length" class="modal-basic-card step-report-card">
         <div class="section-title">本步投料（只读）</div>
         <p class="section-hint">
-          实投量与有效含量在「投料」过账中填写并扣库存；此处仅汇总，过程记录模板不再采集实投。
+          实投量与{{
+            contentBasisLabel()
+          }}在「投料」过账中填写并扣库存；此处仅汇总，过程记录模板不再采集实投。
         </p>
         <a-table
           :columns="stepFeedSummaryColumns"
@@ -1099,7 +1108,12 @@
       />
       <div class="modal-basic-card step-report-card">
         <div class="section-title">工艺参数</div>
-        <p class="section-hint">本步已配置的参数须填写，且落在上下限内；确认时会校验。</p>
+        <p class="section-hint">
+          可先在「记录过程参数」连记多轮；确认以末轮为准并校验上下限。下方改值且与末轮不同时，确认会再追加一轮。
+          <template v-if="stepConfirmParamRoundHint"
+            >（当前末轮：第 {{ stepConfirmParamRoundHint }} 轮）</template
+          >
+        </p>
         <a-form layout="inline" class="horizontal-form">
           <a-row :gutter="[12, 8]" style="width: 100%">
             <a-col v-for="(field, index) in currentParams" :key="field.key" :span="6">
@@ -1119,6 +1133,20 @@
             </a-col>
           </a-row>
         </a-form>
+        <div v-if="stepConfirmParamHistory.length" class="param-round-history">
+          <div class="section-meta">已录轮次（近到远）</div>
+          <div
+            v-for="round in stepConfirmParamHistory"
+            :key="`confirm-hist-${round.round}`"
+            class="param-round-line"
+          >
+            <span class="param-round-title"
+              >第 {{ round.round }} 轮 · {{ round.at || '—'
+              }}{{ round.operator ? ` · ${round.operator}` : '' }}</span
+            >
+            <span class="muted">{{ round.text }}</span>
+          </div>
+        </div>
       </div>
 
       <div class="modal-basic-card step-report-card">
@@ -1227,6 +1255,72 @@
     </a-modal>
 
     <a-modal
+      :open="paramRecordOpen"
+      :title="paramRecordModalTitle"
+      :width="720"
+      :mask-closable="false"
+      destroy-on-close
+      @cancel="paramRecordOpen = false"
+    >
+      <div class="modal-basic-card">
+        <div class="section-title">基本信息</div>
+        <a-form layout="inline" class="horizontal-form header-form">
+          <a-row :gutter="[12, 8]" style="width: 100%">
+            <a-col :span="12">
+              <a-form-item label="批次指令">
+                <span>{{ order?.batchNo || '—' }}</span>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item label="本轮">
+                <span>第 {{ paramRecordNextRound }} 轮</span>
+              </a-form-item>
+            </a-col>
+          </a-row>
+        </a-form>
+        <p class="section-hint">
+          每次保存记一轮，上一轮保留；可超限（仅痕迹）。确认本步时以最后一轮为准并校验上下限。
+        </p>
+        <a-form layout="inline" class="horizontal-form">
+          <a-row :gutter="[12, 8]" style="width: 100%">
+            <a-col v-for="(field, index) in paramRecordFields" :key="field.key" :span="8">
+              <a-form-item :label="paramLabel(field)" required>
+                <a-input-number
+                  v-model:value="paramRecordActuals[index]"
+                  size="small"
+                  style="width: 100%"
+                  :placeholder="paramPlaceholder(field)"
+                />
+              </a-form-item>
+            </a-col>
+          </a-row>
+        </a-form>
+        <div v-if="paramRecordHistory.length" class="param-round-history">
+          <div class="section-meta">已录轮次</div>
+          <div
+            v-for="round in paramRecordHistory"
+            :key="`rec-hist-${round.round}`"
+            class="param-round-line"
+          >
+            <span class="param-round-title"
+              >第 {{ round.round }} 轮 · {{ round.at || '—'
+              }}{{ round.operator ? ` · ${round.operator}` : '' }}</span
+            >
+            <span class="muted" :class="{ 'param-over': round.hasOver }"
+              >{{ round.text }}{{ round.hasOver ? '（含超限）' : '' }}</span
+            >
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <a-button @click="paramRecordOpen = false">取消</a-button>
+        <a-button type="primary" :loading="paramRecordSaving" @click="saveParamRecord"
+          >保存本轮</a-button
+        >
+      </template>
+    </a-modal>
+
+    <a-modal
       :open="openFeed"
       :title="feedModalTitle"
       width="min(1600px, 96vw)"
@@ -1270,8 +1364,11 @@
 
       <div class="feed-lines-title">投料明细</div>
       <p v-if="feedHasConvertByContent" class="section-hint feed-assay-hint">
-        按含量折算物料：「指导量」= 目标有效量 ÷
-        批次含量（只读对照）；选批后会预填实投量，可改。理论量仍按配方假定含量。
+        按{{ contentBasisLabel('含量') }}折算物料：「指导量」= 目标有效量 ÷ 批次{{
+          contentBasisLabel('含量')
+        }}（只读对照）；选批后会预填实投量，可改。理论量仍按配方假定{{
+          contentBasisLabel('含量')
+        }}。
       </p>
       <a-table
         :columns="feedDraftColumns"
@@ -1401,12 +1498,12 @@
               v-model:value="record.contentPct"
               size="small"
               :min="0"
-              :max="100"
+              :max="isConcentrationBasis() ? undefined : 100"
               :step="0.01"
               :formatter="inputNumberFormatter"
               :parser="inputNumberParser"
               style="width: 100%"
-              addon-after="%"
+              :addon-after="contentBasisUnit()"
               :placeholder="feedContentPlaceholder(record)"
               :disabled="record.included === false"
               @change="() => onFeedContentPctChange(record)"
@@ -1520,7 +1617,7 @@
                 size="small"
                 @click="openFeedContentPatch(record)"
               >
-                补录有效含量
+                补录{{ contentBasisLabel() }}
               </a-button>
             </template>
           </template>
@@ -1789,12 +1886,12 @@
               v-model:value="record.contentPct"
               size="small"
               :min="0"
-              :max="100"
+              :max="isConcentrationBasis() ? undefined : 100"
               :step="0.01"
               :formatter="inputNumberFormatter"
               :parser="inputNumberParser"
               style="width: 100%"
-              addon-after="%"
+              :addon-after="contentBasisUnit()"
               :placeholder="record.contentFromAssay ? '已从化验带出' : '选填/可后补'"
               :disabled="record.included === false"
             />
@@ -1901,7 +1998,7 @@
                 size="small"
                 @click="openOutputContentPatch(record)"
               >
-                补录有效含量
+                补录{{ contentBasisLabel() }}
               </a-button>
             </template>
             <template v-else-if="column.key === 'qcTaskStatus'">
@@ -2082,7 +2179,7 @@
     </a-modal>
     <a-modal
       :open="feedContentPatchOpen"
-      title="补录投料有效含量"
+      :title="`补录投料${contentBasisLabel()}`"
       :width="400"
       :mask-closable="false"
       destroy-on-close
@@ -2101,31 +2198,31 @@
               </a-form-item>
             </a-col>
             <a-col :span="24">
-              <a-form-item label="有效含量" required>
+              <a-form-item :label="contentBasisLabel()" required>
                 <a-input-number
                   v-model:value="feedContentPatch.contentPct"
                   size="small"
                   :min="0"
-                  :max="100"
+                  :max="isConcentrationBasis() ? undefined : 100"
                   :step="0.01"
                   :formatter="inputNumberFormatter"
                   :parser="inputNumberParser"
                   style="width: 100%"
-                  addon-after="%"
-                  placeholder="请输入有效含量"
+                  :addon-after="contentBasisUnit()"
+                  :placeholder="`请输入${contentBasisLabel()}`"
                 />
               </a-form-item>
             </a-col>
           </a-row>
         </a-form>
         <p class="section-hint">
-          可手填；也可等过程检带有效含量字段完成后再自动回填。两种方式不互斥。
+          可手填；也可等过程检带{{ contentBasisLabel() }}字段完成后再自动回填。两种方式不互斥。
         </p>
       </div>
     </a-modal>
     <a-modal
       :open="outputContentPatchOpen"
-      title="补录产出有效含量"
+      :title="`补录产出${contentBasisLabel()}`"
       :width="400"
       :mask-closable="false"
       destroy-on-close
@@ -2144,25 +2241,25 @@
               </a-form-item>
             </a-col>
             <a-col :span="24">
-              <a-form-item label="有效含量" required>
+              <a-form-item :label="contentBasisLabel()" required>
                 <a-input-number
                   v-model:value="outputContentPatch.contentPct"
                   size="small"
                   :min="0"
-                  :max="100"
+                  :max="isConcentrationBasis() ? undefined : 100"
                   :step="0.01"
                   :formatter="inputNumberFormatter"
                   :parser="inputNumberParser"
                   style="width: 100%"
-                  addon-after="%"
-                  placeholder="请输入有效含量"
+                  :addon-after="contentBasisUnit()"
+                  :placeholder="`请输入${contentBasisLabel()}`"
                 />
               </a-form-item>
             </a-col>
           </a-row>
         </a-form>
         <p class="section-hint">
-          可手填；也可等产出化验带有效含量字段完成后再自动回填。两种方式不互斥。
+          可手填；也可等产出化验带{{ contentBasisLabel() }}字段完成后再自动回填。两种方式不互斥。
         </p>
       </div>
     </a-modal>
@@ -2211,7 +2308,9 @@ import { resolveBatchInspectInfo } from '@/utils/resolveBatchInspect'
 import QcTaskDetailDrawer from '@/views/quality/components/QcTaskDetailDrawer.vue'
 import {
   allocateSuggestedFeedQtys,
+  basisDivisor,
   contentAsFraction,
+  hasBasisMeasure,
   round3,
   suggestActualFeedQty,
 } from '@/utils/processBatchMath'
@@ -2233,8 +2332,14 @@ import {
   deletePendingOrder,
   completionErrors,
   confirmStep,
+  effectiveParamRound,
+  lastRoundParamActuals,
+  matchParamActual,
+  maxStepParamRound,
+  saveStepParams,
   setBatchStepEnabled,
   stepFeedConfirmErrors,
+  stepParamActualsForStep,
   stepParamConfirmErrors,
   stepSequenceConfirmErrors,
   createBranchOrderFromOutput,
@@ -2281,7 +2386,13 @@ import {
 } from '@/utils/qcProcessConfig'
 import { isQcConclusionField, isQcInspectRemarkField } from '@/utils/qcConclusionField'
 import { formatFieldValueWithUnit } from '@/utils/qcFieldStandard'
-import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
+import {
+  contentBasisLabel,
+  contentBasisUnit,
+  formatBatchQcAttrs,
+  isConcentrationBasis,
+  withContentBasisTitles,
+} from '@/utils/qcBatchWriteback'
 import {
   getMaterialBatch,
   isProcessItemAllowWorkshopStaging,
@@ -2416,31 +2527,35 @@ const balanceColumns = [
   { title: '去向批号', dataIndex: 'batchNo', width: 180 },
   { title: '入库单号', key: 'inbound', width: 160 },
 ]
-const feedPostingColumns = [
-  { title: '序号', key: 'seq', width: 56, align: 'center' },
-  { title: '时间', dataIndex: 'at', width: 150 },
-  { title: '执行人', dataIndex: 'operator', width: 90 },
-  { title: '投料来源', key: 'feedSource', width: 100 },
-  { title: '扣减方式', key: 'deductMode', width: 110 },
-  { title: '原料批次', dataIndex: 'batchNo', width: 140 },
-  { title: '化验单号', key: 'qcNo', width: 150 },
-  { title: '来源库位', dataIndex: 'locationText', width: 130, ellipsis: true },
-  { title: '本次实投', dataIndex: 'qtyText', align: 'right', width: 110 },
-  { title: '有效含量', key: 'content', width: 130 },
-]
-const feedModalHistoryColumns = [
-  { title: '序号', key: 'seq', width: 56, align: 'center' },
-  { title: '时间', dataIndex: 'at', width: 140 },
-  { title: '原料', dataIndex: 'item', width: 110, ellipsis: true },
-  { title: '投料来源', key: 'feedSource', width: 100 },
-  { title: '扣减方式', key: 'deductMode', width: 110 },
-  { title: '原料批次', dataIndex: 'batchNo', width: 130 },
-  { title: '化验单号', key: 'qcNo', width: 140 },
-  { title: '来源库位', dataIndex: 'locationText', width: 120, ellipsis: true },
-  { title: '本次实投', dataIndex: 'qtyText', align: 'right', width: 100 },
-  { title: '有效含量', key: 'content', width: 120 },
-  { title: '执行人', dataIndex: 'operator', width: 90 },
-]
+const feedPostingColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '序号', key: 'seq', width: 56, align: 'center' },
+    { title: '时间', dataIndex: 'at', width: 150 },
+    { title: '执行人', dataIndex: 'operator', width: 90 },
+    { title: '投料来源', key: 'feedSource', width: 100 },
+    { title: '扣减方式', key: 'deductMode', width: 110 },
+    { title: '原料批次', dataIndex: 'batchNo', width: 140 },
+    { title: '化验单号', key: 'qcNo', width: 150 },
+    { title: '来源库位', dataIndex: 'locationText', width: 130, ellipsis: true },
+    { title: '本次实投', dataIndex: 'qtyText', align: 'right', width: 110 },
+    { title: '有效含量', key: 'content', width: 130 },
+  ]),
+)
+const feedModalHistoryColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '序号', key: 'seq', width: 56, align: 'center' },
+    { title: '时间', dataIndex: 'at', width: 140 },
+    { title: '原料', dataIndex: 'item', width: 110, ellipsis: true },
+    { title: '投料来源', key: 'feedSource', width: 100 },
+    { title: '扣减方式', key: 'deductMode', width: 110 },
+    { title: '原料批次', dataIndex: 'batchNo', width: 130 },
+    { title: '化验单号', key: 'qcNo', width: 140 },
+    { title: '来源库位', dataIndex: 'locationText', width: 120, ellipsis: true },
+    { title: '本次实投', dataIndex: 'qtyText', align: 'right', width: 100 },
+    { title: '有效含量', key: 'content', width: 120 },
+    { title: '执行人', dataIndex: 'operator', width: 90 },
+  ]),
+)
 const feedDraftColumns = computed(() => {
   void functionParamState.params.processFeedDeductMode
   void functionParamState.params.processFeedDeductModeRecycle
@@ -2469,15 +2584,17 @@ const feedDraftColumns = computed(() => {
     { title: '检验结论', key: 'qcResult', width: 110 },
     { title: '操作', key: 'action', width: 72, fixed: 'right' },
   )
-  return cols
+  return withContentBasisTitles(cols)
 })
-const stepFeedSummaryColumns = [
-  { title: '原料', dataIndex: 'item', width: 140 },
-  { title: '理论', dataIndex: 'planQty', width: 90, align: 'right' },
-  { title: '已投', dataIndex: 'posted', width: 90, align: 'right' },
-  { title: '有效含量', dataIndex: 'contentText', width: 90, align: 'right' },
-  { title: '批次', dataIndex: 'batches' },
-]
+const stepFeedSummaryColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '原料', dataIndex: 'item', width: 140 },
+    { title: '理论', dataIndex: 'planQty', width: 90, align: 'right' },
+    { title: '已投', dataIndex: 'posted', width: 90, align: 'right' },
+    { title: '有效含量', dataIndex: 'contentText', width: 90, align: 'right' },
+    { title: '批次', dataIndex: 'batches' },
+  ]),
+)
 const ebrColumns = [
   { title: '步骤', dataIndex: 'stepText', width: 120 },
   { title: '项目', dataIndex: 'name', width: 140 },
@@ -2485,59 +2602,65 @@ const ebrColumns = [
   { title: '值', dataIndex: 'value' },
   { title: '时间', dataIndex: 'at', width: 160 },
 ]
-const outColumns = [
-  { title: '序号', key: 'seq', width: 56, align: 'center' },
-  { title: '角色', dataIndex: 'roleLabel', width: 90 },
-  { title: '物料', dataIndex: 'item', width: 160, ellipsis: true },
-  { title: '阶段', dataIndex: 'stepText', width: 110 },
-  { title: '批次号', dataIndex: 'batchNo', width: 150 },
-  { title: '处理方式', dataIndex: 'dispositionLabel', width: 90 },
-  { title: '去向位置', dataIndex: 'locationName', width: 110 },
-  { title: '数量', dataIndex: 'qtyText', align: 'right', width: 100 },
-  { title: '有效含量', key: 'content', width: 140, align: 'right' },
-  { title: '剩余', dataIndex: 'remainText', align: 'right', width: 100 },
-  { title: '处理状态', key: 'handleStatus', width: 100 },
-  { title: '检单状态', key: 'qcTaskStatus', width: 100 },
-  { title: '检验方案', dataIndex: 'assaySchemeText', width: 140, ellipsis: true },
-  { title: '类型', dataIndex: 'assayTypeLabel', width: 100, ellipsis: true },
-  { title: '门禁', key: 'assayGate', width: 88 },
-  { title: '检验结论', key: 'inspectConclusion', width: 100 },
-  { title: '化验单号', key: 'qcLinks', width: 160 },
-  { title: '入库单号', key: 'inbound', width: 140 },
-  { title: '操作', key: 'action', width: 140, fixed: 'right' },
-]
-const expectColumns = [
-  { title: '本次', key: 'included', width: 72, align: 'center' },
-  { title: '角色', dataIndex: 'roleLabel', width: 88 },
-  { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
-  { title: '编码', dataIndex: 'itemCode', width: 120, ellipsis: true },
-  { title: '规格型号', dataIndex: 'specText', width: 120, ellipsis: true },
-  { title: '预期', dataIndex: 'qtyText', align: 'right', width: 110 },
-  { title: '已产', dataIndex: 'postedText', align: 'right', width: 110 },
-  { title: '本次实产', key: 'actual', width: 140 },
-  { title: '有效含量 (%)', key: 'content', width: 140 },
-  { title: '处理方式', key: 'disposition', width: 120 },
-  { title: '去向位置', key: 'location', width: 160 },
-  // 表头自定义勾选「全选发起」见 #headerCell；minWidth 防止「产出化验」被挤没
-  { title: '产出化验', key: 'inboundQc', width: 168, minWidth: 168 },
-  { title: '开下游指令', key: 'spawnDownstream', width: 220, minWidth: 200 },
-]
+const outColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '序号', key: 'seq', width: 56, align: 'center' },
+    { title: '角色', dataIndex: 'roleLabel', width: 90 },
+    { title: '物料', dataIndex: 'item', width: 160, ellipsis: true },
+    { title: '阶段', dataIndex: 'stepText', width: 110 },
+    { title: '批次号', dataIndex: 'batchNo', width: 150 },
+    { title: '处理方式', dataIndex: 'dispositionLabel', width: 90 },
+    { title: '去向位置', dataIndex: 'locationName', width: 110 },
+    { title: '数量', dataIndex: 'qtyText', align: 'right', width: 100 },
+    { title: '有效含量', key: 'content', width: 140, align: 'right' },
+    { title: '剩余', dataIndex: 'remainText', align: 'right', width: 100 },
+    { title: '处理状态', key: 'handleStatus', width: 100 },
+    { title: '检单状态', key: 'qcTaskStatus', width: 100 },
+    { title: '检验方案', dataIndex: 'assaySchemeText', width: 140, ellipsis: true },
+    { title: '类型', dataIndex: 'assayTypeLabel', width: 100, ellipsis: true },
+    { title: '门禁', key: 'assayGate', width: 88 },
+    { title: '检验结论', key: 'inspectConclusion', width: 100 },
+    { title: '化验单号', key: 'qcLinks', width: 160 },
+    { title: '入库单号', key: 'inbound', width: 140 },
+    { title: '操作', key: 'action', width: 140, fixed: 'right' },
+  ]),
+)
+const expectColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '本次', key: 'included', width: 72, align: 'center' },
+    { title: '角色', dataIndex: 'roleLabel', width: 88 },
+    { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
+    { title: '编码', dataIndex: 'itemCode', width: 120, ellipsis: true },
+    { title: '规格型号', dataIndex: 'specText', width: 120, ellipsis: true },
+    { title: '预期', dataIndex: 'qtyText', align: 'right', width: 110 },
+    { title: '已产', dataIndex: 'postedText', align: 'right', width: 110 },
+    { title: '本次实产', key: 'actual', width: 140 },
+    { title: '有效含量 (%)', key: 'content', width: 140 },
+    { title: '处理方式', key: 'disposition', width: 120 },
+    { title: '去向位置', key: 'location', width: 160 },
+    // 表头自定义勾选「全选发起」见 #headerCell；minWidth 防止「产出化验」被挤没
+    { title: '产出化验', key: 'inboundQc', width: 168, minWidth: 168 },
+    { title: '开下游指令', key: 'spawnDownstream', width: 220, minWidth: 200 },
+  ]),
+)
 /** 弹窗内「本阶段已登记明细」列 */
-const outputModalHistoryColumns = [
-  { title: '序号', key: 'seq', width: 56, align: 'center' },
-  { title: '时间', dataIndex: 'at', width: 140 },
-  { title: '角色', dataIndex: 'roleLabel', width: 80 },
-  { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
-  { title: '编码', dataIndex: 'itemCode', width: 120, ellipsis: true },
-  { title: '规格型号', dataIndex: 'specText', width: 120, ellipsis: true },
-  { title: '批次号', dataIndex: 'batchNo', width: 150, ellipsis: true },
-  { title: '处理方式', dataIndex: 'dispositionLabel', width: 90 },
-  { title: '数量', dataIndex: 'qtyText', width: 100, align: 'right' },
-  { title: '有效含量', key: 'content', width: 150 },
-  { title: '检单状态', key: 'qcTaskStatus', width: 100 },
-  { title: '化验单号', key: 'qcLinks', width: 140 },
-  { title: '下游指令', key: 'action', width: 120, fixed: 'right' },
-]
+const outputModalHistoryColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '序号', key: 'seq', width: 56, align: 'center' },
+    { title: '时间', dataIndex: 'at', width: 140 },
+    { title: '角色', dataIndex: 'roleLabel', width: 80 },
+    { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
+    { title: '编码', dataIndex: 'itemCode', width: 120, ellipsis: true },
+    { title: '规格型号', dataIndex: 'specText', width: 120, ellipsis: true },
+    { title: '批次号', dataIndex: 'batchNo', width: 150, ellipsis: true },
+    { title: '处理方式', dataIndex: 'dispositionLabel', width: 90 },
+    { title: '数量', dataIndex: 'qtyText', width: 100, align: 'right' },
+    { title: '有效含量', key: 'content', width: 150 },
+    { title: '检单状态', key: 'qcTaskStatus', width: 100 },
+    { title: '化验单号', key: 'qcLinks', width: 140 },
+    { title: '下游指令', key: 'action', width: 120, fixed: 'right' },
+  ]),
+)
 const outputRelatedQcColumns = [
   { title: '物料', dataIndex: 'item', width: 180 },
   { title: '角色', dataIndex: 'roleLabel', width: 90 },
@@ -2822,22 +2945,54 @@ function visibleStepCellItems(list, stepNo, kind) {
   return rows.slice(0, 1)
 }
 
-/** 步骤实绩摘要：投料合计 + 工艺参数合并为一条；仅确认无数值时显示「已确认」；否则 — */
+/** 同一步过程参数按轮分组（新→旧），供摘要展开。 */
+function groupParamRounds(stepNo) {
+  const rows = stepParamActualsForStep(order.value, stepNo)
+  if (!rows.length) return []
+  const grouped = new Map()
+  rows.forEach((row) => {
+    const roundNo = effectiveParamRound(row)
+    if (!grouped.has(roundNo)) {
+      grouped.set(roundNo, {
+        round: roundNo,
+        at: row.at || '',
+        operator: row.operator || '',
+        rows: [],
+      })
+    }
+    const bucket = grouped.get(roundNo)
+    bucket.rows.push(row)
+    if (row.at && (!bucket.at || String(row.at) > String(bucket.at))) bucket.at = row.at
+    if (row.operator) bucket.operator = row.operator
+  })
+  return [...grouped.values()].sort((a, b) => b.round - a.round)
+}
+
+function formatParamRoundText(roundRows) {
+  return (roundRows || [])
+    .map((row) => `${row.key || row.name || '参数'} ${row.value ?? '—'}`)
+    .join('；')
+}
+
+/** 步骤实绩摘要：投料 + 末轮参数（可展开历史轮）；仅确认无数值时显示「已确认」；否则 — */
 function stepSummaryLines(stepNo) {
   const current = order.value
   if (!current) return []
   const feeds = (current.feeds || []).filter((row) => Number(row.stepNo) === Number(stepNo))
-  const params = (current.paramActuals || []).filter((row) => Number(row.stepNo) === Number(stepNo))
   const lines = []
   if (feeds.length) {
     const qty = feeds.reduce((sum, row) => sum + Number(row.qty || 0), 0)
     const unit = itemUnit(feeds[0].itemId) || current.unit || ''
     lines.push({ label: '投料', value: formatQtyWithUnit(qty, unit) })
   }
-  if (params.length) {
-    const text = params.map((row) => `${row.key || '参数'} ${row.value ?? '—'}`).join('；')
-    lines.push({ label: '工艺参数', value: text })
-  }
+  const rounds = groupParamRounds(stepNo)
+  rounds.forEach((round) => {
+    const multi = rounds.length > 1 || round.round > 1
+    lines.push({
+      label: multi ? `工艺参数·第${round.round}轮` : '工艺参数',
+      value: formatParamRoundText(round.rows),
+    })
+  })
   return lines
 }
 
@@ -2852,14 +3007,17 @@ function contentWithUnit(value) {
   if (value == null || value === '') return '—'
   const pct = contentToPct(value)
   if (pct == null) return '—'
-  return `${formatNumber(pct, 4)}%`
+  const unit = contentBasisUnit()
+  const num = formatNumber(pct, 4)
+  return !unit || unit === '%' || unit === '％' ? `${num}%` : `${num}${unit}`
 }
 
-/** 库存/批次含量按 0~1 小数存储；界面按百分比录入与展示。最多 4 位小数、不补尾零。 */
+/** 含量、水分按百分比展示；浓度按原值展示。最多 4 位小数、不补尾零。 */
 function contentToPct(value) {
   if (value == null || value === '') return null
   const n = Number(value)
   if (!Number.isFinite(n)) return null
+  if (isConcentrationBasis()) return roundNumber(n, 4)
   const pct = Math.abs(n) <= 1 ? n * 100 : n
   return roundNumber(pct, 4)
 }
@@ -2868,6 +3026,7 @@ function contentPctToFraction(value) {
   if (value == null || value === '') return null
   const n = Number(value)
   if (!Number.isFinite(n)) return null
+  if (isConcentrationBasis()) return roundNumber(n, 6)
   return roundNumber(n / 100, 6)
 }
 
@@ -3308,6 +3467,10 @@ const balanceRows = computed(() => {
 
 function mapStepConfirmLog(row) {
   const stepText = `${row.stepNo || ''}${row.stepName ? ` ${row.stepName}` : ''}`.trim() || '—'
+  const paramRound =
+    row.paramRound != null && row.paramRound !== ''
+      ? Number(row.paramRound)
+      : (row.params || []).reduce((max, p) => Math.max(max, Number(p.round) || 0), 0) || null
   const paramBits = (row.params || []).map((p) => `${p.key}=${p.value}`)
   const fieldBits = (row.fields || [])
     .filter((f) => {
@@ -3315,11 +3478,15 @@ function mapStepConfirmLog(row) {
       return !['OP_OPERATOR', 'OP_OPERATED_AT'].includes(code)
     })
     .map((f) => `${f.name}=${f.value ?? '—'}`)
-  const summaryText = [...paramBits, ...fieldBits].join('；') || '—'
+  const paramPrefix = paramRound ? `参数第${paramRound}轮：` : ''
+  const summaryText =
+    [...(paramBits.length ? [`${paramPrefix}${paramBits.join('，')}`] : []), ...fieldBits].join(
+      '；',
+    ) || '—'
   const detailRows = [
     ...(row.params || []).map((p, i) => ({
       key: `p-${row.id}-${i}`,
-      kindLabel: '参数',
+      kindLabel: paramRound ? `参数·第${paramRound}轮` : '参数',
       name: p.key,
       valueText: p.value == null || p.value === '' ? '—' : String(p.value),
     })),
@@ -3371,19 +3538,23 @@ const ebrRows = computed(() => {
       name: `${itemLabel(feed.itemId)} 实投`,
       source: 'feed',
       value: `${feed.qty} kg（批次 ${feed.batchNo}${
-        feed.contentUsed != null && feed.contentUsed !== '' ? `，有效含量 ${feed.contentUsed}` : ''
+        feed.contentUsed != null && feed.contentUsed !== ''
+          ? `，${contentBasisLabel()} ${feed.contentUsed}`
+          : ''
       }）`,
       at: feed.at || '—',
     })
   })
   ;(order.value?.paramActuals || []).forEach((row, index) => {
+    const roundNo = effectiveParamRound(row)
+    const nameBase = row.key || row.name || '参数'
     rows.push({
       key: `p-${index}`,
       stepText: `${row.stepNo}`,
-      name: row.key,
+      name: roundNo > 1 || row.round ? `${nameBase}（第${roundNo}轮）` : nameBase,
       source: 'param',
-      value: row.value,
-      at: '—',
+      value: row.over ? `${row.value}（超限）` : row.value,
+      at: row.at || '—',
     })
   })
   ;(order.value?.formActuals || []).forEach((row, index) => {
@@ -3578,14 +3749,16 @@ const outRows = computed(() =>
           : [],
     )
     // 产出含量：行上 contentUsed 优先，否则取批次；空则待补录
-    const contentFrac =
-      row.contentUsed != null && row.contentUsed !== '' && Number(row.contentUsed) > 0
-        ? Number(row.contentUsed)
-        : batch?.content != null && batch.content !== '' && Number(batch.content) > 0
-          ? Number(batch.content)
-          : null
+    const fromRow =
+      row.contentUsed != null && row.contentUsed !== '' ? Number(row.contentUsed) : null
+    const fromBatch = batch?.content != null && batch.content !== '' ? Number(batch.content) : null
+    const contentFrac = hasBasisMeasure(fromRow)
+      ? fromRow
+      : hasBasisMeasure(fromBatch)
+        ? fromBatch
+        : null
     const contentPending =
-      Boolean(row.contentPending) || (Boolean(row.batchId) && !(contentFrac > 0))
+      Boolean(row.contentPending) || (Boolean(row.batchId) && contentFrac == null)
     const card = itemMasterCard(row.itemId)
     const canSpawnBranch = canSpawnBranchFromOutput(row)
     return {
@@ -3627,6 +3800,10 @@ const outRows = computed(() =>
 const detailTab = ref('info')
 const stepOpen = ref(false)
 const currentStep = ref(null)
+const paramRecordOpen = ref(false)
+const paramRecordStep = ref(null)
+const paramRecordActuals = ref([])
+const paramRecordSaving = ref(false)
 const stepConfirmModalTitle = computed(() => {
   const stepName = currentStep.value?.name || currentStep.value?.processName || '本步'
   const batchNo = String(order.value?.batchNo || '').trim()
@@ -3636,6 +3813,34 @@ const stepActuals = ref([])
 const stepExecEquipmentId = ref('')
 const formValues = reactive({})
 const currentParams = computed(() => stepParamRows(currentStep.value || {}))
+const stepConfirmParamRoundHint = computed(() => {
+  if (!stepOpen.value || !currentStep.value) return 0
+  return maxStepParamRound(order.value, currentStep.value.stepNo)
+})
+const stepConfirmParamHistory = computed(() => {
+  if (!stepOpen.value || !currentStep.value) return []
+  return groupParamRounds(currentStep.value.stepNo).map((round) => ({
+    ...round,
+    text: formatParamRoundText(round.rows),
+  }))
+})
+const paramRecordModalTitle = computed(() => {
+  const stepName = paramRecordStep.value?.name || paramRecordStep.value?.processName || '本步'
+  return `记录过程参数 · ${stepName}`
+})
+const paramRecordFields = computed(() => stepParamRows(paramRecordStep.value || {}))
+const paramRecordNextRound = computed(() => {
+  if (!paramRecordStep.value) return 1
+  return maxStepParamRound(order.value, paramRecordStep.value.stepNo) + 1
+})
+const paramRecordHistory = computed(() => {
+  if (!paramRecordStep.value) return []
+  return groupParamRounds(paramRecordStep.value.stepNo).map((round) => ({
+    ...round,
+    text: formatParamRoundText(round.rows),
+    hasOver: (round.rows || []).some((row) => row.over),
+  }))
+})
 const currentFormTemplate = computed(() => resolveStepFormTemplate(currentStep.value || {}))
 const currentFormFields = computed(() =>
   filterTemplateFieldsBeyondFixed(currentFormTemplate.value?.fields || []),
@@ -3689,7 +3894,7 @@ const feedSourceHint = computed(() => {
   if (isReextractOrder.value) {
     return '本单为再提指令，只可选对应的待再提批次。行内选批次或点「搜索更多」。'
   }
-  return '默认全部勾选「本次」；取消勾选后该行置灰不可填，确认时跳过。投料来源按行选择；新料 / 回流各自配置扣减方式。有效含量可手填或空着后补。'
+  return `默认全部勾选「本次」；取消勾选后该行置灰不可填，确认时跳过。投料来源按行选择；新料 / 回流各自配置扣减方式。${contentBasisLabel()}可手填或空着后补。`
 })
 
 function normalizeRowFeedSource(source) {
@@ -3804,7 +4009,7 @@ function closeFeedContentPatch() {
 function saveFeedContentPatch() {
   const frac = contentPctToFraction(feedContentPatch.contentPct)
   if (!(Number(frac) > 0)) {
-    message.warning('请填写有效含量')
+    message.warning(`请填写${contentBasisLabel()}`)
     return
   }
   feedContentPatchSaving.value = true
@@ -3817,7 +4022,7 @@ function saveFeedContentPatch() {
       message.warning(res.message || '补录失败')
       return
     }
-    message.success('有效含量已补录')
+    message.success(`${contentBasisLabel()}已补录`)
     feedContentPatchOpen.value = false
   } finally {
     feedContentPatchSaving.value = false
@@ -3848,7 +4053,7 @@ function closeOutputContentPatch() {
 function saveOutputContentPatch() {
   const frac = contentPctToFraction(outputContentPatch.contentPct)
   if (!(Number(frac) > 0)) {
-    message.warning('请填写有效含量')
+    message.warning(`请填写${contentBasisLabel()}`)
     return
   }
   outputContentPatchSaving.value = true
@@ -3862,7 +4067,7 @@ function saveOutputContentPatch() {
       message.warning(res.message || '补录失败')
       return
     }
-    message.success('产出有效含量已补录')
+    message.success(`产出${contentBasisLabel()}已补录`)
     outputContentPatchOpen.value = false
     assayListTick.value += 1
   } finally {
@@ -4437,13 +4642,21 @@ function planRemainGross(row) {
 /**
  * 解析配方假定含量（0~1）：优先理论行快照 assumedContent，否则回查当前配方行。
  */
+function storedBasisNumber(value) {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  if (!Number.isFinite(n)) return null
+  if (isConcentrationBasis()) return n > 0 ? n : null
+  return contentAsFraction(value)
+}
+
 function resolveAssumedContentForLine(line) {
   if (!line?.convertByContent) return null
-  const fromSnap = contentAsFraction(line.assumedContent)
-  if (fromSnap > 0) return fromSnap
+  const fromSnap = storedBasisNumber(line.assumedContent)
+  if (fromSnap != null) return fromSnap
   const formula = getFormula(order.value?.formulaId)
   const source = (formula?.lines || []).find((item) => item.itemId === line.itemId)
-  return contentAsFraction(source?.content)
+  return storedBasisNumber(source?.content)
 }
 
 function resolveAssumedContent(row) {
@@ -4460,7 +4673,7 @@ function calcFeedGuideQty(record) {
   if (!(remain > 0)) return null
   const assumed = resolveAssumedContent(record)
   const batchC = contentPctToFraction(record?.contentPct)
-  if (!(assumed > 0) || !(batchC > 0)) return null
+  if (!(basisDivisor(assumed) > 0) || !(basisDivisor(batchC) > 0)) return null
   return suggestActualFeedQty({
     planRemainQty: remain,
     convertByContent: true,
@@ -4484,7 +4697,7 @@ function onFeedContentPctChange(record) {
   if (!(remain > 0)) return
   const assumed = resolveAssumedContent(record)
   const batchC = contentPctToFraction(record.contentPct)
-  if (!(assumed > 0) || !(batchC > 0)) return
+  if (!(basisDivisor(assumed) > 0) || !(basisDivisor(batchC) > 0)) return
   const batch = record.batchId ? getMaterialBatch(record.batchId) : null
   record.qty = suggestActualFeedQty({
     planRemainQty: remain,
@@ -4507,7 +4720,7 @@ function batchOptionsForItem(itemId, feedSource) {
     const qcTag = qc.qcResult && qc.qcResult !== '—' ? ` 检验${qc.qcResult}` : ''
     return {
       value: batch.id,
-      label: `${batch.batchNo}${qcTag} 剩余 ${batch.qty}${batch.unit || ''} 有效含量 ${contentWithUnit(batch.content)} 效期 ${batch.expiryDate || '—'}`,
+      label: `${batch.batchNo}${qcTag} 剩余 ${batch.qty}${batch.unit || ''} ${contentBasisLabel()} ${contentWithUnit(batch.content)} 效期 ${batch.expiryDate || '—'}`,
     }
   })
 }
@@ -5263,21 +5476,50 @@ function pickDefaultStepEquipment(step) {
   return ''
 }
 
+function canRecordStepParams(step) {
+  if (!step || order.value?.status !== 'running') return false
+  if (order.value?.confirmedSteps?.includes(step.stepNo)) return false
+  return stepParamRows(step).length > 0
+}
+
+function openParamRecord(step) {
+  paramRecordStep.value = step
+  const last = lastRoundParamActuals(order.value, step.stepNo)
+  paramRecordActuals.value = stepParamRows(step).map((param) => {
+    const found = last.find((row) => matchParamActual(row, param))
+    if (found) return found.value
+    return param.target == null ? null : param.target
+  })
+  paramRecordOpen.value = true
+}
+
+function saveParamRecord() {
+  if (!order.value || !paramRecordStep.value) return
+  paramRecordSaving.value = true
+  const roundNo = paramRecordNextRound.value
+  try {
+    saveStepParams(order.value.id, paramRecordStep.value.stepNo, paramRecordActuals.value)
+    message.success(`第 ${roundNo} 轮过程参数已保存`)
+    paramRecordOpen.value = false
+  } catch (error) {
+    message.error(error.message || '保存失败')
+  } finally {
+    paramRecordSaving.value = false
+  }
+}
+
 function openStep(step) {
   currentStep.value = step
   const stepNo = Number(step.stepNo)
-  const prevParams = (order.value?.paramActuals || []).filter(
-    (row) => Number(row.stepNo) === stepNo,
-  )
-  const prevParamByKey = new Map(prevParams.map((row) => [row.key, row.value]))
+  const lastParams = lastRoundParamActuals(order.value, stepNo)
   const prevForms = (order.value?.formActuals || []).filter((row) => Number(row.stepNo) === stepNo)
   const prevFormByCode = new Map(
     prevForms.map((row) => [String(row.fieldCode || '').toUpperCase(), row.value]),
   )
 
   stepActuals.value = stepParamRows(step).map((param) => {
-    const key = param.unit ? `${param.name}（${param.unit}）` : param.name
-    if (prevParamByKey.has(key)) return prevParamByKey.get(key)
+    const found = lastParams.find((row) => matchParamActual(row, param))
+    if (found) return found.value
     return param.target == null ? null : param.target
   })
 
@@ -5398,7 +5640,7 @@ function saveFeed({ close = true } = {}) {
           locationId: row.locationId,
         })
         const contentUsed = contentPctToFraction(row.contentPct)
-        const emptyContent = !(Number(contentUsed) > 0)
+        const emptyContent = !hasBasisMeasure(contentUsed)
         lines.push({
           fifo: true,
           itemId: row.itemId,
@@ -5414,8 +5656,10 @@ function saveFeed({ close = true } = {}) {
         continue
       }
       if (!row.batchId) continue
-      if (row.convertByContent && !(Number(row.contentPct) > 0)) {
-        throw new Error(`${row.item || '原料'} 按有效含量折算，请填写有效含量`)
+      if (row.convertByContent && !hasBasisMeasure(contentPctToFraction(row.contentPct))) {
+        throw new Error(
+          `${row.item || '原料'} 按${contentBasisLabel()}折算，请填写${contentBasisLabel()}`,
+        )
       }
       const batch = getMaterialBatch(row.batchId)
       const available = Number(batch?.qty) || 0
@@ -5448,7 +5692,7 @@ function saveFeed({ close = true } = {}) {
     else if (usedRecycle && !usedFifo && usedPick) tip = '回流投料已记账'
     else if (usedFifo && usedPick) tip = '投料已记账，部分选手选批次、部分按库位近效先出扣减'
     else if (usedFifo) tip = '投料已记账，已按所选储罐/库位扣减'
-    if (pendingContent) tip += '；有效含量待补录（可手补或化验回填）'
+    if (pendingContent) tip += `；${contentBasisLabel()}待补录（可手补或化验回填）`
     if (!close) tip += '；可继续投料'
     message.success(tip)
   } catch (error) {
@@ -5511,7 +5755,7 @@ function saveOutput({ close = true } = {}) {
   const pendingOutputContent = postedRows.some(
     (row) =>
       createsOutputBatchDisposition(row.disposition) &&
-      !(Number(contentPctToFraction(row.contentPct)) > 0),
+      !hasBasisMeasure(contentPctToFraction(row.contentPct)),
   )
   const created = []
   const skipped = []
@@ -5569,7 +5813,9 @@ function saveOutput({ close = true } = {}) {
   }
   const lead = outputSaveLead(postedRows)
   const stockOnly = postedRows.every((row) => isStockOutputDisposition(row.disposition))
-  const contentTip = pendingOutputContent ? '；有效含量待补录（可手补或产出化验回填）' : ''
+  const contentTip = pendingOutputContent
+    ? `；${contentBasisLabel()}待补录（可手补或产出化验回填）`
+    : ''
   const stayTip = close ? '' : '；可继续登记'
   const spawnTip = spawnedNos.length ? `；已开下游指令 ${spawnedNos.join('、')}（待下发）` : ''
   const spawnFailTip = spawnFailed.length ? `；开下游未成功：${spawnFailed.join('；')}` : ''
@@ -6064,6 +6310,30 @@ function finish() {
   margin: 0 0 10px;
   font-size: 12px;
   color: #86909c;
+}
+
+.param-round-history {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed #e8e8e8;
+}
+
+.param-round-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.param-round-title {
+  color: #1f2329;
+  font-weight: 500;
+}
+
+.param-over {
+  color: #cf1322;
 }
 
 .tpl-name {

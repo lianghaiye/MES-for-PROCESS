@@ -157,7 +157,8 @@ export default { name: 'CodingRuleView' }
 </script>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import {
   DeleteOutlined,
@@ -180,6 +181,8 @@ import CodingRuleFormModal from './components/CodingRuleFormModal.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+
+const route = useRoute()
 
 const filters = reactive({
   name: '',
@@ -248,6 +251,14 @@ function handleSearch() {
   pagination.current = 1
   selectedRowKeys.value = []
 }
+
+onMounted(() => {
+  const biz = String(route.query.business || '').trim()
+  if (biz && BUSINESS_OPTIONS.some((o) => o.value === biz)) {
+    filters.business = biz
+    handleSearch()
+  }
+})
 
 function handleReset() {
   filters.name = ''

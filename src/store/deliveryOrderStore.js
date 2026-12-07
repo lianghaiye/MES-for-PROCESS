@@ -25,8 +25,8 @@ import { sumSelectedShipQty } from '@/utils/shipEbom'
 import { persistJson } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_delivery_orders'
-/** v8：发货操作日志 + 回货单物流信息可回写 */
-const DATA_VERSION = 8
+/** v9：清空离散泵/散件发货演示，改为流程涂料/工碳发货种子 */
+const DATA_VERSION = 9
 
 function migrateOrders(orders) {
   return (orders || []).map((o) => {

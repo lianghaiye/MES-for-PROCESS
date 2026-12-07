@@ -48,48 +48,71 @@ function colWidthStyle(col) {
   return {}
 }
 
+/** 优先真实纵向滚动层（编辑 Tab / 嵌入 body），勿误用未滚动的 .page-content */
 function findScrollParent(el) {
-  const pageContent = el?.closest?.('.page-content')
-  if (pageContent) return pageContent
+  const preferred = el?.closest?.(
+    '.edit-tab-body, .tab-scroll-body, .embedded-body, .ant-modal-body, .page-content',
+  )
+  if (preferred) {
+    const style = getComputedStyle(preferred)
+    if (
+      /(auto|scroll|overlay)/.test(style.overflowY) ||
+      preferred.scrollHeight > preferred.clientHeight
+    ) {
+      return preferred
+    }
+  }
   let node = el?.parentElement
   while (node && node !== document.body) {
     const style = getComputedStyle(node)
     const canScrollY = /(auto|scroll|overlay)/.test(style.overflowY)
+    if (canScrollY && node.scrollHeight > node.clientHeight + 1) return node
     if (canScrollY) return node
     node = node.parentElement
   }
   return document.scrollingElement || document.documentElement
 }
 
-/** 明细增高后整页上移，保证「添加明细行」贴在可视区底部 */
+/**
+ * 新增明细后：滚到最后一行 +「添加明细行」，保证新行落在可视区内
+ */
 function keepAddVisible() {
   const run = () => {
     const foot = footRef.value
     if (!foot) return
     const scroller = findScrollParent(foot)
+    const panel = foot.previousElementSibling
+    const lastRow = panel?.querySelector?.('.ant-table-tbody > tr:last-child')
+    const target = lastRow || foot
     const sRect = scroller.getBoundingClientRect()
+    const tRect = target.getBoundingClientRect()
     const fRect = foot.getBoundingClientRect()
-    const bottomGap = 12
-    let delta = fRect.bottom - (sRect.bottom - bottomGap)
-
-    // 吸底时底部已对齐：仍按最后一行高度上移，跟着新增行走
-    if (delta < 1) {
-      const panel = foot.previousElementSibling
-      const lastRow = panel?.querySelector?.('.ant-table-tbody > tr:last-child')
-      const rowH = lastRow?.getBoundingClientRect().height || 39
+    const bottomGap = 8
+    // 保证页脚（含「添加明细行」）贴在滚动区底部内侧
+    const needBottom = fRect.bottom - (sRect.bottom - bottomGap)
+    // 若新行仍被裁在顶部以上（少见），再向下/上补偿
+    const needTop = sRect.top + 8 - tRect.top
+    let delta = 0
+    if (needBottom > 1) delta = needBottom
+    else if (needTop > 1) delta = -needTop
+    else if (lastRow) {
+      // sticky 页脚已贴底时，按行高继续跟滚，避免新行藏在吸底条后面
+      const rowH = lastRow.getBoundingClientRect().height || 39
       const maxScroll = scroller.scrollHeight - scroller.clientHeight
       const remain = maxScroll - scroller.scrollTop
-      if (remain > 2) delta = Math.min(rowH, remain)
+      if (remain > 2) delta = Math.min(rowH + 4, remain)
     }
 
-    if (delta > 1) {
+    if (Math.abs(delta) > 1) {
       scroller.scrollBy({ top: delta, behavior: 'smooth' })
     }
   }
   nextTick(() => {
     requestAnimationFrame(() => {
       run()
-      setTimeout(run, 100)
+      // 表格 DOM / sticky 重排后再跟一次
+      setTimeout(run, 80)
+      setTimeout(run, 200)
     })
   })
 }

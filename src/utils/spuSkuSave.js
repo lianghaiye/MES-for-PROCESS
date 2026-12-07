@@ -13,6 +13,7 @@ import {
 } from '@/store/materialInfoStore'
 import { findSpuById } from '@/store/spuStore'
 import { ITEM_KIND } from '@/utils/masterItemKind'
+import { resolveProductSkuCode } from '@/utils/productSkuCoding'
 import { syncSkuFieldsFromVariant, variantValuesMatch } from '@/utils/spuVariant'
 
 function findSkuBySpuVariant(spuId, variantValues) {
@@ -88,6 +89,7 @@ export function upsertSkuForSpu(spuId, variantValues, options = {}) {
 }
 
 export function batchGenerateSkus(spuId, combinations = []) {
+  const spu = findSpuById(spuId)
   const results = []
   combinations.forEach((combo) => {
     const variantValues = combo.variantValues || {
@@ -95,9 +97,18 @@ export function batchGenerateSkus(spuId, combinations = []) {
       material: combo.material || '',
       ...(combo.extra || {}),
     }
+    const existing = findSkuBySpuVariant(spuId, variantValues)
+    // 新建时正式占用编码规则流水；已有 SKU 保留原编码
+    let code = combo.code
+    if (!existing && spu) {
+      const fromRule = resolveProductSkuCode(spu, variantValues, combo.axisMeta || {}, {
+        consume: true,
+      })
+      if (fromRule) code = fromRule
+    }
     const res = upsertSkuForSpu(spuId, variantValues, {
       materialGradeId: combo.materialGradeId || '',
-      code: combo.code,
+      code,
     })
     results.push(res)
   })

@@ -417,7 +417,7 @@
               </a-form-item>
             </a-col>
             <a-col v-else-if="child.judgeRule === 'manual'" :span="24">
-              <a-form-item label="结论选项（含结果映射）" required>
+              <a-form-item label="结论选项" class="manual-options-item" required>
                 <div class="manual-options-panel">
                   <div
                     v-for="(item, oi) in ensureChildManualOptions(child, i)"
@@ -457,8 +457,8 @@
                     + 添加选项
                   </a-button>
                   <div class="option-map-hint">
-                    「合格 / 不合格」文案可改、不可删除；「让步合格 /
-                    部分合格」可删。可追加选项。映射支持质检通过 / 质检不通过 / 部分通过。
+                    「放行 / 不放行」文案可改、不可删除；「偏差放行 /
+                    待复检」可删。可追加选项。映射支持质检通过 / 质检不通过 / 部分通过。
                   </div>
                 </div>
               </a-form-item>
@@ -477,6 +477,25 @@
         <a-button type="dashed" block size="small" class="add-child-btn" @click="addChild">
           + 添加子项
         </a-button>
+      </div>
+
+      <div v-if="showBatchWriteback" class="form-section-box">
+        <div class="section-label">批次回写</div>
+        <a-row :gutter="[12, 12]">
+          <a-col :span="6">
+            <a-form-item label="回写批次">
+              <a-switch
+                :checked="Boolean(model.writeBackToBatch)"
+                checked-children="开"
+                un-checked-children="关"
+                @update:checked="(v) => update('writeBackToBatch', Boolean(v))"
+              />
+            </a-form-item>
+          </a-col>
+        </a-row>
+        <div class="option-map-hint standard-hint">
+          打开后，化验完成时把这项实测值记在批次上供查看。投料折算和发货结算用的数，在业务规则「核算方式」里选择取值检验项。
+        </div>
       </div>
 
       <div v-if="!hideJudge" class="form-section-box">
@@ -526,7 +545,7 @@
             </a-form-item>
           </a-col>
           <a-col v-if="model.judgeRule === 'manual'" :span="24">
-            <a-form-item label="结论选项（含结果映射）" required>
+            <a-form-item label="结论选项" class="manual-options-item" required>
               <div class="manual-options-panel">
                 <div
                   v-for="(item, oi) in ensureManualOptions()"
@@ -564,8 +583,8 @@
                 </div>
                 <a-button type="link" size="small" @click="addManualOption">+ 添加选项</a-button>
                 <div class="option-map-hint">
-                  「合格 / 不合格」文案可改、不可删除；「让步合格 /
-                  部分合格」可删。可追加选项。映射支持质检通过 / 质检不通过 / 部分通过。可勾选默认。
+                  「放行 / 不放行」文案可改、不可删除；「偏差放行 /
+                  待复检」可删。可追加选项。映射支持质检通过 / 质检不通过 / 部分通过。可勾选默认。
                 </div>
               </div>
             </a-form-item>
@@ -590,27 +609,6 @@
               />
             </a-form-item>
           </a-col>
-          <a-col v-if="showBatchWriteback" :span="6">
-            <a-form-item label="回写批次">
-              <a-switch
-                :checked="Boolean(model.writeBackToBatch)"
-                checked-children="开"
-                un-checked-children="关"
-                @update:checked="onWriteBackChange"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="showBatchWriteback" :span="8">
-            <a-form-item label="作为含量依据">
-              <a-switch
-                :checked="Boolean(model.asContentBasis)"
-                :disabled="!model.writeBackToBatch"
-                checked-children="是"
-                un-checked-children="否"
-                @update:checked="(v) => update('asContentBasis', Boolean(v))"
-              />
-            </a-form-item>
-          </a-col>
           <a-col v-if="showSyncToLibrary" :span="6">
             <a-form-item label="同步到库">
               <a-switch
@@ -625,7 +623,7 @@
         <div class="option-map-hint standard-hint">
           {{
             indicatorKind === 'composite'
-              ? '父项级标准；子项另有判定。人工判定项在录入时选择合格/不合格/让步合格/部分合格。'
+              ? '父项级标准；子项另有判定。人工判定项在录入时选择放行/不放行/偏差放行/待复检。'
               : model.judgeRule === 'manual'
                 ? '录入时除实测值外，须选择本项结论（可自定义选项文案，并映射质检通过/不通过/部分通过）。'
                 : '单项合格提示；可配合模板「整单合格规则」约束判定通过。'
@@ -667,19 +665,13 @@ const props = defineProps({
   /** @deprecated 分类已取消，保留 prop 以免调用方报错 */
   showCategory: { type: Boolean, default: false },
   showSyncToLibrary: { type: Boolean, default: false },
-  /** 仅化验指标库：回写批次 / 作为含量依据 */
+  /** 仅化验指标库：回写批次 */
   showBatchWriteback: { type: Boolean, default: false },
   /** 过程采集等场景：隐藏合格判定配置，强制不做质检判定 */
   hideJudge: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:model'])
-
-function onWriteBackChange(checked) {
-  update('writeBackToBatch', Boolean(checked))
-  if (!checked) update('asContentBasis', false)
-  else if (props.model.asContentBasis) update('writeBackToBatch', true)
-}
 
 const basicTypeOpts = qcFieldLibraryBasicTypeOptions
 const unitPositionOpts = QC_UNIT_POSITION_OPTIONS
@@ -1247,8 +1239,33 @@ function updateChildOptionFillPlaceholder(childIndex, optIndex, value) {
   border-top: 1px dashed #e8e8e8;
 }
 
+/* 与「判定方式」同一套横向 label（88px）对齐；多行选项时标签顶对齐 */
+.manual-options-item :deep(.ant-form-item-row) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.manual-options-item :deep(.ant-form-item-label) {
+  flex: 0 0 88px !important;
+  width: 88px !important;
+  max-width: 88px !important;
+  padding-top: 5px;
+}
+
+.manual-options-item :deep(.ant-form-item-label > label) {
+  height: auto;
+  white-space: nowrap;
+}
+
+.manual-options-item :deep(.ant-form-item-control) {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
 .manual-options-panel {
-  max-width: 560px;
+  width: 100%;
+  max-width: 720px;
 }
 
 .option-row.manual-opt {
@@ -1265,8 +1282,14 @@ function updateChildOptionFillPlaceholder(childIndex, optIndex, value) {
 }
 
 .manual-opt-result {
-  width: 128px;
-  flex: 0 0 128px;
+  width: 140px;
+  flex: 0 0 140px;
+}
+
+.manual-opt-result :deep(.ant-select-selection-item) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .complex-child-card {

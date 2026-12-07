@@ -237,6 +237,7 @@ import {
   isPlanStrategyMts,
   formatStorageConditions,
 } from '@/mock/productInfoOptions'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 import { formatPackSpecText, normalizePackSpecs } from '@/utils/packSpec'
 import { SALES_PRICING_MODE, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
 import { inboundQcOptions } from '@/mock/materialInfoOptions'
@@ -495,7 +496,15 @@ const basicFields = computed(() => {
     fields.push({ key: 'replenishQty', label: '补货批量', value: display(p.replenishQty) })
   }
   fields.push(
-    { key: 'defaultWarehouse', label: '默认存放仓库', value: display(p.defaultWarehouse) },
+    {
+      key: 'defaultLocationType',
+      label: '位置类型',
+      value:
+        (p.defaultLocationType || resolveInboundLocationType(p.defaultWarehouse)) === 'tank'
+          ? '储罐'
+          : '仓库',
+    },
+    { key: 'defaultWarehouse', label: '默认存放位置', value: display(p.defaultWarehouse) },
     { key: 'defaultProcessRoute', label: '默认工艺路线', value: display(p.defaultProcessRoute) },
     { key: 'defaultWorkCenter', label: '默认工作中心', value: display(p.defaultWorkCenter) },
     { key: 'techParams', label: '技术参数', value: display(r.techParams), fullRow: true },

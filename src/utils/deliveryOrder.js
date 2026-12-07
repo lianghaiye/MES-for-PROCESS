@@ -190,6 +190,35 @@ export function filterDeliveryOrders(list, filters = {}) {
       const d = row.documentDate || ''
       if (d < filters.documentDateRange[0] || d > filters.documentDateRange[1]) return false
     }
+    const productName = String(filters.productName || '')
+      .trim()
+      .toLowerCase()
+    const productCode = String(filters.productCode || '')
+      .trim()
+      .toLowerCase()
+    if (productName || productCode) {
+      const lines = [...(row.lineItems || []), ...(row.scatterShipments || [])]
+      const hit = lines.some((line) => {
+        if (
+          productName &&
+          !String(line.productName || '')
+            .toLowerCase()
+            .includes(productName)
+        ) {
+          return false
+        }
+        if (
+          productCode &&
+          !String(line.productCode || '')
+            .toLowerCase()
+            .includes(productCode)
+        ) {
+          return false
+        }
+        return true
+      })
+      if (!hit) return false
+    }
     return true
   })
 }

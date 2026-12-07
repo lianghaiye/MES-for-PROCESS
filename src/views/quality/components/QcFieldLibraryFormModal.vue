@@ -198,7 +198,7 @@ function loadRecord(record) {
     children: loadChildrenForEdit(complex.children || record.children || []),
     standardText: record.standardText || buildStandardText({ ...record, ...standard }),
     writeBackToBatch: Boolean(record.writeBackToBatch || record.asContentBasis),
-    asContentBasis: Boolean(record.asContentBasis),
+    asContentBasis: false,
   })
 }
 
@@ -332,8 +332,8 @@ function handleSave() {
       (form.type === 'composite'
         ? buildStandardText({ ...form, ...standard }) || '含子项分别判定'
         : buildStandardText({ ...form, ...standard, options })),
-    writeBackToBatch: Boolean(form.writeBackToBatch || form.asContentBasis),
-    asContentBasis: Boolean(form.asContentBasis),
+    writeBackToBatch: Boolean(form.writeBackToBatch),
+    asContentBasis: false,
   }
 
   saving.value = true

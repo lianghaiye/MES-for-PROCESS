@@ -1,5 +1,8 @@
 /** 流程型批次：取整、投料、得率。纯函数，不依赖页面。 */
 
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
+import { BASIS_CALC_MODES, getBasisCalcMode } from '@/store/businessRuleStore'
+
 export function round3(n) {
   return Math.round((Number(n) || 0) * 1000) / 1000
 }
@@ -50,9 +53,16 @@ export function calcTheoreticalFeed(line, baseBatchQty) {
     ? Number(feedQty) * (1 + loss)
     : Number(baseBatchQty) * Number(ratio) * (1 + loss)
   if (line.convertByContent) {
-    const content = Number(line.content)
-    if (!(content > 0)) return { ok: false, message: '按有效含量折算时有效含量必须大于 0' }
-    qty /= content
+    const divisor = basisDivisor(line.content)
+    if (!(divisor > 0)) {
+      const name = contentBasisLabel()
+      const message =
+        getBasisCalcMode() === BASIS_CALC_MODES.MOISTURE
+          ? `${name}须小于 100%`
+          : `按${name}折算时${name}必须大于 0`
+      return { ok: false, message }
+    }
+    qty /= divisor
   }
   if (!(qty > 0)) return { ok: false, message: '理论投料必须大于 0' }
   return { ok: true, qty: round3(qty) }
@@ -95,9 +105,9 @@ export function trialFeedQty(line, planQty) {
   let qty = hasQty ? Number(feedQty) * (1 + loss) : Number(planQty) * ratio * (1 + loss)
   if (!(qty > 0)) return null
   if (line.convertByContent) {
-    const content = Number(line.content)
-    if (!(content > 0)) return null
-    qty /= content
+    const divisor = basisDivisor(line.content)
+    if (!(divisor > 0)) return null
+    qty /= divisor
   }
   return round3(qty)
 }
@@ -155,6 +165,29 @@ export function compareExpiry(a, b) {
   return 0
 }
 
+/** 折算除数。含量用含量本身，水分用 1−水分，浓度用浓度原值。无效返回 null。 */
+export function basisDivisor(value) {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return null
+  const mode = getBasisCalcMode()
+  if (mode === BASIS_CALC_MODES.CONCENTRATION) return n > 0 ? n : null
+  const frac = Math.abs(n) <= 1 ? n : n / 100
+  if (mode === BASIS_CALC_MODES.MOISTURE) {
+    if (frac >= 1) return null
+    return 1 - frac
+  }
+  return frac > 0 ? frac : null
+}
+
+/** 这个数能不能当作已填写的核算值。水分 0 表示全干，仍然算已填。 */
+export function hasBasisMeasure(value) {
+  if (value == null || value === '') return false
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return false
+  return basisDivisor(n) != null
+}
+
 /** 含量统一成 0~1 小数；无效返回 null（界面百分比 >1 时除以 100）。 */
 export function contentAsFraction(value) {
   if (value == null || value === '') return null
@@ -179,8 +212,8 @@ export function suggestActualFeedQty({
   if (!(remain > 0)) return null
   const available = Number(availableQty)
   const hasStock = Number.isFinite(available) && available >= 0
-  const assumed = contentAsFraction(assumedContent)
-  const batchC = contentAsFraction(batchContent)
+  const assumed = basisDivisor(assumedContent)
+  const batchC = basisDivisor(batchContent)
   if (convertByContent && assumed > 0 && batchC > 0) {
     const suggested = round3((remain * assumed) / batchC)
     if (hasStock) return round3(Math.min(suggested, available))
@@ -205,12 +238,12 @@ export function allocateSuggestedFeedQtys({
   if (!list.length) return []
   if (!(remain > 0)) return list.map((batch) => ({ batch, qty: null }))
 
-  const assumed = contentAsFraction(assumedContent)
-  // 按含量：先算本物料还要多少「有效量」，再按各批含量反算毛重
+  const assumed = basisDivisor(assumedContent)
+  // 按当前核算方式：先算还要多少有效量/干基，再按各批反算毛重或体积
   if (convertByContent && assumed > 0) {
     let leftEff = round3(remain * assumed)
     return list.map((batch) => {
-      const content = contentAsFraction(batch?.content)
+      const content = basisDivisor(batch?.content)
       const available = Number(batch?.qty) || 0
       if (!(leftEff > 1e-9) || !(content > 0) || !(available > 0)) {
         return { batch, qty: null }

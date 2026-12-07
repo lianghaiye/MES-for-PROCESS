@@ -246,8 +246,9 @@ export function evaluateProcessReportQcGate({ workOrderId, workOrderNo, processe
 
 /**
  * 出厂检门控（确认出库）
- * 规则：未发起出厂质检 → 不校验（与现网一致，可直接出库）
- * 已发起：强管控阻断未完成/不通过/部分通过；弱管控仅 warnings，仍可出库
+ * 规则：未发起出厂质检 → 不校验（可直接出库）
+ * 已发起且待检 / 不合格 / 部分通过 → 强制阻断确认出库（不受弱管控参数影响）
+ * 其它异常状态仍按门控参数 soft/hard 处理
  */
 export function evaluateOutboundQcGate(order) {
   if (!order || order.outboundType !== '销售出库') {
@@ -262,14 +263,17 @@ export function evaluateOutboundQcGate(order) {
   const mode = getGateMode('出厂质检')
   const issues = []
   const qc = getFactoryQcById(order.factoryQcId)
+  let forceHard = false
 
   if (!qc) {
     issues.push('出厂质检记录不存在（视为未检）')
   } else if (qc.qcStatus === '待质检' || qc.qcStatus === '检验中' || qc.qcStatus === '检测中') {
-    issues.push(`出厂质检尚未完成（${qc.qcNo || ''}）`)
+    issues.push(`出厂质检尚未完成（${qc.qcNo || ''}），待检不可发货`)
+    forceHard = true
   } else if (qc.qcStatus === '已完成') {
     if (qcResultBlocksOutbound(qc.qcResult) || qc.qcResult !== QC_RESULT_PASS) {
-      issues.push(`出厂质检结果为「${qc.qcResult || '未通过'}」`)
+      issues.push(`出厂质检结果为「${qc.qcResult || '未通过'}」，不合格不可发货`)
+      forceHard = true
     }
   } else if (qc.qcStatus === '已终止') {
     // 已终止视同未有效质检，不阻断（与未发起一致）
@@ -282,7 +286,7 @@ export function evaluateOutboundQcGate(order) {
   }
 
   const text = issues.join('；')
-  if (mode === QC_GATE_MODE.HARD) {
+  if (forceHard || mode === QC_GATE_MODE.HARD) {
     return {
       ok: false,
       blocked: true,

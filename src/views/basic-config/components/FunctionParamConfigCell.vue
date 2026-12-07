@@ -148,6 +148,20 @@
     </a-radio-group>
 
     <a-radio-group
+      v-else-if="record.key === 'salesOrderPricingModeDefault'"
+      :value="salesOrderPricingModeDefault"
+      @change="(e) => onSalesOrderPricingModeDefaultChange(e.target.value)"
+    >
+      <a-radio
+        v-for="option in SALES_ORDER_PRICING_MODE_DEFAULT_OPTIONS"
+        :key="option.value"
+        :value="option.value"
+      >
+        {{ option.label }}
+      </a-radio>
+    </a-radio-group>
+
+    <a-radio-group
       v-else-if="record.key === 'paymentLinkMode'"
       :value="paymentLinkMode"
       @change="(e) => onPaymentLinkModeChange(e.target.value)"
@@ -249,6 +263,9 @@ import {
   SALES_ORDER_STOCK_FULFILLMENT_DEFAULT_OPTIONS,
   getSalesOrderStockFulfillmentDefault,
   setSalesOrderStockFulfillmentDefault,
+  SALES_ORDER_PRICING_MODE_DEFAULT_OPTIONS,
+  getSalesOrderPricingModeDefault,
+  setSalesOrderPricingModeDefault,
   getPaymentLinkMode,
   setPaymentLinkMode,
   isTransferRequireInboundConfirm,
@@ -295,6 +312,7 @@ const batchBranchHandleMode = computed(() => {
   return getBatchBranchHandleMode()
 })
 const salesOrderStockFulfillmentDefault = computed(() => getSalesOrderStockFulfillmentDefault())
+const salesOrderPricingModeDefault = computed(() => getSalesOrderPricingModeDefault())
 const paymentLinkMode = computed(() => getPaymentLinkMode())
 const transferRequireInboundConfirm = computed(() => isTransferRequireInboundConfirm())
 const stocktakeAutoPostOnApprove = computed(() => isStocktakeAutoPostOnApprove())
@@ -359,6 +377,9 @@ function onBatchBranchHandleModeChange(mode) {
 }
 function onSalesOrderStockFulfillmentDefaultChange(mode) {
   toastSave(setSalesOrderStockFulfillmentDefault(mode), '已更新销售订单库存履约默认值')
+}
+function onSalesOrderPricingModeDefaultChange(mode) {
+  toastSave(setSalesOrderPricingModeDefault(mode), '已更新销售订单计价方式默认值')
 }
 function onPaymentLinkModeChange(mode) {
   toastSave(setPaymentLinkMode(mode))

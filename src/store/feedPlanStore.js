@@ -26,7 +26,7 @@ import {
   splitTargetPeriodType,
 } from '@/utils/feedPlanPeriod'
 import { roundNumber } from '@/utils/numberFormat'
-import { round3, splitPlanFeedQty, theoreticalOutput } from '@/utils/processBatchMath'
+import { basisDivisor, round3, splitPlanFeedQty, theoreticalOutput } from '@/utils/processBatchMath'
 import { appendOperationLog, AUTO_ACTOR } from '@/utils/operationLog'
 import { sumShiftReportsInRange } from '@/store/shiftEnergyReportStore'
 
@@ -85,7 +85,8 @@ function ensurePlanNumbers(plans) {
 }
 
 const SEED_VERSION_KEY = 'i_doms_feed_plan_seed_v'
-const CURRENT_SEED_VERSION = '4'
+/** 升版本会在下次进入时合并补种；空库即使版本已到也会再灌。 */
+const CURRENT_SEED_VERSION = '5'
 
 function planSeedRow({
   id,
@@ -101,6 +102,7 @@ function planSeedRow({
   sourceRef,
   splitTo,
   remark,
+  planName,
   createdAt,
   demandLinks,
 }) {
@@ -118,7 +120,7 @@ function planSeedRow({
     sourceRef: sourceRef || '',
     splitTo,
     remark: remark || '',
-    planName: defaultPlanName(periodType, period.start, range),
+    planName: planName || defaultPlanName(periodType, period.start, range),
     theoreticalYield: Number(formula.theoreticalYield),
     theoreticalOutput: theoreticalOutput(targetQty, formula.theoreticalYield),
     planNo,
@@ -136,21 +138,155 @@ function seedPlans() {
   const paint = getFormula('formula-paint')
   const alkyd = getFormula('formula-alkyd')
   const custom = getFormula('formula-custom')
-  const month = buildFeedPlanPeriod(FEED_PLAN_PERIOD.MONTH, '2026-11-01')
-  const day = buildFeedPlanPeriod(FEED_PLAN_PERIOD.DAY, '2026-11-19')
+  const licarbon = getFormula('formula-licarbon')
+  const monthNov = buildFeedPlanPeriod(FEED_PLAN_PERIOD.MONTH, '2026-11-01')
+  const monthDec = buildFeedPlanPeriod(FEED_PLAN_PERIOD.MONTH, '2026-12-01')
+  const weekDec = buildFeedPlanPeriod(FEED_PLAN_PERIOD.WEEK, '2026-12-01')
+  const day = buildFeedPlanPeriod(FEED_PLAN_PERIOD.DAY, '2026-12-08')
   const customPeriod = buildFeedPlanPeriod(FEED_PLAN_PERIOD.CUSTOM, null, [
-    '2026-11-19',
-    '2026-11-21',
+    '2026-12-10',
+    '2026-12-12',
   ])
   const rows = []
-  if (paint && month) {
+
+  // —— 2026-12：无下级主计划（未开启，可改期间）——
+  if (paint && monthDec) {
+    rows.push(
+      planSeedRow({
+        id: 'fp-seed-paint-dec-leaf',
+        planNo: 'PP20261201003',
+        formula: paint,
+        periodType: FEED_PLAN_PERIOD.MONTH,
+        period: monthDec,
+        workCenterId: '',
+        targetQty: 800,
+        source: FEED_PLAN_SOURCE.MPS,
+        sourceRef: '',
+        splitTo: FEED_PLAN_SPLIT.NONE,
+        planName: '2026年12月面漆月计划（未拆）',
+        remark: 'MOCK：无下级主计划，未开启，可改期间。',
+        createdAt: '2026-12-01 09:00',
+      }),
+    )
+  }
+
+  // —— 2026-12：主计划 + 周计划下级 ——
+  if (paint && monthDec && weekDec) {
+    const parentNo = 'PP20261201001'
+    rows.push(
+      planSeedRow({
+        id: 'fp-seed-paint-dec-month',
+        planNo: parentNo,
+        formula: paint,
+        periodType: FEED_PLAN_PERIOD.MONTH,
+        period: monthDec,
+        workCenterId: 'wc-paint',
+        targetQty: 2400,
+        source: FEED_PLAN_SOURCE.MPS,
+        sourceRef: '',
+        splitTo: FEED_PLAN_SPLIT.WEEK,
+        planName: '2026年12月月计划',
+        remark: 'MOCK：已拆周，有下级时不可改期间。',
+        createdAt: '2026-12-01 09:10',
+      }),
+    )
+    const weeks = listChildPeriods(
+      { start: monthDec.start, end: monthDec.end },
+      FEED_PLAN_SPLIT.WEEK,
+    )
+    const qtys = distributeTargetQty(2400, weeks.length)
+    weeks.forEach((period, index) => {
+      rows.push(
+        planSeedRow({
+          id: `fp-seed-paint-dec-${period.periodKey}`,
+          planNo: childPlanNo(parentNo, index + 1),
+          formula: paint,
+          periodType: FEED_PLAN_PERIOD.WEEK,
+          period,
+          workCenterId: 'wc-paint',
+          targetQty: qtys[index],
+          parentId: 'fp-seed-paint-dec-month',
+          rootPlanNo: parentNo,
+          source: FEED_PLAN_SOURCE.MPS,
+          splitTo: FEED_PLAN_SPLIT.NONE,
+          createdAt: '2026-12-01 09:12',
+        }),
+      )
+    })
+  }
+
+  // —— 2026-12：碳酸锂月计划（未拆）——
+  if (licarbon && monthDec) {
+    rows.push(
+      planSeedRow({
+        id: 'fp-seed-licarbon-dec',
+        planNo: 'PP20261201004',
+        formula: licarbon,
+        periodType: FEED_PLAN_PERIOD.MONTH,
+        period: monthDec,
+        workCenterId: 'wc-acid-1',
+        targetQty: 600000,
+        source: FEED_PLAN_SOURCE.REPLENISH,
+        sourceRef: 'RP-LIC-1201',
+        splitTo: FEED_PLAN_SPLIT.NONE,
+        planName: '2026年12月碳酸锂月计划',
+        remark: 'MOCK：酸浸沉锂，未拆下级。',
+        createdAt: '2026-12-02 08:30',
+      }),
+    )
+  }
+
+  // —— 2026-12：日计划叶子 ——
+  if (alkyd && day) {
+    rows.push(
+      planSeedRow({
+        id: 'fp-seed-alkyd-day',
+        planNo: 'PP20261208001',
+        formula: alkyd,
+        periodType: FEED_PLAN_PERIOD.DAY,
+        period: day,
+        workCenterId: 'wc-acid-2',
+        targetQty: 120,
+        source: FEED_PLAN_SOURCE.SALES_ORDER,
+        sourceRef: 'SO-202612-008',
+        splitTo: FEED_PLAN_SPLIT.NONE,
+        planName: '2026年12月8日树脂日计划',
+        remark: 'MOCK：当日补班日计划。',
+        createdAt: '2026-12-07 08:20',
+      }),
+    )
+  }
+
+  // —— 2026-12：自定义期间试产 ——
+  if (custom && customPeriod) {
+    rows.push(
+      planSeedRow({
+        id: 'fp-seed-custom-dec',
+        planNo: 'PP20261210001',
+        formula: custom,
+        periodType: FEED_PLAN_PERIOD.CUSTOM,
+        period: customPeriod,
+        workCenterId: 'wc-paint',
+        targetQty: 60,
+        source: FEED_PLAN_SOURCE.TRIAL,
+        sourceRef: 'SY-2026-120',
+        splitTo: FEED_PLAN_SPLIT.NONE,
+        planName: '色漆试产（12/10–12/12）',
+        remark: 'MOCK：自定义三天，不拆分。',
+        createdAt: '2026-12-07 10:00',
+      }),
+    )
+  }
+
+  // —— 保留 11 月演示（销售需求挂钩）——
+  if (paint && monthNov) {
     rows.push(
       planSeedRow({
         id: 'fp-seed-paint-month',
         planNo: 'PP-SEED-PAINT-11',
         formula: paint,
         periodType: FEED_PLAN_PERIOD.MONTH,
-        period: month,
+        period: monthNov,
         workCenterId: 'wc-paint',
         targetQty: 1200,
         source: FEED_PLAN_SOURCE.SALES_ORDER,
@@ -173,7 +309,7 @@ function seedPlans() {
       }),
     )
   }
-  if (alkyd && month) {
+  if (alkyd && monthNov) {
     const parentNo = 'PP-SEED-ALKYD-11'
     rows.push(
       planSeedRow({
@@ -181,7 +317,7 @@ function seedPlans() {
         planNo: parentNo,
         formula: alkyd,
         periodType: FEED_PLAN_PERIOD.MONTH,
-        period: month,
+        period: monthNov,
         workCenterId: 'wc-acid-1',
         targetQty: 2000,
         source: FEED_PLAN_SOURCE.REPLENISH,
@@ -191,7 +327,10 @@ function seedPlans() {
         createdAt: '2026-11-18 09:10',
       }),
     )
-    const weeks = listChildPeriods({ start: month.start, end: month.end }, FEED_PLAN_SPLIT.WEEK)
+    const weeks = listChildPeriods(
+      { start: monthNov.start, end: monthNov.end },
+      FEED_PLAN_SPLIT.WEEK,
+    )
     const qtys = distributeTargetQty(2000, weeks.length)
     weeks.forEach((period, index) => {
       rows.push(
@@ -212,42 +351,6 @@ function seedPlans() {
         }),
       )
     })
-  }
-  if (custom && customPeriod) {
-    rows.push(
-      planSeedRow({
-        id: 'fp-seed-custom',
-        planNo: 'PP-SEED-CUS-1119',
-        formula: custom,
-        periodType: FEED_PLAN_PERIOD.CUSTOM,
-        period: customPeriod,
-        workCenterId: 'wc-paint',
-        targetQty: 60,
-        source: FEED_PLAN_SOURCE.TRIAL,
-        sourceRef: 'SY-2026-014',
-        splitTo: FEED_PLAN_SPLIT.NONE,
-        remark: '客户色漆试产，自定义三天，不拆分。',
-        createdAt: '2026-11-18 10:00',
-      }),
-    )
-  }
-  if (paint && day) {
-    rows.push(
-      planSeedRow({
-        id: 'fp-seed-paint-day',
-        planNo: 'PP-SEED-PAINT-D19',
-        formula: paint,
-        periodType: FEED_PLAN_PERIOD.DAY,
-        period: day,
-        workCenterId: 'wc-acid-2',
-        targetQty: 90,
-        source: FEED_PLAN_SOURCE.SALES_ORDER,
-        sourceRef: 'SO-202611-018',
-        splitTo: FEED_PLAN_SPLIT.NONE,
-        remark: '销售订单当天补一班面漆。',
-        createdAt: '2026-11-19 08:20',
-      }),
-    )
   }
   return rows
 }
@@ -301,7 +404,9 @@ function load() {
   } catch {
     list = []
   }
-  if (localStorage.getItem(SEED_VERSION_KEY) === CURRENT_SEED_VERSION) return list
+  const seedDone = localStorage.getItem(SEED_VERSION_KEY) === CURRENT_SEED_VERSION
+  // 版本已到且库里有数据：直接用；空库（刷新丢数/清仓）即使版本到了也要再灌种子
+  if (seedDone && list.length) return list
   const formulasReady =
     getFormula('formula-paint') && getFormula('formula-alkyd') && getFormula('formula-custom')
   if (!formulasReady) return list
@@ -553,12 +658,6 @@ export function feedOutputRatio(plan) {
   return roundNumber(output / input, 4)
 }
 
-function contentAsFraction(value) {
-  const n = Number(value)
-  if (!(n > 0)) return null
-  return n > 1 ? n / 100 : n
-}
-
 function planLinkedOrders(plan) {
   if (!plan) return []
   const planIds = new Set([plan.id, ...collectDescendantIds(plan.id)])
@@ -598,7 +697,7 @@ export function sumMetalInput(plan) {
   for (const order of planLinkedOrders(plan)) {
     for (const feed of order.feeds || []) {
       if (!mainIds.has(feed.itemId)) continue
-      const frac = contentAsFraction(feed.contentUsed)
+      const frac = basisDivisor(feed.contentUsed)
       if (frac == null) continue
       any = true
       sum += (Number(feed.qty) || 0) * frac
@@ -616,7 +715,7 @@ export function sumMetalOutput(plan) {
     for (const row of order.outputs || []) {
       if (row.role && row.role !== 'main') continue
       const batch = row.batchId ? getMaterialBatch(row.batchId) : null
-      const frac = contentAsFraction(batch?.content)
+      const frac = basisDivisor(batch?.content)
       if (frac == null) continue
       any = true
       sum += (Number(row.qty) || 0) * frac

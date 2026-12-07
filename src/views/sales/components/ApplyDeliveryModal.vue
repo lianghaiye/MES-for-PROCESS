@@ -221,7 +221,7 @@
               size="small"
               @click="openContentSettle(record)"
             >
-              含量结算
+              {{ contentBasisSettleLabel() }}
             </a-button>
             <a-button type="link" size="small" danger @click="form.lineItems.splice(index, 1)">
               删除
@@ -268,6 +268,7 @@ import {
   isContentPricing,
   SALES_PRICING_MODE_OPTIONS,
 } from '@/utils/salesContentPricing'
+import { contentBasisSettleLabel } from '@/utils/qcBatchWriteback'
 import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import { isSalesOutboundByOrder } from '@/store/functionParamStore'
 import {
@@ -459,7 +460,7 @@ function validateDeliveryLines() {
       return false
     }
     if (isContentPricing(line) && !contentSettlementReady(line)) {
-      message.warning(`「${line.productName}」请填写含量结算`)
+      message.warning(`「${line.productName}」请填写${contentBasisSettleLabel()}`)
       return false
     }
     const pre = refreshLineBatchPreview(line)

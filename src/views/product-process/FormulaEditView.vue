@@ -189,30 +189,45 @@
             <span v-else>—</span>
           </template>
           <template v-else-if="column.key === 'target'">
-            <a-input-number
-              v-if="record.param"
-              v-model:value="record.param.target"
-              size="small"
-              style="width: 100%"
-            />
+            <div v-if="record.param" class="param-num-cell">
+              <a-input-number
+                v-model:value="record.param.target"
+                size="small"
+                style="width: 100%"
+                :status="paramFieldStatus(record.param, 'target')"
+              />
+              <div v-if="paramFieldTip(record.param, 'target')" class="param-num-error">
+                {{ paramFieldTip(record.param, 'target') }}
+              </div>
+            </div>
             <span v-else>—</span>
           </template>
           <template v-else-if="column.key === 'min'">
-            <a-input-number
-              v-if="record.param"
-              v-model:value="record.param.min"
-              size="small"
-              style="width: 100%"
-            />
+            <div v-if="record.param" class="param-num-cell">
+              <a-input-number
+                v-model:value="record.param.min"
+                size="small"
+                style="width: 100%"
+                :status="paramFieldStatus(record.param, 'min')"
+              />
+              <div v-if="paramFieldTip(record.param, 'min')" class="param-num-error">
+                {{ paramFieldTip(record.param, 'min') }}
+              </div>
+            </div>
             <span v-else>—</span>
           </template>
           <template v-else-if="column.key === 'max'">
-            <a-input-number
-              v-if="record.param"
-              v-model:value="record.param.max"
-              size="small"
-              style="width: 100%"
-            />
+            <div v-if="record.param" class="param-num-cell">
+              <a-input-number
+                v-model:value="record.param.max"
+                size="small"
+                style="width: 100%"
+                :status="paramFieldStatus(record.param, 'max')"
+              />
+              <div v-if="paramFieldTip(record.param, 'max')" class="param-num-error">
+                {{ paramFieldTip(record.param, 'max') }}
+              </div>
+            </div>
             <span v-else>—</span>
           </template>
           <template v-else-if="column.key === 'action'">
@@ -386,7 +401,10 @@
         </a-space>
       </div>
       <p class="block-hint">
-        投料量与配比二选一。开启「按有效含量折算」时，右侧「理论投料」=（投料量或基准批量×配比）×(1+损耗)÷有效含量；配方有效含量只用于算出计划领用量。现场实投以手填或原料批次有效含量为准，缺有效含量不能过账。
+        投料量与配比二选一。开启「按{{ contentBasisLabel() }}折算」时，右侧「理论投料」=
+        {{ basisFeedFormulaText() }}；配方上的{{
+          contentBasisLabel()
+        }}只用于算出计划领用量。现场实投以手填或原料批次为准，缺数不能过账。
       </p>
       <div class="ratio-bar">
         <span>配比合计 {{ ratioPercentText }}</span>
@@ -494,16 +512,16 @@
           </template>
           <template v-else-if="column.key === 'content'">
             <a-input-number
-              :value="percentValue(record.content)"
+              :value="basisInputValue(record.content)"
               size="small"
               :min="0"
-              :max="100"
+              :max="isConcentrationBasis() ? undefined : 100"
               :step="0.1"
               :disabled="!record.convertByContent"
-              placeholder="如 98.5"
-              addon-after="%"
+              :placeholder="isConcentrationBasis() ? '如 120' : '如 98.5'"
+              :addon-after="contentBasisUnit()"
               style="width: 100%"
-              @change="(value) => onContentPercent(record, value)"
+              @change="(value) => onBasisInput(record, value)"
             />
           </template>
           <template v-else-if="column.key === 'theoreticalQty'">
@@ -578,6 +596,13 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import {
+  contentBasisLabel,
+  contentBasisUnit,
+  isConcentrationBasis,
+  withContentBasisTitles,
+} from '@/utils/qcBatchWriteback'
+import { basisFeedFormulaText } from '@/store/businessRuleStore'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
@@ -877,25 +902,27 @@ const outputColumns = [
 ]
 /** 与列宽之和对齐，避免 scroll.x 过大把空白摊进化验/下游列 */
 const outputTableScrollX = outputColumns.reduce((sum, col) => sum + (Number(col.width) || 0), 0)
-const lineColumns = [
-  { title: '序号', key: 'index', width: 64, align: 'center' },
-  { title: '物料', key: 'item', width: 180 },
-  { title: '编码', key: 'code', width: 120 },
-  { title: '类型', key: 'materialType', width: 90 },
-  { title: '规格', key: 'specModel', width: 150 },
-  { title: '投料量', key: 'feedQty', width: 150 },
-  { title: '配比', key: 'ratio', width: 140 },
-  { title: '损耗', key: 'loss', width: 130 },
-  { title: '允差(±)', key: 'tolerance', width: 140 },
-  { title: '顺序', key: 'seq', width: 90 },
-  { title: '所属阶段', key: 'stage', width: 160 },
-  { title: '关键物料', key: 'keyMaterial', width: 100 },
-  { title: '辅料', key: 'auxiliary', width: 80 },
-  { title: '按有效含量折算', key: 'contentFlag', width: 110 },
-  { title: '有效含量(%)', key: 'content', width: 130 },
-  { title: '理论投料', key: 'theoreticalQty', width: 120, align: 'right' },
-  { title: '操作', key: 'action', width: 80 },
-]
+const lineColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '序号', key: 'index', width: 64, align: 'center' },
+    { title: '物料', key: 'item', width: 180 },
+    { title: '编码', key: 'code', width: 120 },
+    { title: '类型', key: 'materialType', width: 90 },
+    { title: '规格', key: 'specModel', width: 150 },
+    { title: '投料量', key: 'feedQty', width: 150 },
+    { title: '配比', key: 'ratio', width: 140 },
+    { title: '损耗', key: 'loss', width: 130 },
+    { title: '允差(±)', key: 'tolerance', width: 140 },
+    { title: '顺序', key: 'seq', width: 90 },
+    { title: '所属阶段', key: 'stage', width: 160 },
+    { title: '关键物料', key: 'keyMaterial', width: 100 },
+    { title: '辅料', key: 'auxiliary', width: 80 },
+    { title: '按有效含量折算', key: 'contentFlag', width: 110 },
+    { title: '有效含量(%)', key: 'content', width: 130 },
+    { title: '理论投料', key: 'theoreticalQty', width: 120, align: 'right' },
+    { title: '操作', key: 'action', width: 80 },
+  ]),
+)
 function stageCell(record) {
   return { rowSpan: record.rowSpan }
 }
@@ -1129,6 +1156,52 @@ function addParam(step) {
   step.params.push(blankParam())
 }
 
+function toParamNumber(value) {
+  if (value === '' || value == null) return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+/** 设定值 / 上下限实时校验：下限 ≤ 设定值 ≤ 上限 */
+function paramRangeErrors(param) {
+  if (!param) return []
+  const min = toParamNumber(param.min)
+  const max = toParamNumber(param.max)
+  const target = toParamNumber(param.target)
+  const errs = []
+  if (min != null && max != null && min > max) {
+    errs.push({ fields: ['min', 'max'], message: '下限不能大于上限' })
+  }
+  if (target != null && min != null && target < min) {
+    errs.push({ fields: ['target', 'min'], message: '设定值不能低于下限' })
+  }
+  if (target != null && max != null && target > max) {
+    errs.push({ fields: ['target', 'max'], message: '设定值不能高于上限' })
+  }
+  return errs
+}
+
+function paramFieldStatus(param, field) {
+  return paramRangeErrors(param).some((e) => e.fields.includes(field)) ? 'error' : undefined
+}
+
+function paramFieldTip(param, field) {
+  return paramRangeErrors(param).find((e) => e.fields.includes(field))?.message || ''
+}
+
+function firstParamRangeErrorMessage() {
+  for (const step of form.steps || []) {
+    for (const param of step.params || []) {
+      const err = paramRangeErrors(param)[0]
+      if (err) {
+        const name = String(param.name || '').trim() || '参数'
+        return `${name}：${err.message}`
+      }
+    }
+  }
+  return ''
+}
+
 function removeStep(key) {
   form.steps = form.steps.filter((step) => step.key !== key)
   form.lines.forEach((line) => {
@@ -1215,6 +1288,22 @@ function onTolerancePercent(record, percent) {
 
 function onContentPercent(record, percent) {
   record.content = fractionFromPercent(percent)
+}
+
+function basisInputValue(stored) {
+  if (stored === '' || stored == null) return null
+  const number = Number(stored)
+  if (Number.isNaN(number)) return null
+  if (isConcentrationBasis()) return number
+  return percentValue(stored)
+}
+
+function onBasisInput(record, value) {
+  if (isConcentrationBasis()) {
+    record.content = value === '' || value == null ? null : Number(value)
+    return
+  }
+  onContentPercent(record, value)
 }
 
 function lineTheoreticalQty(record) {
@@ -1379,6 +1468,11 @@ function assignLineSteps() {
 
 function handleSave() {
   try {
+    const rangeMsg = firstParamRangeErrorMessage()
+    if (rangeMsg) {
+      message.warning(rangeMsg)
+      return
+    }
     syncMainOutput()
     assignLineSteps()
     saveFormula(form, existing?.id)
@@ -1391,6 +1485,11 @@ function handleSave() {
 
 function handleSaveAndPublish() {
   try {
+    const rangeMsg = firstParamRangeErrorMessage()
+    if (rangeMsg) {
+      message.warning(rangeMsg)
+      return
+    }
     syncMainOutput()
     assignLineSteps()
     const saved = saveFormula(form, existing?.id)
@@ -1404,6 +1503,11 @@ function handleSaveAndPublish() {
 
 function handleSaveAsNew() {
   try {
+    const rangeMsg = firstParamRangeErrorMessage()
+    if (rangeMsg) {
+      message.warning(rangeMsg)
+      return
+    }
     syncMainOutput()
     assignLineSteps()
     const payload = { ...form, isDefault: false }
@@ -1600,5 +1704,17 @@ function handleSaveAsNew() {
 .output-assay-empty {
   color: #86909c;
   font-size: 12px;
+}
+
+.param-num-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.param-num-error {
+  font-size: 12px;
+  line-height: 16px;
+  color: #ff4d4f;
 }
 </style>

@@ -576,6 +576,12 @@ const routes = [
         meta: { title: '批次指令详情', listPath: '/production/work-orders' },
       },
       {
+        path: 'production/line-board',
+        name: 'production-line-board',
+        component: () => import('@/views/production/LineBoardView.vue'),
+        meta: { title: '产线看板' },
+      },
+      {
         path: 'production/pending-output',
         name: 'production-pending-output',
         component: () => import('@/views/inventory/PendingOutputDispositionView.vue'),
@@ -771,6 +777,12 @@ const routes = [
         name: 'inventory-pending-outbound',
         component: () => import('@/views/inventory/PendingOutboundListView.vue'),
         meta: { title: '待出库列表' },
+      },
+      {
+        path: 'inventory/pending-io-summary',
+        name: 'inventory-pending-io-summary',
+        component: () => import('@/views/inventory/PendingIoSummaryView.vue'),
+        meta: { title: '待入待出统计' },
       },
       {
         path: 'inventory/outbound/:id/edit',

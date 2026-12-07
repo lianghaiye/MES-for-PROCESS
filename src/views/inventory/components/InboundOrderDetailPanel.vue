@@ -108,6 +108,12 @@
                 <template v-else-if="column.key === 'content'">
                   {{ formatContentPctText(line.content) }}
                 </template>
+                <template v-else-if="column.key === 'productionDate'">
+                  {{ line.productionDate || '—' }}
+                </template>
+                <template v-else-if="column.key === 'expiryDate'">
+                  {{ line.expiryDate || '—' }}
+                </template>
                 <template v-else-if="column.key === 'warehouse'">
                   {{ line.warehouse || record.warehouse || '—' }}
                 </template>
@@ -648,6 +654,7 @@ import { stockBatchState } from '@/store/stockBatchStore'
 import { listStockPieces, stockPieceState } from '@/store/stockPieceStore'
 import { groupInboundDisplayBatches, listInboundDisplayBatches } from '@/utils/inboundBatchDisplay'
 import { inboundDetailLineColumns } from '@/utils/inboundLineColumns'
+import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import {
   enrichInboundLine,
   getInboundQtyValue,
@@ -752,8 +759,8 @@ const lineItems = computed(() =>
   (record.value?.lineItems || []).map((l) => enrichInboundLine({ ...l })),
 )
 
-const lineColumns = inboundDetailLineColumns
-const lineScrollX = computed(() => lineColumns.reduce((s, c) => s + (c.width || 80), 0))
+const lineColumns = computed(() => withContentBasisTitles(inboundDetailLineColumns))
+const lineScrollX = computed(() => lineColumns.value.reduce((s, c) => s + (c.width || 80), 0))
 
 const isMaterialReqType = computed(() => isMaterialReqInbound(record.value))
 const isPurchaseType = computed(() => isPurchaseInbound(record.value))
@@ -816,7 +823,7 @@ const relatedOutboundColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center' },
   { title: '状态', key: 'status', width: 90 },
   { title: '出库单号', key: 'docNo', width: 150 },
-  { title: '出库仓库', dataIndex: 'warehouse', width: 120, ellipsis: true },
+  { title: '出库位置', dataIndex: 'warehouse', width: 120, ellipsis: true },
   { title: '出库数量', key: 'outboundQty', width: 100, align: 'right' },
   { title: '出库时间', key: 'outboundTime', width: 150 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
@@ -832,7 +839,7 @@ const relatedPurchaseOrderColumns = [
   { title: '供应商', dataIndex: 'supplier', width: 140, ellipsis: true },
   { title: '采购数量', key: 'purchaseQty', width: 100, align: 'right' },
   { title: '申请入库数量', key: 'applyInboundQty', width: 120, align: 'right' },
-  { title: '入库仓库', dataIndex: 'inboundWarehouse', width: 120 },
+  { title: '入库位置', dataIndex: 'inboundWarehouse', width: 120 },
   { title: '收货日期', key: 'receiptDate', width: 140 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
   { title: '创建时间', key: 'createdAt', width: 150 },
@@ -845,7 +852,7 @@ const relatedPurchaseReceiptColumns = [
   { title: '供应商', dataIndex: 'supplier', width: 140, ellipsis: true },
   { title: '收货数量', key: 'receiptQty', width: 100, align: 'right' },
   { title: '申请入库数量', key: 'applyInboundQty', width: 120, align: 'right' },
-  { title: '入库仓库', dataIndex: 'inboundWarehouse', width: 120 },
+  { title: '入库位置', dataIndex: 'inboundWarehouse', width: 120 },
   { title: '收货日期', key: 'receiptDate', width: 140 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
   { title: '创建时间', key: 'createdAt', width: 150 },
@@ -1107,8 +1114,9 @@ export default { name: 'InboundOrderDetailPanel' }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 12px 16px;
+  margin-bottom: 8px;
+  padding: 4px 12px;
+  min-height: 40px;
   border: 1px solid #e8eef8;
   border-radius: 8px;
   background: linear-gradient(180deg, #f0f5ff 0%, #ffffff 100%);
@@ -1189,15 +1197,8 @@ export default { name: 'InboundOrderDetailPanel' }
 }
 
 .edit-tab-body {
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-
-  :deep(.inbound-form-modal),
-  :deep(.form-embedded-content-only) {
-    flex: 1;
-    min-height: 0;
-  }
+  /* 与「基本信息」Tab 同一滚动层，避免内嵌表单 height:100% 算不出高度被裁切 */
+  display: block;
 }
 
 .link-code {

@@ -24,17 +24,17 @@ export const QC_TEMPLATE_SHEET_PASS_RULE_OPTIONS = [
   {
     value: QC_TEMPLATE_SHEET_PASS_RULE.MANUAL,
     label: '人工判定',
-    desc: '整单结论由质检员从本模板配置的结论选项中选择（可含特采等）；检验项未达标仅提示，不强制拦截。',
+    desc: '整单结论由质检员从本模板配置的结论选项中选择（默认可含偏差放行、待复检）；检验项未达标仅提示，不强制拦截。',
   },
   {
     value: QC_TEMPLATE_SHEET_PASS_RULE.ALL_PASS,
     label: '全部达标才通过',
-    desc: '系统按检验项自动给出整单结论：凡配置了合格标准的项全部达标则为「合格」，任一未达标则为「不合格」。',
+    desc: '系统按检验项自动给出整单结论：凡配置了合格标准的项全部达标则为「放行」，任一未达标则为「不放行」。',
   },
   {
     value: QC_TEMPLATE_SHEET_PASS_RULE.KEY_FIELDS,
     label: '关键项必须达标',
-    desc: '系统按关键项自动给出整单结论：勾选的关键项全部达标则为「合格」，任一未达标则为「不合格」。',
+    desc: '系统按关键项自动给出整单结论：勾选的关键项全部达标则为「放行」，任一未达标则为「不放行」。',
   },
 ]
 
@@ -126,12 +126,23 @@ function pickAutoConclusionLabels(optionItems = []) {
   const items = Array.isArray(optionItems) ? optionItems : []
   const pass =
     items.find(
+      (o) => o?.result === QC_TASK_RESULT.PASS && String(o.value || '').trim() === '放行',
+    ) ||
+    items.find(
       (o) => o?.result === QC_TASK_RESULT.PASS && String(o.value || '').trim() === '合格',
-    ) || items.find((o) => o?.result === QC_TASK_RESULT.PASS)
-  const fail = items.find((o) => o?.result === QC_TASK_RESULT.FAIL)
+    ) ||
+    items.find((o) => o?.result === QC_TASK_RESULT.PASS)
+  const fail =
+    items.find(
+      (o) => o?.result === QC_TASK_RESULT.FAIL && String(o.value || '').trim() === '不放行',
+    ) ||
+    items.find(
+      (o) => o?.result === QC_TASK_RESULT.FAIL && String(o.value || '').trim() === '不合格',
+    ) ||
+    items.find((o) => o?.result === QC_TASK_RESULT.FAIL)
   return {
-    passLabel: String(pass?.value || '合格').trim() || '合格',
-    failLabel: String(fail?.value || '不合格').trim() || '不合格',
+    passLabel: String(pass?.value || '放行').trim() || '放行',
+    failLabel: String(fail?.value || '不放行').trim() || '不放行',
   }
 }
 

@@ -468,13 +468,27 @@
                 </a-form-item>
               </a-col>
               <a-col :span="8">
-                <a-form-item label="默认存放仓库">
+                <a-form-item label="位置类型">
+                  <a-select
+                    v-model:value="form.production.defaultLocationType"
+                    size="small"
+                    :options="inboundLocationTypeOptions"
+                    @change="onDefaultLocationTypeChange"
+                  />
+                </a-form-item>
+              </a-col>
+              <a-col :span="8">
+                <a-form-item label="默认存放位置">
                   <a-select
                     v-model:value="form.production.defaultWarehouse"
                     size="small"
                     allow-clear
-                    :options="warehouseOpts"
-                    placeholder="请选择 默认存放仓库"
+                    show-search
+                    option-filter-prop="label"
+                    :options="defaultLocationOpts"
+                    :placeholder="
+                      form.production.defaultLocationType === 'tank' ? '请选择储罐' : '请选择仓库'
+                    "
                   />
                 </a-form-item>
               </a-col>
@@ -858,7 +872,13 @@ import { validateExpiryAlert } from '@/utils/expiryAlert'
 import { unitState, getInventoryUnitOptions, getAllEnabledUnitOptions } from '@/store/unitStore'
 import { getMaterialGradeOptions, materialGradeState } from '@/store/materialGradeStore'
 import { generateProductCode, addProduct, updateProduct } from '@/store/productInfoStore'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  getInboundLocationSelectOptions,
+  inboundLocationTypeOptions,
+  resolveInboundLocationType,
+} from '@/utils/inboundBatchDisplay'
 import { getProcessRouteSelectOptions } from '@/utils/productionPlanMaterial'
 import { getProcessByName } from '@/store/processConfigStore'
 import {
@@ -984,10 +1004,31 @@ const categoryOpts = flatCats.map((c) => ({
   label: `(${c.code}) ${c.title}`,
   value: c.key,
 }))
-const warehouseOpts = computed(() => {
+const defaultLocationOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  const kind = form.production.defaultLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE
+  return getInboundLocationSelectOptions(kind)
 })
+
+function onDefaultLocationTypeChange() {
+  const kind = form.production.defaultLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE
+  const opts = getInboundLocationSelectOptions(kind)
+  const cur = form.production.defaultWarehouse
+  if (cur && !opts.some((o) => o.value === cur)) {
+    form.production.defaultWarehouse = undefined
+  }
+}
+
+function syncDefaultLocationTypeFromWarehouse() {
+  const name = form.production.defaultWarehouse
+  if (!name) {
+    if (!form.production.defaultLocationType) {
+      form.production.defaultLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
+    }
+    return
+  }
+  form.production.defaultLocationType = resolveInboundLocationType(name)
+}
 
 const activeTabKey = ref('basic')
 const fileList = ref([])
@@ -1220,6 +1261,7 @@ function loadEditRecord(record) {
   })
   form.production = { ...createDefaultProductProduction(), ...(source.production || {}) }
   form.production.planStrategy = normalizePlanStrategy(form.production.planStrategy)
+  syncDefaultLocationTypeFromWarehouse()
   form.alert = { ...createDefaultProductAlert(), ...(source.alert || {}) }
   fileList.value = (source.alert?.attachments || []).map((f, i) => ({
     uid: f.uid || String(i),

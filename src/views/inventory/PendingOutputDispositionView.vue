@@ -244,7 +244,7 @@
               </a-form-item>
             </a-col>
             <a-col :span="12">
-              <a-form-item label="有效含量">
+              <a-form-item :label="contentBasisLabel()">
                 <span>{{ mergeSummary.contentText }}</span>
               </a-form-item>
             </a-col>
@@ -296,6 +296,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { useTabs } from '@/composables/useTabs'
@@ -338,20 +339,22 @@ const pageHint =
   '汇总待判定、待合并入库、待回用、待再提产出。待判定可确认去向（含待合并入库）；待合并入库可勾选「合并入库」生成生产入库单。硬门禁须化验合格后才能确认回用/再提/入仓入罐/待合并入库。待合并入库的批次不可发货；仅物料允许回流时可回流投料。'
 
 /** 列序对齐批次指令：序号 → 状态 → 业务列；状态不再叫「放行状态」 */
-const columns = [
-  { title: '序号', key: 'index', width: 72, fixed: 'left' },
-  { title: '状态', key: 'status', width: 100, fixed: 'left' },
-  { title: '批次指令', key: 'orderNo', dataIndex: 'orderNo', width: 150, fixed: 'left' },
-  { title: '产出批次', dataIndex: 'batchNo', width: 160 },
-  { title: '角色', key: 'role', width: 90 },
-  { title: '物料', key: 'item', width: 160, ellipsis: true },
-  { title: '处理方式', key: 'disposition', width: 90 },
-  { title: '位置', key: 'location', width: 120 },
-  { title: '有效含量', key: 'content', width: 90, align: 'right' },
-  { title: '剩余', key: 'qty', width: 120, align: 'right' },
-  { title: '登记时间', dataIndex: 'at', width: 150 },
-  { title: '操作', key: 'action', width: 140, fixed: 'right' },
-]
+const columns = computed(() =>
+  withContentBasisTitles([
+    { title: '序号', key: 'index', width: 72, fixed: 'left' },
+    { title: '状态', key: 'status', width: 100, fixed: 'left' },
+    { title: '批次指令', key: 'orderNo', dataIndex: 'orderNo', width: 150, fixed: 'left' },
+    { title: '产出批次', dataIndex: 'batchNo', width: 160 },
+    { title: '角色', key: 'role', width: 90 },
+    { title: '物料', key: 'item', width: 160, ellipsis: true },
+    { title: '处理方式', key: 'disposition', width: 90 },
+    { title: '位置', key: 'location', width: 120 },
+    { title: '有效含量', key: 'content', width: 90, align: 'right' },
+    { title: '剩余', key: 'qty', width: 120, align: 'right' },
+    { title: '登记时间', dataIndex: 'at', width: 150 },
+    { title: '操作', key: 'action', width: 140, fixed: 'right' },
+  ]),
+)
 
 /** 本页会出现的批次状态，供状态下拉。 */
 const statusFilterOptions = ['await_decide', 'await_staging', 'await_reuse', 'await_reextract'].map(
@@ -736,7 +739,7 @@ function openMerge() {
   }
   const ck = contentKey(list[0].content)
   if (list.some((row) => contentKey(row.content) !== ck)) {
-    message.warning('有效含量不一致，不能合并')
+    message.warning(`${contentBasisLabel()}不一致，不能合并`)
     return
   }
   mergeForm.locationKind = undefined

@@ -11,6 +11,7 @@ import {
   normalizeSheetConclusionOptionItems,
   resolveQcResultFromFieldValues,
   upsertSheetConclusionField,
+  usesAssayInspectFields,
 } from '@/utils/qcConclusionField'
 import { normalizeSheetPassRule } from '@/utils/qcTemplateSheetPass'
 import { updatePurchaseReceipt } from '@/store/purchaseReceiptStore'
@@ -315,9 +316,12 @@ function resolveInspectMethodFromTemplate(template) {
   const fields = template?.fields || []
   const hit =
     fields.find((f) => f.code === 'QC_INSPECT_METHOD') ||
-    fields.find((f) => String(f.name || '').trim() === '质检方式')
+    fields.find((f) => {
+      const name = String(f.name || '').trim()
+      return name === '质检方式' || name === '化验方式'
+    })
   const def = String(hit?.defaultValue || '').trim()
-  if (isProcessAssayBizScope(template?.bizScope)) {
+  if (usesAssayInspectFields(template?.bizScope)) {
     if (PROCESS_INSPECT_METHODS.includes(def)) return def
     return defaultInspectMethodForBizScope(template.bizScope)
   }
@@ -361,6 +365,8 @@ export function createQcTask(partial = {}) {
     assaySchemeId: partial.assaySchemeId || '',
     assaySchemeName: partial.assaySchemeName || '',
     assayType: partial.assayType || '',
+    /** 过程化验方案门禁：记录 / 硬门禁（与功能参数 gatePolicy 不同） */
+    hardGate: Boolean(partial.hardGate),
     /** 现场取样口/罐位等，发起时选填 */
     sampleLocation: partial.sampleLocation || '',
     scheduleBatchId: partial.scheduleBatchId || '',
@@ -615,7 +621,7 @@ export function createProcessQcFromBatchStep({
   } catch {
     getProcessById = () => null
   }
-  const { resolveAssaySchemesForStep } = require('@/utils/qcProcessConfig')
+  const { isAssaySchemeHardGate, resolveAssaySchemesForStep } = require('@/utils/qcProcessConfig')
 
   const order = getBatchOrder(orderId)
   if (!order) return { ok: false, message: '批次指令不存在' }
@@ -722,6 +728,7 @@ export function createProcessQcFromBatchStep({
     assaySchemeId: scheme.id,
     assaySchemeName: scheme.name,
     assayType: scheme.assayType || '',
+    hardGate: isAssaySchemeHardGate(scheme),
     sampleLocation: String(sampleLocation || '').trim(),
     remark: `批次 ${order.batchNo} · 步骤 ${step.stepNo} ${step.name || ''} · ${scheme.name}`,
     multiTemplate: summary.multiTemplate,
@@ -959,16 +966,27 @@ export function filterQcTasks(list = [], filters = {}) {
   const itemName = String(filters.itemName || '').trim()
   const sourceDocNo = String(filters.sourceDocNo || '').trim()
   const workOrderNo = String(filters.workOrderNo || '').trim()
+  const batchNo = String(filters.batchNo || '').trim()
+  const processName = String(filters.processName || '').trim()
+  const assayType = String(filters.assayType || '').trim()
 
   return (list || []).filter((row) => {
     if (filters.bizScope && row.bizScope !== filters.bizScope) return false
     if (filters.qcStatus && row.qcStatus !== filters.qcStatus) return false
     if (filters.qcResult && row.qcResult !== filters.qcResult) return false
+    if (assayType && String(row.assayType || '').trim() !== assayType) return false
     if (qcNo && !(row.qcNo || '').includes(qcNo)) return false
     if (itemCode && !(row.itemCode || '').includes(itemCode)) return false
     if (itemName && !(row.itemName || '').includes(itemName)) return false
     if (sourceDocNo && !(row.sourceDocNo || '').includes(sourceDocNo)) return false
     if (workOrderNo && !(row.workOrderNo || '').includes(workOrderNo)) return false
+    if (processName && !(row.processName || '').includes(processName)) return false
+    if (batchNo) {
+      const text = [row.scheduleBatchNo, row.sourceDocNo, row.workOrderNo]
+        .map((v) => String(v || ''))
+        .join(' ')
+      if (!text.includes(batchNo)) return false
+    }
     return true
   })
 }

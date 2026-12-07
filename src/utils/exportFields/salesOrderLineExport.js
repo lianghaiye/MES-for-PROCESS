@@ -32,7 +32,6 @@ export const salesOrderLineExportFields = [
     title: '行发货状态',
     getValue: (row) => cell(row, 'lineDeliveryStatus'),
   },
-  { key: 'deliveryMode', title: '交付方式', getValue: (row) => cell(row, 'deliveryMode') },
   {
     key: 'shipSummaryText',
     title: '发货信息',

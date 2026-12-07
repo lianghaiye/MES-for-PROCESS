@@ -33,6 +33,7 @@
 <script setup>
 import { computed } from 'vue'
 import { outboundSourceLabel } from '@/mock/outboundOptions'
+import { INBOUND_LOCATION_TYPE, resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -46,6 +47,17 @@ function display(val) {
 function fieldText(field) {
   if (field.format) return field.format(props.record)
   return display(props.record[field.key])
+}
+
+function locationTypeText(row) {
+  return resolveInboundLocationType(row?.warehouse) === INBOUND_LOCATION_TYPE.TANK ? '储罐' : '仓库'
+}
+
+function receiveLocationTypeText(row) {
+  if (!row?.receiveWarehouse) return '—'
+  return resolveInboundLocationType(row.receiveWarehouse) === INBOUND_LOCATION_TYPE.TANK
+    ? '储罐'
+    : '仓库'
 }
 
 const metaItems = computed(() => {
@@ -70,8 +82,10 @@ const fields = computed(() => {
       label: '来源',
       format: (row) => outboundSourceLabel(row.sourceChannel),
     },
-    { key: 'warehouse', label: '出库仓库' },
-    { key: 'receiveWarehouse', label: '领入仓库' },
+    { key: 'locationType', label: '位置类型', format: locationTypeText },
+    { key: 'warehouse', label: '出库位置' },
+    { key: 'receiveLocationType', label: '领入类型', format: receiveLocationTypeText },
+    { key: 'receiveWarehouse', label: '领入位置' },
     { key: 'requisitionDept', label: '申请部门' },
     { key: 'outboundTime', label: '出库时间' },
     {

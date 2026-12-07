@@ -76,14 +76,14 @@
       </a-form-item>
 
       <div v-if="contentPricing" class="settle-block">
-        <div class="settle-title">含量结算</div>
+        <div class="settle-title">{{ contentBasisSettleLabel() }}</div>
         <div class="field-hint">
-          {{
-            pricingRuleText
-          }}。先选批次（自动带出批次含量），再填过磅净重；金额按各批净重结算，过磅合计回写为本次发货数量。
+          {{ pricingRuleText }}。先选批次（自动带出批次{{
+            contentBasisLabel('含量')
+          }}），再填过磅净重；金额按各批净重结算，过磅合计回写为本次发货数量。
         </div>
         <div v-if="!batchOptions.length" class="field-hint warn-hint">
-          当前产品没有可用已放行批次，请手填实测含量与过磅净重。
+          当前产品没有可用已放行批次，请手填{{ contentBasisMeasureLabel() }}与过磅净重。
         </div>
         <div v-for="(lot, index) in draft.settlementLots" :key="lot.key" class="lot-card">
           <a-form layout="inline" class="horizontal-form">
@@ -96,23 +96,23 @@
                     allow-clear
                     show-search
                     option-filter-prop="label"
-                    placeholder="选择批次带出含量"
+                    :placeholder="`选择批次带出${contentBasisLabel('含量')}`"
                     :options="batchOptions"
                     @change="(id) => onLotBatchChange(lot, id)"
                   />
                 </a-form-item>
               </a-col>
               <a-col :span="8">
-                <a-form-item label="实测含量(%)" required>
+                <a-form-item :label="contentBasisMeasureLabel()" required>
                   <a-input-number
                     v-model:value="lot.content"
                     size="small"
                     :min="0"
-                    :max="100"
+                    :max="isConcentrationBasis() ? undefined : 100"
                     :precision="4"
                     placeholder="选批次后自动带出，可改"
                     style="width: 100%"
-                    addon-after="%"
+                    :addon-after="contentBasisUnit()"
                     @change="recalcPreview"
                   />
                 </a-form-item>
@@ -230,7 +230,16 @@ import {
 } from '@/utils/deliveryLine'
 import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
 import { getMaterialBatch, listMaterialBatches } from '@/store/materialBatchStore'
-import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
+import {
+  contentBasisLabel,
+  contentBasisMeasureLabel,
+  contentBasisSettleLabel,
+  contentBasisUnit,
+  formatBatchQcAttrs,
+  isConcentrationBasis,
+} from '@/utils/qcBatchWriteback'
+import { BASIS_CALC_MODES, getBasisCalcMode } from '@/store/businessRuleStore'
+import { formatContentPctText } from '@/utils/batchContent'
 import { isProcessOutputBatchUsable } from '@/store/batchInstructionStore'
 import {
   bagCountFromTons,
@@ -311,8 +320,11 @@ const batchOptions = computed(() => {
       return true
     })
     .map((batch) => {
-      const contentPct = toContentPercent(batch.content)
-      const contentText = contentPct != null ? ` · 含量 ${contentPct}%` : ' · 无含量'
+      const contentShown = formatContentPctText(batch.content)
+      const contentText =
+        contentShown !== '—'
+          ? ` · ${contentBasisLabel('含量')} ${contentShown}`
+          : ` · 无${contentBasisLabel('含量')}`
       const attrText = formatBatchQcAttrs(batch)
       const attrSuffix = attrText ? ` · ${attrText}` : ''
       return {
@@ -410,6 +422,16 @@ function removeLot(index) {
   recalcPreview()
 }
 
+function basisFromBatch(value) {
+  const n = Number(value)
+  if (isConcentrationBasis()) return Number.isFinite(n) && n > 0 ? n : null
+  if (getBasisCalcMode() === BASIS_CALC_MODES.MOISTURE) {
+    if (!Number.isFinite(n) || n < 0) return null
+    if (n === 0) return 0
+  }
+  return toContentPercent(value)
+}
+
 function onLotBatchChange(lot, id) {
   if (!id) {
     lot.batchNo = ''
@@ -419,12 +441,14 @@ function onLotBatchChange(lot, id) {
   const batch = getMaterialBatch(id)
   if (!batch) return
   lot.batchNo = batch.batchNo || ''
-  const content = toContentPercent(batch.content)
+  const content = basisFromBatch(batch.content)
   if (content != null) {
     lot.content = content
   } else {
     lot.content = null
-    message.info(`批次 ${batch.batchNo || ''} 无含量记录，请手填实测含量`)
+    message.info(
+      `批次 ${batch.batchNo || ''} 无${contentBasisLabel('含量')}记录，请手填${contentBasisMeasureLabel()}`,
+    )
   }
   if (!(Number(lot.weighQty) > 0)) lot.weighQty = Number(batch.qty) || null
   recalcPreview()
@@ -437,7 +461,7 @@ function handleCancel() {
 function handleSave() {
   if (contentPricing.value) {
     if (!contentSettlementReady(draft)) {
-      message.warning('请为每个批次填写实测含量和过磅净重')
+      message.warning(`请为每个批次填写${contentBasisMeasureLabel()}和过磅净重`)
       return
     }
     recalcDeliveryLine(draft)

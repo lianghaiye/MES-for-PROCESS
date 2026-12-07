@@ -117,6 +117,8 @@ export function createDefaultProductionControl() {
     defaultProcessRoute: undefined,
     defaultSupplier: undefined,
     defaultOutsourceSupplier: undefined,
+    /** warehouse | tank，与入库/领料位置类型一致 */
+    defaultLocationType: 'warehouse',
     defaultWarehouse: undefined,
     isKeyPart: false,
     isAuxiliary: false,

@@ -192,6 +192,9 @@
                   <template v-else-if="column.key === 'qcResult'">
                     {{ row.qcResult || '—' }}
                   </template>
+                  <template v-else-if="column.key === 'batchNo'">
+                    {{ formatFactoryQcBatchNos(row) || '—' }}
+                  </template>
                   <template v-else-if="column.key === 'inspectQty'">
                     {{ formatFactoryQcQty(row) }}
                   </template>
@@ -267,7 +270,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { tabStore, useTabs } from '@/composables/useTabs'
 import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
 import { listFactoryQcForDelivery, calcFactoryQcInspectQty } from '@/utils/outboundRelatedDocs'
-import { factoryQcState } from '@/store/factoryQcStore'
+import { factoryQcState, formatFactoryQcBatchNos } from '@/store/factoryQcStore'
 import {
   flattenOutboundOrdersToIssueLines,
   createOutboundIssueLineColumns,
@@ -364,7 +367,8 @@ const factoryQcColumns = [
   { title: '质检结果', key: 'qcResult', width: 100 },
   { title: '客户名称', dataIndex: 'customerName', width: 120, ellipsis: true },
   { title: '销售单号', dataIndex: 'salesOrderNo', width: 140 },
-  { title: '质检数量', key: 'inspectQty', width: 100, align: 'right' },
+  { title: '批次号', key: 'batchNo', width: 140, ellipsis: true },
+  { title: '取样量', key: 'inspectQty', width: 100, align: 'right' },
   { title: '质检人', dataIndex: 'inspector', width: 90 },
   { title: '质检时间', dataIndex: 'inspectedAt', width: 160 },
   { title: '创建人', dataIndex: 'creator', width: 90 },

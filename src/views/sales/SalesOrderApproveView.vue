@@ -48,9 +48,6 @@
                 <template v-else-if="column.key === 'pricingRule'">
                   {{ formatPricingRule(line) }}
                 </template>
-                <template v-else-if="column.key === 'deliveryMode'">
-                  {{ line.deliveryMode || '—' }}
-                </template>
                 <template v-else-if="column.key === 'inventoryQty'">
                   {{ formatInventoryQtyCell(line) }}
                 </template>

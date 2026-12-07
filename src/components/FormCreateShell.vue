@@ -1,5 +1,9 @@
 <template>
-  <div v-if="pageMode && embedded && contentOnly" class="form-embedded-content-only">
+  <div
+    v-if="pageMode && embedded && contentOnly"
+    class="form-embedded-content-only"
+    :class="rootClass"
+  >
     <div class="embedded-body">
       <slot />
     </div>
@@ -7,7 +11,7 @@
       <slot name="footer" />
     </div>
   </div>
-  <div v-else-if="pageMode && embedded" class="form-embedded-panel">
+  <div v-else-if="pageMode && embedded" class="form-embedded-panel" :class="rootClass">
     <div class="embedded-header">
       <div class="header-left">
         <span class="page-title">{{ title }}</span>
@@ -116,26 +120,29 @@ const innerStyle = computed(() => {
 .form-embedded-content-only {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--page-bg, #f0f2f5);
+  /* 高度随内容撑开，由外层 edit-tab-body 纵向滚动 */
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+  /* 嵌入列表右侧编辑区：白底，避免区块间隙透出页面灰底 */
+  background: #fff;
 
   .embedded-body {
-    flex: 1;
-    min-height: 0;
+    flex: 0 0 auto;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
     padding: 0 0 8px;
     display: flex;
     flex-direction: column;
+    background: #fff;
 
     :deep(.section-block) {
       background: #fff;
       border-radius: 6px;
       padding: 12px;
       margin-bottom: 10px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      border: 1px solid var(--divider, #e5e6eb);
+      box-shadow: none;
 
       .section-title {
         font-size: 13px;
@@ -146,10 +153,10 @@ const innerStyle = computed(() => {
     }
 
     :deep(.form-layout) {
-      flex: 1;
-      min-height: 0;
+      flex: 0 0 auto;
+      min-height: min-content;
       min-width: 0;
-      overflow: hidden;
+      overflow: visible;
       display: flex;
       flex-direction: column;
     }
@@ -161,7 +168,7 @@ const innerStyle = computed(() => {
     justify-content: flex-end;
     gap: 8px;
     padding: 8px 0 0;
-    background: var(--page-bg, #f0f2f5);
+    background: #fff;
   }
 }
 
@@ -170,7 +177,7 @@ const innerStyle = computed(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--page-bg, #f0f2f5);
+  background: #fff;
   overflow: hidden;
 }
 
@@ -192,17 +199,19 @@ const innerStyle = computed(() => {
   flex: 1;
   min-height: 0;
   min-width: 0;
-  overflow: hidden;
+  overflow: auto;
   padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
+  background: #fff;
 
   :deep(.section-block) {
     background: #fff;
     border-radius: 6px;
     padding: 12px;
     margin-bottom: 10px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    border: 1px solid var(--divider, #e5e6eb);
+    box-shadow: none;
 
     .section-title {
       font-size: 13px;
@@ -213,10 +222,10 @@ const innerStyle = computed(() => {
   }
 
   :deep(.form-layout) {
-    flex: 1;
-    min-height: 0;
+    flex: 0 0 auto;
+    min-height: min-content;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
     display: flex;
     flex-direction: column;
   }

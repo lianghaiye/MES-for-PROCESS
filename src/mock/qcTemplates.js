@@ -190,17 +190,18 @@ function buildTemplateFields({
   return ensureFieldsWithSystemFixedItems(list)
 }
 
-/** 全部达标 / 关键项：结论仅合格·不合格（默认合格），强调「先达标再选通过」 */
+/** 全部达标 / 关键项：结论仅放行·不放行（默认放行） */
 const SHEET_CONCLUSION_STRICT = [
-  { value: '合格', result: '质检通过', locked: true, isDefault: true },
-  { value: '不合格', result: '质检不通过', locked: true },
+  { value: '放行', result: '质检通过', locked: true, isDefault: true },
+  { value: '不放行', result: '质检不通过', locked: true },
 ]
 
-/** 人工判定：含让步/特采，文案与严格规则区分开，避免误以为「全部达标」 */
+/** 人工判定：放行 / 不放行 / 偏差放行 / 待复检 */
 const SHEET_CONCLUSION_MANUAL_DEMO = [
-  { value: '合格', result: '质检通过', locked: true, isDefault: true },
-  { value: '不合格', result: '质检不通过', locked: true },
-  { value: '特采放行', result: '质检通过', locked: false },
+  { value: '放行', result: '质检通过', locked: true, isDefault: true },
+  { value: '不放行', result: '质检不通过', locked: true },
+  { value: '偏差放行', result: '质检通过', locked: false },
+  { value: '待复检', result: '质检不通过', locked: false },
 ]
 
 /**

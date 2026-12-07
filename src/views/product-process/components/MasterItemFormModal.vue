@@ -279,14 +279,31 @@
                     </a-form-item>
                   </a-col>
                   <a-col :span="6">
-                    <a-form-item label="默认存放仓库">
+                    <a-form-item label="位置类型">
+                      <a-select
+                        v-model:value="form.production.defaultLocationType"
+                        size="small"
+                        :options="inboundLocationTypeOptions"
+                        :disabled="viewOnly"
+                        @change="onDefaultLocationTypeChange"
+                      />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :span="6">
+                    <a-form-item label="默认存放位置">
                       <a-select
                         v-model:value="form.production.defaultWarehouse"
                         size="small"
                         allow-clear
-                        :options="warehouseOpts"
+                        show-search
+                        option-filter-prop="label"
+                        :options="defaultLocationOpts"
                         :disabled="viewOnly"
-                        placeholder="请选择 默认存放仓库"
+                        :placeholder="
+                          form.production.defaultLocationType === 'tank'
+                            ? '请选择储罐'
+                            : '请选择仓库'
+                        "
                       />
                     </a-form-item>
                   </a-col>
@@ -402,51 +419,10 @@
                 v-model:sku-code-pattern="form.skuCodePattern"
                 :spu-code="familyCodePreview"
                 :disabled="viewOnly"
-              >
-                <template #after-sku>
-                  <a-form layout="inline" class="horizontal-form variant-bom-form">
-                    <a-row :gutter="[12, 8]" style="width: 100%">
-                      <a-col :span="10">
-                        <a-form-item label="BOM 策略">
-                          <a-select
-                            v-model:value="form.bomStrategy"
-                            size="small"
-                            :options="bomStrategyOpts"
-                            :disabled="viewOnly"
-                            style="width: 100%"
-                          />
-                        </a-form-item>
-                      </a-col>
-                      <a-col v-if="form.bomStrategy !== 'independent'" :span="14">
-                        <a-form-item label="族模板 BOM">
-                          <template v-if="hasSavedSpu">
-                            <a-space wrap>
-                              <span v-if="form.baseBomId" class="bom-id-text">{{
-                                form.baseBomId
-                              }}</span>
-                              <span v-else class="bom-id-text is-empty">尚未关联模板 BOM</span>
-                              <a-button
-                                size="small"
-                                type="link"
-                                :disabled="viewOnly"
-                                @click="openTemplateBom"
-                              >
-                                {{ form.baseBomId ? '编辑族模板 BOM' : '去维护族模板 BOM' }}
-                              </a-button>
-                            </a-space>
-                          </template>
-                          <span v-else class="bom-pending-hint"
-                            >先保存产品族后，再在此维护族模板 BOM</span
-                          >
-                        </a-form-item>
-                      </a-col>
-                      <a-col :span="24">
-                        <div class="bom-strategy-help">{{ bomStrategyHelp }}</div>
-                      </a-col>
-                    </a-row>
-                  </a-form>
-                </template>
-              </VariantAttributeEditor>
+              />
+              <p class="variant-formula-hint">
+                流程型按各 SKU 分别维护配方；生成变体后到对应 SKU 详情做「配方维护」。
+              </p>
               <VariantSkuMatrixPreview
                 ref="matrixPreviewRef"
                 :spu="spuPreviewContext"
@@ -572,7 +548,9 @@
                     </a-col>
                     <a-col :span="24">
                       <div class="field-hint">
-                        计价方式与基准价按产品维护，与散装/件装无关；下单自动带出。订单按基准估算，发货用批次实测含量结算。
+                        计价方式与基准价按产品维护，与散装/件装无关；下单自动带出。订单按基准估算，发货用批次实测{{
+                          contentBasisLabel('含量')
+                        }}结算。
                       </div>
                     </a-col>
                   </template>
@@ -1128,6 +1106,7 @@
 
 <script setup>
 import { computed, h, nextTick, reactive, ref, watch } from 'vue'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 import { message, Modal } from 'ant-design-vue'
 import {
   CloseOutlined,
@@ -1187,7 +1166,13 @@ import {
 } from '@/utils/masterItemKind'
 import { materialGradeState, getMaterialGradeById } from '@/store/materialGradeStore'
 import { resolveMaterialGradeIdByName } from '@/utils/materialGradeResolve'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  getInboundLocationSelectOptions,
+  inboundLocationTypeOptions,
+  resolveInboundLocationType,
+} from '@/utils/inboundBatchDisplay'
 import { getProcessRouteSelectOptions } from '@/utils/productionPlanMaterial'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
 import {
@@ -1212,8 +1197,6 @@ import { SALES_PRICING_MODE, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesCon
 import {
   PRODUCT_SKU_CODE_PATTERN,
   SPU_BOM_STRATEGY,
-  SPU_BOM_STRATEGY_HELPS,
-  SPU_BOM_STRATEGY_LABELS,
   ensureLockedVariantAxes,
 } from '@/constants/spu'
 import { getVariantAxesForCategory } from '@/utils/variantAxisTemplate'
@@ -1258,17 +1241,7 @@ const matrixPreviewRef = ref(null)
 const isEdit = computed(() => Boolean(props.editRecord?.id))
 const isSpuEdit = computed(() => Boolean(props.editSpu?.id))
 
-const bomStrategyOpts = Object.entries(SPU_BOM_STRATEGY_LABELS).map(([value, label]) => ({
-  value,
-  label,
-}))
 const salesPricingModeOpts = SALES_PRICING_MODE_OPTIONS
-
-const bomStrategyHelp = computed(
-  () =>
-    SPU_BOM_STRATEGY_HELPS[form.bomStrategy] ||
-    '同类变体共用结构 → 建族模板 +「继承」；SKU 建产品 BOM / 设计任务可带入族基准；特殊 SKU 再建独立 BOM。销售投产仅认 SKU 自有生效 BOM。',
-)
 
 const { isActive, shellTitle, handleCancel, closeAfterSave, goBack } = useFormCreateModal(
   props,
@@ -1385,9 +1358,6 @@ function applyPurchaseSupplierSync() {
   form.production.purchaseControlStrategy = form.purchaseControlStrategy
 }
 
-/** 产品族已落库后，才允许维护族模板 BOM（需关联 spuId） */
-const hasSavedSpu = computed(() => Boolean(form.spuId || props.editSpu?.id))
-
 const flatCats = computed(() =>
   flattenCategoryNodes(materialCategoryState.tree).filter((c) => !c.children?.length),
 )
@@ -1406,8 +1376,7 @@ const spuPreviewContext = computed(() => ({
   id: props.editSpu?.id || form.spuId || '',
   name: form.name,
   code: familyCodePreview.value,
-  baseBomId: form.baseBomId,
-  bomStrategy: form.bomStrategy,
+  bomStrategy: SPU_BOM_STRATEGY.INDEPENDENT,
   variantAxes: form.variantAxes,
   skuCodePattern: form.skuCodePattern,
 }))
@@ -1484,10 +1453,31 @@ const productCategoryOpts = computed(() => {
     value: c.key,
   }))
 })
-const warehouseOpts = computed(() => {
+const defaultLocationOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  const kind = form.production.defaultLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE
+  return getInboundLocationSelectOptions(kind)
 })
+
+function onDefaultLocationTypeChange() {
+  const kind = form.production.defaultLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE
+  const opts = getInboundLocationSelectOptions(kind)
+  const cur = form.production.defaultWarehouse
+  if (cur && !opts.some((o) => o.value === cur)) {
+    form.production.defaultWarehouse = undefined
+  }
+}
+
+function syncDefaultLocationTypeFromWarehouse() {
+  const name = form.production.defaultWarehouse
+  if (!name) {
+    if (!form.production.defaultLocationType) {
+      form.production.defaultLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
+    }
+    return
+  }
+  form.production.defaultLocationType = resolveInboundLocationType(name)
+}
 
 const activeTabKey = ref('basic')
 
@@ -1589,7 +1579,7 @@ const form = reactive({
   variantAxes: [],
   skuCodePattern: PRODUCT_SKU_CODE_PATTERN,
   enabledCombinationKeys: null,
-  bomStrategy: SPU_BOM_STRATEGY.INHERIT,
+  bomStrategy: SPU_BOM_STRATEGY.INDEPENDENT,
   baseBomId: '',
   techParams: '',
   weight: '',
@@ -1894,7 +1884,7 @@ function resetForm() {
   form.variantAxes = []
   form.skuCodePattern = PRODUCT_SKU_CODE_PATTERN
   form.enabledCombinationKeys = null
-  form.bomStrategy = SPU_BOM_STRATEGY.INHERIT
+  form.bomStrategy = SPU_BOM_STRATEGY.INDEPENDENT
   form.baseBomId = ''
   form.techParams = ''
   form.weight = ''
@@ -2075,6 +2065,7 @@ function loadEditRecord(record) {
     ...createDefaultProductionControl(),
     ...(source.production || {}),
   }
+  syncDefaultLocationTypeFromWarehouse()
   form.purchaseSuppliers = hydratePurchaseSuppliers({
     ...source,
     production: form.production,
@@ -2123,8 +2114,8 @@ function loadEditSpu(spu) {
   form.enabledCombinationKeys = Array.isArray(spu.enabledCombinations)
     ? [...spu.enabledCombinations]
     : null
-  form.bomStrategy = spu.bomStrategy || SPU_BOM_STRATEGY.INHERIT
-  form.baseBomId = spu.baseBomId || ''
+  form.bomStrategy = SPU_BOM_STRATEGY.INDEPENDENT
+  form.baseBomId = ''
   const shared = spu.sharedFields || {}
   form.techParams = shared.techParams || ''
   form.materialType = shared.materialType
@@ -2687,8 +2678,8 @@ function buildSpuPayloadFromForm() {
     enabledCombinations: Array.isArray(form.enabledCombinationKeys)
       ? [...form.enabledCombinationKeys]
       : [],
-    bomStrategy: form.bomStrategy,
-    baseBomId: form.baseBomId,
+    bomStrategy: SPU_BOM_STRATEGY.INDEPENDENT,
+    baseBomId: '',
     mixedBomRules: null,
     sharedFields: {
       techParams: form.techParams?.trim() || '',
@@ -2724,18 +2715,6 @@ function saveMultiVariantMaster() {
   }
   emit('saved', { spu, mode: 'multiVariant' })
   closeAfterSave()
-}
-
-function openTemplateBom() {
-  const spuId = form.spuId || props.editSpu?.id
-  if (!spuId) {
-    message.info('请先保存产品族后再维护族模板 BOM')
-    return
-  }
-  router.push({
-    path: '/product-process/bom/new',
-    query: { itemType: 'spu', itemId: spuId, itemName: form.name, bomType: '基准BOM' },
-  })
 }
 
 function navigateToFormula(itemId, itemName) {
@@ -3302,14 +3281,6 @@ function handleOk() {
   display: block;
 }
 
-.stacked-remark-form :deep(.ant-input-textarea-show-count::after) {
-  position: static !important;
-  display: block;
-  margin-top: 4px;
-  float: none;
-  text-align: right;
-}
-
 .upload-hint {
   margin-top: 6px;
   font-size: 12px;
@@ -3564,9 +3535,8 @@ function handleOk() {
   flex-shrink: 0;
 }
 
-.bom-strategy-help {
-  margin: -4px 0 8px;
-  padding: 0 4px;
+.variant-formula-hint {
+  margin: 8px 0 0;
   font-size: 12px;
   color: rgba(0, 0, 0, 0.45);
   line-height: 1.5;

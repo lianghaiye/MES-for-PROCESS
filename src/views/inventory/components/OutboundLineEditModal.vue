@@ -186,7 +186,7 @@
                 @change="onManualPickIdsChange"
               />
               <div class="vl-tip">
-                {{ OUTBOUND_BATCH_PICK_TIP_MANUAL }}
+                {{ outboundBatchPickTipManual() }}
                 <a class="manual-pick-inline" @click="batchSearchOpen = true">搜索更多</a>
                 <a
                   v-if="!isForcedManualOutboundIssue"
@@ -209,7 +209,9 @@
                 >
               </div>
             </template>
-            <div class="vl-tip">有效含量：{{ contentText }}（只读，来自拣选批次）</div>
+            <div class="vl-tip">
+              {{ contentBasisLabel() }}：{{ contentText }}（只读，来自拣选批次）
+            </div>
             <div v-if="batchAttrText" class="vl-tip">{{ batchAttrText }}</div>
           </a-form-item>
         </a-col>
@@ -279,8 +281,9 @@ import { listBatches, stockBatchState, sumDedicatedQty, sumFreeQty } from '@/sto
 import { getSoftAllocatedQtyByItemCode } from '@/store/salesStockAllocationStore'
 import {
   OUTBOUND_BATCH_PICK_TIP_AUTO,
-  OUTBOUND_BATCH_PICK_TIP_MANUAL,
+  outboundBatchPickTipManual,
 } from '@/utils/outboundLineColumns'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 import {
   getOutboundIssueRule,
   OUTBOUND_ISSUE_RULE_OPTIONS,

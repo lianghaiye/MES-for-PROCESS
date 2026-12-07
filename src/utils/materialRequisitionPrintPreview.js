@@ -94,7 +94,15 @@ function buildPrintLines(record) {
       itemCode: formatPrintFieldValue(line.itemCode || line.materialCode),
       itemName: formatPrintFieldValue(line.itemName || line.materialName),
       requestQty,
-      shipWarehouse: formatPrintFieldValue(line.shipWarehouse || line.warehouse),
+      shipWarehouse: formatPrintFieldValue(
+        (() => {
+          const name = line.shipWarehouse || line.warehouse || ''
+          if (!name) return ''
+          const kind =
+            line.placeKind === 'tank' ? '储罐' : line.placeKind === 'warehouse' ? '仓库' : ''
+          return kind ? `${kind} · ${name}` : name
+        })(),
+      ),
     }
     if (!issued.length) {
       rows.push({ ...base, issuedQty: '', issuedBatch: '' })
@@ -120,7 +128,20 @@ export function buildMaterialRequisitionPrintPayload(record, options = {}) {
   const basicFields = [
     { label: '批次指令', value: record.workOrderCode },
     { label: '申请车间', value: record.workshop },
-    { label: '领入仓库', value: record.receiveWarehouse },
+    {
+      label: '领入位置',
+      value: (() => {
+        const kind =
+          record.receivePlaceKind === 'tank'
+            ? '储罐'
+            : record.receivePlaceKind === 'warehouse'
+              ? '仓库'
+              : ''
+        const name = record.receiveWarehouse || ''
+        if (!name) return ''
+        return kind ? `${kind} · ${name}` : name
+      })(),
+    },
     { label: '出库单号', value: record.outboundDocNo },
     { label: '申请人', value: record.applicant },
     { label: '申请时间', value: record.createdAt },

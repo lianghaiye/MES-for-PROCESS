@@ -83,7 +83,7 @@
               size="small"
               bordered
               :pagination="false"
-              :scroll="{ x: 1480 }"
+              :scroll="{ x: 1600 }"
               :locale="{ emptyText: '暂无领料明细' }"
             >
               <template #bodyCell="{ column, record: line, index }">
@@ -96,6 +96,9 @@
                 </template>
                 <template v-else-if="column.key === 'shipQty'">
                   {{ qtyWithUnit(line.shipQty, line.unit) }}
+                </template>
+                <template v-else-if="column.key === 'placeKind'">
+                  {{ placeKindText(line) }}
                 </template>
                 <template v-else-if="column.key === 'warehouseStockQty'">
                   {{ qtyWithUnit(warehouseQty(line), line.unit) }}
@@ -290,8 +293,9 @@ const lineColumns = [
   { title: '规格型号', key: 'specModel', width: 120, ellipsis: true },
   { title: '建议数量', key: 'suggestedQty', width: 130, align: 'right' },
   { title: '申请数量', key: 'shipQty', width: 130, align: 'right' },
-  { title: '领料仓库', dataIndex: 'shipWarehouse', key: 'shipWarehouse', width: 140 },
-  { title: '当前仓库数量', key: 'warehouseStockQty', width: 140, align: 'right' },
+  { title: '位置类型', key: 'placeKind', width: 90 },
+  { title: '领出位置', dataIndex: 'shipWarehouse', key: 'shipWarehouse', width: 140 },
+  { title: '当前位置数量', key: 'warehouseStockQty', width: 140, align: 'right' },
   { title: '来源', key: 'source', width: 160, ellipsis: true },
   { title: '已领批次', key: 'issuedBatch', width: 220 },
 ]
@@ -331,6 +335,14 @@ function warehouseQty(line) {
   if (line?.warehouseStockQty != null && line.warehouseStockQty !== '')
     return line.warehouseStockQty
   return getWarehouseStockQty(line?.shipWarehouse, line?.itemCode)
+}
+
+function placeKindText(line) {
+  const kind = line?.placeKind
+  if (kind === 'tank') return '储罐'
+  if (kind === 'warehouse') return '仓库'
+  if (!line?.shipWarehouse) return '—'
+  return '仓库'
 }
 
 function sourceText(line) {

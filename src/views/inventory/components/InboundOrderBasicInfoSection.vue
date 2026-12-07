@@ -27,6 +27,7 @@
 <script setup>
 import { computed } from 'vue'
 import { inboundSourceLabel } from '@/mock/inboundOptions'
+import { INBOUND_LOCATION_TYPE, resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -39,6 +40,10 @@ function display(val) {
 function fieldText(field) {
   if (field.format) return field.format(props.record)
   return display(props.record[field.key])
+}
+
+function locationTypeText(row) {
+  return resolveInboundLocationType(row?.warehouse) === INBOUND_LOCATION_TYPE.TANK ? '储罐' : '仓库'
 }
 
 const metaItems = computed(() => {
@@ -66,7 +71,8 @@ const fields = computed(() => {
     { key: 'inboundType', label: '入库类型' },
     { key: 'inboundDate', label: '入库日期' },
     { key: 'deliveryDate', label: '送货日期' },
-    { key: 'warehouse', label: '入库仓库' },
+    { key: 'locationType', label: '位置类型', format: locationTypeText },
+    { key: 'warehouse', label: '入库位置' },
     { key: 'warehouseKeeper', label: '仓管员' },
     { key: 'itemType', label: '物品类型' },
     {

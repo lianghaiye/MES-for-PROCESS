@@ -87,9 +87,9 @@
 
       <div class="selected-panel">
         <div class="selected-head">
-          <span class="selected-title">已选 {{ selectedRow ? 1 : 0 }} 项</span>
+          <span class="selected-title">已选 {{ selectedRows.length }} 项</span>
           <a-button
-            v-if="selectedRow"
+            v-if="selectedRows.length"
             type="link"
             size="small"
             class="clear-btn"
@@ -98,16 +98,16 @@
             清空
           </a-button>
         </div>
-        <div v-if="selectedRow" class="selected-list">
-          <div class="selected-item">
+        <div v-if="selectedRows.length" class="selected-list">
+          <div v-for="row in selectedRows" :key="row.id" class="selected-item">
             <div class="selected-item-main">
-              <span class="selected-code">{{ selectedRow.batchNo }}</span>
-              <span class="selected-name" :title="productText(selectedRow)">
-                {{ productText(selectedRow) }}
+              <span class="selected-code">{{ row.batchNo }}</span>
+              <span class="selected-name" :title="productText(row)">
+                {{ productText(row) }}
               </span>
-              <span class="selected-meta">{{ selectedRow.formulaName || '—' }}</span>
+              <span class="selected-meta">{{ row.formulaName || '—' }}</span>
             </div>
-            <a-button type="text" size="small" class="remove-btn" @click="clearSelection">
+            <a-button type="text" size="small" class="remove-btn" @click="removeSelected(row.id)">
               <CloseOutlined />
             </a-button>
           </div>
@@ -118,7 +118,9 @@
 
     <template #footer>
       <a-button @click="handleCancel">取消</a-button>
-      <a-button type="primary" :disabled="!selectedRow" @click="handleConfirm">确定</a-button>
+      <a-button type="primary" :disabled="!selectedRows.length" @click="handleConfirm">
+        {{ multiple ? `确定 (${selectedRows.length})` : '确定' }}
+      </a-button>
     </template>
   </a-modal>
 </template>
@@ -137,6 +139,11 @@ const props = defineProps({
   orders: { type: Array, default: () => [] },
   excludeIds: { type: Array, default: () => [] },
   selectedId: { type: String, default: '' },
+  /** 多选时回填已选 id 列表 */
+  selectedIds: { type: Array, default: () => [] },
+  multiple: { type: Boolean, default: false },
+  /** 仅展示待下发 / 执行中（领料场景） */
+  unfinishedOnly: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:open', 'confirm'])
@@ -153,7 +160,7 @@ const applied = reactive({
   formulaName: '',
   status: undefined,
 })
-const selectedKey = ref('')
+const selectedKeys = ref([])
 
 const columns = [
   { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 160 },
@@ -164,8 +171,15 @@ const columns = [
 ]
 
 const pool = computed(() => {
-  const excluded = new Set((props.excludeIds || []).filter((id) => id && id !== props.selectedId))
-  return (props.orders || []).filter((row) => row?.id && !excluded.has(row.id))
+  const keepSelected = new Set(
+    [props.selectedId, ...(props.selectedIds || []), ...selectedKeys.value].filter(Boolean),
+  )
+  const excluded = new Set((props.excludeIds || []).filter((id) => id && !keepSelected.has(id)))
+  return (props.orders || []).filter((row) => {
+    if (!row?.id || excluded.has(row.id)) return false
+    if (!props.unfinishedOnly) return true
+    return row.status === 'pending_release' || row.status === 'running' || keepSelected.has(row.id)
+  })
 })
 
 const statusOptions = computed(() => {
@@ -198,13 +212,15 @@ const filteredList = computed(() => {
   })
 })
 
-const selectedRow = computed(() => pool.value.find((row) => row.id === selectedKey.value) || null)
+const selectedRows = computed(() =>
+  selectedKeys.value.map((id) => pool.value.find((row) => row.id === id)).filter(Boolean),
+)
 
 const rowSelection = computed(() => ({
-  type: 'radio',
-  selectedRowKeys: selectedKey.value ? [selectedKey.value] : [],
+  type: props.multiple ? 'checkbox' : 'radio',
+  selectedRowKeys: selectedKeys.value,
   onChange: (keys) => {
-    selectedKey.value = keys[0] || ''
+    selectedKeys.value = props.multiple ? [...keys] : keys[0] ? [keys[0]] : []
   },
 }))
 
@@ -212,7 +228,11 @@ watch(
   () => props.open,
   (visible) => {
     if (!visible) return
-    selectedKey.value = props.selectedId || ''
+    if (props.multiple) {
+      selectedKeys.value = [...(props.selectedIds || [])].filter(Boolean)
+    } else {
+      selectedKeys.value = props.selectedId ? [props.selectedId] : []
+    }
     handleReset()
   },
 )
@@ -252,13 +272,24 @@ function handleReset() {
 }
 
 function clearSelection() {
-  selectedKey.value = ''
+  selectedKeys.value = []
+}
+
+function removeSelected(id) {
+  selectedKeys.value = selectedKeys.value.filter((key) => key !== id)
 }
 
 function customRow(record) {
   return {
     onClick: () => {
-      selectedKey.value = record.id
+      if (props.multiple) {
+        const set = new Set(selectedKeys.value)
+        if (set.has(record.id)) set.delete(record.id)
+        else set.add(record.id)
+        selectedKeys.value = [...set]
+        return
+      }
+      selectedKeys.value = [record.id]
     },
   }
 }
@@ -268,11 +299,15 @@ function handleCancel() {
 }
 
 function handleConfirm() {
-  if (!selectedRow.value) {
+  if (!selectedRows.value.length) {
     message.warning('请选择批次指令')
     return
   }
-  emit('confirm', selectedRow.value)
+  if (props.multiple) {
+    emit('confirm', selectedRows.value)
+  } else {
+    emit('confirm', selectedRows.value[0])
+  }
   emit('update:open', false)
 }
 </script>
@@ -333,6 +368,10 @@ export default { name: 'BatchInstructionSelectModal' }
 
 .selected-list {
   padding: 8px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .selected-item {

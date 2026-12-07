@@ -6,11 +6,17 @@
           <div class="page-header">
             <div class="header-left">
               <span class="order-no">{{ order.orderNo }}</span>
-              <a-tag :color="salesOrderStatusColor(order.progressStatus)">{{
-                order.progressStatus
+              <a-tag :color="salesOrderStatusColor(displayProgressStatus)">{{
+                displayProgressStatus
               }}</a-tag>
               <a-tag :color="salesDeliveryStatusColor(order.deliveryStatus)">
                 {{ order.deliveryStatus || '未发货' }}
+              </a-tag>
+              <a-tag
+                v-if="displayOverdueStatus === '已逾期'"
+                :color="salesOverdueStatusColor(displayOverdueStatus)"
+              >
+                {{ displayOverdueStatus }}
               </a-tag>
             </div>
             <a-space :size="8">
@@ -58,7 +64,6 @@
                 >
                   参与排产
                 </a-button>
-                <a-button size="small" @click="handleChangeDeliveryMode">变更交付方式</a-button>
                 <a-button size="small" @click="handleGenerateContract">生成合同</a-button>
                 <a-button size="small" @click="handleComplete">完成</a-button>
                 <a-button size="small" danger @click="handleTerminate">作废</a-button>
@@ -227,7 +232,9 @@
               <div v-if="hasContentPricing" class="discount-reason-row">
                 <span class="reason-label">金额口径</span>
                 <span class="reason-text">
-                  含按含量计价的行。订单金额按基准含量估算，结算单价在发货时按批次含量计算。
+                  含按{{ contentBasisLabel('含量') }}计价的行。订单金额按基准{{
+                    contentBasisLabel('含量')
+                  }}估算，结算单价在发货时按批次{{ contentBasisLabel('含量') }}计算。
                 </span>
               </div>
               <div v-if="order.orderDiscountReason" class="discount-reason-row">
@@ -300,11 +307,6 @@
                         ? formatQty(line.industrialLabelSuccessCount || 0)
                         : '—'
                     }}
-                  </template>
-                  <template v-else-if="column.key === 'deliveryMode'">
-                    <a-tag :color="line.deliveryMode === '散件' ? 'orange' : 'blue'">
-                      {{ line.deliveryMode || '整件' }}
-                    </a-tag>
                   </template>
                   <template v-else-if="column.key === 'inventoryQty'">
                     {{ formatInventoryQtyCell(line) }}
@@ -1181,11 +1183,6 @@
       <a-empty v-else-if="!loading" description="未找到该销售订单" />
     </a-spin>
 
-    <ChangeDeliveryModeModal
-      v-model:open="changeDeliveryModeOpen"
-      :sales-order="changeDeliveryModeOrder"
-      @saved="onChangeDeliveryModeSaved"
-    />
     <SalesPriceChangeModal
       v-model:open="priceChangeOpen"
       :sales-order="priceChangeOrder"
@@ -1340,6 +1337,7 @@ import {
 import { feedPlanState } from '@/store/feedPlanStore'
 import { normalizeProcurementDocSource } from '@/constants/procurementDocSource'
 import { computed, onActivated, ref, watch } from 'vue'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { tabStore, useTabs } from '@/composables/useTabs'
@@ -1351,7 +1349,6 @@ import {
   deleteSalesOrder,
   revokeSalesOrderApproval,
   canEditSalesOrder,
-  canChangeDeliveryMode,
   canApproveSalesOrder,
   canSubmitSalesOrder,
   canResubmitSalesOrder,
@@ -1395,8 +1392,8 @@ import {
   normalizeSalesOrderProgressStatus,
   SALES_ORDER_STATUS,
 } from '@/utils/salesOrderStatus'
+import { resolveSalesOrderOverdueStatus, salesOverdueStatusColor } from '@/utils/salesOrderLineList'
 import { buildPriceChangeApprovalGroups } from '@/utils/salesPriceChange'
-import ChangeDeliveryModeModal from './components/ChangeDeliveryModeModal.vue'
 import SalesPriceChangeModal from './components/SalesPriceChangeModal.vue'
 import SalesPriceChangeHistoryPanel from './components/SalesPriceChangeHistoryPanel.vue'
 import SalesOrderStockRemindPanel from './components/SalesOrderStockRemindPanel.vue'
@@ -1405,6 +1402,7 @@ import {
   getPendingPriceChange,
   getPendingPriceChangeDeliveryBlock,
   listPriceChangesByOrderId,
+  resolveSalesOrderDisplayStatus,
   salesPriceChangeState,
 } from '@/store/salesPriceChangeStore'
 import {
@@ -1413,7 +1411,6 @@ import {
   ensureStockTransferDemoMocksForOrder,
 } from '@/store/salesStockAllocationStore'
 import { formatInventoryQtyCell } from '@/utils/packSpec'
-import { buildEligibleDeliveryModeLines } from '@/utils/changeDeliveryMode'
 import {
   deliveryStatusColor,
   formatAmountExTax,
@@ -1479,8 +1476,6 @@ const { openTab } = useTabs()
 
 const loading = ref(false)
 const order = ref(null)
-const changeDeliveryModeOpen = ref(false)
-const changeDeliveryModeOrder = ref(null)
 const priceChangeOpen = ref(false)
 const priceChangeOrder = ref(null)
 const printModalOpen = ref(false)
@@ -1498,6 +1493,11 @@ const pendingPriceChange = computed(() => {
   void salesPriceChangeState.orders
   return getPendingPriceChange(order.value?.id)
 })
+const displayProgressStatus = computed(() => {
+  void salesPriceChangeState.orders
+  return resolveSalesOrderDisplayStatus(order.value)
+})
+const displayOverdueStatus = computed(() => resolveSalesOrderOverdueStatus(order.value))
 const priceChangePending = computed(() => getPendingPriceChange(priceChangeOrder.value?.id))
 const priceChangeRecords = computed(() => {
   void salesPriceChangeState.orders
@@ -2616,25 +2616,6 @@ function handlePriceChange() {
 
 function onPriceChangeDone() {
   priceChangeOrder.value = null
-  reloadOrder()
-}
-
-function handleChangeDeliveryMode() {
-  if (!order.value) return
-  if (!canChangeDeliveryMode(order.value)) {
-    message.warning('仅「进行中」的自产销售订单可变更交付方式')
-    return
-  }
-  if (!buildEligibleDeliveryModeLines(order.value).length) {
-    message.warning('当前订单没有可变更的产品（均已发完或未发货数量为 0）')
-    return
-  }
-  changeDeliveryModeOrder.value = order.value
-  changeDeliveryModeOpen.value = true
-}
-
-function onChangeDeliveryModeSaved() {
-  changeDeliveryModeOrder.value = null
   reloadOrder()
 }
 

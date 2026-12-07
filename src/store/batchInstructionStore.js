@@ -7,7 +7,12 @@ import {
   theoreticalOutput,
   yieldGap,
 } from '@/utils/processBatchMath'
-import { applyQcAttrsToBatch, parseQcTaskBatchWriteback } from '@/utils/qcBatchWriteback'
+import { BASIS_CALC_MODES, getBasisCalcMode } from '@/store/businessRuleStore'
+import {
+  applyQcAttrsToBatch,
+  contentBasisLabel,
+  parseQcTaskBatchWriteback,
+} from '@/utils/qcBatchWriteback'
 import {
   getFormula,
   itemLabel,
@@ -459,12 +464,14 @@ function snapshotFeeds(formula) {
     const calc = calcTheoreticalFeed({ ...line, content: line.content }, formula.baseBatchQty)
     const step = steps.find((item) => item.stepNo === Number(line.stepNo))
     const rawContent = Number(line.content)
-    // 假定含量随理论量快照，供投料弹窗按批含量反算建议实投（不改理论量）
+    // 假定值随理论量快照。含量、水分存 0~1；浓度存原值，供投料弹窗反算建议实投。
     const assumedContent =
       line.convertByContent && Number.isFinite(rawContent) && rawContent > 0
-        ? Math.abs(rawContent) <= 1
+        ? getBasisCalcMode() === BASIS_CALC_MODES.CONCENTRATION
           ? rawContent
-          : rawContent / 100
+          : Math.abs(rawContent) <= 1
+            ? rawContent
+            : rawContent / 100
         : null
     return {
       itemId: line.itemId,
@@ -1081,12 +1088,28 @@ export function createTankChargeFromPlan({
   return order
 }
 
+function stampOpenStepEntered(order, at) {
+  if (!order) return
+  const confirmed = new Set(
+    (order.confirmedSteps || []).map((step) =>
+      Number(typeof step === 'object' ? step.stepNo : step),
+    ),
+  )
+  const step = [...(order.routeSnapshot || [])]
+    .filter((row) => row && row.enabledOnOrder !== false)
+    .sort((a, b) => Number(a.stepNo) - Number(b.stepNo))
+    .find((row) => !confirmed.has(Number(row.stepNo)))
+  if (!step || step.enteredAt) return
+  step.enteredAt = at || dayjs().format('YYYY-MM-DD HH:mm:ss')
+}
+
 export function releaseOrder(id) {
   const order = getBatchOrder(id)
   if (!order) throw new Error('批次指令不存在')
   if (order.status !== 'pending_release') throw new Error('只有待下发指令可以下发')
   order.status = 'running'
   appendOperationLog(order, '下发')
+  stampOpenStepEntered(order)
   return order
 }
 
@@ -1346,6 +1369,7 @@ export function confirmReleaseOrder(
     '指定下发',
     tankId ? getDeviceById(tankId)?.name || '' : line?.name || '',
   )
+  stampOpenStepEntered(order)
   return order
 }
 
@@ -1523,6 +1547,134 @@ export function stepParamConfirmErrors(step, actuals = []) {
   return errors
 }
 
+/** 参数展示键（与历史 Web 写入一致）；稳定业务键见 param.key / paramKey。 */
+export function paramRowDisplayKey(param) {
+  if (!param) return ''
+  return param.unit ? `${param.name}（${param.unit}）` : String(param.name || '')
+}
+
+export function effectiveParamRound(row) {
+  const n = Number(row?.round)
+  return Number.isFinite(n) && n > 0 ? n : 1
+}
+
+export function stepParamActualsForStep(order, stepNo) {
+  return (order?.paramActuals || []).filter((row) => Number(row.stepNo) === Number(stepNo))
+}
+
+export function maxStepParamRound(order, stepNo) {
+  return stepParamActualsForStep(order, stepNo).reduce(
+    (max, row) => Math.max(max, effectiveParamRound(row)),
+    0,
+  )
+}
+
+export function matchParamActual(row, param) {
+  if (!row || !param) return false
+  if (row.paramKey && param.key && String(row.paramKey) === String(param.key)) return true
+  if (row.key && param.key && String(row.key) === String(param.key)) return true
+  const display = paramRowDisplayKey(param)
+  return String(row.key || '') === display || String(row.name || '') === String(param.name || '')
+}
+
+export function lastRoundParamActuals(order, stepNo) {
+  const rows = stepParamActualsForStep(order, stepNo)
+  if (!rows.length) return []
+  const max = maxStepParamRound(order, stepNo)
+  return rows.filter((row) => effectiveParamRound(row) === max)
+}
+
+function buildParamActualRow(step, param, value, round, operator, at) {
+  const n = Number(value)
+  const over =
+    (param.min != null && param.min !== '' && n < Number(param.min)) ||
+    (param.max != null && param.max !== '' && n > Number(param.max))
+  return {
+    stepNo: step.stepNo,
+    key: paramRowDisplayKey(param) || param.key,
+    paramKey: param.key,
+    name: param.name,
+    unit: param.unit || '',
+    value: n,
+    min: param.min ?? null,
+    max: param.max ?? null,
+    over: Boolean(over),
+    round,
+    operator: operator || '',
+    at,
+  }
+}
+
+/** 追加一轮过程参数（不删历史）。allowOutOfRange=true 时仅校验必填与数字。 */
+function appendParamRound(order, step, actuals, { operator, at, allowOutOfRange = true } = {}) {
+  const params = stepParamRows(step)
+  if (!params.length) return []
+  params.forEach((param, index) => {
+    const value = actuals?.[index]
+    if (value === '' || value == null || value === undefined) {
+      throw new Error(`请填写「${param.name || `参数${index + 1}`}」`)
+    }
+    if (!Number.isFinite(Number(value))) {
+      throw new Error(`${step.name || '本步'} 的${param.name}须为数字`)
+    }
+  })
+  if (!allowOutOfRange) {
+    const errors = stepParamConfirmErrors(step, actuals)
+    if (errors.length) throw new Error(errors[0])
+  }
+  if (!Array.isArray(order.paramActuals)) order.paramActuals = []
+  const round = maxStepParamRound(order, step.stepNo) + 1
+  const rows = []
+  params.forEach((param, index) => {
+    const row = buildParamActualRow(step, param, actuals[index], round, operator, at)
+    order.paramActuals.push(row)
+    rows.push(row)
+  })
+  return rows
+}
+
+function actualsMatchLastRound(order, step, actuals) {
+  const params = stepParamRows(step)
+  if (!params.length) return true
+  const last = lastRoundParamActuals(order, step.stepNo)
+  if (!last.length) return false
+  return params.every((param, index) => {
+    const value = actuals?.[index]
+    if (value === '' || value == null || value === undefined) return false
+    const found = last.find((row) => matchParamActual(row, param))
+    return found && Number(found.value) === Number(value)
+  })
+}
+
+/**
+ * 执行中单独记录一轮过程参数（可超限，仅作痕迹）。
+ * 已确认本步不可再录。确认本步门禁仍只卡末轮上下限。
+ */
+export function saveStepParams(id, stepNo, actuals, options = {}) {
+  const order = getBatchOrder(id)
+  if (!order || order.status !== 'running') throw new Error('请先下发批次指令')
+  const step = (order.routeSnapshot || []).find((s) => s.stepNo === Number(stepNo))
+  if (!step) throw new Error('步骤不存在')
+  if ((order.confirmedSteps || []).includes(step.stepNo)) {
+    throw new Error('本步已确认，不能再记过程参数')
+  }
+  const params = stepParamRows(step)
+  if (!params.length) throw new Error('本步没有工艺参数')
+  const at = options.at || dayjs().format('YYYY-MM-DD HH:mm:ss')
+  const operator = options.operator || currentOperator() || ''
+  const rows = appendParamRound(order, step, actuals, {
+    operator,
+    at,
+    allowOutOfRange: true,
+  })
+  appendOperationLog(
+    order,
+    '记录过程参数',
+    `${step.name || step.stepNo}（第 ${rows[0]?.round || 1} 轮）`,
+  )
+  return order
+}
+
 export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) {
   const order = getBatchOrder(id)
   if (!order || order.status !== 'running') throw new Error('请先下发批次指令')
@@ -1588,20 +1740,21 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
     String(formValues?.OP_OPERATOR || '').trim() ||
     resolveProcessFormSystemValue('operator', systemCtx)
 
-  order.paramActuals = (order.paramActuals || []).filter((p) => p.stepNo !== step.stepNo)
+  // 多轮过程参数：不删历史；值相对末轮有变（或尚无轮次）则追加一轮，确认快照取末轮
   const params = stepParamRows(step)
-  const paramRows = []
-  params.forEach((param, index) => {
-    const value = actuals?.[index]
-    if (value === '' || value == null) return
-    const row = {
-      stepNo: step.stepNo,
-      key: param.unit ? `${param.name}（${param.unit}）` : param.name,
-      value: Number(value),
+  let paramRows = []
+  if (params.length) {
+    if (!actualsMatchLastRound(order, step, actuals)) {
+      paramRows = appendParamRound(order, step, actuals, {
+        operator: recordOperator,
+        at: recordAt,
+        allowOutOfRange: false,
+      })
+    } else {
+      paramRows = lastRoundParamActuals(order, step.stepNo)
     }
-    order.paramActuals.push(row)
-    paramRows.push(row)
-  })
+  }
+  const paramRound = paramRows.length ? effectiveParamRound(paramRows[0]) : null
 
   order.formActuals = (order.formActuals || []).filter((row) => row.stepNo !== step.stepNo)
   order.formActuals.push(...resolvedFormRows)
@@ -1617,7 +1770,12 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
     templateName: formTemplate?.templateName || '',
     equipmentText: step.equipmentName || '',
     equipmentId: step.equipmentId || '',
-    params: paramRows.map((row) => ({ key: row.key, value: row.value })),
+    paramRound,
+    params: paramRows.map((row) => ({
+      key: row.key || row.name,
+      value: row.value,
+      round: effectiveParamRound(row),
+    })),
     fields: resolvedFormRows.map((row) => ({
       code: row.fieldCode,
       name: row.fieldName,
@@ -1650,6 +1808,7 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
   })
 
   if (!order.confirmedSteps.includes(step.stepNo)) order.confirmedSteps.push(step.stepNo)
+  stampOpenStepEntered(order, recordAt)
   // 旧批次无快照时，确认后补上，便于详情回看
   if (!step.formTemplate && formTemplate) step.formTemplate = formTemplate
   appendOperationLog(
@@ -1688,7 +1847,9 @@ export function postFeed(
     content = Number(batch.content)
   }
   if (line?.convertByContent && !(content > 0) && !allowEmptyContent) {
-    throw new Error(`${itemLabel(batch.itemId)} 按有效含量折算，请填写有效含量`)
+    throw new Error(
+      `${itemLabel(batch.itemId)} 按${contentBasisLabel()}折算，请填写${contentBasisLabel()}`,
+    )
   }
   const source =
     feedSource ||
@@ -1731,7 +1892,7 @@ export function postFeed(
   appendOperationLog(
     order,
     isReextract ? '再提投料' : isRecycle ? '回流投料' : '投料',
-    `${itemLabel(batch.itemId)} ${take}${contentPending ? '（有效含量待化验回填）' : ''}${
+    `${itemLabel(batch.itemId)} ${take}${contentPending ? `（${contentBasisLabel()}待化验回填）` : ''}${
       mode === FEED_DEDUCT_MODES.LOCATION_FIFO ? '（库位近效先出）' : ''
     }`,
   )
@@ -1811,7 +1972,7 @@ export function backfillFeedContentFromAssay(
   if (!order) return { ok: false, updated: 0, message: '批次指令不存在' }
   const frac = Number(content)
   if (!Number.isFinite(frac) || !(frac > 0)) {
-    return { ok: false, updated: 0, message: '请填写有效含量' }
+    return { ok: false, updated: 0, message: `请填写${contentBasisLabel()}` }
   }
   const step = Number(stepNo)
   const targetId = String(feedId || '').trim()
@@ -1832,10 +1993,10 @@ export function backfillFeedContentFromAssay(
   if (updated) {
     appendOperationLog(
       order,
-      '有效含量回填',
+      `${contentBasisLabel()}回填`,
       targetId
-        ? `补录投料有效含量 ${updated} 行`
-        : `步骤 ${step || '—'} 回填 ${updated} 行投料有效含量`,
+        ? `补录投料${contentBasisLabel()} ${updated} 行`
+        : `步骤 ${step || '—'} 回填 ${updated} 行投料${contentBasisLabel()}`,
     )
   }
   return { ok: true, updated }
@@ -1853,7 +2014,7 @@ export function backfillOutputContentFromAssay(
   if (!order) return { ok: false, updated: 0, message: '批次指令不存在' }
   const frac = Number(content)
   if (!Number.isFinite(frac) || !(frac > 0)) {
-    return { ok: false, updated: 0, message: '请填写有效含量' }
+    return { ok: false, updated: 0, message: `请填写${contentBasisLabel()}` }
   }
   const step = Number(stepNo)
   const targetOutId = String(outputId || '').trim()
@@ -1884,8 +2045,8 @@ export function backfillOutputContentFromAssay(
       order,
       '产出含量回填',
       targetOutId || targetBatchId
-        ? `补录产出有效含量 ${updated} 行`
-        : `步骤 ${step || '—'} 回填 ${updated} 行产出有效含量`,
+        ? `补录产出${contentBasisLabel()} ${updated} 行`
+        : `步骤 ${step || '—'} 回填 ${updated} 行产出${contentBasisLabel()}`,
     )
   }
   return { ok: true, updated }
@@ -2192,6 +2353,9 @@ export function markProcessOutputBatchesAvailableByInbound(inboundOrder, lines =
     if ((line.lineStatus || '') === '已拒绝') return
     const batch = getMaterialBatchByNo(line.barcodeBatchNo)
     if (!batch) return
+    // 入库行可补/改生产日期、失效日期，确认时回写流程批次
+    if (line.productionDate) batch.productionDate = line.productionDate
+    if (line.expiryDate) batch.expiryDate = line.expiryDate
     if (batch.status === 'await_inbound' || batch.status === 'pending') {
       try {
         setBatchStatus(batch.id, 'released')
@@ -2571,7 +2735,7 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
   }
   const contentKey = stagingContentKey(rows[0].batch.content)
   if (rows.some((row) => stagingContentKey(row.batch.content) !== contentKey)) {
-    throw new Error('有效含量不一致，不能合并（可在功能参数中调整合并策略）')
+    throw new Error(`${contentBasisLabel()}不一致，不能合并（可在功能参数中调整合并策略）`)
   }
 
   const locationName = tank.name || ''
@@ -2846,6 +3010,7 @@ export function createRework({ sourceBatchId, qty }) {
     createdBy: currentOperator(),
   }
   appendOperationLog(order, '生成返工指令', src.batchNo || '')
+  stampOpenStepEntered(order)
   batchInstructionState.orders.unshift(order)
   return order
 }
@@ -2907,6 +3072,7 @@ export function createReextract({ sourceBatchId, qty }) {
     createdBy: currentOperator(),
   }
   appendOperationLog(order, '生成再提指令', src.batchNo || '')
+  stampOpenStepEntered(order)
   batchInstructionState.orders.unshift(order)
   return order
 }

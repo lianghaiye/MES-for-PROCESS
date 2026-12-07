@@ -403,15 +403,66 @@
                       <a-input-number
                         :value="contentToPct(record.content)"
                         :min="0"
-                        :max="100"
+                        :max="isConcentrationBasis() ? undefined : 100"
                         :precision="4"
                         size="small"
                         style="width: 100%"
-                        placeholder="%"
+                        :placeholder="contentBasisUnit()"
                         autofocus
                         @update:value="(v) => (record.content = contentPctToFraction(v))"
                         @blur="endEdit"
                         @pressEnter="endEdit"
+                      />
+                    </template>
+                  </InventoryLineEditableCell>
+                </template>
+                <template v-else-if="column.key === 'productionDate'">
+                  <InventoryLineEditableCell
+                    :active="isLineCellEditing(record.id, 'productionDate')"
+                    :display="record.productionDate || '—'"
+                    :empty="!record.productionDate"
+                    placeholder="请选择"
+                    @activate="startLineCellEdit(record.id, 'productionDate', { select: true })"
+                    @end="endLineCellEdit"
+                  >
+                    <template #edit="{ endEdit }">
+                      <a-date-picker
+                        v-model:value="record.productionDate"
+                        size="small"
+                        value-format="YYYY-MM-DD"
+                        style="width: 100%"
+                        autofocus
+                        :open="lineCellSelectOpen"
+                        @openChange="onLineCellSelectOpenChange"
+                        @change="
+                          () => {
+                            onLineProductionDateChange(record)
+                            endEdit()
+                          }
+                        "
+                      />
+                    </template>
+                  </InventoryLineEditableCell>
+                </template>
+                <template v-else-if="column.key === 'expiryDate'">
+                  <InventoryLineEditableCell
+                    :active="isLineCellEditing(record.id, 'expiryDate')"
+                    :display="record.expiryDate || '—'"
+                    :empty="!record.expiryDate"
+                    placeholder="请选择"
+                    @activate="startLineCellEdit(record.id, 'expiryDate', { select: true })"
+                    @end="endLineCellEdit"
+                  >
+                    <template #edit="{ endEdit }">
+                      <a-date-picker
+                        v-model:value="record.expiryDate"
+                        size="small"
+                        value-format="YYYY-MM-DD"
+                        style="width: 100%"
+                        autofocus
+                        :open="lineCellSelectOpen"
+                        @openChange="onLineCellSelectOpenChange"
+                        @change="endEdit"
                       />
                     </template>
                   </InventoryLineEditableCell>
@@ -762,6 +813,8 @@ import {
 } from '@/utils/inboundLineHelpers'
 import { hasSettleUnit } from '@/utils/settleUnit'
 import { contentPctToFraction, contentToPct, formatContentPctText } from '@/utils/batchContent'
+import { contentBasisUnit, isConcentrationBasis } from '@/utils/qcBatchWriteback'
+import { suggestInboundLineExpiry } from '@/utils/inboundExpiry'
 import { createInboundLine } from '@/mock/inboundOrders'
 import { isOneItemOneCodeBarcode } from '@/utils/variableLengthMaterial'
 import { purchaseQtyToStockQty, resolvePurchaseConvertRate } from '@/utils/purchaseUomConvert'
@@ -962,8 +1015,8 @@ const form = reactive({
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
   // v11：明细列「物品名称」排在「物品编码」前
-  useTableColumnSettings('inbound-form-lines-v11', inboundFormLineColumns, {
-    minScrollX: 2270,
+  useTableColumnSettings('inbound-form-lines-v12', inboundFormLineColumns, {
+    minScrollX: 2530,
     pinEdgeColumns: false,
     pinActionColumn: true,
   })
@@ -1215,6 +1268,11 @@ function onLinePurchaseQtyChange(line) {
   syncInboundLineTotalFromUnit(line)
 }
 
+/** 填生产日期后：若失效日期为空且主数据有保质期，则预填失效日期 */
+function onLineProductionDateChange(line) {
+  suggestInboundLineExpiry(line)
+}
+
 /** 列表改入库数量（库存单位合计） */
 function onLineStockUnitQtyInput(line, value) {
   line.qty = value
@@ -1245,7 +1303,7 @@ function onHeaderWarehouseChange(newVal) {
   if (!changed || !newVal || !form.lineItems.length) return
 
   Modal.confirm({
-    title: '入库仓库已修改，是否同步修改明细仓库？',
+    title: '入库位置已修改，是否同步修改明细位置？',
     okText: '是',
     cancelText: '否',
     onOk: () => {
@@ -1599,16 +1657,13 @@ defineExpose({
   }
 }
 
-:deep(.form-embedded-panel.inbound-form-modal),
-:deep(.form-embedded-content-only.inbound-form-modal),
-.form-embedded-panel,
-.form-embedded-content-only {
+:deep(.form-embedded-panel.inbound-form-modal) {
   display: flex;
   flex-direction: column;
   height: 100%;
   max-height: 100%;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   padding-bottom: 0;
 
   .form-body,
@@ -1620,6 +1675,31 @@ defineExpose({
     display: flex;
     flex-direction: column;
     padding-bottom: 12px;
+  }
+
+  .form-layout {
+    flex: 0 0 auto;
+    min-height: min-content;
+    overflow: visible;
+  }
+}
+
+:deep(.form-embedded-content-only.inbound-form-modal) {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow: visible;
+
+  .embedded-body {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding-bottom: 12px;
+  }
+
+  .form-layout {
+    flex: 0 0 auto;
+    min-height: min-content;
+    overflow: visible;
   }
 }
 

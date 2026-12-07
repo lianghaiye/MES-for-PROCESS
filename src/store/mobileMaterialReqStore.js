@@ -303,6 +303,7 @@ export function submitMaterialRequisition(payload) {
     productName: payload.productName || '',
     orderCategory: payload.orderCategory || '',
     workshop,
+    receivePlaceKind: payload.receivePlaceKind || '',
     receiveWarehouse: payload.receiveWarehouse || '',
     remark: payload.remark || '',
     lineCount: lines.length,

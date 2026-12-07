@@ -250,7 +250,7 @@ const columns = [
   { title: '实耗', key: 'actualConsumeMeters', width: 100, align: 'right' },
   { title: '余料', key: 'remnantLength', width: 100, align: 'right' },
   { title: '工单号', dataIndex: 'workOrderNo', key: 'workOrderNo', width: 130 },
-  { title: '出库仓库', dataIndex: 'shipWarehouse', key: 'shipWarehouse', width: 100 },
+  { title: '出库位置', dataIndex: 'shipWarehouse', key: 'shipWarehouse', width: 100 },
   { title: '出库时间', dataIndex: 'outboundTime', key: 'outboundTime', width: 160 },
   { title: '操作', key: 'action', width: 100, fixed: 'right' },
 ]

@@ -158,12 +158,7 @@
         入库明细 ({{ lines.length }})
         <span class="section-hint">仅含质检明细，一张质检单一张入库单</span>
       </div>
-      <a-alert
-        type="info"
-        show-icon
-        class="qc-qty-hint-alert"
-        message="已按质检「合格数 + 让步合格数」带入本次入库数量，可改小，不可超过可入库数量。"
-      />
+      <a-alert type="info" show-icon class="qc-qty-hint-alert" :message="inboundQtyHint" />
       <a-table
         :columns="lineColumns"
         :data-source="lines"
@@ -252,6 +247,7 @@ import { qcWorkOrderState } from '@/store/qcWorkOrderStore'
 import { workOrderStatusColor } from '@/utils/workOrderStatus'
 import { formatQty } from '@/utils/numberFormat'
 import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
+import { getDispositionFieldLabels } from '@/utils/qcTreatmentPlan'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -272,6 +268,11 @@ const form = reactive({
 })
 
 const warehouseOpts = computed(() => getWarehouseSelectOptions())
+
+const inboundQtyHint = computed(() => {
+  const labels = getDispositionFieldLabels('成品检')
+  return `已按质检「${labels.accept} + ${labels.concession}」带入本次入库数量，可改小，不可超过可入库数量。`
+})
 
 const sourceColumns = [
   { title: '状态', key: 'status', width: 90 },

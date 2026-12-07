@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import { OUTBOUND_SOURCE } from '@/mock/outboundOptions'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 export function createOutboundLine(partial = {}) {
   return {
@@ -939,6 +940,12 @@ export function filterOutboundOrders(list, filters) {
   return list.filter((item) => {
     if (filters.docNo && !item.docNo.includes(filters.docNo)) return false
     if (filters.outboundType && item.outboundType !== filters.outboundType) return false
+    if (
+      filters.locationType &&
+      resolveInboundLocationType(item.warehouse) !== filters.locationType
+    ) {
+      return false
+    }
     if (filters.warehouse && item.warehouse !== filters.warehouse) return false
     if (filters.handler && item.handler !== filters.handler) return false
     if (filters.requisitionDept && item.requisitionDept !== filters.requisitionDept) return false

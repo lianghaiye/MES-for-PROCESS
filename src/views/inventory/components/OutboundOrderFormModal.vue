@@ -75,12 +75,24 @@
               </a-form-item>
             </a-col>
             <a-col v-if="showReceiveWarehouse" :span="6">
-              <a-form-item label="领入仓库">
+              <a-form-item label="领入类型">
+                <a-select
+                  v-model:value="form.receiveLocationType"
+                  size="small"
+                  :options="inboundLocationTypeOptions"
+                  :disabled="lockReceiveWarehouse"
+                  @change="onReceiveLocationTypeChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col v-if="showReceiveWarehouse" :span="6">
+              <a-form-item label="领入位置">
                 <a-select
                   v-model:value="form.receiveWarehouse"
                   allow-clear
                   size="small"
-                  placeholder="线边仓（确认后从出库仓调入）"
+                  show-search
+                  :placeholder="form.receiveLocationType === 'tank' ? '请选择储罐' : '请选择仓库'"
                   :options="receiveWarehouseOpts"
                   :disabled="lockReceiveWarehouse"
                 />
@@ -911,10 +923,18 @@ function onLocationTypeChange() {
 
 const receiveWarehouseOpts = computed(() => {
   void warehouseState.warehouses
-  return warehouseState.warehouses
-    .filter((w) => w.enabled !== false && w.categoryName === '线边仓')
-    .map((w) => ({ label: w.name, value: w.name }))
+  void materialBatchState.tanks
+  return getInboundLocationSelectOptions(
+    form.receiveLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE,
+  )
 })
+
+function onReceiveLocationTypeChange() {
+  const allowed = new Set(receiveWarehouseOpts.value.map((o) => o.value))
+  if (form.receiveWarehouse && !allowed.has(form.receiveWarehouse)) {
+    form.receiveWarehouse = undefined
+  }
+}
 
 const batchPickTip = computed(() => OUTBOUND_BATCH_PICK_TIP_AUTO)
 
@@ -1113,6 +1133,7 @@ const form = reactive({
   outboundTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
   locationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   warehouse: undefined,
+  receiveLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   receiveWarehouse: undefined,
   handler: 'admin1',
   requisitionDept: '默认工厂',
@@ -1240,6 +1261,7 @@ function loadEditForm(record) {
     outboundTime: normalizeOutboundTime(record.outboundTime || record.createdAt),
     locationType: resolveInboundLocationType(record.warehouse),
     warehouse: record.warehouse || undefined,
+    receiveLocationType: resolveInboundLocationType(record.receiveWarehouse),
     receiveWarehouse: record.receiveWarehouse || undefined,
     handler: record.handler || 'admin1',
     requisitionDept: record.requisitionDept || '默认工厂',
@@ -1391,6 +1413,7 @@ function resetForm() {
     outboundTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
     locationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
     warehouse: undefined,
+    receiveLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
     receiveWarehouse: undefined,
     handler: 'admin1',
     requisitionDept: '默认工厂',
@@ -1536,7 +1559,7 @@ function onHeaderWarehouseChange(newVal) {
   }
 
   Modal.confirm({
-    title: '出库仓库已修改，是否同步修改明细仓库？',
+    title: '出库位置已修改，是否同步修改明细位置？',
     okText: '是',
     cancelText: '否',
     onOk: () => {
@@ -1934,16 +1957,13 @@ defineExpose({
   }
 }
 
-:deep(.form-embedded-panel.outbound-form-modal),
-:deep(.form-embedded-content-only.outbound-form-modal),
-.form-embedded-panel,
-.form-embedded-content-only {
+:deep(.form-embedded-panel.outbound-form-modal) {
   display: flex;
   flex-direction: column;
   height: 100%;
   max-height: 100%;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   padding-bottom: 0;
 
   .form-body,
@@ -1955,6 +1975,31 @@ defineExpose({
     display: flex;
     flex-direction: column;
     padding-bottom: 12px;
+  }
+
+  .form-layout {
+    flex: 0 0 auto;
+    min-height: min-content;
+    overflow: visible;
+  }
+}
+
+:deep(.form-embedded-content-only.outbound-form-modal) {
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+  overflow: visible;
+
+  .embedded-body {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding-bottom: 12px;
+  }
+
+  .form-layout {
+    flex: 0 0 auto;
+    min-height: min-content;
+    overflow: visible;
   }
 }
 

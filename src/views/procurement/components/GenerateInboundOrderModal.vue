@@ -507,6 +507,7 @@ import { createIncomingQcFromReceipt } from '@/store/qcTaskStore'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import { resolveEditableInboundQcRequirement } from '@/utils/inboundQcRequirement'
 import { inboundFormLineColumns } from '@/utils/inboundLineColumns'
+import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { syncInboundLineTotalFromUnit } from '@/utils/inboundLineHelpers'
 import { estimateSettleQty } from '@/utils/settleUnit'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
@@ -830,7 +831,10 @@ const columns = computed(() => {
         ? [...withProgress.slice(0, codeIdx), ...extraCols, ...withProgress.slice(codeIdx)]
         : [...extraCols, ...withProgress]
   }
-  return [...withProgress, { title: '操作', key: 'action', width: 140, fixed: 'right' }]
+  return withContentBasisTitles([
+    ...withProgress,
+    { title: '操作', key: 'action', width: 140, fixed: 'right' },
+  ])
 })
 
 const tableScrollX = computed(() => columns.value.reduce((sum, col) => sum + (col.width || 100), 0))

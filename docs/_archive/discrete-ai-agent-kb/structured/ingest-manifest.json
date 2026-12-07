@@ -80,12 +80,12 @@
       "name": "implementation_supplement",
       "priority": 2,
       "files": [
-        "../implementation/I-DOMS场景化实施手册.md",
-        "../implementation/attachments/计薪口径确认表.md",
-        "../implementation/attachments/实施配置备忘-库存相关.md"
+        "../../discrete-implementation/I-DOMS场景化实施手册.md",
+        "../../discrete-implementation/attachments/计薪口径确认表.md",
+        "../../discrete-implementation/attachments/实施配置备忘-库存相关.md"
       ],
       "chunk": "h2_section"
     }
   ],
-  "excludeFromProduction": ["../superpowers/specs/", "../superpowers/plans/"]
+  "excludeFromProduction": ["../../../superpowers/specs/", "../../../superpowers/plans/"]
 }

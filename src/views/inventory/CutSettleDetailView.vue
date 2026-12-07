@@ -28,10 +28,10 @@
             record.outboundDocNo || '—'
           }}</a-descriptions-item>
           <a-descriptions-item label="工单号">{{ workOrderNos }}</a-descriptions-item>
-          <a-descriptions-item label="出库仓库">{{
+          <a-descriptions-item label="出库位置">{{
             record.shipWarehouse || record.lines?.[0]?.shipWarehouse || '—'
           }}</a-descriptions-item>
-          <a-descriptions-item label="领入仓库">{{
+          <a-descriptions-item label="领入位置">{{
             record.receiveWarehouse || record.lines?.[0]?.warehouse || '—'
           }}</a-descriptions-item>
           <a-descriptions-item label="出库时间">{{

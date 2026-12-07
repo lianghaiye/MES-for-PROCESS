@@ -87,7 +87,7 @@
               </a-form-item>
             </a-col>
             <a-col :span="12">
-              <a-form-item label="有效含量">
+              <a-form-item :label="contentBasisLabel()">
                 <a-input-number
                   v-model:value="form.content"
                   size="small"
@@ -140,6 +140,7 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
+import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { message } from 'ant-design-vue'
 import { itemLabel } from '@/store/processFormulaStore'
 import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
@@ -174,19 +175,21 @@ const form = reactive({
 })
 
 const tankOptions = computed(() => listTanks().map((t) => ({ value: t.id, label: t.name })))
-const columns = [
-  { title: '批次号', dataIndex: 'batchNo', width: 160 },
-  { title: '物料', key: 'item' },
-  { title: '放行状态', key: 'status', width: 90 },
-  { title: '重量', dataIndex: 'qty', align: 'right', width: 90 },
-  { title: '有效含量', dataIndex: 'content', align: 'right', width: 80 },
-  { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
-  { title: '失效日期', key: 'expiryDate', dataIndex: 'expiryDate', width: 120 },
-  { title: '效期预警', key: 'expiryAlert', width: 120 },
-  { title: '位置', key: 'loc', width: 120 },
-  { title: '供应商批号', dataIndex: 'supplierBatchNo' },
-  { title: '操作', key: 'action', width: 200 },
-]
+const columns = computed(() =>
+  withContentBasisTitles([
+    { title: '批次号', dataIndex: 'batchNo', width: 160 },
+    { title: '物料', key: 'item' },
+    { title: '放行状态', key: 'status', width: 90 },
+    { title: '重量', dataIndex: 'qty', align: 'right', width: 90 },
+    { title: '有效含量', dataIndex: 'content', align: 'right', width: 80 },
+    { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
+    { title: '失效日期', key: 'expiryDate', dataIndex: 'expiryDate', width: 120 },
+    { title: '效期预警', key: 'expiryAlert', width: 120 },
+    { title: '位置', key: 'loc', width: 120 },
+    { title: '供应商批号', dataIndex: 'supplierBatchNo' },
+    { title: '操作', key: 'action', width: 200 },
+  ]),
+)
 const rows = computed(() => listMaterialBatches())
 
 function tankName(id) {

@@ -33,7 +33,7 @@
             </a-form-item>
           </a-col>
           <a-col :span="8">
-            <a-form-item label="质检方式" required>
+            <a-form-item :label="methodFieldLabel" required>
               <a-select v-model:value="form.inspectMethod" size="small" :options="methodOpts" />
             </a-form-item>
           </a-col>
@@ -61,10 +61,16 @@
         size="small"
         bordered
         :pagination="false"
-        :scroll="{ x: 1100 }"
+        :scroll="{ x: 1200 }"
       >
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+          <template v-else-if="column.key === 'batchNo'">
+            {{ factoryQcLineBatchNo(record) || '—' }}
+          </template>
+          <template v-else-if="column.key === 'content'">
+            {{ formatContentPctText(record.content ?? record.batchAttrs?.content) }}
+          </template>
           <template v-else-if="column.key === 'inspectQty'">
             <a-input-number
               v-model:value="record.inspectQty"
@@ -119,7 +125,18 @@ import {
   lineQcResultOptions,
   treatmentPlanOptions,
 } from '@/mock/factoryQcOptions'
-import { submitFactoryQcInspection } from '@/store/factoryQcStore'
+import {
+  FACTORY_QC_BIZ_SCOPE,
+  factoryQcLineBatchNo,
+  submitFactoryQcInspection,
+} from '@/store/factoryQcStore'
+import { formatContentPctText } from '@/utils/batchContent'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
+import {
+  defaultInspectMethodForBizScope,
+  inspectMethodFieldName,
+  inspectQtyFieldName,
+} from '@/utils/qcConclusionField'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -129,12 +146,14 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'saved'])
 
 const form = reactive({
-  inspectMethod: '抽检',
+  inspectMethod: defaultInspectMethodForBizScope(FACTORY_QC_BIZ_SCOPE),
   inspectDate: null,
   remark: '',
   lineItems: [],
 })
 
+const methodFieldLabel = inspectMethodFieldName(FACTORY_QC_BIZ_SCOPE)
+const qtyFieldLabel = inspectQtyFieldName(FACTORY_QC_BIZ_SCOPE)
 const methodOpts = inspectMethodOptions.map((v) => ({ label: v, value: v }))
 const lineResultOpts = lineQcResultOptions.map((v) => ({ label: v, value: v }))
 const planOpts = treatmentPlanOptions.map((v) => ({ label: v, value: v }))
@@ -146,10 +165,12 @@ const lineColumns = [
   { title: '物品名称', dataIndex: 'itemName', width: 120, ellipsis: true },
   { title: '物品编号', dataIndex: 'itemCode', width: 120 },
   { title: '规格型号', dataIndex: 'specModel', width: 100 },
+  { title: '批次号', key: 'batchNo', width: 120, ellipsis: true },
+  { title: contentBasisLabel(), key: 'content', width: 90, align: 'right' },
   { title: '发货数量', dataIndex: 'shipQty', width: 90, align: 'right' },
   { title: '发货仓库', dataIndex: 'shipWarehouse', width: 100 },
   { title: '单位', dataIndex: 'unit', width: 70 },
-  { title: '检验数量', key: 'inspectQty', width: 100 },
+  { title: qtyFieldLabel, key: 'inspectQty', width: 100 },
   { title: '质检结果', key: 'lineQcResult', width: 100 },
   { title: '处理方案', key: 'treatmentPlan', width: 100 },
 ]
@@ -158,12 +179,13 @@ watch(
   () => props.open,
   (val) => {
     if (!val || !props.record) return
-    form.inspectMethod = props.record.inspectMethod || '抽检'
+    form.inspectMethod =
+      props.record.inspectMethod || defaultInspectMethodForBizScope(FACTORY_QC_BIZ_SCOPE)
     form.inspectDate = props.record.inspectDate ? dayjs(props.record.inspectDate) : dayjs()
     form.remark = props.record.remark || ''
     form.lineItems = JSON.parse(JSON.stringify(props.record.lineItems || [])).map((line) => ({
       ...line,
-      inspectQty: line.inspectQty ?? line.shipQty,
+      inspectQty: line.inspectQty ?? Math.min(0.5, Number(line.shipQty) || 0.5),
     }))
   },
 )
@@ -180,7 +202,7 @@ function handleCancel() {
 
 function handleSave() {
   if (!form.inspectMethod) {
-    message.warning('请选择质检方式')
+    message.warning(`请选择${methodFieldLabel}`)
     return
   }
   if (!form.inspectDate) {

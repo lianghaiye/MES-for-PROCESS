@@ -63,6 +63,8 @@ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
 | 表头 | `--fs-table-head` | 13 | 12.5 | 12 |
 | 辅助 / Tag | `--fs-aux` / `--fs-tag` | 12 | 12 | 11 |
 
+表格行高（整行）：大 **48** / 中 **44** / 小 **40**（`--td-row-height`）；表体字号/行高同正文。详见 `typography.mdc`「表格字号与行高」。
+
 ### 界面密度三档（强制）
 
 顶栏「外观设置 → 界面密度」控制整站（字号 / 控件高 / 间距 / 表格），**默认小号**。  

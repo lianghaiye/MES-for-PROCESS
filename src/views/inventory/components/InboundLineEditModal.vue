@@ -117,13 +117,13 @@
             <template #label>
               <span class="field-label">
                 <UnorderedListOutlined />
-                有效含量(%)
+                {{ contentBasisLabel() }}({{ contentBasisUnit() }})
               </span>
             </template>
             <a-input-number
               :value="contentToPct(draft.content)"
               :min="0"
-              :max="100"
+              :max="isConcentrationBasis() ? undefined : 100"
               :precision="4"
               placeholder="可按 COA 暂填"
               style="width: 100%"
@@ -131,6 +131,42 @@
             />
           </a-form-item>
         </a-col>
+        <a-col :span="8">
+          <a-form-item>
+            <template #label>
+              <span class="field-label">
+                <UnorderedListOutlined />
+                生产日期
+              </span>
+            </template>
+            <a-date-picker
+              v-model:value="draft.productionDate"
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+              placeholder="请选择"
+              @change="onProductionDateChange"
+            />
+          </a-form-item>
+        </a-col>
+        <a-col :span="8">
+          <a-form-item>
+            <template #label>
+              <span class="field-label">
+                <UnorderedListOutlined />
+                失效日期
+              </span>
+            </template>
+            <a-date-picker
+              v-model:value="draft.expiryDate"
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+              placeholder="有保质期时可自动带出"
+            />
+          </a-form-item>
+        </a-col>
+      </a-row>
+
+      <a-row :gutter="16">
         <a-col v-if="hasPurchaseAux" :span="8">
           <a-form-item required>
             <template #label>
@@ -294,6 +330,7 @@
  */
 import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import { computed, reactive, ref, watch } from 'vue'
+import { contentBasisLabel, contentBasisUnit, isConcentrationBasis } from '@/utils/qcBatchWriteback'
 import { message } from 'ant-design-vue'
 import {
   AccountBookOutlined,
@@ -320,6 +357,7 @@ import {
 import InboundSettleQtyEditor from './InboundSettleQtyEditor.vue'
 import { hasSettleUnit } from '@/utils/settleUnit'
 import { contentPctToFraction, contentToPct } from '@/utils/batchContent'
+import { suggestInboundLineExpiry } from '@/utils/inboundExpiry'
 import { materialInfoState } from '@/store/materialInfoStore'
 import {
   purchaseQtyToStockQty,
@@ -503,6 +541,12 @@ function onPurchaseQtyChange() {
     draft.value.qty = purchaseQtyToStockQty(draft.value.purchaseQty, rate)
   }
   syncInboundLineTotalFromUnit(draft.value)
+}
+
+/** 生产日期变更：失效日期为空时按主数据保质期预填 */
+function onProductionDateChange() {
+  if (!draft.value) return
+  suggestInboundLineExpiry(draft.value)
 }
 
 function refreshPreviewStock() {

@@ -155,8 +155,8 @@
           <div>
             <h4>模板指标</h4>
             <div class="fields-hint">
-              模板指标由用户自行配置：可从「检验项库」选用系统默认项（质检方式、质检数量、检验备注）及其他检验项，或点「新增检验项」创建。「人工判定」时在下方配置结论选项；「全部达标
-              / 关键项达标」由系统自动给出合格/不合格。字段均可拖拽排序、删除。
+              模板指标由用户自行配置：可从「检验项库」选用系统项。来料/外协用「质检方式」「质检数量」；过程/产出用「化验方式」「取样量」（加入后按业务类型规范为同一系统槽位）。另可选检验备注及其他检验项，或点「新增检验项」创建。「人工判定」时在下方配置结论选项；「全部达标
+              / 关键项达标」由系统自动给出放行/不放行。字段均可拖拽排序、删除。
             </div>
           </div>
           <a-space size="small">
@@ -219,6 +219,9 @@
               </a-tag>
               <a-tag v-else color="default">自定义</a-tag>
             </template>
+            <template v-else-if="column.key === 'writeBack'">
+              {{ fieldWriteBackText(record) }}
+            </template>
             <template v-else-if="column.key === 'action'">
               <a-space :size="0">
                 <a-button type="link" size="small" @click="openFieldModal(record)">编辑</a-button>
@@ -258,13 +261,13 @@
           </div>
         </a-radio-group>
         <div v-if="form.sheetPassRule === 'keyFields'" class="sheet-pass-key-tip">
-          请在上方字段表「关键项」列勾选需强制达标的检验项（方式/数量/备注不可勾选）。录入时系统按关键项自动给出合格/不合格，无需手选。
+          请在上方字段表「关键项」列勾选需强制达标的检验项（方式/数量/备注不可勾选）。录入时系统按关键项自动给出放行/不放行，无需手选。
         </div>
         <div v-if="form.sheetPassRule === 'allPass'" class="sheet-pass-key-tip">
-          录入时系统按检验项达标情况自动给出合格/不合格，无需质检员手选结论。
+          录入时系统按检验项达标情况自动给出放行/不放行，无需质检员手选结论。
         </div>
         <div v-if="form.sheetPassRule === 'manual'" class="sheet-conclusion-options">
-          <div class="sheet-conclusion-label">结论选项（含结果映射）</div>
+          <div class="sheet-conclusion-label">结论选项</div>
           <div class="manual-options-panel">
             <div
               v-for="(item, i) in form.sheetConclusionOptionItems"
@@ -298,8 +301,8 @@
               >+ 添加选项</a-button
             >
             <div class="option-map-hint">
-              「合格 / 不合格」文案可改、不可删除；「让步合格 /
-              部分合格」可删。可追加选项。映射支持质检通过 / 质检不通过 / 部分通过。可勾选默认。
+              「放行 / 不放行」文案可改、不可删除；「偏差放行 /
+              待复检」可删。可追加选项。映射支持质检通过 / 质检不通过 / 部分通过。可勾选默认。
             </div>
           </div>
         </div>
@@ -344,7 +347,7 @@
         <a-form-item label="输入提示">
           <a-input v-model:value="fieldForm.placeholder" placeholder="请输入提示文案" />
         </a-form-item>
-        <a-form-item label="结论选项（含结果映射）" required>
+        <a-form-item label="结论选项" class="manual-options-item" required>
           <div class="manual-options-panel">
             <div v-for="(item, i) in fieldForm.optionItems" :key="i" class="option-row manual-opt">
               <a-input v-model:value="item.value" placeholder="选项文案" class="manual-opt-label" />
@@ -372,8 +375,8 @@
             </div>
             <a-button type="link" size="small" @click="addConclusionOption">+ 添加选项</a-button>
             <div class="option-map-hint">
-              与检验项「人工判定」一致：文案可改；「合格 / 不合格」不可删除，「让步合格 /
-              部分合格」可删；可追加选项。映射质检通过 / 质检不通过 / 部分通过。
+              与检验项「人工判定」一致：文案可改；「放行 / 不放行」不可删除，「偏差放行 /
+              待复检」可删；可追加选项。映射质检通过 / 质检不通过 / 部分通过。
             </div>
           </div>
         </a-form-item>
@@ -454,6 +457,7 @@ import QcTemplateConflictModal from './QcTemplateConflictModal.vue'
 import QcFieldLibraryPickModal from './QcFieldLibraryPickModal.vue'
 import QcFieldEditorForm from './QcFieldEditorForm.vue'
 import {
+  getQcLibraryFieldByCode,
   pickLibraryFieldsForTemplate,
   syncTemplateFieldToLibrary,
 } from '@/store/qcFieldLibraryStore'
@@ -801,6 +805,7 @@ const fieldColumns = computed(() => {
   }
   cols.push(
     { title: '输入提示', dataIndex: 'placeholder', ellipsis: true },
+    { title: '回写批次', key: 'writeBack', width: 88, align: 'center' },
     { title: '操作', key: 'action', width: 110 },
   )
   return cols
@@ -917,6 +922,14 @@ function displayFieldUnit(record) {
   return record.unitPosition === 'prefix' ? `${unit}（前）` : `${unit}（后）`
 }
 
+/** 模板字段上的回写标记；旧数据没有时回查检验项库。 */
+function fieldWriteBackText(record) {
+  if (record?.writeBackToBatch || record?.asContentBasis) return '是'
+  const lib = getQcLibraryFieldByCode(record?.code)
+  if (lib && (lib.writeBackToBatch || lib.asContentBasis)) return '是'
+  return '否'
+}
+
 function generateFieldCode(existingFields = []) {
   const used = new Set(
     (existingFields || []).map((f) => String(f.code || '').trim()).filter(Boolean),
@@ -1008,7 +1021,7 @@ function setSheetConclusionDefault(index, checked) {
 function removeSheetConclusionOption(index) {
   const item = form.sheetConclusionOptionItems[index]
   if (isLockedConclusionOption(item)) {
-    message.warning('「合格 / 不合格」不可删除')
+    message.warning('「放行 / 不放行」不可删除')
     return
   }
   form.sheetConclusionOptionItems.splice(index, 1)
@@ -1859,8 +1872,38 @@ function onConflictConfirm(resolution) {
   min-width: 0;
 }
 
+.manual-options-item :deep(.ant-form-item-row) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.manual-options-item :deep(.ant-form-item-label) {
+  flex: 0 0 88px !important;
+  width: 88px !important;
+  max-width: 88px !important;
+  padding-top: 5px;
+}
+
+.manual-options-item :deep(.ant-form-item-label > label) {
+  height: auto;
+  white-space: nowrap;
+}
+
+.manual-options-item :deep(.ant-form-item-control) {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
 .manual-options-panel {
-  max-width: 560px;
+  max-width: 720px;
+  width: 100%;
+}
+
+.manual-opt-result :deep(.ant-select-selection-item) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .option-row.manual-opt {

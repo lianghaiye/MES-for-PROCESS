@@ -12,6 +12,7 @@ import {
   STEEL_WEIGHT_BAR_CODE,
   STEEL_WEIGHT_BAR_NAME,
 } from '@/mock/stockBatchSeed'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 export function createInboundLine(partial = {}) {
   const locationNo =
@@ -947,6 +948,9 @@ export function filterInboundOrders(list, filters = {}) {
     if (filters.status && o.status !== filters.status) return false
     if (filters.sourceChannel && o.sourceChannel !== filters.sourceChannel) return false
     if (filters.docNo && !o.docNo?.includes(filters.docNo)) return false
+    if (filters.locationType && resolveInboundLocationType(o.warehouse) !== filters.locationType) {
+      return false
+    }
     if (filters.warehouse && o.warehouse !== filters.warehouse) return false
     if (filters.inboundType && o.inboundType !== filters.inboundType) return false
     if (filters.requisitionDept && o.requisitionDept !== filters.requisitionDept) return false

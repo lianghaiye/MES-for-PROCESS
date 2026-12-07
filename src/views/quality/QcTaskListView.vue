@@ -30,7 +30,38 @@
               />
             </a-form-item>
           </a-col>
-          <a-col v-if="isProductionScope" :xs="24" :sm="12" :md="6">
+          <a-col v-if="isProcessOnlyScope" :xs="24" :sm="12" :md="6">
+            <a-form-item label="化验类型">
+              <a-select
+                v-model:value="filters.assayType"
+                allow-clear
+                size="small"
+                placeholder="请选择"
+                :options="processAssayTypeOpts"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="isProcessOnlyScope || isFinishedScope" :xs="24" :sm="12" :md="6">
+            <a-form-item label="批次指令">
+              <a-input
+                v-model:value="filters.batchNo"
+                allow-clear
+                size="small"
+                placeholder="批号"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="isProcessOnlyScope" :xs="24" :sm="12" :md="6">
+            <a-form-item label="工序">
+              <a-input
+                v-model:value="filters.processName"
+                allow-clear
+                size="small"
+                placeholder="请输入"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="isFinishedScope" :xs="24" :sm="12" :md="6">
             <a-form-item label="物料编码">
               <a-input
                 v-model:value="filters.itemCode"
@@ -54,16 +85,6 @@
             <a-form-item :label="sourceDocLabel">
               <a-input
                 v-model:value="filters.sourceDocNo"
-                allow-clear
-                size="small"
-                placeholder="请输入"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="false" :xs="24" :sm="12" :md="6">
-            <a-form-item label="工单号">
-              <a-input
-                v-model:value="filters.workOrderNo"
                 allow-clear
                 size="small"
                 placeholder="请输入"
@@ -94,7 +115,7 @@
         <a-button
           v-if="isIncomingScope"
           size="small"
-          :disabled="!selectedRowKeys.length"
+          :disabled="!selectedTaskIds.length"
           @click="openGenerateInbound"
         >
           生成入库单
@@ -102,7 +123,7 @@
         <a-button
           v-if="isOutsourcingScope"
           size="small"
-          :disabled="selectedRowKeys.length !== 1"
+          :disabled="selectedTaskIds.length !== 1"
           @click="openGenerateOutsourcingInbound"
         >
           生成外协入库单
@@ -110,7 +131,7 @@
         <a-button
           v-if="isFinishedScope"
           size="small"
-          :disabled="!selectedRowKeys.length"
+          :disabled="!selectedTaskIds.length"
           @click="openGenerateFinishedInbound"
         >
           生成成品入库单
@@ -118,7 +139,7 @@
         <a-button
           v-if="isProcessOnlyScope"
           size="small"
-          :disabled="!selectedRowKeys.length"
+          :disabled="!selectedTaskIds.length"
           :loading="processInboundSaving"
           @click="openGenerateProcessInbound"
         >
@@ -127,17 +148,47 @@
         <a-button
           v-if="canPrintQc"
           size="small"
-          :disabled="!selectedRowKeys.length"
+          :disabled="!selectedTaskIds.length"
           @click="openPrintSelected"
         >
           打印质检单
         </a-button>
-        <a-button size="small" :disabled="!selectedRowKeys.length" @click="handleTerminate">
+        <a-button size="small" :disabled="!selectedTaskIds.length" @click="handleTerminate">
           <StopOutlined />
           终止
         </a-button>
       </a-space>
-      <a-space :size="4" class="toolbar-icons">
+      <a-space :size="8" class="toolbar-icons">
+        <a-radio-group v-model:value="listViewMode" size="small" button-style="solid">
+          <a-radio-button value="order">单据视图</a-radio-button>
+          <a-radio-button value="line">明细视图</a-radio-button>
+        </a-radio-group>
+        <a-popover v-model:open="defaultViewPopoverOpen" trigger="click" placement="bottomRight">
+          <template #title>默认视图设置</template>
+          <template #content>
+            <div class="default-view-setting">
+              <div class="default-view-hint">下次进入本页时默认展示：</div>
+              <a-radio-group
+                :value="defaultListViewMode"
+                size="small"
+                @change="onDefaultListViewChange"
+              >
+                <a-radio value="order">单据视图</a-radio>
+                <a-radio value="line">明细视图</a-radio>
+              </a-radio-group>
+            </div>
+          </template>
+          <a-tooltip :title="defaultViewPopoverOpen ? '' : '设置默认视图'">
+            <a-button
+              type="text"
+              size="small"
+              class="default-view-pin-btn"
+              :class="{ 'is-pinned': defaultListViewMode === listViewMode }"
+            >
+              <PushpinOutlined />
+            </a-button>
+          </a-tooltip>
+        </a-popover>
         <a-tooltip title="刷新">
           <a-button type="text" size="small" @click="handleSearch">
             <ReloadOutlined />
@@ -148,7 +199,7 @@
 
     <a-alert type="info" show-icon class="summary-bar" :banner="false">
       <template #message>
-        <span>
+        <span v-if="listViewMode === 'order'">
           当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项
           <a-button
             v-if="selectedRowKeys.length"
@@ -158,12 +209,26 @@
           >
             清空
           </a-button>
-          共计 {{ filteredList.length }} 条数据。
+          共计 {{ filteredList.length }} 条质检单。
+        </span>
+        <span v-else>
+          当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项（对应
+          {{ selectedTaskIds.length }} 张质检单）
+          <a-button
+            v-if="selectedRowKeys.length"
+            type="link"
+            size="small"
+            @click="selectedRowKeys = []"
+          >
+            清空
+          </a-button>
+          共计 {{ filteredLineRows.length }} 条明细。
         </span>
       </template>
     </a-alert>
 
-    <div class="table-card">
+    <!-- 单据视图 -->
+    <div v-if="listViewMode === 'order'" class="table-card">
       <a-table
         class="qc-task-table"
         :class="{ 'qc-task-table--nowrap': isProductionScope }"
@@ -200,16 +265,33 @@
             <span v-else class="muted">—</span>
           </template>
           <template v-else-if="column.key === 'inspectQty'">
-            {{ sumTaskInspectQty(record) || '—' }}
+            {{ formatInspectQtyCell(record) }}
           </template>
-          <template v-else-if="column.key === 'scheduleBatchNo'">
-            {{ record.scheduleBatchNo != null ? `批次${record.scheduleBatchNo}` : '—' }}
+          <template v-else-if="column.key === 'batchNo'">
+            <a
+              v-if="batchInstructionPath(record)"
+              class="link-code"
+              @click.prevent="openBatchInstruction(record)"
+              >{{ batchNoText(record) }}</a
+            >
+            <span v-else>{{ batchNoText(record) }}</span>
+          </template>
+          <template v-else-if="column.key === 'assayType'">
+            {{ assayTypeLabel(record.assayType, record.bizScope) }}
+          </template>
+          <template v-else-if="column.key === 'hardGate'">
+            <a-tag :color="record.hardGate ? 'warning' : 'default'">
+              {{ record.hardGate ? '硬门禁' : '记录' }}
+            </a-tag>
+          </template>
+          <template v-else-if="column.key === 'sampleLocation'">
+            {{ record.sampleLocation || '—' }}
           </template>
           <template v-else-if="column.key === 'inspectedAt'">
             {{ formatDateTimeMinute(record.inspectedAt) || '—' }}
           </template>
           <template v-else-if="column.key === 'createdAt'">
-            {{ formatDateTimeMinute(record.createdAt) }}
+            {{ formatDateTimeMinute(record.createdAt) || '—' }}
           </template>
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
@@ -270,6 +352,146 @@
       </div>
     </div>
 
+    <!-- 明细视图 -->
+    <div v-else class="table-card">
+      <a-table
+        class="qc-task-table"
+        :class="{ 'qc-task-table--nowrap': isProductionScope }"
+        :columns="lineDisplayColumns"
+        :data-source="pagedLineRows"
+        row-key="id"
+        size="small"
+        bordered
+        :scroll="{ x: lineTableScrollX }"
+        :pagination="false"
+        :row-selection="rowSelection"
+      >
+        <template #bodyCell="{ column, record, index }">
+          <template v-if="column.key === 'index'">{{ rowIndex(index) }}</template>
+          <template v-else-if="column.key === 'qcNo'">
+            <a class="link-code" @click.prevent="openDetailTab(resolveTask(record))">{{
+              record.qcNo
+            }}</a>
+          </template>
+          <template v-else-if="column.key === 'qcStatus'">
+            <a-tag :color="statusColor(record.qcStatus)">{{ record.qcStatus }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'qcResult'">
+            <a-tag v-if="record.qcResult" :color="resultColor(record.qcResult)">
+              {{ record.qcResult }}
+            </a-tag>
+            <span v-else class="muted">—</span>
+          </template>
+          <template v-else-if="column.key === 'lineQcResult'">
+            <a-tag v-if="record.lineQcResult" :color="resultColor(record.lineQcResult)">
+              {{ record.lineQcResult }}
+            </a-tag>
+            <span v-else class="muted">—</span>
+          </template>
+          <template v-else-if="column.key === 'inboundStatus'">
+            <a-tag
+              v-if="taskInboundStatus(resolveTask(record))"
+              :color="inboundStatusTagColor(taskInboundStatus(resolveTask(record)))"
+            >
+              {{ taskInboundStatus(resolveTask(record)) }}
+            </a-tag>
+            <span v-else class="muted">—</span>
+          </template>
+          <template v-else-if="column.key === 'receiptQty'">
+            {{ formatLineQty(record.receiptQty, record.unit) }}
+          </template>
+          <template v-else-if="column.key === 'inspectQty'">
+            {{ formatLineQty(record.inspectQty, record.unit) }}
+          </template>
+          <template v-else-if="column.key === 'batchNo'">
+            <a
+              v-if="batchInstructionPath(resolveTask(record))"
+              class="link-code"
+              @click.prevent="openBatchInstruction(resolveTask(record))"
+              >{{ batchNoText(resolveTask(record)) }}</a
+            >
+            <span v-else>{{ batchNoText(resolveTask(record)) }}</span>
+          </template>
+          <template v-else-if="column.key === 'assayType'">
+            {{ assayTypeLabel(record.assayType, record.bizScope) }}
+          </template>
+          <template v-else-if="column.key === 'hardGate'">
+            <a-tag :color="record.hardGate ? 'warning' : 'default'">
+              {{ record.hardGate ? '硬门禁' : '记录' }}
+            </a-tag>
+          </template>
+          <template v-else-if="column.key === 'inspectedAt'">
+            {{ formatDateTimeMinute(record.inspectedAt) || '—' }}
+          </template>
+          <template v-else-if="column.key === 'createdAt'">
+            {{ formatDateTimeMinute(record.createdAt) || '—' }}
+          </template>
+          <template v-else-if="column.key === 'action'">
+            <a-space :size="0">
+              <a-button
+                v-if="canInspectQcTask(resolveTask(record))"
+                type="link"
+                size="small"
+                @click="openInspect(resolveTask(record))"
+              >
+                质检
+              </a-button>
+              <a-button
+                v-if="isIncomingScope && canGenerateInboundFromQc(resolveTask(record))"
+                type="link"
+                size="small"
+                @click="openGenerateInboundFromRow(resolveTask(record))"
+              >
+                入库
+              </a-button>
+              <a-button
+                v-if="
+                  isOutsourcingScope && canGenerateOutsourcingInboundFromQc(resolveTask(record))
+                "
+                type="link"
+                size="small"
+                @click="openGenerateOutsourcingInboundFromRow(resolveTask(record))"
+              >
+                入库
+              </a-button>
+              <a-button
+                v-if="isFinishedScope && canGenerateFinishedInboundFromQc(resolveTask(record))"
+                type="link"
+                size="small"
+                @click="openFinishedInboundForTasks([resolveTask(record)])"
+              >
+                入库
+              </a-button>
+              <a-button
+                v-if="canPrintQc"
+                type="link"
+                size="small"
+                @click="openPrint(resolveTask(record))"
+              >
+                打印
+              </a-button>
+            </a-space>
+          </template>
+          <template v-else>
+            {{ displayCell(record, column) }}
+          </template>
+        </template>
+      </a-table>
+
+      <div class="table-pagination">
+        <a-pagination
+          v-model:current="pagination.current"
+          v-model:page-size="pagination.pageSize"
+          :total="filteredLineRows.length"
+          size="small"
+          show-size-changer
+          :page-size-options="['10', '20', '50', '100']"
+          :show-total="(t) => `共 ${t} 条`"
+          show-quick-jumper
+        />
+      </div>
+    </div>
+
     <QcTaskDetailDrawer v-model:open="detailOpen" :task="detailTask" />
 
     <QcTaskCreateModal
@@ -315,7 +537,13 @@ export default { name: 'QcTaskListView' }
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined, StopOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import {
+  SearchOutlined,
+  ReloadOutlined,
+  StopOutlined,
+  PlusOutlined,
+  PushpinOutlined,
+} from '@ant-design/icons-vue'
 import {
   QC_TASK_RESULT,
   QC_TASK_STATUS,
@@ -352,19 +580,33 @@ import {
 } from '@/store/outsourcingOrderStore'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
 import { useTabs } from '@/composables/useTabs'
+import { useDocLineListView } from '@/composables/useDocLineListView'
 import { getQcTaskRouteBundle, isProcessQcBizScope } from '@/utils/qcTaskRoutes'
+import { PROCESS_ASSAY_TYPE_OPTIONS, assayTypeLabel } from '@/utils/qcProcessConfig'
 import {
   evaluateQcInboundGate,
   inboundStatusTagColor,
   resolveQcTaskInboundStatus,
   resolveSourceReceiptForQcTask,
 } from '@/utils/qcInboundFromReceipt'
+import { flattenQcTaskLineRows, resolveSelectedDocIds } from '@/utils/qcListLineRows'
+import { inspectQtyFieldName } from '@/utils/qcConclusionField'
 
 const route = useRoute()
 const router = useRouter()
 const { openTab } = useTabs()
 
 const bizScope = computed(() => route.meta.bizScope || '来料质检')
+const listViewStorageKey = computed(
+  () => `i_doms_qc_list_view_default_${String(bizScope.value || 'default')}`,
+)
+const {
+  listViewMode,
+  defaultListViewMode,
+  defaultViewPopoverOpen,
+  onDefaultListViewChange,
+  bindResetOnModeChange,
+} = useDocLineListView(listViewStorageKey, 'order')
 const INBOUND_SCOPES = new Set(['来料质检', '外协回货检'])
 const isInboundScope = computed(() => INBOUND_SCOPES.has(bizScope.value))
 const isIncomingScope = computed(() => bizScope.value === '来料质检')
@@ -388,6 +630,9 @@ const filters = reactive({
   supplier: '',
   sourceDocNo: '',
   workOrderNo: '',
+  batchNo: '',
+  processName: '',
+  assayType: undefined,
 })
 const appliedFilters = ref({ ...filters, bizScope: bizScope.value })
 const pagination = reactive({ current: 1, pageSize: 10 })
@@ -419,6 +664,10 @@ const printTasks = ref([])
 
 const statusOpts = QC_TASK_STATUS_OPTIONS.map((v) => ({ label: v, value: v }))
 const resultOpts = QC_TASK_RESULT_OPTIONS.map((v) => ({ label: v, value: v }))
+const processAssayTypeOpts = PROCESS_ASSAY_TYPE_OPTIONS.map((item) => ({
+  label: item.label,
+  value: item.value,
+}))
 
 const incomingColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
@@ -436,18 +685,37 @@ const incomingColumns = [
   { title: '操作', key: 'action', width: 140, fixed: 'right' },
 ]
 
-const productionColumns = [
+/** 过程化验：按方案类型 / 门禁 / 批次指令查单，不再用抽全检、排产批次 */
+const processColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
   { title: '质检单号', key: 'qcNo', width: 150, fixed: 'left' },
   { title: '质检状态', key: 'qcStatus', width: 90 },
   { title: '质检结果', key: 'qcResult', width: 100 },
-  { title: '工序', dataIndex: 'processName', width: 100 },
+  { title: '化验类型', key: 'assayType', width: 100 },
+  { title: '门禁', key: 'hardGate', width: 88 },
+  { title: '批次指令', key: 'batchNo', width: 150, ellipsis: true },
+  { title: '工序', dataIndex: 'processName', width: 110, ellipsis: true },
+  { title: '取样位置', key: 'sampleLocation', width: 120, ellipsis: true },
+  { title: '取样量', key: 'inspectQty', width: 100, align: 'right' },
+  { title: '质检模板', dataIndex: 'templateName', width: 140, ellipsis: true },
+  { title: '质检人', dataIndex: 'inspector', width: 90 },
+  { title: '质检时间', key: 'inspectedAt', width: 150 },
+  { title: '创建人', dataIndex: 'creator', width: 90 },
+  { title: '创建时间', key: 'createdAt', width: 150 },
+  { title: '操作', key: 'action', width: 120, fixed: 'right' },
+]
+
+/** 产出化验：偏产出批与物料，不挂过程类型 */
+const finishedColumns = [
+  { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
+  { title: '质检单号', key: 'qcNo', width: 150, fixed: 'left' },
+  { title: '质检状态', key: 'qcStatus', width: 90 },
+  { title: '质检结果', key: 'qcResult', width: 100 },
+  { title: '批次指令', key: 'batchNo', width: 150, ellipsis: true },
+  { title: '工序', dataIndex: 'processName', width: 110, ellipsis: true },
   { title: '物料编码', dataIndex: 'itemCode', width: 120 },
   { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
-  { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '检验方式', dataIndex: 'inspectMethod', width: 90 },
-  { title: '检验数量', key: 'inspectQty', width: 90, align: 'right' },
-  { title: '排产批次', key: 'scheduleBatchNo', width: 90 },
+  { title: '取样量', key: 'inspectQty', width: 100, align: 'right' },
   { title: '质检模板', dataIndex: 'templateName', width: 140, ellipsis: true },
   { title: '质检人', dataIndex: 'inspector', width: 90 },
   { title: '质检时间', key: 'inspectedAt', width: 150 },
@@ -456,12 +724,90 @@ const productionColumns = [
   { title: '操作', key: 'action', width: 140, fixed: 'right' },
 ]
 
+const qtyTitle = computed(() => inspectQtyFieldName(bizScope.value))
+
+const incomingLineColumns = computed(() => [
+  { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
+  { title: '质检单号', key: 'qcNo', width: 150, fixed: 'left' },
+  { title: '质检状态', key: 'qcStatus', width: 90 },
+  { title: '质检结果', key: 'qcResult', width: 100 },
+  { title: '行结果', key: 'lineQcResult', width: 90 },
+  { title: '入库状态', key: 'inboundStatus', width: 100 },
+  { title: '供应商', dataIndex: 'supplier', width: 130, ellipsis: true },
+  { title: '来源单号', dataIndex: 'sourceDocNo', width: 140 },
+  { title: '物料编码', dataIndex: 'itemCode', width: 120 },
+  { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
+  { title: '收货数量', key: 'receiptQty', width: 100, align: 'right' },
+  { title: qtyTitle.value, key: 'inspectQty', width: 100, align: 'right' },
+  { title: '单位', dataIndex: 'unit', width: 56 },
+  { title: '质检模板', dataIndex: 'templateName', width: 140, ellipsis: true },
+  { title: '质检人', dataIndex: 'inspector', width: 90 },
+  { title: '质检时间', key: 'inspectedAt', width: 150 },
+  { title: '操作', key: 'action', width: 140, fixed: 'right' },
+])
+
+const processLineColumns = computed(() => [
+  { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
+  { title: '质检单号', key: 'qcNo', width: 150, fixed: 'left' },
+  { title: '质检状态', key: 'qcStatus', width: 90 },
+  { title: '质检结果', key: 'qcResult', width: 100 },
+  { title: '行结果', key: 'lineQcResult', width: 90 },
+  { title: '化验类型', key: 'assayType', width: 100 },
+  { title: '门禁', key: 'hardGate', width: 88 },
+  { title: '批次指令', key: 'batchNo', width: 150, ellipsis: true },
+  { title: '工序', dataIndex: 'processName', width: 110, ellipsis: true },
+  { title: '取样位置', dataIndex: 'sampleLocation', width: 120, ellipsis: true },
+  { title: '物料编码', dataIndex: 'itemCode', width: 120 },
+  { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
+  { title: qtyTitle.value, key: 'inspectQty', width: 100, align: 'right' },
+  { title: '质检模板', dataIndex: 'templateName', width: 140, ellipsis: true },
+  { title: '质检人', dataIndex: 'inspector', width: 90 },
+  { title: '质检时间', key: 'inspectedAt', width: 150 },
+  { title: '操作', key: 'action', width: 120, fixed: 'right' },
+])
+
+const finishedLineColumns = computed(() => [
+  { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
+  { title: '质检单号', key: 'qcNo', width: 150, fixed: 'left' },
+  { title: '质检状态', key: 'qcStatus', width: 90 },
+  { title: '质检结果', key: 'qcResult', width: 100 },
+  { title: '行结果', key: 'lineQcResult', width: 90 },
+  { title: '批次指令', key: 'batchNo', width: 150, ellipsis: true },
+  { title: '工序', dataIndex: 'processName', width: 110, ellipsis: true },
+  { title: '物料编码', dataIndex: 'itemCode', width: 120 },
+  { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
+  { title: qtyTitle.value, key: 'inspectQty', width: 100, align: 'right' },
+  { title: '质检模板', dataIndex: 'templateName', width: 140, ellipsis: true },
+  { title: '质检人', dataIndex: 'inspector', width: 90 },
+  { title: '质检时间', key: 'inspectedAt', width: 150 },
+  { title: '操作', key: 'action', width: 140, fixed: 'right' },
+])
+
 const displayColumns = computed(() => {
   if (isInboundScope.value) return incomingColumns
-  return productionColumns
+  if (isProcessOnlyScope.value) return processColumns
+  if (isFinishedScope.value) return finishedColumns
+  return processColumns
 })
 
-const tableScrollX = computed(() => (isInboundScope.value ? 1400 : 1900))
+const lineDisplayColumns = computed(() => {
+  if (isInboundScope.value) return incomingLineColumns.value
+  if (isProcessOnlyScope.value) return processLineColumns.value
+  if (isFinishedScope.value) return finishedLineColumns.value
+  return processLineColumns.value
+})
+
+const tableScrollX = computed(() => {
+  if (isInboundScope.value) return 1400
+  if (isProcessOnlyScope.value) return 1800
+  return 1740
+})
+
+const lineTableScrollX = computed(() => {
+  if (isInboundScope.value) return 1800
+  if (isProcessOnlyScope.value) return 2000
+  return 1900
+})
 
 const filteredList = computed(() => {
   // 依赖收货入库状态变更，驱动「入库状态」列刷新
@@ -475,9 +821,21 @@ const filteredList = computed(() => {
   return list
 })
 
+const filteredLineRows = computed(() => flattenQcTaskLineRows(filteredList.value))
+
 const pagedList = computed(() => {
   const start = (pagination.current - 1) * pagination.pageSize
   return filteredList.value.slice(start, start + pagination.pageSize)
+})
+
+const pagedLineRows = computed(() => {
+  const start = (pagination.current - 1) * pagination.pageSize
+  return filteredLineRows.value.slice(start, start + pagination.pageSize)
+})
+
+const selectedTaskIds = computed(() => {
+  if (listViewMode.value === 'order') return selectedRowKeys.value
+  return resolveSelectedDocIds(selectedRowKeys.value, filteredLineRows.value)
 })
 
 const rowSelection = computed(() => ({
@@ -486,6 +844,11 @@ const rowSelection = computed(() => ({
     selectedRowKeys.value = keys
   },
 }))
+
+bindResetOnModeChange(() => {
+  selectedRowKeys.value = []
+  pagination.current = 1
+})
 
 function applyFiltersFromRouteQuery() {
   const qcStatus = String(route.query.qcStatus || '').trim()
@@ -502,13 +865,7 @@ watch(
   () => bizScope.value,
   (scope) => {
     appliedFilters.value = {
-      qcNo: filters.qcNo,
-      qcStatus: filters.qcStatus,
-      qcResult: filters.qcResult,
-      itemCode: filters.itemCode,
-      supplier: filters.supplier,
-      sourceDocNo: filters.sourceDocNo,
-      workOrderNo: filters.workOrderNo,
+      ...filters,
       bizScope: scope,
     }
     selectedRowKeys.value = []
@@ -576,9 +933,11 @@ function statusColor(status) {
 }
 
 function resultColor(result) {
-  if (result === QC_TASK_RESULT.PASS) return 'success'
-  if (result === QC_TASK_RESULT.PARTIAL) return 'processing'
-  if (result === QC_TASK_RESULT.FAIL) return 'error'
+  if (result === QC_TASK_RESULT.PASS || result === '合格' || result === '质检通过') return 'success'
+  if (result === QC_TASK_RESULT.PARTIAL || result === '部分通过' || result === '部分合格')
+    return 'processing'
+  if (result === QC_TASK_RESULT.FAIL || result === '不合格' || result === '质检不通过')
+    return 'error'
   return 'default'
 }
 
@@ -598,7 +957,53 @@ function handleReset() {
   filters.supplier = ''
   filters.sourceDocNo = ''
   filters.workOrderNo = ''
+  filters.batchNo = ''
+  filters.processName = ''
+  filters.assayType = undefined
   handleSearch()
+}
+
+function batchNoText(record) {
+  const text = String(
+    record?.scheduleBatchNo || record?.sourceDocNo || record?.workOrderNo || '',
+  ).trim()
+  return text || '—'
+}
+
+function batchInstructionPath(record) {
+  const id = String(
+    record?.scheduleBatchId || record?.workOrderId || record?.sourceDocId || '',
+  ).trim()
+  if (!id) return ''
+  if (record?.sourceType && record.sourceType !== 'batch_instruction') return ''
+  return `/production/work-orders/${id}`
+}
+
+function openBatchInstruction(record) {
+  const path = batchInstructionPath(record)
+  if (!path) return
+  openTab(path, batchNoText(record))
+  router.push(path)
+}
+
+function formatInspectQtyCell(record) {
+  const qty = sumTaskInspectQty(record)
+  if (qty == null || qty === '' || !(Number(qty) > 0)) return '—'
+  const unit = String(record?.unit || '').trim()
+  return unit ? `${qty} ${unit}` : String(qty)
+}
+
+function formatLineQty(qty, unit) {
+  if (qty == null || qty === '' || !Number.isFinite(Number(qty))) return '—'
+  const u = String(unit || '').trim()
+  return u ? `${qty} ${u}` : String(qty)
+}
+
+function resolveTask(row) {
+  if (!row) return null
+  if (row._task) return row._task
+  if (row.taskId) return getQcTaskById(row.taskId) || row
+  return row
 }
 
 /** 来料 / 外协 / 过程检 / 成品检：新标签页打开详情 */
@@ -638,11 +1043,11 @@ function openPrint(record) {
 }
 
 function openPrintSelected() {
-  if (!selectedRowKeys.value.length) {
+  if (!selectedTaskIds.value.length) {
     message.warning('请勾选要打印的质检单')
     return
   }
-  const list = selectedRowKeys.value.map((id) => getQcTaskById(id)).filter(Boolean)
+  const list = selectedTaskIds.value.map((id) => getQcTaskById(id)).filter(Boolean)
   if (!list.length) {
     message.warning('未找到可打印的质检单')
     return
@@ -681,11 +1086,11 @@ function canGenerateProcessInboundFromQc(task) {
 const processInboundSaving = ref(false)
 
 function openGenerateProcessInbound() {
-  if (!selectedRowKeys.value.length) {
+  if (!selectedTaskIds.value.length) {
     message.warning('请勾选生产过程检质检单后再生成入库单')
     return
   }
-  const tasks = selectedRowKeys.value.map((id) => getQcTaskById(id)).filter(Boolean)
+  const tasks = selectedTaskIds.value.map((id) => getQcTaskById(id)).filter(Boolean)
   if (!tasks.length) {
     message.warning('未找到质检单')
     return
@@ -737,11 +1142,11 @@ function openGenerateProcessInbound() {
 }
 
 function openGenerateFinishedInbound() {
-  if (!selectedRowKeys.value.length) {
+  if (!selectedTaskIds.value.length) {
     message.warning('请勾选成品检质检单后再生成入库单')
     return
   }
-  const tasks = selectedRowKeys.value.map((id) => getQcTaskById(id)).filter(Boolean)
+  const tasks = selectedTaskIds.value.map((id) => getQcTaskById(id)).filter(Boolean)
   if (!tasks.length) {
     message.warning('未找到质检单')
     return
@@ -828,11 +1233,11 @@ function openGenerateInboundFromRow(record) {
 }
 
 function openGenerateInbound() {
-  if (!selectedRowKeys.value.length) {
+  if (!selectedTaskIds.value.length) {
     message.warning('请勾选质检单后再生成入库单')
     return
   }
-  const tasks = selectedRowKeys.value
+  const tasks = selectedTaskIds.value
     .map((id) => qcTaskState.tasks.find((t) => t.id === id))
     .filter(Boolean)
   if (!tasks.length) {
@@ -960,11 +1365,11 @@ function openGenerateOutsourcingInboundFromRow(record) {
 }
 
 function openGenerateOutsourcingInbound() {
-  if (selectedRowKeys.value.length !== 1) {
+  if (selectedTaskIds.value.length !== 1) {
     message.warning('请勾选一条质检单后再生成外协入库单')
     return
   }
-  const task = qcTaskState.tasks.find((t) => t.id === selectedRowKeys.value[0])
+  const task = qcTaskState.tasks.find((t) => t.id === selectedTaskIds.value[0])
   if (!task) {
     message.warning('未找到质检单')
     return
@@ -1028,15 +1433,15 @@ function onOutsourcingInboundSaved() {
 }
 
 function handleTerminate() {
-  if (!selectedRowKeys.value.length) {
+  if (!selectedTaskIds.value.length) {
     message.warning('请先勾选要终止的质检任务')
     return
   }
   Modal.confirm({
     title: '终止确认',
-    content: `确定终止选中的 ${selectedRowKeys.value.length} 条质检任务吗？`,
+    content: `确定终止选中的 ${selectedTaskIds.value.length} 条质检任务吗？`,
     onOk: () => {
-      const res = cancelQcTasks(selectedRowKeys.value)
+      const res = cancelQcTasks(selectedTaskIds.value)
       message.success(`已终止 ${res.count} 条`)
       selectedRowKeys.value = []
     },
@@ -1089,6 +1494,20 @@ function handleTerminate() {
   margin-bottom: 8px;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.default-view-setting {
+  min-width: 200px;
+}
+
+.default-view-hint {
+  margin-bottom: 8px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+}
+
+.default-view-pin-btn.is-pinned {
+  color: #307068;
 }
 
 .summary-bar {

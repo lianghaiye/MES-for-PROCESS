@@ -7,6 +7,7 @@ import {
   formatOutboundQtyRatio,
 } from '@/mock/outboundOrders'
 import { normalizeOutboundStatus, outboundSourceLabel } from '@/mock/outboundOptions'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 export const PENDING_OUTBOUND_STATUSES = ['待出库', '部分出库']
 
@@ -143,6 +144,9 @@ export function filterPendingOutboundLines(rows = [], filters = {}) {
     if (f.itemCode && !includesText(row.itemCode, f.itemCode)) return false
     if (f.specModel && !includesText(row.specModel, f.specModel)) return false
     if (f.material && !includesText(row.material, f.material)) return false
+    if (f.locationType && resolveInboundLocationType(row.warehouse) !== f.locationType) {
+      return false
+    }
     if (f.warehouse && row.warehouse !== f.warehouse) return false
     if (!matchCreatedAtRange(row.createdAt, f.createdAtRange)) return false
     return true

@@ -35,20 +35,38 @@ export const QC_FIELD_JUDGE_RULE_OPTIONS = [
   { value: QC_FIELD_JUDGE_RULE.EQUALS, label: '等于指定值' },
 ]
 
-/** 人工判定本项结论（默认可含部分合格；映射质检通过/不通过/部分通过） */
+/**
+ * 人工判定本项结论（流程 MES 默认文案；映射质检通过/不通过/部分通过）
+ * 默认四项：放行 / 不放行 / 偏差放行 / 待复检（不用离散件「合格/让步/部分」口径）
+ * 历史文案仍可识别并迁到新名。
+ */
 export const QC_MANUAL_JUDGMENT = {
-  PASS: '合格',
-  FAIL: '不合格',
-  CONCESSION: '让步合格',
-  PARTIAL: '部分合格',
+  PASS: '放行',
+  FAIL: '不放行',
+  CONCESSION: '偏差放行',
+  RECHECK: '待复检',
+  /** @deprecated 离散遗留；不再进默认项，仍可识别 */
+  PARTIAL: '部分放行',
 }
+
+/** 可删的预设文案（含历史别名） */
+const DELETABLE_MANUAL_PRESETS = new Set([
+  QC_MANUAL_JUDGMENT.CONCESSION,
+  QC_MANUAL_JUDGMENT.RECHECK,
+  QC_MANUAL_JUDGMENT.PARTIAL,
+  '让步放行',
+  '让步合格',
+  '部分合格',
+  '部分放行',
+  '需复检',
+])
 
 /** @deprecated 请用 listManualJudgmentSelectOptions(field) */
 export const QC_MANUAL_JUDGMENT_OPTIONS = [
-  { value: QC_MANUAL_JUDGMENT.PASS, label: '合格' },
-  { value: QC_MANUAL_JUDGMENT.FAIL, label: '不合格' },
-  { value: QC_MANUAL_JUDGMENT.CONCESSION, label: '让步合格' },
-  { value: QC_MANUAL_JUDGMENT.PARTIAL, label: '部分合格' },
+  { value: QC_MANUAL_JUDGMENT.PASS, label: QC_MANUAL_JUDGMENT.PASS },
+  { value: QC_MANUAL_JUDGMENT.FAIL, label: QC_MANUAL_JUDGMENT.FAIL },
+  { value: QC_MANUAL_JUDGMENT.CONCESSION, label: QC_MANUAL_JUDGMENT.CONCESSION },
+  { value: QC_MANUAL_JUDGMENT.RECHECK, label: QC_MANUAL_JUDGMENT.RECHECK },
 ]
 
 export function isManualJudgeField(field = {}) {
@@ -65,7 +83,12 @@ export function isManualJudgmentOption(v, field = null) {
     s === QC_MANUAL_JUDGMENT.PASS ||
     s === QC_MANUAL_JUDGMENT.FAIL ||
     s === QC_MANUAL_JUDGMENT.CONCESSION ||
-    s === QC_MANUAL_JUDGMENT.PARTIAL
+    s === QC_MANUAL_JUDGMENT.RECHECK ||
+    s === QC_MANUAL_JUDGMENT.PARTIAL ||
+    s === '合格放行' ||
+    s === '不合格' ||
+    s === '让步放行' ||
+    s === '需复检'
   )
 }
 
@@ -76,7 +99,7 @@ function coerceManualOptionResult(result) {
 }
 
 function isDeletableManualPreset(value) {
-  return value === QC_MANUAL_JUDGMENT.CONCESSION || value === QC_MANUAL_JUDGMENT.PARTIAL
+  return DELETABLE_MANUAL_PRESETS.has(String(value || '').trim())
 }
 
 /** 默认人工判定选项（与整单结论预设一致） */
@@ -101,20 +124,37 @@ export function createDefaultManualOptionItems() {
       isDefault: false,
     },
     {
-      value: QC_MANUAL_JUDGMENT.PARTIAL,
-      result: QC_TASK_RESULT.PARTIAL,
+      value: QC_MANUAL_JUDGMENT.RECHECK,
+      result: QC_TASK_RESULT.FAIL,
       locked: false,
       isDefault: false,
     },
   ]
 }
 
+/** 把历史/过渡默认文案迁到当前流程 MES 文案（仅精确匹配时） */
+const LEGACY_MANUAL_LABEL_MAP = {
+  合格: QC_MANUAL_JUDGMENT.PASS,
+  合格放行: QC_MANUAL_JUDGMENT.PASS,
+  不合格: QC_MANUAL_JUDGMENT.FAIL,
+  让步合格: QC_MANUAL_JUDGMENT.CONCESSION,
+  让步放行: QC_MANUAL_JUDGMENT.CONCESSION,
+  需复检: QC_MANUAL_JUDGMENT.RECHECK,
+  待复检: QC_MANUAL_JUDGMENT.RECHECK,
+  // 部分* 保留原词，不默认迁名（数量拆分走处置桶）
+}
+
+function migrateLegacyManualLabel(value) {
+  const v = String(value || '').trim()
+  return LEGACY_MANUAL_LABEL_MAP[v] || v
+}
+
 /**
  * 规范化人工判定选项：
- * - 「合格 / 不合格」可改文案、不可删除（locked）
- * - 「让步合格 / 部分合格」默认可删；历史 locked 数据会解锁
+ * - 「放行 / 不放行」可改文案、不可删除（locked）
+ * - 「偏差放行 / 待复检」默认可删；历史让步/需复检/部分* 亦然
  * - 可追加自定义项
- * - 不强制把文案重置为默认四项
+ * - 不强制把已改文案重置为默认四项；仅精确旧默认名迁到新名
  */
 export function normalizeManualOptionItems(field = {}) {
   const rawItems = Array.isArray(field.manualOptionItems)
@@ -126,18 +166,24 @@ export function normalizeManualOptionItems(field = {}) {
 
   const defaultSet = new Set()
   rawItems.forEach((o) => {
-    if (o?.isDefault && String(o.value || '').trim()) {
-      defaultSet.add(String(o.value).trim())
-    }
+    const migrated = migrateLegacyManualLabel(o?.value)
+    if (o?.isDefault && migrated) defaultSet.add(migrated)
   })
-  const defVal = String(field.manualDefaultValue || field.defaultJudgment || '').trim()
+  const defVal = migrateLegacyManualLabel(field.manualDefaultValue || field.defaultJudgment || '')
   if (defVal) defaultSet.add(defVal)
 
   return rawItems.map((o) => {
-    const value = String(o?.value ?? '').trim()
+    const value = migrateLegacyManualLabel(o?.value)
     const result = coerceManualOptionResult(o?.result)
-    // 让步合格 / 部分合格允许删除（含历史 locked:true 数据）
-    const locked = isDeletableManualPreset(value) ? false : Boolean(o?.locked)
+    // 偏差/待复检/部分* 可删；放行/不放行（含历史合格*）锁定
+    const locked = isDeletableManualPreset(value)
+      ? false
+      : Boolean(o?.locked) ||
+        value === QC_MANUAL_JUDGMENT.PASS ||
+        value === QC_MANUAL_JUDGMENT.FAIL ||
+        value === '合格' ||
+        value === '合格放行' ||
+        value === '不合格'
     return {
       value,
       result,
@@ -200,7 +246,14 @@ export function mapManualJudgmentToPassFail(field = {}, judgment) {
     if (hit.result === QC_TASK_RESULT.FAIL || hit.result === QC_TASK_RESULT.PARTIAL) return 'fail'
     return 'pass'
   }
-  if (v === QC_MANUAL_JUDGMENT.FAIL || v === QC_MANUAL_JUDGMENT.PARTIAL) return 'fail'
+  if (
+    v === QC_MANUAL_JUDGMENT.FAIL ||
+    v === QC_MANUAL_JUDGMENT.PARTIAL ||
+    v === QC_MANUAL_JUDGMENT.RECHECK ||
+    v === '待复检'
+  ) {
+    return 'fail'
+  }
   if (v === QC_MANUAL_JUDGMENT.PASS || v === QC_MANUAL_JUDGMENT.CONCESSION) return 'pass'
   return ''
 }
@@ -299,7 +352,7 @@ export function buildStandardText(field = {}) {
         .filter(Boolean)
       text = labels.length
         ? `人工判定：${labels.join(' / ')}`
-        : '人工判定（合格 / 不合格 / 让步合格 / 部分合格）'
+        : '人工判定（放行 / 不放行 / 偏差放行 / 待复检）'
     }
   }
   return appendCountByQtyHint(text, field)

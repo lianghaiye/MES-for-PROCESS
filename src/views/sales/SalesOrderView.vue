@@ -4,7 +4,7 @@
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="12"
+          :field-count="13"
           search-text="搜索"
           reset-text="清空"
           @search="handleSearch"
@@ -104,6 +104,15 @@
               :options="deliveryStatusOpts"
             />
           </a-form-item>
+          <a-form-item label="逾期状态">
+            <a-select
+              v-model:value="filters.overdueStatus"
+              allow-clear
+              placeholder="请选择"
+              size="small"
+              :options="overdueStatusOpts"
+            />
+          </a-form-item>
           <a-form-item label="单据日期">
             <a-range-picker
               v-model:value="filters.documentDateRange"
@@ -131,13 +140,11 @@
           反审
         </a-button>
         <a-button size="small" @click="openToolbarPriceChange">订单变更</a-button>
-        <a-button size="small" @click="openToolbarPriceChangeApprove">审核订单变更</a-button>
         <a-button size="small" @click="openDeliveryModal">
           <FileTextOutlined />
           申请发货
         </a-button>
         <a-button size="small" @click="openParticipateScheduling">参与排产</a-button>
-        <a-button size="small" @click="openChangeDeliveryModeModal">变更交付方式</a-button>
         <a-dropdown>
           <a-button size="small">
             批量打印
@@ -227,7 +234,9 @@
           <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
           共计 {{ filteredLineRows.length }} 条明细，销售数量合计：{{
             formatQty(lineSummary.salesQty)
-          }}，已发数量合计：{{ formatQty(lineSummary.shippedQty) }}。
+          }}，发货数量合计（已出/已发）：{{
+            formatSalesShipQtyPair(lineSummary.outboundQty, lineSummary.appliedQty)
+          }}。
         </span>
       </template>
     </a-alert>
@@ -244,6 +253,17 @@
         :pagination="false"
         :row-selection="rowSelection"
       >
+        <template #headerCell="{ column }">
+          <template v-if="column.key === 'totalIssuedQty'">
+            <span class="th-nowrap">
+              发货数量
+              <a-tooltip :title="SALES_SHIP_QTY_TOOLTIP">
+                <QuestionCircleOutlined class="th-tip-icon" />
+              </a-tooltip>
+            </span>
+          </template>
+          <template v-else>{{ column.title }}</template>
+        </template>
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">
             {{ (pagination.current - 1) * pagination.pageSize + index + 1 }}
@@ -252,26 +272,30 @@
             <a class="link-code" @click="openDetail(record)">{{ record.orderNo }}</a>
           </template>
           <template v-else-if="column.key === 'progressStatus'">
-            <a-tag :color="salesOrderStatusColor(record.progressStatus)">{{
-              record.progressStatus
+            <a-tag :color="salesOrderStatusColor(resolveDisplayStatus(record))">{{
+              resolveDisplayStatus(record)
             }}</a-tag>
           </template>
-          <template v-else-if="column.key === 'changeStatus'">
-            <template v-if="resolveChangeStatus(record) === '-'">-</template>
-            <a-tag v-else :color="changeStatusColor(resolveChangeStatus(record))">
-              {{ resolveChangeStatus(record) }}
-            </a-tag>
-          </template>
           <template v-else-if="column.key === 'deliveryStatus'">
-            <a-tag :color="salesDeliveryStatusColor(record.deliveryStatus)">{{
-              record.deliveryStatus || '未发货'
+            <a-space :size="4" wrap>
+              <a-tag :color="salesDeliveryStatusColor(record.deliveryStatus)">{{
+                record.deliveryStatus || '未发货'
+              }}</a-tag>
+              <a-tag :color="salesOutboundStatusColor(resolveOrderOutboundStatus(record))">{{
+                resolveOrderOutboundStatus(record)
+              }}</a-tag>
+            </a-space>
+          </template>
+          <template v-else-if="column.key === 'overdueStatus'">
+            <a-tag :color="salesOverdueStatusColor(resolveOrderOverdueStatus(record))">{{
+              resolveOrderOverdueStatus(record)
             }}</a-tag>
           </template>
           <template v-else-if="column.key === 'totalQty'">
             {{ formatQty(record.totalQty) }}
           </template>
           <template v-else-if="column.key === 'totalIssuedQty'">
-            {{ formatQty(record.totalIssuedQty) }}
+            {{ formatOrderShipQtyPair(record) }}
           </template>
           <template v-else-if="column.key === 'lineAmountInTax'">
             ￥{{ formatOrderMoney(resolveOrderAmounts(record).lineAmountInTax) }}
@@ -362,9 +386,6 @@
                   >
                     发货
                   </a-button>
-                  <a-button type="link" size="small" @click="openPriceChangeForOrder(record)">{{
-                    rowPriceChangeLabel(record)
-                  }}</a-button>
                 </template>
               </a-space>
             </template>
@@ -399,6 +420,17 @@
         :pagination="false"
         :row-selection="rowSelection"
       >
+        <template #headerCell="{ column }">
+          <template v-if="column.key === 'shippedQty'">
+            <span class="th-nowrap">
+              发货数量
+              <a-tooltip :title="SALES_SHIP_QTY_TOOLTIP">
+                <QuestionCircleOutlined class="th-tip-icon" />
+              </a-tooltip>
+            </span>
+          </template>
+          <template v-else>{{ column.title }}</template>
+        </template>
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">
             {{ (pagination.current - 1) * pagination.pageSize + index + 1 }}
@@ -407,19 +439,24 @@
             <a class="link-code" @click="openDetailFromLine(record)">{{ record.orderNo }}</a>
           </template>
           <template v-else-if="column.key === 'progressStatus'">
-            <a-tag :color="salesOrderStatusColor(record.progressStatus)">{{
-              record.progressStatus
-            }}</a-tag>
-          </template>
-          <template v-else-if="column.key === 'changeStatus'">
-            <template v-if="resolveLineChangeStatus(record) === '-'">-</template>
-            <a-tag v-else :color="changeStatusColor(resolveLineChangeStatus(record))">
-              {{ resolveLineChangeStatus(record) }}
-            </a-tag>
+            <a-tag
+              :color="salesOrderStatusColor(record.displayProgressStatus || record.progressStatus)"
+              >{{ record.displayProgressStatus || record.progressStatus }}</a-tag
+            >
           </template>
           <template v-else-if="column.key === 'lineDeliveryStatus'">
-            <a-tag :color="salesDeliveryStatusColor(record.lineDeliveryStatus)">{{
-              record.lineDeliveryStatus || '未发货'
+            <a-space :size="4" wrap>
+              <a-tag :color="salesDeliveryStatusColor(record.lineDeliveryStatus)">{{
+                record.lineDeliveryStatus || '未发货'
+              }}</a-tag>
+              <a-tag :color="salesOutboundStatusColor(record.lineOutboundStatus)">{{
+                record.lineOutboundStatus || '未出库'
+              }}</a-tag>
+            </a-space>
+          </template>
+          <template v-else-if="column.key === 'overdueStatus'">
+            <a-tag :color="salesOverdueStatusColor(record.overdueStatus)">{{
+              record.overdueStatus || '未逾期'
             }}</a-tag>
           </template>
           <template v-else-if="column.key === 'productName'">
@@ -435,13 +472,87 @@
             {{ formatQtyWithUnit(record.salesQty, record.unit) }}
           </template>
           <template v-else-if="column.key === 'shippedQty'">
-            {{ formatQty(record.shippedQty) }}/{{ formatQty(record.salesQty) }}
+            {{ formatSalesShipQtyPair(record.outboundQty, record.appliedQty) }}
           </template>
           <template v-else-if="column.key === 'unitPriceInTax'">
             {{ formatMoney(record.unitPriceInTax) }}
           </template>
+          <template v-else-if="column.key === 'unitPriceExTax'">
+            {{ formatMoney(record.unitPriceExTax) }}
+          </template>
+          <template v-else-if="column.key === 'taxRate'">
+            {{
+              record.taxRate == null || record.taxRate === ''
+                ? '—'
+                : `${formatMoney(record.taxRate)}`
+            }}
+          </template>
+          <template v-else-if="column.key === 'lineDiscountRate'">
+            {{
+              record.lineDiscountRate == null || record.lineDiscountRate === ''
+                ? '—'
+                : formatDiscountRatePercent(record.lineDiscountRate)
+            }}
+          </template>
+          <template v-else-if="column.key === 'lineDiscountAmount'">
+            <span v-if="Number(record.lineDiscountAmount) > 0" class="discount-amount">
+              -￥{{ formatMoney(record.lineDiscountAmount) }}
+            </span>
+            <span v-else>{{ formatMoney(record.lineDiscountAmount) }}</span>
+          </template>
           <template v-else-if="column.key === 'totalPriceInTax'">
             {{ formatMoney(record.totalPriceInTax) }}
+          </template>
+          <template v-else-if="column.key === 'totalPriceExTax'">
+            {{ formatMoney(record.totalPriceExTax) }}
+          </template>
+          <template v-else-if="column.key === 'lineAmountInTax'">
+            ￥{{ formatOrderMoney(record.lineAmountInTax) }}
+          </template>
+          <template v-else-if="column.key === 'lineAmountExTax'">
+            ￥{{ formatOrderMoney(record.lineAmountExTax) }}
+          </template>
+          <template v-else-if="column.key === 'discountStrategy'">
+            {{ formatDiscountStrategy(record.discountStrategy) }}
+          </template>
+          <template v-else-if="column.key === 'totalDiscountAmount'">
+            <span v-if="Number(record.totalDiscountAmount) > 0" class="discount-amount">
+              -￥{{ formatOrderMoney(record.totalDiscountAmount) }}
+            </span>
+            <span v-else>—</span>
+          </template>
+          <template v-else-if="column.key === 'amountInTax'">
+            ￥{{ formatOrderMoney(record.amountInTax) }}
+          </template>
+          <template v-else-if="column.key === 'amountExTax'">
+            ￥{{ formatOrderMoney(record.amountExTax) }}
+          </template>
+          <template v-else-if="column.key === 'inventoryStatus'">
+            <a-tag
+              :color="
+                inventoryStatusColor(
+                  resolveInventoryStatus(lineOrderCache(record) || { id: record.orderId }),
+                )
+              "
+            >
+              {{
+                resolveInventoryStatus(lineOrderCache(record) || { id: record.orderId }) ||
+                record.inventoryStatus ||
+                '—'
+              }}
+            </a-tag>
+          </template>
+          <template v-else-if="column.key === 'createdAt'">
+            {{ formatDateTime(record.createdAt) }}
+          </template>
+          <template v-else-if="column.key === 'approvedAt'">
+            {{ formatDateTime(record.approvedAt) }}
+          </template>
+          <template v-else-if="column.key === 'updatedAt'">
+            {{ formatDateTime(record.updatedAt || record.createdAt) }}
+          </template>
+          <template v-else-if="column.key === 'updater'">
+            {{ record.updater || record.creator || '—' }}
           </template>
           <template v-else-if="column.key === 'specModel'">
             {{ record.specModel || '—' }}
@@ -519,12 +630,6 @@
                   >
                     发货
                   </a-button>
-                  <a-button
-                    type="link"
-                    size="small"
-                    @click="openPriceChangeForOrder(lineOrderCache(record))"
-                    >{{ rowPriceChangeLabel(lineOrderCache(record)) }}</a-button
-                  >
                 </template>
               </a-space>
             </template>
@@ -547,11 +652,6 @@
       </div>
     </div>
 
-    <ChangeDeliveryModeModal
-      v-model:open="changeDeliveryModeOpen"
-      :sales-order="changeDeliveryModeOrder"
-      @saved="onChangeDeliveryModeSaved"
-    />
     <SalesPriceChangeModal
       v-model:open="priceChangeOpen"
       :sales-order="priceChangeOrder"
@@ -604,6 +704,7 @@ import {
   FileTextOutlined,
   RollbackOutlined,
   PushpinOutlined,
+  QuestionCircleOutlined,
 } from '@ant-design/icons-vue'
 import { filterSalesOrders } from '@/mock/salesOrders'
 import {
@@ -615,7 +716,6 @@ import {
   deleteSalesOrder,
   revokeSalesOrderApproval,
   canEditSalesOrder,
-  canChangeDeliveryMode,
   canApproveSalesOrder,
   canRevokeSalesOrderApproval,
   canSubmitSalesOrder,
@@ -629,14 +729,13 @@ import {
   customerOptions,
   orderSourceOptions,
   deliveryStatusOptions,
+  overdueStatusOptions,
   salespersonOptions,
   progressStatusOptions,
 } from '@/mock/salesOrderOptions'
-import ChangeDeliveryModeModal from './components/ChangeDeliveryModeModal.vue'
 import SalesPriceChangeModal from './components/SalesPriceChangeModal.vue'
 import SalesOrderPrintModal from './components/SalesOrderPrintModal.vue'
 import SalesOrderPaymentNodePresetModal from './components/SalesOrderPaymentNodePresetModal.vue'
-import { buildEligibleDeliveryModeLines } from '@/utils/changeDeliveryMode'
 import ListFilterBar from '@/components/ListFilterBar.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
@@ -648,6 +747,7 @@ import {
   DISCOUNT_STRATEGY_LABELS,
   calcOrderAmounts,
   filterColumnsBySalesOrderDiscount,
+  formatDiscountRatePercent,
 } from '@/utils/salesOrderPricing'
 import { functionParamState, isSalesOrderDiscountEnabled } from '@/store/functionParamStore'
 import { openCreateTab } from '@/utils/openCreateTab'
@@ -660,9 +760,9 @@ import {
   canApplySalesPriceChange,
   getPendingPriceChange,
   getPendingPriceChangeDeliveryBlock,
-  resolveSalesOrderChangeStatus,
+  resolveSalesOrderDisplayStatus,
+  salesPriceChangeState,
 } from '@/store/salesPriceChangeStore'
-import { salesOrderChangeStatusColor } from '@/utils/salesPriceChange'
 import { listOpenDemandIdsBySalesOrder } from '@/store/salesDemandPoolStore'
 import {
   normalizeSalesOrderProgressStatus,
@@ -675,7 +775,14 @@ import {
   compareSalesOrderLinesDefault,
   filterSalesOrderLines,
   flattenSalesOrderLines,
+  formatSalesShipQtyPair,
+  resolveSalesOrderOutboundStatus,
+  resolveSalesOrderOverdueStatus,
+  resolveSalesOrderShipQtys,
+  salesOutboundStatusColor,
+  salesOverdueStatusColor,
   SALES_LINE_ORDER_MERGE_KEYS,
+  SALES_SHIP_QTY_TOOLTIP,
 } from '@/utils/salesOrderLineList'
 import { SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
 import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
@@ -687,15 +794,18 @@ const { openTab } = useTabs()
 const LIST_VIEW_STORAGE_KEY = 'i_doms_sales_order_list_view_default'
 
 function normalizeListViewMode(mode) {
-  return mode === 'line' ? 'line' : 'order'
+  if (mode === 'order' || mode === 'line') return mode
+  return 'line'
 }
 
 function loadDefaultListViewMode() {
   try {
-    return normalizeListViewMode(localStorage.getItem(LIST_VIEW_STORAGE_KEY))
+    const raw = localStorage.getItem(LIST_VIEW_STORAGE_KEY)
+    if (raw === 'order' || raw === 'line') return raw
   } catch {
-    return 'order'
+    /* ignore */
   }
+  return 'line'
 }
 
 const defaultListViewMode = ref(loadDefaultListViewMode())
@@ -713,6 +823,7 @@ const filters = reactive({
   salesperson: undefined,
   progressStatus: undefined,
   deliveryStatus: undefined,
+  overdueStatus: undefined,
   documentDateRange: null,
 })
 const appliedFilters = ref({ ...filters })
@@ -720,8 +831,6 @@ const selectedRowKeys = ref([])
 const printModalOpen = ref(false)
 const orderPaymentPresetOpen = ref(false)
 const printOrders = ref([])
-const changeDeliveryModeOpen = ref(false)
-const changeDeliveryModeOrder = ref(null)
 const priceChangeOpen = ref(false)
 const priceChangeOrder = ref(null)
 const priceChangePending = computed(() => getPendingPriceChange(priceChangeOrder.value?.id))
@@ -761,6 +870,7 @@ watch(
 const customerOpts = customerOptions.map((c) => ({ label: c.label, value: c.value }))
 const orderSourceOpts = orderSourceOptions.map((v) => ({ label: v, value: v }))
 const deliveryStatusOpts = deliveryStatusOptions.map((v) => ({ label: v, value: v }))
+const overdueStatusOpts = overdueStatusOptions.map((v) => ({ label: v, value: v }))
 const progressStatusOpts = progressStatusOptions.map((v) => ({ label: v, value: v }))
 const salespersonOpts = salespersonOptions.map((v) => ({ label: v, value: v }))
 
@@ -769,8 +879,8 @@ const baseColumns = [
   { title: '状态', key: 'progressStatus', dataIndex: 'progressStatus', width: 90, fixed: 'left' },
   { title: '销售单号', key: 'orderNo', dataIndex: 'orderNo', width: 140, fixed: 'left' },
   { title: '客户名称', dataIndex: 'customerName', width: 140, ellipsis: true, fixed: 'left' },
-  { title: '变更状态', key: 'changeStatus', width: 100 },
-  { title: '发货状态', key: 'deliveryStatus', dataIndex: 'deliveryStatus', width: 90 },
+  { title: '发货状态', key: 'deliveryStatus', dataIndex: 'deliveryStatus', width: 160 },
+  { title: '逾期状态', key: 'overdueStatus', width: 90 },
   {
     title: '销售数量',
     key: 'totalQty',
@@ -782,7 +892,7 @@ const baseColumns = [
     title: '发货数量',
     key: 'totalIssuedQty',
     dataIndex: 'totalIssuedQty',
-    width: 90,
+    width: 120,
     align: 'right',
   },
   {
@@ -837,7 +947,7 @@ const baseColumns = [
   { title: '审核人', dataIndex: 'approver', width: 90 },
   { title: '最近更新时间', key: 'updatedAt', dataIndex: 'updatedAt', width: 140 },
   { title: '更新人', key: 'updater', dataIndex: 'updater', width: 90 },
-  { title: '操作', key: 'action', width: 220, fixed: 'right' },
+  { title: '操作', key: 'action', width: 160, fixed: 'right' },
 ]
 
 const {
@@ -846,7 +956,7 @@ const {
   displayColumns: rawDisplayColumns,
   tableScrollX: rawTableScrollX,
   defaultColumnSettings,
-} = useTableColumnSettings('sales-order-list-v4', baseColumns, { minScrollX: 2800 })
+} = useTableColumnSettings('sales-order-list-v7', baseColumns, { minScrollX: 2900 })
 
 const displayColumns = computed(() => {
   void functionParamState.params.enableSalesOrderDiscount
@@ -871,13 +981,13 @@ const lineBaseColumns = [
     ellipsis: true,
     fixed: 'left',
   },
-  { title: '变更状态', key: 'changeStatus', width: 100 },
   {
     title: '发货状态',
     key: 'lineDeliveryStatus',
     dataIndex: 'lineDeliveryStatus',
-    width: 90,
+    width: 160,
   },
+  { title: '逾期状态', key: 'overdueStatus', dataIndex: 'overdueStatus', width: 90 },
   {
     title: '产品名称',
     key: 'productName',
@@ -893,7 +1003,6 @@ const lineBaseColumns = [
     ellipsis: true,
   },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', key: 'material', dataIndex: 'material', width: 90, ellipsis: true },
   {
     title: '变体属性',
     key: 'variantAttr',
@@ -910,24 +1019,45 @@ const lineBaseColumns = [
     align: 'right',
   },
   {
-    title: '已发数量',
+    title: '发货数量',
     key: 'shippedQty',
     dataIndex: 'shippedQty',
-    width: 100,
+    width: 120,
     align: 'right',
   },
-  { title: '交付方式', key: 'deliveryMode', dataIndex: 'deliveryMode', width: 90 },
   {
-    title: '库存履约',
-    key: 'stockFulfillmentMode',
-    dataIndex: 'stockFulfillmentModeLabel',
+    title: '单价（不含税）',
+    key: 'unitPriceExTax',
+    dataIndex: 'unitPriceExTax',
     width: 120,
+    align: 'right',
   },
-  { title: '交货日期', key: 'deliveryDate', dataIndex: 'deliveryDate', width: 110 },
   {
     title: '单价（含税）',
     key: 'unitPriceInTax',
     dataIndex: 'unitPriceInTax',
+    width: 110,
+    align: 'right',
+  },
+  { title: '税率(%)', key: 'taxRate', dataIndex: 'taxRate', width: 80, align: 'right' },
+  {
+    title: '行折扣(%)',
+    key: 'lineDiscountRate',
+    dataIndex: 'lineDiscountRate',
+    width: 90,
+    align: 'right',
+  },
+  {
+    title: '行优惠金额',
+    key: 'lineDiscountAmount',
+    dataIndex: 'lineDiscountAmount',
+    width: 110,
+    align: 'right',
+  },
+  {
+    title: '总价（不含税）',
+    key: 'totalPriceExTax',
+    dataIndex: 'totalPriceExTax',
     width: 110,
     align: 'right',
   },
@@ -938,9 +1068,66 @@ const lineBaseColumns = [
     width: 110,
     align: 'right',
   },
+  {
+    title: '销售总额（含税）',
+    key: 'lineAmountInTax',
+    dataIndex: 'lineAmountInTax',
+    width: 130,
+    align: 'right',
+  },
+  {
+    title: '销售总额（不含税）',
+    key: 'lineAmountExTax',
+    dataIndex: 'lineAmountExTax',
+    width: 140,
+    align: 'right',
+  },
   { title: '合同编号', key: 'contractNo', dataIndex: 'contractNo', width: 130, ellipsis: true },
+  { title: '交货方式', key: 'deliveryMethod', dataIndex: 'deliveryMethod', width: 90 },
+  {
+    title: '库存履约',
+    key: 'stockFulfillmentMode',
+    dataIndex: 'stockFulfillmentModeLabel',
+    width: 120,
+  },
+  { title: '交货日期', key: 'deliveryDate', dataIndex: 'deliveryDate', width: 110 },
+  {
+    title: '优惠策略',
+    key: 'discountStrategy',
+    dataIndex: 'discountStrategy',
+    width: 100,
+  },
+  {
+    title: '优惠总额',
+    key: 'totalDiscountAmount',
+    dataIndex: 'totalDiscountAmount',
+    width: 100,
+    align: 'right',
+  },
+  {
+    title: '最终成交额（含税）',
+    key: 'amountInTax',
+    dataIndex: 'amountInTax',
+    width: 140,
+    align: 'right',
+  },
+  {
+    title: '最终成交额（不含税）',
+    key: 'amountExTax',
+    dataIndex: 'amountExTax',
+    width: 140,
+    align: 'right',
+  },
+  { title: '紧急度', key: 'urgency', dataIndex: 'urgency', width: 80 },
   { title: '业务员', key: 'salesperson', dataIndex: 'salesperson', width: 90 },
-  { title: '操作', key: 'action', width: 180, fixed: 'right' },
+  { title: '库存状态', key: 'inventoryStatus', dataIndex: 'inventoryStatus', width: 90 },
+  { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 140 },
+  { title: '创建人', key: 'creator', dataIndex: 'creator', width: 90 },
+  { title: '审核时间', key: 'approvedAt', dataIndex: 'approvedAt', width: 140 },
+  { title: '审核人', key: 'approver', dataIndex: 'approver', width: 90 },
+  { title: '最近更新时间', key: 'updatedAt', dataIndex: 'updatedAt', width: 140 },
+  { title: '更新人', key: 'updater', dataIndex: 'updater', width: 90 },
+  { title: '操作', key: 'action', width: 160, fixed: 'right' },
 ]
 
 const {
@@ -949,21 +1136,29 @@ const {
   displayColumns: rawLineDisplayColumns,
   tableScrollX: rawLineTableScrollX,
   defaultColumnSettings: defaultLineColumnSettings,
-} = useTableColumnSettings('sales-order-list-line-v1', lineBaseColumns, {
-  minScrollX: 1600,
+} = useTableColumnSettings('sales-order-list-line-v6', lineBaseColumns, {
+  minScrollX: 3900,
   defaultHiddenKeys: [
     'variantAttr',
-    'deliveryMode',
+    'unitPriceExTax',
+    'totalPriceExTax',
+    'lineAmountExTax',
+    'amountExTax',
     'stockFulfillmentMode',
-    'deliveryDate',
-    'unitPriceInTax',
-    'totalPriceInTax',
-    'contractNo',
-    'salesperson',
+    'approvedAt',
+    'approver',
+    'updatedAt',
+    'updater',
   ],
 })
 
-const lineDisplayColumns = computed(() => rawLineDisplayColumns.value)
+const lineDisplayColumns = computed(() => {
+  void functionParamState.params.enableSalesOrderDiscount
+  return filterColumnsBySalesOrderDiscount(
+    rawLineDisplayColumns.value,
+    isSalesOrderDiscountEnabled(),
+  )
+})
 const lineTableScrollX = computed(() =>
   Math.max(
     rawLineTableScrollX.value || 0,
@@ -1003,15 +1198,21 @@ function normalizeAppliedFilters() {
   } else {
     f.documentDateRange = null
   }
+  f.resolveDisplayStatus = resolveSalesOrderDisplayStatus
+  f.resolveOverdueStatus = resolveSalesOrderOverdueStatus
   return f
 }
 
 const filteredOrders = computed(() => {
+  void salesPriceChangeState.orders
   const list = filterSalesOrders(salesOrderState.orders, normalizeAppliedFilters())
   return [...list].sort(compareSalesOrdersDefault)
 })
 
-const allLineRows = computed(() => flattenSalesOrderLines(salesOrderState.orders))
+const allLineRows = computed(() => {
+  void salesPriceChangeState.orders
+  return flattenSalesOrderLines(salesOrderState.orders)
+})
 
 const filteredLineRows = computed(() => {
   return [...filterSalesOrderLines(allLineRows.value, normalizeAppliedFilters())].sort(
@@ -1044,7 +1245,8 @@ const lineSummary = computed(() => {
   const list = filteredLineRows.value
   return {
     salesQty: list.reduce((s, r) => s + (Number(r.salesQty) || 0), 0),
-    shippedQty: list.reduce((s, r) => s + (Number(r.shippedQty) || 0), 0),
+    outboundQty: list.reduce((s, r) => s + (Number(r.outboundQty) || 0), 0),
+    appliedQty: list.reduce((s, r) => s + (Number(r.appliedQty) || 0), 0),
   }
 })
 
@@ -1071,13 +1273,27 @@ function lineOrderCache(record) {
   return resolveOrderFromLine(record)
 }
 
-function resolveLineChangeStatus(record) {
-  return resolveSalesOrderChangeStatus(record?.orderId)
-}
-
 function pricingModeLabel(record) {
   const mode = record?.pricingMode
   return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
+}
+
+function resolveDisplayStatus(order) {
+  void salesPriceChangeState.orders
+  return resolveSalesOrderDisplayStatus(order)
+}
+
+function resolveOrderOutboundStatus(order) {
+  return resolveSalesOrderOutboundStatus(order)
+}
+
+function resolveOrderOverdueStatus(order) {
+  return resolveSalesOrderOverdueStatus(order)
+}
+
+function formatOrderShipQtyPair(order) {
+  const { outboundQty, appliedQty } = resolveSalesOrderShipQtys(order)
+  return formatSalesShipQtyPair(outboundQty, appliedQty)
 }
 
 /** 默认：单据日期/创建时间降序，同日按销售单号降序（新单在上） */
@@ -1177,6 +1393,7 @@ function handleReset() {
   filters.salesperson = undefined
   filters.progressStatus = undefined
   filters.deliveryStatus = undefined
+  filters.overdueStatus = undefined
   filters.documentDateRange = null
   appliedFilters.value = { ...filters }
   pagination.current = 1
@@ -1291,13 +1508,15 @@ function isInProgressSalesOrder(order) {
 }
 
 function hasRowActions(order) {
-  return (
+  if (
     canSubmitSalesOrder(order) ||
     canApproveSalesOrder(order) ||
     canWithdrawSalesOrder(order) ||
-    canResubmitSalesOrder(order) ||
-    isInProgressSalesOrder(order)
-  )
+    canResubmitSalesOrder(order)
+  ) {
+    return true
+  }
+  return isInProgressSalesOrder(order) && !getPendingPriceChange(order?.id)
 }
 
 function openCreate() {
@@ -1360,18 +1579,6 @@ function openDeliveryForOrder(order) {
   })
 }
 
-function rowPriceChangeLabel(order) {
-  return getPendingPriceChange(order?.id) ? '审核订单变更' : '订单变更'
-}
-
-function resolveChangeStatus(order) {
-  return resolveSalesOrderChangeStatus(order?.id)
-}
-
-function changeStatusColor(label) {
-  return salesOrderChangeStatusColor(label)
-}
-
 function openPriceChangeForOrder(order) {
   if (!canApplySalesPriceChange(order)) {
     message.warning('仅「进行中」的销售订单可申请订单变更')
@@ -1394,39 +1601,8 @@ function openToolbarPriceChange() {
   openPriceChangeForOrder(order)
 }
 
-function openToolbarPriceChangeApprove() {
-  if (selectedOrderIds.value.length !== 1) {
-    message.warning('请勾选一条待审核订单变更的销售订单')
-    return
-  }
-  const order = salesOrderState.orders.find((o) => o.id === selectedOrderIds.value[0])
-  if (!order) {
-    message.warning('未找到所选订单')
-    return
-  }
-  if (!getPendingPriceChange(order.id)) {
-    message.warning('当前订单没有待审核的订单变更')
-    return
-  }
-  priceChangeOrder.value = order
-  priceChangeOpen.value = true
-}
-
 function onPriceChangeDone() {
   priceChangeOrder.value = null
-}
-
-function openChangeDeliveryModeForOrder(order) {
-  if (!canChangeDeliveryMode(order)) {
-    message.warning('仅「进行中」的自产销售订单可变更交付方式')
-    return
-  }
-  if (!buildEligibleDeliveryModeLines(order).length) {
-    message.warning('当前订单没有可变更的产品（均已发完或未发货数量为 0）')
-    return
-  }
-  changeDeliveryModeOrder.value = order
-  changeDeliveryModeOpen.value = true
 }
 
 function openDeliveryModal() {
@@ -1468,23 +1644,6 @@ function openParticipateScheduling() {
   const path = `/planning/sales-demand-pool?${q.toString()}`
   openTab('/planning/sales-demand-pool', '销售需求池')
   router.push(path)
-}
-
-function openChangeDeliveryModeModal() {
-  if (selectedOrderIds.value.length !== 1) {
-    message.warning('请勾选一条销售订单后再变更交付方式')
-    return
-  }
-  const order = salesOrderState.orders.find((o) => o.id === selectedOrderIds.value[0])
-  if (!order) {
-    message.warning('未找到所选订单')
-    return
-  }
-  openChangeDeliveryModeForOrder(order)
-}
-
-function onChangeDeliveryModeSaved() {
-  changeDeliveryModeOrder.value = null
 }
 
 function openDetail(record) {
@@ -1602,6 +1761,19 @@ function confirmDelete(record) {
   &:hover {
     color: #4e8a82;
   }
+}
+
+.th-nowrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.th-tip-icon {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  cursor: help;
 }
 
 .action-disabled {

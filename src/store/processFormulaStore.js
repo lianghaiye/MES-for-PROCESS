@@ -1329,6 +1329,12 @@ function normalizeFormulaSteps(steps) {
           if (next.min != null && next.max != null && next.min > next.max) {
             throw new Error(`${next.name} 的下限不能大于上限`)
           }
+          if (next.target != null && next.min != null && next.target < next.min) {
+            throw new Error(`${next.name} 的设定值不能低于下限`)
+          }
+          if (next.target != null && next.max != null && next.target > next.max) {
+            throw new Error(`${next.name} 的设定值不能高于上限`)
+          }
           return next
         }),
     }

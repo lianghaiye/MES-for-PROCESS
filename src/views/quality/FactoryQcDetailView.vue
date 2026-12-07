@@ -87,7 +87,7 @@
             size="small"
             bordered
             :pagination="false"
-            :scroll="{ x: 1400 }"
+            :scroll="{ x: 1600 }"
             :sticky="tableSticky"
             v-model:expandedRowKeys="expandedKeys"
           >
@@ -122,6 +122,12 @@
               <template v-if="column.key === 'index'">{{ index + 1 }}</template>
               <template v-else-if="column.key === 'productInfo'">
                 <span :title="formatProductInfo(line)">{{ formatProductInfo(line) }}</span>
+              </template>
+              <template v-else-if="column.key === 'batchNo'">
+                {{ formatLineBatchText(line) }}
+              </template>
+              <template v-else-if="column.key === 'content'">
+                {{ formatLineContent(line) }}
               </template>
               <template v-else-if="column.key === 'shipQty'">
                 {{ formatQty(line.shipQty) }}
@@ -163,11 +169,18 @@ import {
   FACTORY_QC_BIZ_SCOPE,
   canInspect,
   factoryQcState,
+  factoryQcLineBatchNo,
+  formatFactoryQcBatchNos,
+  formatFactoryQcContents,
   getFactoryQcById,
 } from '@/store/factoryQcStore'
 import { tabStore, useTabs } from '@/composables/useTabs'
+import { formatContentPctText } from '@/utils/batchContent'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
 import { formatQty } from '@/utils/numberFormat'
+import { formatOutboundIssuedBatchText } from '@/utils/outboundLineHelpers'
+import { inspectMethodFieldName, inspectQtyFieldName } from '@/utils/qcConclusionField'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 import { getQcTaskRouteBundle } from '@/utils/qcTaskRoutes'
 import QcLineFieldValuesReadonly from './components/QcLineFieldValuesReadonly.vue'
 import QcTaskPrintModal from './components/QcTaskPrintModal.vue'
@@ -188,11 +201,18 @@ const readonlyTask = computed(() =>
 
 const lineColumns = [
   { title: '序号', key: 'index', width: 52, align: 'center' },
-  { title: '产品信息', key: 'productInfo', width: 260, ellipsis: true },
+  { title: '产品信息', key: 'productInfo', width: 220, ellipsis: true },
+  { title: '批次号', key: 'batchNo', width: 130, ellipsis: true },
+  { title: contentBasisLabel(), key: 'content', width: 100, align: 'right' },
   { title: '质检模板', dataIndex: 'templateName', width: 140, ellipsis: true },
-  { title: '质检方式', dataIndex: 'inspectMethod', width: 80 },
+  { title: inspectMethodFieldName(FACTORY_QC_BIZ_SCOPE), dataIndex: 'inspectMethod', width: 100 },
   { title: '发货数量', key: 'shipQty', width: 90, align: 'right' },
-  { title: '质检数量', key: 'inspectQty', width: 90, align: 'right' },
+  {
+    title: inspectQtyFieldName(FACTORY_QC_BIZ_SCOPE),
+    key: 'inspectQty',
+    width: 90,
+    align: 'right',
+  },
   { title: '单位', dataIndex: 'unit', width: 56 },
   { title: '发货仓库', dataIndex: 'shipWarehouse', width: 100 },
   { title: '质检结果', key: 'lineQcResult', width: 100 },
@@ -209,12 +229,26 @@ const basicFields = computed(() => {
     { key: 'salesOrderNo', label: '销售单号', value: t.salesOrderNo },
     { key: 'outboundDocNo', label: '出库单号', value: t.outboundDocNo },
     { key: 'customerName', label: '客户名称', value: t.customerName },
-    { key: 'inspectMethod', label: '质检方式', value: t.inspectMethod },
+    { key: 'batchNo', label: '批次号', value: formatFactoryQcBatchNos(t) },
+    { key: 'content', label: contentBasisLabel(), value: formatFactoryQcContents(t) },
+    {
+      key: 'inspectMethod',
+      label: inspectMethodFieldName(FACTORY_QC_BIZ_SCOPE),
+      value: t.inspectMethod,
+    },
     { key: 'templateName', label: '质检模板', value: t.templateName || t.templateCode },
     { key: 'inspectDate', label: '质检日期', value: t.inspectDate },
     { key: 'remark', label: '备注', value: t.remark, span: 24, multiline: true },
   ]
 })
+
+function formatLineContent(line = {}) {
+  return formatContentPctText(line.content ?? line.batchAttrs?.content)
+}
+
+function formatLineBatchText(line = {}) {
+  return formatOutboundIssuedBatchText(line) || factoryQcLineBatchNo(line) || '—'
+}
 
 function getPageScrollContainer() {
   return document.querySelector('.page-content') || window

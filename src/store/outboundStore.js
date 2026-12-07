@@ -45,8 +45,8 @@ import {
 
 const STORAGE_KEY = 'i_doms_outbound_orders'
 const SEED_VERSION_KEY = 'i_doms_outbound_orders_seed_v'
-/** v15：清空离散制造演示出库单，库存单据从空列表开始 */
-const CURRENT_SEED_VERSION = '15'
+/** v16：销售出库对齐流程发货单（涂料/工碳） */
+const CURRENT_SEED_VERSION = '16'
 
 /** 领料/发料出库不再审批：历史「待处理」升为「待出库」；拒绝领料→已拒绝；来源归一 */
 function migrateSkipApprovalStatuses(orders) {

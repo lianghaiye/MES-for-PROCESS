@@ -10,6 +10,7 @@ import {
   ROUTE_MODE_PROCESS,
   normalizeRouteMode,
 } from '@/constants/processRouteMode'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 
 const STORAGE_KEY = 'i_doms_function_params'
 /** 尺寸辅助默认从「全关」升级为「全开」的一次性迁移版本 */
@@ -89,7 +90,12 @@ export const WORKSHOP_STAGING_MERGE_CONTENT_MODES = {
 }
 
 export const WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS = [
-  { value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.SAME, label: '含量须相同才可合' },
+  {
+    value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.SAME,
+    get label() {
+      return `${contentBasisLabel('含量')}须相同才可合`
+    },
+  },
   {
     value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.WEIGHTED_AVG,
     label: '加权平均（二期）',
@@ -97,7 +103,9 @@ export const WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS = [
   },
   {
     value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.SPLIT_LINES,
-    label: '同单拆行保留各批含量（二期）',
+    get label() {
+      return `同单拆行保留各批${contentBasisLabel('含量')}（二期）`
+    },
     disabled: true,
   },
 ]
@@ -289,6 +297,31 @@ export { STOCK_FULFILLMENT_MODE_OPTIONS as SALES_ORDER_STOCK_FULFILLMENT_DEFAULT
 export const SALES_ORDER_STOCK_FULFILLMENT_DEFAULT_DESCRIPTION =
   '新建销售订单时，明细行「库存履约」的初始值。' +
   '可在下单时逐行修改；不影响已保存订单。默认「优先现货」。'
+
+export const SALES_ORDER_PRICING_MODE = {
+  FLAT: 'flat',
+  CONTENT: 'content',
+}
+
+export const SALES_ORDER_PRICING_MODE_DEFAULT_OPTIONS = [
+  { value: SALES_ORDER_PRICING_MODE.FLAT, label: '按档次一口价' },
+  {
+    value: SALES_ORDER_PRICING_MODE.CONTENT,
+    get label() {
+      return `按${contentBasisLabel('含量')}计价`
+    },
+  },
+]
+
+export const SALES_ORDER_PRICING_MODE_DEFAULT_DESCRIPTION =
+  '新建销售订单明细「计价方式」的默认值。' +
+  '产品主数据已维护默认计价时，以产品为准；未维护时取本参数。' +
+  '下单时可逐行修改；不影响已保存订单。默认「按档次一口价」。'
+
+function normalizeSalesOrderPricingModeDefault(mode) {
+  if (SALES_ORDER_PRICING_MODE_DEFAULT_OPTIONS.some((item) => item.value === mode)) return mode
+  return SALES_ORDER_PRICING_MODE.FLAT
+}
 
 /** 质检门控：按业务类型配置（强管控阻断 / 弱管控仅预警） */
 export const QC_GATE_POLICY_PARAM_OPTIONS = [
@@ -733,6 +766,12 @@ export const FUNCTION_PARAM_ROWS = [
     description: SALES_ORDER_STOCK_FULFILLMENT_DEFAULT_DESCRIPTION,
   },
   {
+    key: 'salesOrderPricingModeDefault',
+    category: 'sales',
+    scenario: '销售订单计价方式默认值',
+    description: SALES_ORDER_PRICING_MODE_DEFAULT_DESCRIPTION,
+  },
+  {
     key: 'paymentLinkMode',
     category: 'sales',
     scenario: '回款挂接对象',
@@ -788,10 +827,37 @@ export const FUNCTION_PARAM_ROWS = [
 ]
 
 /** 按分类组装：导航 + 分组列表 */
+function paramRowCopy(row) {
+  const name = contentBasisLabel()
+  const short = contentBasisLabel('含量')
+  if (row.key === 'outboundIssueRule') {
+    return {
+      scenario: row.scenario,
+      description: String(row.description || '').replace(/有效含量/g, name),
+    }
+  }
+  if (row.key === 'workshopStagingMergeContentMode') {
+    return {
+      scenario: `待合并入库${short}`,
+      description: `控制「待处置产出」合并入库时，多条待合并入库批次的${name}规则。本期仅开放「${short}须相同」；加权平均与拆行后续开放。`,
+    }
+  }
+  if (row.key === 'processFeedDeductMode') {
+    return {
+      scenario: row.scenario,
+      description: String(row.description || '').replace(/有效含量/g, name),
+    }
+  }
+  return { scenario: row.scenario, description: row.description }
+}
+
 export function getFunctionParamCategoryGroups() {
   return FUNCTION_PARAM_CATEGORIES.map((cat) => ({
     ...cat,
-    rows: FUNCTION_PARAM_ROWS.filter((row) => row.category === cat.key),
+    rows: FUNCTION_PARAM_ROWS.filter((row) => row.category === cat.key).map((row) => ({
+      ...row,
+      ...paramRowCopy(row),
+    })),
   })).filter((cat) => cat.rows.length > 0)
 }
 
@@ -925,6 +991,9 @@ function loadFromStorage() {
           salesOrderStockFulfillmentDefault: normalizeSalesOrderStockFulfillmentDefault(
             parsed.salesOrderStockFulfillmentDefault,
           ),
+          salesOrderPricingModeDefault: normalizeSalesOrderPricingModeDefault(
+            parsed.salesOrderPricingModeDefault,
+          ),
           paymentLinkMode: normalizePaymentLinkMode(parsed.paymentLinkMode),
           qcDefaultGatePolicy: normalizeQcGatePolicyParam(parsed.qcDefaultGatePolicy),
           qcGatePolicyByBizScope: normalizeQcGatePolicyMap(parsed.qcGatePolicyByBizScope),
@@ -978,6 +1047,7 @@ export const functionParamState = reactive({
     processFeedDeductModeRecycle: PROCESS_FEED_DEDUCT_MODES.BATCH_PICK,
     enableSalesOrderDiscount: true,
     salesOrderStockFulfillmentDefault: STOCK_FULFILLMENT_MODE.PREFER_STOCK,
+    salesOrderPricingModeDefault: SALES_ORDER_PRICING_MODE.FLAT,
     paymentLinkMode: PAYMENT_LINK_MODES.BOTH,
     qcDefaultGatePolicy: 'soft',
     qcGatePolicyByBizScope: normalizeQcGatePolicyMap(),
@@ -1400,6 +1470,19 @@ export function getSalesOrderStockFulfillmentDefault() {
 export function setSalesOrderStockFulfillmentDefault(mode) {
   const normalized = normalizeSalesOrderStockFulfillmentDefault(mode)
   functionParamState.params.salesOrderStockFulfillmentDefault = normalized
+  return { ok: true }
+}
+
+/** 新建销售订单明细「计价方式」默认值（产品未维护时生效） */
+export function getSalesOrderPricingModeDefault() {
+  return normalizeSalesOrderPricingModeDefault(
+    functionParamState.params.salesOrderPricingModeDefault,
+  )
+}
+
+export function setSalesOrderPricingModeDefault(mode) {
+  const normalized = normalizeSalesOrderPricingModeDefault(mode)
+  functionParamState.params.salesOrderPricingModeDefault = normalized
   return { ok: true }
 }
 

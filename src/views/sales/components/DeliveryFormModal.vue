@@ -339,7 +339,7 @@
                   :disabled="!isDeliveryLineIncluded(record)"
                   @click="openLineEdit(record)"
                 >
-                  {{ isContentPricing(record) ? '含量结算' : '编辑' }}
+                  {{ isContentPricing(record) ? contentBasisSettleLabel() : '编辑' }}
                 </a-button>
                 <span v-else class="line-locked-hint">{{ deliveryLineLockedHint(record) }}</span>
               </template>
@@ -434,6 +434,7 @@ import {
   isContentPricing,
   SALES_PRICING_MODE_OPTIONS,
 } from '@/utils/salesContentPricing'
+import { contentBasisSettleLabel } from '@/utils/qcBatchWriteback'
 import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import SalesLineLongTextCell from './SalesLineLongTextCell.vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
@@ -1127,7 +1128,7 @@ function validateWholeMachineLines() {
       ? calcSalesLineAvailableQty(so, salesLine, { excludeIds: excludeDeliveryIds() })
       : lineRemainShipQty(line)
     if (isContentPricing(line) && !contentSettlementReady(line)) {
-      message.warning(`「${line.productName}」请先编辑明细，填写含量结算`)
+      message.warning(`「${line.productName}」请先编辑明细，填写${contentBasisSettleLabel()}`)
       return false
     }
     if (shipQty > maxQty + 1e-9) {

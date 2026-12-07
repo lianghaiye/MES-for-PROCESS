@@ -24,6 +24,11 @@
 <script setup>
 import { computed } from 'vue'
 import { isSalesOrderDiscountEnabled } from '@/store/functionParamStore'
+import {
+  resolveSalesOrderDisplayStatus,
+  salesPriceChangeState,
+} from '@/store/salesPriceChangeStore'
+import { resolveSalesOrderOverdueStatus } from '@/utils/salesOrderLineList'
 import { DISCOUNT_STRATEGY_LABELS } from '@/utils/salesOrderPricing'
 
 const props = defineProps({
@@ -40,10 +45,20 @@ function fieldText(field) {
 }
 
 const metaItems = computed(() => {
+  void salesPriceChangeState.orders
   const o = props.order
   return [
-    { key: 'progressStatus', label: '状态', value: display(o.progressStatus) },
+    {
+      key: 'progressStatus',
+      label: '状态',
+      value: display(resolveSalesOrderDisplayStatus(o)),
+    },
     { key: 'deliveryStatus', label: '发货状态', value: display(o.deliveryStatus) },
+    {
+      key: 'overdueStatus',
+      label: '逾期状态',
+      value: display(resolveSalesOrderOverdueStatus(o)),
+    },
     { key: 'creator', label: '创建人', value: display(o.creator) },
     { key: 'createdAt', label: '创建时间', value: display(o.createdAt) },
     { key: 'approver', label: '审批人', value: display(o.approver) },

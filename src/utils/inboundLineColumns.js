@@ -16,6 +16,8 @@ export const inboundFormLineColumns = [
   { title: '入库位置', key: 'warehouse', width: 140 },
   { title: '货位号', key: 'locationNo', dataIndex: 'locationNo', width: 110, ellipsis: true },
   { title: '有效含量(%)', key: 'content', width: 120, align: 'right' },
+  { title: '生产日期', key: 'productionDate', dataIndex: 'productionDate', width: 130 },
+  { title: '失效日期', key: 'expiryDate', dataIndex: 'expiryDate', width: 130 },
   { title: '入库成本价', key: 'unitPrice', width: 120, align: 'right' },
   { title: '总价', key: 'totalPrice', width: 96, align: 'right' },
   { title: '当前库存数', key: 'stockQty', width: 120, align: 'right' },

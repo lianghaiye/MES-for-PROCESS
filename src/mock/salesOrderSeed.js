@@ -88,44 +88,13 @@ export function buildMockSalesOrders(products) {
           uploadedAt: '2026-05-12 10:00',
         },
       ],
-      deliveryApplications: [
-        {
-          id: 'da-seed-1',
-          deliveryCode: 'SH20260513001',
-          createdAt: '2026-05-13 14:30',
-          deliveryDate: '2026-05-20',
-          shipmentMethod: '物流',
-          logisticsNo: 'YT886600112233',
-          deliveryAddress: '济南市历下区工业南路 100 号',
-          outboundWarehouse: '成品仓',
-          driverName: '王师傅',
-          driverPhone: '13600005555',
-          plateNo: '鲁A88888',
-          status: '已提交',
-          remark: '首批整机发运',
-          totalShipQty: 3,
-          lineItems: [
-            {
-              id: 'line-seed-1a',
-              salesLineId: 'line-seed-1a',
-              productName: '清水离心泵 ISG50-160',
-              productCode: 'CP2610001',
-              unit: '台',
-              shipQty: 3,
-              orderQty: 3,
-              deliveryMode: '整件',
-            },
-          ],
-          scatterShipments: [],
-        },
-      ],
+      deliveryApplications: [],
       lineItems: [
         (() => {
           const isgProduct = findEcnDemoProduct('ISG50-160') || p(0)
           return buildEcnBoundLine(isgProduct, {
             id: 'line-seed-1a',
             salesQty: 3,
-            deliveryMode: '整件',
             techParams: 'Q=50m³/h H=32m，介质：清水',
             matchingRequirements: '含联轴器护罩及地脚螺栓',
             supplementDesc: '首批试制，需附出厂检验报告（绑定 ECN 升版前 BOM）',
@@ -135,13 +104,12 @@ export function buildMockSalesOrders(products) {
         lineFromProduct(p(1), {
           id: 'line-seed-1b',
           salesQty: 2,
-          deliveryMode: '散件',
           techParams: '介质：盐酸 30%，温度 65℃，需耐腐蚀材质',
-          matchingRequirements: '散件交付，含密封组件及安装说明书',
-          supplementDesc: '316L 材质，客户现场自行组装',
+          matchingRequirements: '含密封组件及安装说明书',
+          supplementDesc: '316L 材质',
           attachment: '明细附件-化工泵工况说明.pdf',
         }),
-        lineFromProduct(p(2), { id: 'line-seed-1c', salesQty: 1, deliveryMode: '整件' }),
+        lineFromProduct(p(2), { id: 'line-seed-1c', salesQty: 1 }),
       ],
     }),
     createSalesOrder({

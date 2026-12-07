@@ -6,6 +6,9 @@
 - **在线预览**：[https://lianghaiye.github.io/MES-for-PROCESS/](https://lianghaiye.github.io/MES-for-PROCESS/)
 - **代码仓库**：[https://github.com/lianghaiye/MES-for-PROCESS](https://github.com/lianghaiye/MES-for-PROCESS)
 - **配套小程序**：[MES-FOR-PROCESS-MOBILE](https://github.com/lianghaiye/MES-FOR-PROCESS-MOBILE)（批次执行 / 交班能耗；H5 预览见该仓库 README）
+- **需求文档索引**：[docs/README.md](./docs/README.md)（1.0 基线：`docs/yunxiao/流程型MES-连续线一期需求.md`）
+
+> 离散时代的 Agent 知识库与实施手册已迁至 `docs/_archive/`，**不能**当作本仓 1.0 范围。
 
 ## 技术栈
 

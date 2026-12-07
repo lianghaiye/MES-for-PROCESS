@@ -8,7 +8,21 @@ export const materialRequisitionExportFields = [
   { key: 'workOrderText', title: '批次指令', getValue: (row) => cell(row, 'workOrderText') },
   { key: 'productText', title: '产品/摘要', getValue: (row) => cell(row, 'productText') },
   { key: 'workshop', title: '申请车间', getValue: (row) => cell(row, 'workshop') },
-  { key: 'receiveWarehouse', title: '领入仓库', getValue: (row) => cell(row, 'receiveWarehouse') },
+  {
+    key: 'receiveWarehouse',
+    title: '领入位置',
+    getValue: (row) => {
+      const kind =
+        row.receivePlaceKind === 'tank'
+          ? '储罐'
+          : row.receivePlaceKind === 'warehouse'
+            ? '仓库'
+            : ''
+      const name = cell(row, 'receiveWarehouse')
+      if (!name || name === '—') return '—'
+      return kind ? `${kind} · ${name}` : name
+    },
+  },
   { key: 'outboundDocNo', title: '出库单号', getValue: (row) => cell(row, 'outboundDocNo') },
   { key: 'outboundStatus', title: '出库状态', getValue: (row) => cell(row, 'outboundStatus') },
   { key: 'applicant', title: '申请人', getValue: (row) => cell(row, 'applicant') },

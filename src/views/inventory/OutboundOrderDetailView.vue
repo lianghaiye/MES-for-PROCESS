@@ -938,7 +938,7 @@ const relatedInboundColumns = [
   { title: '状态', key: 'status', width: 90 },
   { title: '入库单号', key: 'docNo', width: 160 },
   { title: '入库类型', dataIndex: 'inboundType', width: 110 },
-  { title: '入库仓库', dataIndex: 'warehouse', width: 110 },
+  { title: '入库位置', dataIndex: 'warehouse', width: 110 },
   { title: '入库时间', key: 'inboundAt', width: 160 },
 ]
 

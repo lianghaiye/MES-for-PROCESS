@@ -22,7 +22,8 @@
         </a-radio-group>
         <div class="mode-hint">
           <template v-if="mode === 'batch'">
-            选择批次指令后按计划投料带出物料，数量可改。不指定原料批次，仓库出库时确定实际批次。
+            先从待下发 /
+            执行中的批次指令列表多选，再按计划投料带出物料（与小程序工单领料一致）。不指定原料批次，仓库出库时确定实际批次。
           </template>
           <template v-else>
             不关联批次指令，手工添加物料和数量。不指定原料批次，仓库出库时确定实际批次。
@@ -31,28 +32,32 @@
       </div>
 
       <div v-if="mode === 'batch'" class="section-card">
-        <div class="section-title">选择批次指令</div>
+        <div class="section-head">
+          <div class="section-title">已选批次指令（{{ selectedBatches.length }}）</div>
+          <a-button type="primary" size="small" @click="batchPickerOpen = true">
+            {{ selectedBatches.length ? '重选 / 追加' : '选择批次指令' }}
+          </a-button>
+        </div>
+        <p class="mode-hint">列表仅含待下发、执行中的指令；可多选后合并领料。</p>
         <a-table
           :columns="batchRowColumns"
-          :data-source="batchRows"
-          row-key="key"
+          :data-source="selectedBatchTableRows"
+          row-key="batchId"
           size="small"
           bordered
           :pagination="false"
           class="batch-pick-table"
+          :locale="{ emptyText: '请先选择批次指令' }"
         >
-          <template #bodyCell="{ column, record, index }">
-            <template v-if="column.key === 'batch'">
-              <BatchInstructionSearchSelect
-                :value="record.batchId"
-                :orders="openBatchOrders"
-                :exclude-ids="excludeBatchIds(record.batchId)"
-                @change="(id) => onBatchRowChange(index, id)"
-              />
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'batch'">{{ record.batchNo || '—' }}</template>
+            <template v-else-if="column.key === 'status'">
+              <a-tag :color="batchStatusColor(record.status)">{{
+                batchStatusText(record.status)
+              }}</a-tag>
             </template>
             <template v-else-if="column.key === 'product'">
-              <span v-if="batchOf(record.batchId)">{{ batchProductText(record.batchId) }}</span>
-              <span v-else class="cell-placeholder">选择批次指令后自动带出</span>
+              {{ batchProductText(record.batchId) }}
             </template>
             <template v-else-if="column.key === 'qty'">
               {{ batchQtyText(record.batchId) }}
@@ -62,20 +67,13 @@
                 type="link"
                 size="small"
                 danger
-                :disabled="batchRows.length <= 1"
-                @click="removeBatchRow(index)"
+                @click="removeSelectedBatch(record.batchId)"
               >
                 删除
               </a-button>
             </template>
           </template>
         </a-table>
-        <a-button type="dashed" block class="add-batch-btn" @click="addBatchRow">
-          + 添加批次指令
-        </a-button>
-        <div v-if="selectedBatches.length" class="selected-tip">
-          已选 {{ selectedBatches.length }} 张批次指令
-        </div>
       </div>
 
       <div class="section-card">
@@ -96,14 +94,26 @@
               </a-form-item>
             </a-col>
             <a-col :span="8">
-              <a-form-item label="领入仓库">
+              <a-form-item label="领入类型">
+                <a-select
+                  v-model:value="form.receivePlaceKind"
+                  :options="locationTypeOpts"
+                  size="small"
+                  @change="onReceivePlaceKindChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="领入位置">
                 <a-select
                   v-model:value="form.receiveWarehouse"
-                  :options="receiveWarehouseOpts"
+                  :options="receiveLocationOpts"
                   show-search
                   allow-clear
                   size="small"
-                  placeholder="线边仓（可选）"
+                  :placeholder="
+                    form.receivePlaceKind === 'tank' ? '请选择储罐（可选）' : '请选择仓库（可选）'
+                  "
                 />
               </a-form-item>
             </a-col>
@@ -130,7 +140,7 @@
           size="small"
           bordered
           :pagination="false"
-          :scroll="{ x: 1480 }"
+          :scroll="{ x: 1680 }"
           :locale="{ emptyText: mode === 'batch' ? '请选择批次指令，或添加物料' : '请添加物料' }"
         >
           <template #bodyCell="{ column, record, index }">
@@ -153,13 +163,23 @@
                 <span class="qty-unit">{{ record.unit || '' }}</span>
               </div>
             </template>
+            <template v-else-if="column.key === 'placeKind'">
+              <a-select
+                v-model:value="record.placeKind"
+                :options="locationTypeOpts"
+                size="small"
+                style="width: 100%"
+                @change="() => onLinePlaceKindChange(record)"
+              />
+            </template>
             <template v-else-if="column.key === 'shipWarehouse'">
               <a-select
                 v-model:value="record.shipWarehouse"
-                :options="pickWarehouseOpts"
+                :options="shipLocationOpts(record.placeKind)"
                 size="small"
                 show-search
                 style="width: 100%"
+                :placeholder="record.placeKind === 'tank' ? '请选择储罐' : '请选择仓库'"
               />
             </template>
             <template v-else-if="column.key === 'warehouseStockQty'">
@@ -183,6 +203,15 @@
       :initial-selected-ids="selectedItemIds"
       @selected="onMaterialsPicked"
     />
+
+    <BatchInstructionSelectModal
+      v-model:open="batchPickerOpen"
+      multiple
+      unfinished-only
+      :orders="openBatchOrders"
+      :selected-ids="selectedBatchIds"
+      @confirm="onBatchesPicked"
+    />
   </div>
 </template>
 
@@ -196,30 +225,38 @@ import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { getWorkCenterSelectOptions } from '@/utils/productionPlanMaterial'
 import { warehouseState } from '@/store/warehouseStore'
-import { getBatchOrder, listBatchOrders } from '@/store/batchInstructionStore'
+import { getBatchOrder, listBatchOrders, ORDER_STATUS_LABEL } from '@/store/batchInstructionStore'
 import { itemMasterCard, itemUnit } from '@/store/processFormulaStore'
 import { MATERIAL_REQ_MODES, submitMaterialRequisition } from '@/store/mobileMaterialReqStore'
 import { formatNumber } from '@/utils/numberFormat'
 import { getWarehouseStockQty } from '@/utils/outboundLineHelpers'
+import {
+  getInboundLocationSelectOptions,
+  inboundLocationTypeOptions,
+  INBOUND_LOCATION_TYPE,
+  resolveInboundLocationType,
+} from '@/utils/inboundBatchDisplay'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
-import BatchInstructionSearchSelect from '@/views/production/components/BatchInstructionSearchSelect.vue'
+import BatchInstructionSelectModal from '@/views/production/components/BatchInstructionSelectModal.vue'
 
 const route = useRoute()
 const router = useRouter()
 
 const lines = ref([])
 const pickerOpen = ref(false)
+const batchPickerOpen = ref(false)
 const submitting = ref(false)
 const mode = ref('quick')
-const batchRows = ref([{ key: 'batch-row-1', batchId: '' }])
-let batchRowSeq = 1
+const selectedBatchIds = ref([])
 
 const form = reactive({
   workshop: '反应车间',
+  receivePlaceKind: INBOUND_LOCATION_TYPE.WAREHOUSE,
   receiveWarehouse: '',
   remark: '',
 })
 
+const locationTypeOpts = inboundLocationTypeOptions
 const workshopOpts = computed(() => getWorkCenterSelectOptions())
 
 const openBatchOrders = computed(() =>
@@ -227,39 +264,59 @@ const openBatchOrders = computed(() =>
     (row) =>
       row.status === 'pending_release' ||
       row.status === 'running' ||
-      batchRows.value.some((item) => item.batchId === row.id),
+      selectedBatchIds.value.includes(row.id),
   ),
 )
 
 const selectedBatches = computed(() =>
-  batchRows.value.map((row) => getBatchOrder(row.batchId)).filter(Boolean),
+  selectedBatchIds.value.map((id) => getBatchOrder(id)).filter(Boolean),
 )
 
-function excludeBatchIds(currentId) {
-  return batchRows.value.map((row) => row.batchId).filter((id) => id && id !== currentId)
+const selectedBatchTableRows = computed(() =>
+  selectedBatches.value.map((order) => ({
+    batchId: order.id,
+    batchNo: order.batchNo,
+    status: order.status,
+  })),
+)
+
+const receiveLocationOpts = computed(() => {
+  void warehouseState.warehouses
+  return getInboundLocationSelectOptions(form.receivePlaceKind || INBOUND_LOCATION_TYPE.WAREHOUSE)
+})
+
+function shipLocationOpts(placeKind) {
+  void warehouseState.warehouses
+  return getInboundLocationSelectOptions(placeKind || INBOUND_LOCATION_TYPE.WAREHOUSE)
 }
 
-const receiveWarehouseOpts = computed(() =>
-  warehouseState.warehouses
-    .filter((w) => w.enabled !== false && w.categoryName === '线边仓')
-    .map((w) => ({
-      label: `${w.name}${w.workCenter ? `（${w.workCenter}）` : ''}`,
-      value: w.name,
-    })),
-)
-
-const pickWarehouseOpts = computed(() =>
-  warehouseState.warehouses
-    .filter((w) => w.enabled !== false)
-    .map((w) => ({ label: w.name, value: w.name })),
-)
+function defaultShipPlace(kind = INBOUND_LOCATION_TYPE.WAREHOUSE) {
+  const opts = shipLocationOpts(kind)
+  const preferred =
+    kind === INBOUND_LOCATION_TYPE.WAREHOUSE
+      ? opts.find((o) => o.value === '原料仓') || opts[0]
+      : opts[0]
+  return preferred?.value || ''
+}
 
 const batchRowColumns = [
-  { title: '批次指令', key: 'batch', width: 320 },
+  { title: '批次指令', key: 'batch', width: 180 },
+  { title: '状态', key: 'status', width: 90 },
   { title: '产品', key: 'product' },
   { title: '批量', key: 'qty', width: 140 },
   { title: '操作', key: 'action', width: 70 },
 ]
+
+function batchStatusText(status) {
+  return ORDER_STATUS_LABEL[status] || '—'
+}
+
+function batchStatusColor(status) {
+  if (status === 'running') return 'processing'
+  if (status === 'pending_release') return 'warning'
+  if (status === 'done') return 'success'
+  return 'default'
+}
 
 const lineColumns = [
   { title: '序号', key: 'seq', width: 64, align: 'center', fixed: 'left' },
@@ -268,8 +325,9 @@ const lineColumns = [
   { title: '规格型号', key: 'specModel', width: 120, ellipsis: true },
   { title: '建议数量', key: 'suggestedQty', width: 130, align: 'right' },
   { title: '申请数量', key: 'shipQty', width: 180 },
-  { title: '领料仓库', key: 'shipWarehouse', width: 150 },
-  { title: '当前仓库数量', key: 'warehouseStockQty', width: 140, align: 'right' },
+  { title: '位置类型', key: 'placeKind', width: 110 },
+  { title: '领出位置', key: 'shipWarehouse', width: 160 },
+  { title: '当前位置数量', key: 'warehouseStockQty', width: 140, align: 'right' },
   { title: '来源', key: 'source', width: 160, ellipsis: true },
   { title: '操作', key: 'action', width: 70, fixed: 'right' },
 ]
@@ -301,15 +359,33 @@ function sourceText(record) {
 }
 
 function syncReceiveWarehouse() {
-  const matched = receiveWarehouseOpts.value.find((o) => {
-    const wh = warehouseState.warehouses.find((w) => w.name === o.value)
-    return wh?.workCenter === form.workshop
-  })
-  form.receiveWarehouse = matched?.value || receiveWarehouseOpts.value[0]?.value || ''
+  const opts = receiveLocationOpts.value
+  if (form.receivePlaceKind === INBOUND_LOCATION_TYPE.WAREHOUSE) {
+    const matched = opts.find((o) => {
+      const wh = warehouseState.warehouses.find((w) => w.name === o.value)
+      return wh?.workCenter === form.workshop || wh?.categoryName === '线边仓'
+    })
+    form.receiveWarehouse = matched?.value || opts[0]?.value || ''
+    return
+  }
+  const currentOk = opts.some((o) => o.value === form.receiveWarehouse)
+  if (!currentOk) form.receiveWarehouse = opts[0]?.value || ''
+}
+
+function onReceivePlaceKindChange() {
+  form.receiveWarehouse = ''
+  syncReceiveWarehouse()
+}
+
+function onLinePlaceKindChange(record) {
+  const opts = shipLocationOpts(record.placeKind)
+  if (!opts.some((o) => o.value === record.shipWarehouse)) {
+    record.shipWarehouse = defaultShipPlace(record.placeKind)
+  }
 }
 
 function onWorkshopChange() {
-  syncReceiveWarehouse()
+  if (form.receivePlaceKind === INBOUND_LOCATION_TYPE.WAREHOUSE) syncReceiveWarehouse()
 }
 
 function batchOf(id) {
@@ -365,7 +441,8 @@ function rebuildBatchLines() {
       suggestedQty: qty,
       shipQty: qty,
       planQty: qty,
-      shipWarehouse: '原料仓',
+      placeKind: INBOUND_LOCATION_TYPE.WAREHOUSE,
+      shipWarehouse: defaultShipPlace(INBOUND_LOCATION_TYPE.WAREHOUSE),
       sourceBatchNos: feed.batchNos,
       lineSource: '批次指令',
     })
@@ -373,40 +450,32 @@ function rebuildBatchLines() {
   lines.value = [...fromBatch, ...manual.filter((line) => !merged.has(line.itemId))]
 }
 
-function onBatchRowChange(index, id) {
-  const nextId = id || ''
-  if (nextId && batchRows.value.some((row, i) => i !== index && row.batchId === nextId)) {
-    message.warning('该批次指令已选择')
-    batchRows.value[index].batchId = ''
-    rebuildBatchLines()
-    return
-  }
-  batchRows.value[index].batchId = nextId
-  const order = nextId ? getBatchOrder(nextId) : null
-  if (order && !(order.theoreticalFeeds || []).length) {
-    message.warning('该批次指令没有计划投料')
-  }
+function onBatchesPicked(rows) {
+  const list = Array.isArray(rows) ? rows : rows ? [rows] : []
+  const nextIds = []
+  list.forEach((row) => {
+    if (!row?.id) return
+    if (!(row.theoreticalFeeds || []).length) {
+      message.warning(`「${row.batchNo || row.id}」没有计划投料，已跳过`)
+      return
+    }
+    if (!nextIds.includes(row.id)) nextIds.push(row.id)
+  })
+  selectedBatchIds.value = nextIds
   rebuildBatchLines()
 }
 
-function addBatchRow() {
-  batchRowSeq += 1
-  batchRows.value.push({ key: `batch-row-${batchRowSeq}`, batchId: '' })
-}
-
-function removeBatchRow(index) {
-  if (batchRows.value.length <= 1) return
-  batchRows.value.splice(index, 1)
+function removeSelectedBatch(id) {
+  selectedBatchIds.value = selectedBatchIds.value.filter((item) => item !== id)
   rebuildBatchLines()
 }
 
 function selectBatchFromRoute(id) {
   if (!id) return
   mode.value = 'batch'
-  const row = batchRows.value.find((item) => !item.batchId) || batchRows.value[0]
-  if (!row) return
-  if (batchRows.value.some((item) => item.batchId === id)) return
-  row.batchId = id
+  if (!selectedBatchIds.value.includes(id)) {
+    selectedBatchIds.value = [...selectedBatchIds.value, id]
+  }
   rebuildBatchLines()
 }
 
@@ -427,7 +496,9 @@ function onMaterialsPicked(items) {
       suggestedQty: null,
       shipQty: null,
       planQty: null,
-      shipWarehouse: item.defaultWarehouse || '原料仓',
+      placeKind:
+        resolveInboundLocationType(item.defaultWarehouse) || INBOUND_LOCATION_TYPE.WAREHOUSE,
+      shipWarehouse: item.defaultWarehouse || defaultShipPlace(INBOUND_LOCATION_TYPE.WAREHOUSE),
       lineSource: '手工添加',
     })
     added += 1
@@ -458,6 +529,7 @@ watch(mode, (value) => {
     return
   }
   rebuildBatchLines()
+  if (!selectedBatchIds.value.length) batchPickerOpen.value = true
 })
 
 function onSubmit() {
@@ -480,6 +552,10 @@ function onSubmit() {
       message.warning(`「${line.itemName || line.itemCode}」领料数量须大于 0`)
       return
     }
+    if (!line.shipWarehouse) {
+      message.warning(`「${line.itemName || line.itemCode}」请选择领出位置`)
+      return
+    }
   }
 
   submitting.value = true
@@ -488,10 +564,12 @@ function onSubmit() {
   const result = submitMaterialRequisition({
     mode: mode.value === 'batch' ? MATERIAL_REQ_MODES.BATCH_ORDER : MATERIAL_REQ_MODES.QUICK,
     workshop: form.workshop,
+    receivePlaceKind: form.receivePlaceKind,
     receiveWarehouse: form.receiveWarehouse,
     remark: form.remark,
     lines: lines.value.map((line) => ({
       ...line,
+      placeKind: line.placeKind || resolveInboundLocationType(line.shipWarehouse),
       warehouseStockQty: warehouseQty(line),
     })),
     workOrderId: first?.id || '',

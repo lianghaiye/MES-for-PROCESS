@@ -23,11 +23,12 @@ export const SPU_BOM_SOURCE_LABELS = {
   none: '未配置',
 }
 
-/** 历史 mixed → inherit */
+/** 流程型默认每 SKU 独立配方；历史 inherit/mixed 读写时仍可识别，新保存统一独立 */
 export function normalizeBomStrategy(strategy) {
-  if (strategy === 'mixed') return SPU_BOM_STRATEGY.INHERIT
-  if (strategy === SPU_BOM_STRATEGY.INDEPENDENT) return SPU_BOM_STRATEGY.INDEPENDENT
-  return SPU_BOM_STRATEGY.INHERIT
+  if (strategy === SPU_BOM_STRATEGY.INHERIT || strategy === 'mixed') {
+    return SPU_BOM_STRATEGY.INHERIT
+  }
+  return SPU_BOM_STRATEGY.INDEPENDENT
 }
 
 /** 变体轴数据来源 */
@@ -50,7 +51,10 @@ export const DEFAULT_VARIANT_AXES = [
   },
 ]
 
-/** 产品族默认 SKU 编码规则：族编码-规格编码（可再拼自定义轴编码） */
+/**
+ * 历史本地模板（无启用「产品SKU编码」规则时回退）。
+ * 正式生成已全接系统编码规则 business=product_sku。
+ */
 export const PRODUCT_SKU_CODE_PATTERN = '{SPU_CODE}-{SPEC}'
 
 /** 合并系统固定轴：保证规格型号始终存在且 locked；历史「材质」轴降为可删自定义轴 */

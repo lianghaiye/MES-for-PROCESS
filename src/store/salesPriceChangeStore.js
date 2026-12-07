@@ -130,17 +130,34 @@ export function getPendingPriceChange(salesOrderId) {
 }
 
 /**
- * 订单变更状态（列表用）：
- * 未发起 → `-`；待审核 → `变更审核中`；最近一次已审结 → `已通过` / `已拒绝`
+ * 订单变更状态（变更单相关页用）：
+ * 未发起 → `-`；待审核 → `变更中`；最近一次已审结 → `已通过` / `变更已拒绝`
  */
 export function resolveSalesOrderChangeStatus(salesOrderId) {
   if (!salesOrderId) return '-'
-  if (getPendingPriceChange(salesOrderId)) return '变更审核中'
+  if (getPendingPriceChange(salesOrderId)) return '变更中'
   const latest = listPriceChangesByOrderId(salesOrderId)[0]
   if (!latest) return '-'
   if (latest.status === PRICE_CHANGE_STATUS.APPROVED) return '已通过'
-  if (latest.status === PRICE_CHANGE_STATUS.REJECTED) return '已拒绝'
+  if (latest.status === PRICE_CHANGE_STATUS.REJECTED) return '变更已拒绝'
   return '-'
+}
+
+/**
+ * 单据状态展示（列表/详情）：变更中 / 变更已拒绝 叠加在进度状态上；
+ * 变更通过后恢复为「进行中」或「已完成」等原进度状态。
+ * @param {object|string} orderOrId 销售订单或订单 id
+ */
+export function resolveSalesOrderDisplayStatus(orderOrId) {
+  const order =
+    orderOrId && typeof orderOrId === 'object' ? orderOrId : getSalesOrderById(orderOrId) || null
+  const base = normalizeSalesOrderProgressStatus(order?.progressStatus)
+  const salesOrderId = order?.id || (typeof orderOrId === 'string' ? orderOrId : '')
+  if (!salesOrderId) return base
+  if (getPendingPriceChange(salesOrderId)) return '变更中'
+  const latest = listPriceChangesByOrderId(salesOrderId)[0]
+  if (latest?.status === PRICE_CHANGE_STATUS.REJECTED) return '变更已拒绝'
+  return base
 }
 
 export function getPendingPriceChangeDeliveryBlock(salesOrderId) {

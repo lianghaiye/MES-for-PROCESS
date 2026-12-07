@@ -1,5 +1,6 @@
 /** 出库明细列定义（新增/编辑表单与详情页共用） */
 import { formatContentPctText } from '@/utils/batchContent'
+import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 
 /** 仅销售出库展示的明细列 */
 export const OUTBOUND_SALES_ONLY_LINE_KEYS = ['packagingForm', 'deliveryRemark']
@@ -50,15 +51,19 @@ export const outboundDetailLineColumns = outboundFormLineColumns.filter(
 /** 按出库类型过滤明细列（非销售出库隐藏包装形式、发货备注） */
 export function filterOutboundLineColumns(columns, outboundType) {
   const list = Array.isArray(columns) ? columns : []
-  if (outboundType === '销售出库') {
-    return list.filter((c) => !OUTBOUND_NON_SALES_LINE_KEYS.includes(c.key))
-  }
-  return list.filter((c) => !OUTBOUND_SALES_ONLY_LINE_KEYS.includes(c.key))
+  const filtered =
+    outboundType === '销售出库'
+      ? list.filter((c) => !OUTBOUND_NON_SALES_LINE_KEYS.includes(c.key))
+      : list.filter((c) => !OUTBOUND_SALES_ONLY_LINE_KEYS.includes(c.key))
+  return withContentBasisTitles(filtered)
 }
 
 /** 拣选批次列提示 */
-export const OUTBOUND_BATCH_PICK_TIP_MANUAL =
-  '自主选批：先填写出库数量，再多选批次（或点「搜索更多」）。系统按所选批次「余量小优先」跨批扣减；出库数量大于所选批次合计时拦截。允许跨批次扣减；有效含量跟所选批次走。'
+export function outboundBatchPickTipManual() {
+  return `自主选批：先填写出库数量，再多选批次（或点「搜索更多」）。系统按所选批次「余量小优先」跨批扣减；出库数量大于所选批次合计时拦截。允许跨批次扣减；${contentBasisLabel()}跟所选批次走。`
+}
+
+export const OUTBOUND_BATCH_PICK_TIP_MANUAL = outboundBatchPickTipManual()
 
 export const OUTBOUND_BATCH_PICK_TIP_AUTO =
   '默认 FEFO（近效先出）：失效日期近的先扣，同效期再按批次号先进先出；需下料结算物料叠加余料优先/最短够用。功能参数为「两者皆可」时可点「自主拣选」改实发批；含量跟过账批次走。'
@@ -88,7 +93,7 @@ export function formatBatchAttrsText(attrs) {
   Object.entries(attrs).forEach(([key, val]) => {
     if (val == null || val === '') return
     if (BATCH_ATTR_SKIP.has(key)) return
-    const label = BATCH_ATTR_LABELS[key] || key
+    const label = key === 'content' ? contentBasisLabel() : BATCH_ATTR_LABELS[key] || key
     if (key === 'content') {
       const text = formatContentPctText(val)
       if (text !== '—') parts.push(`${label}:${text}`)

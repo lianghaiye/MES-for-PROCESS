@@ -60,7 +60,17 @@ const fields = computed(() => {
       format: () => (r.salesOrderNo && r.salesOrderNo !== 'MULTI' ? display(r.salesOrderNo) : '—'),
     },
     { key: 'workshop', label: '申请车间' },
-    { key: 'receiveWarehouse', label: '领入仓库' },
+    {
+      key: 'receiveWarehouse',
+      label: '领入位置',
+      format: () => {
+        const kind =
+          r.receivePlaceKind === 'tank' ? '储罐' : r.receivePlaceKind === 'warehouse' ? '仓库' : ''
+        const name = display(r.receiveWarehouse)
+        if (name === '—') return '—'
+        return kind ? `${kind} · ${name}` : name
+      },
+    },
     ...(r.auditStatus === MATERIAL_REQ_AUDIT.REJECTED && r.rejectReason
       ? [{ key: 'rejectReason', label: '驳回原因', fullRow: true }]
       : []),

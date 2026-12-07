@@ -8,11 +8,16 @@ import {
   nextQcLibraryFieldCode,
   templateFieldToLibraryPayload,
 } from '@/mock/qcFieldLibrary'
-import { isQcSystemFixedField } from '@/utils/qcConclusionField'
+import {
+  isQcInspectMethodField,
+  isQcInspectQtyField,
+  isQcInspectRemarkField,
+  isQcSystemFixedField,
+} from '@/utils/qcConclusionField'
 import { qcTemplateState } from '@/store/qcTemplateStore'
 
 const LIBRARY_SEED_KEY = 'i_doms_qc_field_library_seed_v'
-const LIBRARY_SEED_VERSION = '12'
+const LIBRARY_SEED_VERSION = '13'
 
 function nowText() {
   return dayjs().format('YYYY-MM-DD HH:mm:ss')
@@ -34,7 +39,13 @@ export const qcFieldLibraryState = reactive({
   fields: initLibraryFields(),
 })
 
-const SYSTEM_LIBRARY_CODES = new Set(['QC_INSPECT_METHOD', 'QC_INSPECT_QTY', 'QC_INSPECT_REMARK'])
+const SYSTEM_LIBRARY_CODES = new Set([
+  'QC_INSPECT_METHOD',
+  'QC_ASSAY_METHOD',
+  'QC_INSPECT_QTY',
+  'QC_SAMPLE_QTY',
+  'QC_INSPECT_REMARK',
+])
 
 /** 热更新/旧内存下补齐系统默认项与复合演示项 */
 export function ensureQcLibraryDemoSeed() {
@@ -222,28 +233,20 @@ export function addQcLibraryField(payload = {}, operator = 'admin1') {
     return { ok: false, message: '请选择字段类型' }
   }
   const now = nowText()
-  const asContentBasis = Boolean(payload.asContentBasis)
   const row = createQcLibraryField({
     ...payload,
     id: `qcf-${Date.now()}`,
     code,
     status: payload.status || '启用',
-    writeBackToBatch: asContentBasis || Boolean(payload.writeBackToBatch),
-    asContentBasis,
+    writeBackToBatch: Boolean(payload.writeBackToBatch),
+    asContentBasis: false,
     creator: operator,
     createdAt: now,
     updater: operator,
     updatedAt: now,
   })
-  if (asContentBasis) clearOtherContentBasis(row.id)
   qcFieldLibraryState.fields.unshift(row)
   return { ok: true, field: row }
-}
-
-function clearOtherContentBasis(keepId) {
-  qcFieldLibraryState.fields.forEach((field) => {
-    if (field.id !== keepId && field.asContentBasis) field.asContentBasis = false
-  })
 }
 
 export function updateQcLibraryField(id, payload = {}, operator = 'admin1') {
@@ -311,19 +314,11 @@ export function updateQcLibraryField(id, payload = {}, operator = 'admin1') {
     writeBackToBatch:
       payload.writeBackToBatch != null
         ? Boolean(payload.writeBackToBatch)
-        : Boolean(row.writeBackToBatch),
-    asContentBasis:
-      payload.asContentBasis != null
-        ? Boolean(payload.asContentBasis)
-        : Boolean(row.asContentBasis),
+        : Boolean(row.writeBackToBatch || row.asContentBasis),
+    asContentBasis: false,
     updater: operator,
     updatedAt: nowText(),
   })
-  if (row.asContentBasis) {
-    row.writeBackToBatch = true
-    clearOtherContentBasis(row.id)
-  }
-  if (!row.writeBackToBatch) row.asContentBasis = false
   return { ok: true, field: row }
 }
 
@@ -366,6 +361,16 @@ export function syncTemplateFieldToLibrary(field = {}, operator = 'admin1') {
 /**
  * 将库中多项加入模板字段列表（默认布局后插在结论前，去重编码）。
  */
+function templateSystemSlotKey(field) {
+  if (isQcInspectMethodField(field)) return 'method'
+  if (isQcInspectQtyField(field)) return 'qty'
+  if (isQcInspectRemarkField(field)) return 'remark'
+  const code = String(field?.code || '')
+    .trim()
+    .toUpperCase()
+  return code || ''
+}
+
 export function pickLibraryFieldsForTemplate(libraryIds = [], currentFields = []) {
   const ids = Array.isArray(libraryIds) ? libraryIds : []
   const existingCodes = new Set(
@@ -376,6 +381,9 @@ export function pickLibraryFieldsForTemplate(libraryIds = [], currentFields = []
           .toUpperCase(),
       )
       .filter(Boolean),
+  )
+  const existingSlots = new Set(
+    (currentFields || []).map((f) => templateSystemSlotKey(f)).filter(Boolean),
   )
   const added = []
   const skipped = []
@@ -396,11 +404,26 @@ export function pickLibraryFieldsForTemplate(libraryIds = [], currentFields = []
       skipped.push({ id, code: lib.code, reason: '质检结果已改为模板整单规则配置' })
       return
     }
+    const slot = templateSystemSlotKey(lib)
+    if (slot && existingSlots.has(slot)) {
+      skipped.push({
+        id,
+        code: lib.code,
+        reason:
+          slot === 'method'
+            ? '模板中已有质检方式/化验方式'
+            : slot === 'qty'
+              ? '模板中已有质检数量/取样量'
+              : '模板中已存在同类系统项',
+      })
+      return
+    }
     if (existingCodes.has(code)) {
       skipped.push({ id, code: lib.code, reason: '模板中已存在' })
       return
     }
     existingCodes.add(code)
+    if (slot) existingSlots.add(slot)
     added.push(libraryFieldToTemplateField(lib))
   })
   return { ok: true, added, skipped }

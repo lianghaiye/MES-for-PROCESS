@@ -2,8 +2,8 @@ import { reactive } from 'vue'
 import dayjs from 'dayjs'
 import {
   PRODUCT_SKU_CODE_PATTERN,
+  SPU_BOM_STRATEGY,
   ensureLockedVariantAxes,
-  normalizeBomStrategy,
 } from '@/constants/spu'
 
 const STORAGE_KEY = 'i_doms_spus_v1'
@@ -44,8 +44,8 @@ function normalizeSpu(record = {}) {
     variantAxes,
     skuCodePattern: PRODUCT_SKU_CODE_PATTERN,
     enabledCombinations: record.enabledCombinations || [],
-    bomStrategy: normalizeBomStrategy(record.bomStrategy),
-    baseBomId: record.baseBomId || '',
+    bomStrategy: SPU_BOM_STRATEGY.INDEPENDENT,
+    baseBomId: '',
     mixedBomRules: null,
     sharedFields: record.sharedFields || {},
     createdAt: record.createdAt || dayjs().format('YYYY-MM-DD'),

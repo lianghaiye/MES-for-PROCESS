@@ -56,6 +56,10 @@
           <PlusOutlined />
           新增检验项
         </a-button>
+        <a-button size="small" @click="basisSettingOpen = true">取值检验项设置</a-button>
+        <span v-if="basisSourceLabel" class="basis-source-hint">
+          当前：{{ basisSourceLabel }}
+        </span>
       </a-space>
       <a-space :size="4" class="toolbar-icons">
         <a-tooltip title="刷新">
@@ -80,10 +84,12 @@
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">{{ rowIndex(index) }}</template>
           <template v-else-if="column.key === 'status'">
-            <a-tag :color="record.status === '启用' ? 'success' : 'default'">
-              {{ record.status || '—' }}
-            </a-tag>
-            <a-tag v-if="record.isSystem" color="blue" style="margin-left: 4px">系统</a-tag>
+            <span class="status-tags">
+              <a-tag :color="record.status === '启用' ? 'success' : 'default'">
+                {{ record.status || '—' }}
+              </a-tag>
+              <a-tag v-if="record.isSystem" color="blue">系统</a-tag>
+            </span>
           </template>
           <template v-else-if="column.dataIndex === 'code'">
             <a class="code-link" @click.prevent="openDetail(record)">{{ record.code || '—' }}</a>
@@ -108,8 +114,8 @@
             {{ buildStandardText(record) || '—' }}
           </template>
           <template v-else-if="column.key === 'writeBack'">
-            <template v-if="record.asContentBasis">含量依据</template>
-            <template v-else-if="record.writeBackToBatch">回写</template>
+            <a-tag v-if="isBasisSourceField(record)" color="processing">取值检验项</a-tag>
+            <template v-else-if="record.writeBackToBatch || record.asContentBasis">回写</template>
             <template v-else>—</template>
           </template>
           <template v-else-if="column.key === 'createdAt'">
@@ -153,6 +159,7 @@
     </div>
 
     <QcFieldLibraryDetailDrawer v-model:open="detailOpen" :record="detailRecord" />
+    <BasisSourceFieldSettingModal v-model:open="basisSettingOpen" />
   </div>
 </template>
 
@@ -178,12 +185,14 @@ import {
   qcFieldLibraryState,
   toggleQcLibraryFieldStatus,
 } from '@/store/qcFieldLibraryStore'
+import { businessRuleState, getBasisSourceFieldCode } from '@/store/businessRuleStore'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
 import { buildStandardText } from '@/utils/qcFieldStandard'
 import { findCreatePageByListPath } from '@/config/createPages'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { useTabs } from '@/composables/useTabs'
 import QcFieldLibraryDetailDrawer from './components/QcFieldLibraryDetailDrawer.vue'
+import BasisSourceFieldSettingModal from './components/BasisSourceFieldSettingModal.vue'
 
 onMounted(() => {
   ensureQcLibraryDemoSeed()
@@ -203,13 +212,31 @@ const appliedFilters = ref({ ...filters })
 const pagination = reactive({ current: 1, pageSize: 10 })
 const detailOpen = ref(false)
 const detailRecord = ref(null)
+const basisSettingOpen = ref(false)
+
+const basisSourceCode = computed(() => {
+  void businessRuleState.rules.basisSourceFieldCode
+  return getBasisSourceFieldCode()
+})
+
+const basisSourceLabel = computed(() => {
+  const code = basisSourceCode.value
+  if (!code) return ''
+  void qcFieldLibraryState.fields.length
+  const hit = listQcLibraryFields().find((field) => field.code === code)
+  return hit?.name ? `${hit.name}（${hit.code}）` : code
+})
+
+function isBasisSourceField(record) {
+  return Boolean(record?.code) && record.code === basisSourceCode.value
+}
 
 const statusOpts = qcFieldLibraryStatusOptions.map((v) => ({ label: v, value: v }))
 const typeOpts = qcFieldLibraryTypeOptions
 
 const columns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '状态', key: 'status', width: 110, fixed: 'left' },
+  { title: '状态', key: 'status', width: 148, fixed: 'left' },
   { title: '指标编码', dataIndex: 'code', width: 140, fixed: 'left' },
   { title: '名称', dataIndex: 'name', width: 140, ellipsis: true },
   { title: '字段类型', key: 'type', width: 110 },
@@ -366,5 +393,22 @@ function handleDelete(record) {
 
 .code-link:hover {
   color: #4e8a82;
+}
+
+.status-tags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.status-tags :deep(.ant-tag) {
+  margin-inline-end: 0;
+}
+
+.basis-source-hint {
+  color: #4e5969;
+  font-size: 13px;
 }
 </style>

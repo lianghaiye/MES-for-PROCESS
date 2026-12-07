@@ -90,17 +90,6 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="交付方式">
-              <a-select
-                v-model:value="filters.deliveryMode"
-                allow-clear
-                placeholder="请选择"
-                size="small"
-                :options="deliveryModeOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
             <a-form-item label="交货日期">
               <a-range-picker
                 v-model:value="filters.deliveryDateRange"
@@ -331,7 +320,6 @@ import { industrialLabelState } from '@/store/industrialLabelStore'
 import {
   businessTypeOptions,
   customerOptions,
-  deliveryModeOptions,
   progressStatusOptions,
   salespersonOptions,
 } from '@/mock/salesOrderOptions'
@@ -360,7 +348,6 @@ const filters = reactive({
   progressStatus: undefined,
   lineDeliveryStatus: undefined,
   businessType: undefined,
-  deliveryMode: undefined,
   deliveryDateRange: null,
   snCode: '',
   snFuzzy: false,
@@ -382,7 +369,6 @@ const lineDeliveryStatusOpts = SALES_LINE_DELIVERY_STATUS_OPTIONS.map((v) => ({
   value: v,
 }))
 const businessTypeOpts = businessTypeOptions.map((v) => ({ label: v, value: v }))
-const deliveryModeOpts = deliveryModeOptions.map((v) => ({ label: v, value: v }))
 
 const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
@@ -445,7 +431,6 @@ const baseColumns = [
     dataIndex: 'lineDeliveryStatus',
     width: 100,
   },
-  { title: '交付方式', key: 'deliveryMode', dataIndex: 'deliveryMode', width: 100 },
   { title: '发货信息', key: 'shipInfo', width: 110 },
   { title: '工业 SN', key: 'industrialSn', width: 130 },
   {
@@ -549,7 +534,7 @@ const {
   displayColumns: rawDisplayColumns,
   tableScrollX: rawTableScrollX,
   defaultColumnSettings,
-} = useTableColumnSettings('sales-order-line-list-v5', baseColumns, {
+} = useTableColumnSettings('sales-order-line-list-v6', baseColumns, {
   minScrollX: 3930,
 })
 
@@ -718,7 +703,6 @@ function handleReset() {
   filters.progressStatus = undefined
   filters.lineDeliveryStatus = undefined
   filters.businessType = undefined
-  filters.deliveryMode = undefined
   filters.deliveryDateRange = null
   filters.snCode = ''
   filters.snFuzzy = false

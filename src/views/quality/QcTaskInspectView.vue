@@ -17,10 +17,6 @@
                 }}数量生成待入库单据</span
               >
             </label>
-            <label v-if="showAutoReworkSwitch" class="auto-inbound-switch">
-              <a-checkbox v-model:checked="autoCreateRework">完成后生成返工单</a-checkbox>
-              <span class="auto-inbound-tip">按返工数生成返工单及重做工序任务</span>
-            </label>
             <a-button size="small" @click="handleCancel">取消</a-button>
             <a-button type="primary" size="small" :loading="saving" @click="handleOk">
               确认
@@ -125,15 +121,13 @@
                     <div class="line-card-meta">
                       <span>规格 {{ record.specModel || '—' }}</span>
                       <span class="meta-sep">·</span>
-                      <span>材质 {{ record.material || '—' }}</span>
-                      <span class="meta-sep">·</span>
                       <span>{{ record.templateName || record.templateCode || '—' }}</span>
                       <span class="meta-sep">·</span>
                       <span>{{ sheetPassRuleLabel(resolveLineSheetPassRule(record, task)) }}</span>
                       <span class="meta-sep">·</span>
                       <span
-                        >{{ lineQtyLabel }}
-                        {{ formatQty(record.receiptQty ?? record.shipQty) }}</span
+                        >{{ lineQtyLabel }} {{ formatQty(record.receiptQty ?? record.shipQty)
+                        }}{{ lineUnitText(record) }}</span
                       >
                     </div>
                   </div>
@@ -429,7 +423,8 @@
                           >{{ dispositionLabels.tip }}（{{
                             dispositionLabels.qtyCapLabel || '收货'
                           }}
-                          {{ formatQty(lineReceiptQty(record), 4) }}）</span
+                          {{ formatQty(lineReceiptQty(record), 4)
+                          }}{{ lineUnitText(record) }}）</span
                         >
                       </div>
                       <div class="line-disposition-fields">
@@ -465,12 +460,15 @@
                             @change="() => onDispositionQtyChange(record, 'concession')"
                           />
                         </div>
-                        <div class="line-disposition-item">
+                        <div
+                          v-if="dispositionLabels.mergeRejectBuckets"
+                          class="line-disposition-item"
+                        >
                           <span class="line-disposition-item-label">{{
-                            dispositionLabels.secondary
+                            dispositionLabels.columnReturnExchange || dispositionLabels.secondary
                           }}</span>
                           <a-input-number
-                            v-model:value="record.returnQty"
+                            :value="rejectExchangeQtyValue(record)"
                             size="middle"
                             :min="0"
                             :precision="4"
@@ -478,25 +476,43 @@
                             :parser="qtyParser"
                             placeholder="数量"
                             style="width: 120px"
-                            @change="() => onDispositionQtyChange(record, 'return')"
+                            @update:value="(v) => onRejectExchangeQtyChange(record, v)"
                           />
                         </div>
-                        <div class="line-disposition-item">
-                          <span class="line-disposition-item-label">{{
-                            dispositionLabels.tertiary
-                          }}</span>
-                          <a-input-number
-                            v-model:value="record.exchangeQty"
-                            size="middle"
-                            :min="0"
-                            :precision="4"
-                            :formatter="qtyFormatter"
-                            :parser="qtyParser"
-                            placeholder="数量"
-                            style="width: 120px"
-                            @change="() => onDispositionQtyChange(record, 'exchange')"
-                          />
-                        </div>
+                        <template v-else>
+                          <div class="line-disposition-item">
+                            <span class="line-disposition-item-label">{{
+                              dispositionLabels.secondary
+                            }}</span>
+                            <a-input-number
+                              v-model:value="record.returnQty"
+                              size="middle"
+                              :min="0"
+                              :precision="4"
+                              :formatter="qtyFormatter"
+                              :parser="qtyParser"
+                              placeholder="数量"
+                              style="width: 120px"
+                              @change="() => onDispositionQtyChange(record, 'return')"
+                            />
+                          </div>
+                          <div class="line-disposition-item">
+                            <span class="line-disposition-item-label">{{
+                              dispositionLabels.tertiary
+                            }}</span>
+                            <a-input-number
+                              v-model:value="record.exchangeQty"
+                              size="middle"
+                              :min="0"
+                              :precision="4"
+                              :formatter="qtyFormatter"
+                              :parser="qtyParser"
+                              placeholder="数量"
+                              style="width: 120px"
+                              @change="() => onDispositionQtyChange(record, 'exchange')"
+                            />
+                          </div>
+                        </template>
                       </div>
                       <div v-if="multiBucketDispositionHint(record)" class="line-disposition-hint">
                         {{ multiBucketDispositionHint(record) }}
@@ -536,7 +552,9 @@ import {
   isQcInspectQtyField,
   isQcInspectRemarkField,
   isProcessAssayBizScope,
+  inspectMethodFieldName,
   inspectMethodsForBizScope,
+  inspectQtyFieldName,
   defaultInspectMethodForBizScope,
   LOT_INSPECT_METHODS,
   mapConclusionValueToQcResult,
@@ -623,8 +641,8 @@ const isFactoryScope = computed(() => bizScope.value === FACTORY_QC_BIZ_SCOPE)
 const isProductionScope = computed(() => isProductionQcScope(bizScope.value))
 /** 来料/外协/成品检默认勾选；生产过程检默认不勾选 */
 const autoCreateInbound = ref(true)
-/** 过程检/成品检：有返工数时默认勾选生成返工单 */
-const autoCreateRework = ref(true)
+/** 流程 MES：过程/产出检不再自动生成返工单（返工仅已入库再加工；待复检/再提走批令） */
+const autoCreateRework = ref(false)
 const productionHeader = computed(() => resolveProductionQcHeader(task.value))
 const lineQtyLabel = computed(() => {
   if (isProductionScope.value) return '排产'
@@ -655,8 +673,8 @@ function supportsDispositionBizScope(scope) {
 /** 来料 / 外协 / 过程检 / 成品检：完成后可一键生成入库单 */
 const showAutoInboundSwitch = computed(() => supportsDispositionBizScope(bizScope.value))
 
-/** 过程检 / 成品检：完成后可按返工数生成返工单与返工任务 */
-const showAutoReworkSwitch = computed(() => isProductionDispositionScope(bizScope.value))
+/** 流程 MES 过程/产出检不提供「完成后生成返工单」 */
+const showAutoReworkSwitch = computed(() => false)
 
 watch(
   () => bizScope.value,
@@ -665,9 +683,7 @@ watch(
       // 生产过程检默认不勾选入库；其余支持处置的业务默认勾选
       autoCreateInbound.value = scope !== '生产过程检'
     }
-    if (isProductionDispositionScope(scope)) {
-      autoCreateRework.value = true
-    }
+    autoCreateRework.value = false
   },
   { immediate: true },
 )
@@ -861,6 +877,13 @@ function hydrateLineDraft(line, t) {
     exchangeQty: line.exchangeQty != null ? Number(line.exchangeQty) : undefined,
     fieldMap,
   }
+  if (getDispositionFieldLabels(t?.bizScope || bizScope.value).mergeRejectBuckets) {
+    const merged = (Number(draft.returnQty) || 0) + (Number(draft.exchangeQty) || 0)
+    if (draft.returnQty != null || draft.exchangeQty != null) {
+      draft.returnQty = merged
+      draft.exchangeQty = 0
+    }
+  }
   syncAutoConclusion(draft)
   return draft
 }
@@ -898,7 +921,7 @@ function resolveConclusionOptionItems(line, t = task.value, fields = null) {
   return items
 }
 
-/** 行内基本信息：质检方式 / 数量 / 检验备注（多点指标本期不上线，一并排除） */
+/** 行内基本信息：质检方式或化验方式 / 数量或取样量 / 检验备注（多点指标本期不上线，一并排除） */
 function headerFields(line) {
   return resolveLineFields(line, task.value)
     .filter(
@@ -983,13 +1006,12 @@ function enrichInspectField(field = {}) {
 
 function fieldLabel(field) {
   const scope = task.value?.bizScope || bizScope.value
-  if (isProcessAssayBizScope(scope) && isQcInspectQtyField(field)) return '取样量'
+  if (isQcInspectMethodField(field)) return inspectMethodFieldName(scope)
+  if (isQcInspectQtyField(field)) return inspectQtyFieldName(scope)
   return field.name
 }
 
-const qtyFieldTitle = computed(() =>
-  isProcessAssayBizScope(task.value?.bizScope || bizScope.value) ? '取样量' : '质检数量',
-)
+const qtyFieldTitle = computed(() => inspectQtyFieldName(task.value?.bizScope || bizScope.value))
 
 function methodOptsFor(line) {
   const scope = task.value?.bizScope || bizScope.value
@@ -1286,6 +1308,24 @@ function lineInspectQty(line) {
   return Number(line?.fieldMap?.QC_INSPECT_QTY ?? line?.inspectQty ?? line?.receiptQty ?? 0) || 0
 }
 
+function lineUnitText(line) {
+  const unit = String(line?.unit || '').trim()
+  return unit ? ` ${unit}` : ''
+}
+
+/** 来料合并桶：界面显示 returnQty+exchangeQty，编辑时全部写入 returnQty */
+function rejectExchangeQtyValue(line) {
+  if (line?.returnQty == null && line?.exchangeQty == null) return undefined
+  return clampQty(line?.returnQty) + clampQty(line?.exchangeQty)
+}
+
+function onRejectExchangeQtyChange(line, value) {
+  if (!line) return
+  line.returnQty = value == null || value === '' ? undefined : clampQty(value)
+  line.exchangeQty = 0
+  onDispositionQtyChange(line, 'return')
+}
+
 /** 处置上限：收货/排产数量（抽检时不等于质检数量） */
 function lineReceiptQty(line) {
   if (
@@ -1349,13 +1389,17 @@ function multiBucketDispositionHint(line) {
   const reject = r + s
   const buckets = [a > 0, c > 0, r > 0, s > 0].filter(Boolean).length
   if (buckets >= 2 && inbound > 0 && reject > 0) {
-    return '当前为混合处置（部分可入库、部分退换/返工报废）。整单结论由检验项规则判定；数量按收货实物拆分，二者含义不同。'
+    return (
+      dispositionLabels.value.mixedHint ||
+      '当前为混合处置（部分可入库、部分退换/次要处置）。整单结论由检验项规则判定；数量按实物拆分，二者含义不同。'
+    )
   }
   const capLabel = dispositionLabels.value.qtyCapLabel || '收货'
   if (mapped === QC_TASK_RESULT.FAIL && inbound > 0) {
-    return isProductionScope.value
-      ? '检验项未全达标故整单为不合格，仍可将部分数量记为让步合格，其余返工/报废。'
-      : '检验项未全达标故整单为不合格，仍可将部分数量记为让步入库，其余退货/换货或返工/报废。'
+    return (
+      dispositionLabels.value.failHint ||
+      '检验项未全达标故整单为不合格，仍可将部分数量记为让步，其余按次要处置拆分。'
+    )
   }
   if (mapped === QC_TASK_RESULT.PARTIAL) {
     return `部分通过：请按${capLabel}数量拆分${dispositionLabels.value.accept}、${dispositionLabels.value.concession}及次要处置数量。`
@@ -1369,10 +1413,10 @@ function multiBucketDispositionHint(line) {
 }
 
 /**
- * 默认数量（多桶，按收货数量）：
- * - 合格默认全进合格入库
- * - 不合格默认全进退货（来料）或返工（外协）
- * - 让步结论默认全进让步入库
+ * 默认数量（多桶，按收货/排产数量）：
+ * - 合格默认全进合格（放行/入库）桶
+ * - 不合格默认全进次要桶（来料退换；外协返工；过程待复检；产出转再提）
+ * - 让步结论默认全进让步桶
  * - 部分通过不预填
  */
 function suggestDispositionQty(line) {
@@ -1446,22 +1490,34 @@ function validateDispositionQty(line) {
   if (!aRes.ok) return aRes
   const cRes = parseOne(line.concessionQty, `${labels.concession}数量`)
   if (!cRes.ok) return cRes
-  const rRes = parseOne(line.returnQty, `${labels.secondary}数量`)
+  const rejectLabel = labels.mergeRejectBuckets
+    ? labels.columnReturnExchange || labels.secondary
+    : labels.secondary
+  const rRes = parseOne(
+    labels.mergeRejectBuckets ? rejectExchangeQtyValue(line) : line.returnQty,
+    `${rejectLabel}数量`,
+  )
   if (!rRes.ok) return rRes
-  const eRes = parseOne(line.exchangeQty, `${labels.tertiary}数量`)
+  const eRes = labels.mergeRejectBuckets
+    ? { ok: true, n: 0, empty: true }
+    : parseOne(line.exchangeQty, `${labels.tertiary}数量`)
   if (!eRes.ok) return eRes
   const sum = aRes.n + cRes.n + rRes.n + eRes.n
+  const rejectPart = labels.mergeRejectBuckets
+    ? rejectLabel
+    : `${labels.secondary}+${labels.tertiary}`
   if (sum > base + 1e-9) {
+    const unit = lineUnitText(line)
     const capLabel = `${labels.qtyCapLabel || '收货'}数量`
     return {
       ok: false,
-      message: `${labels.accept}+${labels.concession}+${labels.secondary}+${labels.tertiary}（${formatQty(sum, 4)}）不可超过${capLabel}（${formatQty(base, 4)}）`,
+      message: `${labels.accept}+${labels.concession}+${rejectPart}（${formatQty(sum, 4)}${unit}）不可超过${capLabel}（${formatQty(base, 4)}${unit}）`,
     }
   }
   if (requireDispositionQtyForLine(line) && sum <= 0) {
     return {
       ok: false,
-      message: `请至少填写一项处置数量（${labels.accept}/${labels.concession}/${labels.secondary}/${labels.tertiary}）`,
+      message: `请至少填写一项处置数量（${labels.accept}/${labels.concession}/${rejectPart}）`,
     }
   }
   return { ok: true }
@@ -1694,8 +1750,16 @@ async function doSubmit() {
         treatmentPlan: line.treatmentPlan || '',
         acceptInboundQty: saveDisposition ? Number(line.acceptInboundQty) || 0 : undefined,
         concessionQty: saveDisposition ? Number(line.concessionQty) || 0 : undefined,
-        returnQty: saveDisposition ? Number(line.returnQty) || 0 : undefined,
-        exchangeQty: saveDisposition ? Number(line.exchangeQty) || 0 : undefined,
+        returnQty: saveDisposition
+          ? dispositionLabels.value.mergeRejectBuckets
+            ? clampQty(line.returnQty) + clampQty(line.exchangeQty)
+            : Number(line.returnQty) || 0
+          : undefined,
+        exchangeQty: saveDisposition
+          ? dispositionLabels.value.mergeRejectBuckets
+            ? 0
+            : Number(line.exchangeQty) || 0
+          : undefined,
         sheetPassRule: resolveLineSheetPassRule(line, task.value),
         fieldMap: undefined,
       }

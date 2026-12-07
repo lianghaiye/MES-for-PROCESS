@@ -661,6 +661,7 @@ export default { name: 'InventoryDetailView' }
 
 <script setup>
 import { computed, h, reactive, ref, watch } from 'vue'
+import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
@@ -954,22 +955,24 @@ function resolveBatchSpecMaterial(batch) {
   return { specModel, material }
 }
 
-const batchQueryColumns = [
-  { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 140 },
-  { title: '入库时间', key: 'createdAt', dataIndex: 'createdAt', width: 150 },
-  { title: '归属', key: 'ownership', width: 96 },
-  { title: '销售订单号', dataIndex: 'salesOrderNo', key: 'salesOrderNo', width: 130 },
-  { title: '仓库', dataIndex: 'warehouse', key: 'warehouse', width: 100 },
-  { title: '产品编码', dataIndex: 'itemCode', key: 'itemCode', width: 130 },
-  { title: '产品名称', dataIndex: 'itemName', key: 'itemName', width: 140, ellipsis: true },
-  { title: '单位', dataIndex: 'unit', key: 'unit', width: 64 },
-  { title: '有效含量', key: 'content', width: 80, align: 'right' },
-  { title: '在库数量', key: 'currentLength', width: 100, align: 'right' },
-  { title: '批次成本', key: 'unitCost', width: 100, align: 'right' },
-  { title: '状态', dataIndex: 'status', key: 'status', width: 80 },
-  { title: '来源类型', dataIndex: 'sourceType', key: 'sourceType', width: 100 },
-  { title: '来源单号', dataIndex: 'sourceDocNo', key: 'sourceDocNo', width: 140 },
-]
+const batchQueryColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 140 },
+    { title: '入库时间', key: 'createdAt', dataIndex: 'createdAt', width: 150 },
+    { title: '归属', key: 'ownership', width: 96 },
+    { title: '销售订单号', dataIndex: 'salesOrderNo', key: 'salesOrderNo', width: 130 },
+    { title: '仓库', dataIndex: 'warehouse', key: 'warehouse', width: 100 },
+    { title: '产品编码', dataIndex: 'itemCode', key: 'itemCode', width: 130 },
+    { title: '产品名称', dataIndex: 'itemName', key: 'itemName', width: 140, ellipsis: true },
+    { title: '单位', dataIndex: 'unit', key: 'unit', width: 64 },
+    { title: '有效含量', key: 'content', width: 80, align: 'right' },
+    { title: '在库数量', key: 'currentLength', width: 100, align: 'right' },
+    { title: '批次成本', key: 'unitCost', width: 100, align: 'right' },
+    { title: '状态', dataIndex: 'status', key: 'status', width: 80 },
+    { title: '来源类型', dataIndex: 'sourceType', key: 'sourceType', width: 100 },
+    { title: '来源单号', dataIndex: 'sourceDocNo', key: 'sourceDocNo', width: 140 },
+  ]),
+)
 
 const drawerBatches = computed(() => {
   const r = batchDrawerRow.value
@@ -1190,7 +1193,7 @@ const drawerBatchColumns = computed(() => {
     { title: '件码', key: 'pieceManage', width: 120 },
     { title: '状态', key: 'status', width: 72 },
   )
-  return cols
+  return withContentBasisTitles(cols)
 })
 
 const drawerBatchTableScrollX = computed(() =>

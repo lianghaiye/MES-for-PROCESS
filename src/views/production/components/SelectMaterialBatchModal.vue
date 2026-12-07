@@ -50,7 +50,7 @@
               :options="locationOptions"
             />
           </a-form-item>
-          <a-form-item label="有效含量">
+          <a-form-item :label="contentBasisLabel()">
             <a-input
               v-model:value="filters.content"
               allow-clear
@@ -195,6 +195,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { CloseOutlined } from '@ant-design/icons-vue'
 import { Modal } from 'ant-design-vue'
 import dayjs from 'dayjs'
@@ -289,7 +290,7 @@ const columns = computed(() => {
         { title: '物料名称', dataIndex: 'itemName', width: 140, ellipsis: true },
       ]
     : []
-  return [
+  return withContentBasisTitles([
     { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
     ...materialCols,
     { title: '批次号', dataIndex: 'batchNo', width: 150, ellipsis: true },
@@ -300,7 +301,7 @@ const columns = computed(() => {
     { title: '效期', key: 'expiryDate', width: 120 },
     { title: '供应商', key: 'supplier', width: 140, ellipsis: true },
     { title: '入库时间', key: 'receivedAt', width: 170 },
-  ]
+  ])
 })
 
 function syncModalWidth() {

@@ -164,6 +164,12 @@
                   <template v-else-if="column.key === 'content'">
                     {{ formatContentPctText(line.content) }}
                   </template>
+                  <template v-else-if="column.key === 'productionDate'">
+                    {{ line.productionDate || '—' }}
+                  </template>
+                  <template v-else-if="column.key === 'expiryDate'">
+                    {{ line.expiryDate || '—' }}
+                  </template>
                   <template v-else-if="column.key === 'sourceDocNo'">
                     {{ line.sourceDocNo || '—' }}
                   </template>
@@ -696,6 +702,7 @@ export default { name: 'InboundOrderDetailView' }
 <script setup>
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import { computed, ref, watch } from 'vue'
+import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
@@ -778,8 +785,8 @@ const refuseDocNos = computed(() => (record.value ? [record.value.docNo || recor
 
 const workOrderList = computed(() => resolveInboundWorkOrders(record.value))
 
-const lineColumns = inboundDetailLineColumns
-const lineScrollX = computed(() => lineColumns.reduce((s, c) => s + (c.width || 80), 0))
+const lineColumns = computed(() => withContentBasisTitles(inboundDetailLineColumns))
+const lineScrollX = computed(() => lineColumns.value.reduce((s, c) => s + (c.width || 80), 0))
 
 const batchColumns = [
   { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 130 },
@@ -853,7 +860,7 @@ const relatedOutboundColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center' },
   { title: '状态', key: 'status', width: 90 },
   { title: '出库单号', key: 'docNo', width: 150 },
-  { title: '出库仓库', dataIndex: 'warehouse', width: 120, ellipsis: true },
+  { title: '出库位置', dataIndex: 'warehouse', width: 120, ellipsis: true },
   { title: '出库数量', key: 'outboundQty', width: 100, align: 'right' },
   { title: '出库时间', key: 'outboundTime', width: 150 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
@@ -869,7 +876,7 @@ const relatedPurchaseOrderColumns = [
   { title: '供应商', dataIndex: 'supplier', width: 140, ellipsis: true },
   { title: '采购数量', key: 'purchaseQty', width: 100, align: 'right' },
   { title: '申请入库数量', key: 'applyInboundQty', width: 120, align: 'right' },
-  { title: '入库仓库', dataIndex: 'inboundWarehouse', width: 120 },
+  { title: '入库位置', dataIndex: 'inboundWarehouse', width: 120 },
   { title: '收货日期', key: 'receiptDate', width: 140 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
   { title: '创建时间', key: 'createdAt', width: 150 },
@@ -882,7 +889,7 @@ const relatedPurchaseReceiptColumns = [
   { title: '供应商', dataIndex: 'supplier', width: 140, ellipsis: true },
   { title: '收货数量', key: 'receiptQty', width: 100, align: 'right' },
   { title: '申请入库数量', key: 'applyInboundQty', width: 120, align: 'right' },
-  { title: '入库仓库', dataIndex: 'inboundWarehouse', width: 120 },
+  { title: '入库位置', dataIndex: 'inboundWarehouse', width: 120 },
   { title: '收货日期', key: 'receiptDate', width: 140 },
   { title: '创建人', dataIndex: 'creator', width: 90 },
   { title: '创建时间', key: 'createdAt', width: 150 },

@@ -56,7 +56,6 @@
                     <th>不含税单价</th>
                     <th>含税单价</th>
                     <th>交货日期</th>
-                    <th>交付方式</th>
                     <th>备注</th>
                   </tr>
                 </thead>
@@ -74,7 +73,6 @@
                     <td class="cell-num">{{ row.unitPriceExTax }}</td>
                     <td class="cell-num">{{ row.unitPriceInTax }}</td>
                     <td>{{ row.deliveryDate }}</td>
-                    <td>{{ row.deliveryMode }}</td>
                     <td>{{ row.remark }}</td>
                   </tr>
                 </tbody>

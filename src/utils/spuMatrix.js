@@ -1,11 +1,7 @@
-import {
-  PRODUCT_SKU_CODE_PATTERN,
-  SPU_BOM_SOURCE_LABELS,
-  SPU_BOM_STRATEGY,
-  VARIANT_AXIS_SOURCE,
-} from '@/constants/spu'
+import { SPU_BOM_SOURCE_LABELS, SPU_BOM_STRATEGY, VARIANT_AXIS_SOURCE } from '@/constants/spu'
 import { productBomState } from '@/store/productBomStore'
 import { isBomActive } from '@/mock/productBomOptions'
+import { peekProductSkuCodes, resolveProductSkuCode } from '@/utils/productSkuCoding'
 import { buildSkuDisplayName } from '@/utils/spuVariant'
 import { variantValuesKey } from '@/utils/spuVariant'
 
@@ -83,20 +79,9 @@ export function cartesianProduct(variantAxes = [], materialGrades = []) {
   return walk(0, { variantValues: {}, axisMeta: {} })
 }
 
+/** @deprecated 请优先用 resolveProductSkuCode；保留别名兼容旧调用 */
 export function buildSkuCodeFromPattern(spu, variantValues = {}, axisMeta = {}) {
-  const pattern = spu?.skuCodePattern || PRODUCT_SKU_CODE_PATTERN
-  const axes = spu?.variantAxes || []
-  let code = pattern.replace(/\{SPU_CODE\}/g, spu?.code || 'SPU')
-  axes.forEach((axis) => {
-    const token =
-      axisMeta[axis.key]?.code ||
-      axis.enumValues?.find((e) => (e.name || e) === variantValues[axis.key])?.code ||
-      variantValues[axis.key] ||
-      ''
-    const re = new RegExp(`\\{${axis.code || axis.key.toUpperCase()}\\}`, 'g')
-    code = code.replace(re, token)
-  })
-  return code.replace(/--+/g, '-').replace(/^-|-$/g, '')
+  return resolveProductSkuCode(spu, variantValues, axisMeta, { consume: false })
 }
 
 /** SKU 是否已有生效自有 BOM */
@@ -144,30 +129,30 @@ export function previewMatrixRows(spu, options = {}) {
   const all = [...combos, ...extraRows]
   const seen = new Set()
 
-  return all
-    .filter((row) => {
-      const key = combinationKey(row.variantValues)
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-    .map((row, index) => {
-      const key = combinationKey(row.variantValues)
-      const existingSku = existingSkus.find((s) => combinationKey(s.variantValues || {}) === key)
-      const previewCode = buildSkuCodeFromPattern(spu, row.variantValues, row.axisMeta)
-      return {
-        rowKey: key || `row-${index}`,
-        index: index + 1,
-        variantValues: { ...row.variantValues },
-        axisMeta: row.axisMeta || {},
-        materialGradeId: row.materialGradeId || '',
-        previewName: buildSkuDisplayName(spu?.name, row.variantValues, spu?.variantAxes),
-        previewCode,
-        existingSku,
-        enabled: enabledKeys == null ? true : enabledKeys.has(key),
-        bomSource: resolveMatrixBomSource(spu, existingSku),
-      }
-    })
+  const filtered = all.filter((row) => {
+    const key = combinationKey(row.variantValues)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const peekedCodes = peekProductSkuCodes(spu, filtered)
+
+  return filtered.map((row, index) => {
+    const key = combinationKey(row.variantValues)
+    const existingSku = existingSkus.find((s) => combinationKey(s.variantValues || {}) === key)
+    return {
+      rowKey: key || `row-${index}`,
+      index: index + 1,
+      variantValues: { ...row.variantValues },
+      axisMeta: row.axisMeta || {},
+      materialGradeId: row.materialGradeId || '',
+      previewName: buildSkuDisplayName(spu?.name, row.variantValues, spu?.variantAxes),
+      previewCode: peekedCodes[index] || '',
+      existingSku,
+      enabled: enabledKeys == null ? true : enabledKeys.has(key),
+      bomSource: resolveMatrixBomSource(spu, existingSku),
+    }
+  })
 }
 
 export function matrixRowsToSkuCombos(rows = []) {

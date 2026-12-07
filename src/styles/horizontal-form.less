@@ -77,6 +77,30 @@
 }
 
 /**
+ * 多行输入（备注 / 说明等）字数统计贴在框内右下角
+ * Ant Design 默认 float 在框外；用绝对定位盖回 textarea 内
+ */
+.ant-input-textarea.ant-input-textarea-show-count {
+  &::after {
+    position: absolute !important;
+    float: none !important;
+    inset-inline-end: 8px;
+    bottom: 4px;
+    margin: 0;
+    padding: 0 2px;
+    line-height: 16px;
+    font-size: 12px;
+    z-index: 2;
+    pointer-events: none;
+    background: transparent;
+  }
+
+  textarea.ant-input {
+    padding-bottom: 18px;
+  }
+}
+
+/**
  * 列表筛选区白底卡片盒子（对齐 list-search-area.mdc）
  * 各页 scoped 可覆盖 padding/margin；描边与背景由此统一兜底
  */

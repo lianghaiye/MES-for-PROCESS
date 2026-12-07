@@ -131,10 +131,19 @@ const KEEP_KEY_PREFIXES = [
 /** 登录态：配额腾空间时绝不能清，否则路由守卫会立刻跳登录 */
 const KEEP_AUTH_KEYS = ['i_doms_token', 'i_doms_user']
 
+/** 生产计划等演示主数据：配额清理时尽量保留，避免刷新后计划消失 */
+const KEEP_DATA_KEYS = [
+  'i_doms_feed_plans',
+  'i_doms_feed_plan_seed_v',
+  'i_doms_feed_plan_auto_release',
+  'i_doms_feed_plan_no_seq',
+]
+
 function shouldKeepKey(key, protectKey) {
   if (!key) return true
   if (key === protectKey) return true
   if (KEEP_AUTH_KEYS.includes(key)) return true
+  if (KEEP_DATA_KEYS.includes(key)) return true
   if (key.endsWith('_seed_v') || key.endsWith('_seed_version')) return true
   return KEEP_KEY_PREFIXES.some((p) => key === p || key.startsWith(p))
 }

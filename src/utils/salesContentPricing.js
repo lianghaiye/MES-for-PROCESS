@@ -1,4 +1,8 @@
-/** 销售计价：按档次一口价 / 按含量计价。含量用百分数，98.5 表示 98.5%。 */
+/** 销售计价：按档次一口价 / 按含量依据计价。含量用百分数，98.5 表示 98.5%。 */
+
+import { getSalesOrderPricingModeDefault } from '@/store/functionParamStore'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
+import { BASIS_CALC_MODES, getBasisCalcMode } from '@/store/businessRuleStore'
 
 export const SALES_PRICING_MODE = {
   FLAT: 'flat',
@@ -7,28 +11,41 @@ export const SALES_PRICING_MODE = {
 
 export const SALES_PRICING_MODE_OPTIONS = [
   { value: SALES_PRICING_MODE.FLAT, label: '按档次一口价' },
-  { value: SALES_PRICING_MODE.CONTENT, label: '按含量计价' },
+  {
+    value: SALES_PRICING_MODE.CONTENT,
+    get label() {
+      return `按${contentBasisLabel('含量')}计价`
+    },
+  },
 ]
 
 export function isContentPricing(line) {
   return line?.pricingMode === SALES_PRICING_MODE.CONTENT
 }
 
+function resolveDefaultPricingMode(masterMode) {
+  if (masterMode === SALES_PRICING_MODE.CONTENT || masterMode === SALES_PRICING_MODE.FLAT) {
+    return masterMode
+  }
+  try {
+    return getSalesOrderPricingModeDefault()
+  } catch {
+    return SALES_PRICING_MODE.FLAT
+  }
+}
+
 /** 从产品主数据读取默认销售计价（含量规则一次维护，下单带出） */
 export function readProductSalesPricingDefaults(master) {
   if (!master) {
     return {
-      pricingMode: SALES_PRICING_MODE.FLAT,
+      pricingMode: resolveDefaultPricingMode(null),
       baseContent: null,
       contentStep: null,
       priceStepUp: null,
       priceStepDown: null,
     }
   }
-  const mode =
-    master.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
-      ? SALES_PRICING_MODE.CONTENT
-      : SALES_PRICING_MODE.FLAT
+  const mode = resolveDefaultPricingMode(master.defaultSalesPricingMode)
   return {
     pricingMode: mode,
     baseContent: toContentPercent(master.salesBaseContent),
@@ -121,40 +138,85 @@ export function contentSettlementReady(line) {
   if (!isContentPricing(line)) return true
   const lots = Array.isArray(line?.settlementLots) ? line.settlementLots : []
   if (!lots.length) return false
-  return lots.every((lot) => toContentPercent(lot.content) != null && Number(lot.weighQty) > 0)
+  const mode = getBasisCalcMode()
+  return lots.every((lot) => {
+    if (!(Number(lot.weighQty) > 0)) return false
+    if (mode === BASIS_CALC_MODES.CONCENTRATION) return Number(lot.content) > 0
+    if (mode === BASIS_CALC_MODES.MOISTURE) {
+      const pct = moisturePercent(lot.content)
+      return pct != null && pct < 100
+    }
+    return toContentPercent(lot.content) != null
+  })
+}
+
+function moisturePercent(raw) {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < 0) return null
+  if (n === 0) return 0
+  return toContentPercent(n)
+}
+
+function settlementQty(weigh, rawContent, mode) {
+  const qty = Number(weigh) || 0
+  if (mode === BASIS_CALC_MODES.MOISTURE) {
+    const pct = moisturePercent(rawContent)
+    if (pct == null || pct >= 100) return 0
+    return round4(qty * (1 - pct / 100))
+  }
+  if (mode === BASIS_CALC_MODES.CONCENTRATION) {
+    const conc = Number(rawContent)
+    if (!(conc > 0)) return 0
+    return round4(qty * conc)
+  }
+  return qty
 }
 
 export function settleContentLots(line, lots = line?.settlementLots) {
   const baseEx = Number(line?.baseUnitPriceExTax ?? line?.unitPriceExTax) || 0
   const taxRate = Number(line?.taxRate) || 0
+  const mode = getBasisCalcMode()
   const rows = (Array.isArray(lots) ? lots : []).map((lot) => {
     const weigh = round4(lot.weighQty)
     const content = toContentPercent(lot.content)
-    const unitEx = calcContentUnitPrice({
-      basePrice: baseEx,
-      baseContent: line?.baseContent,
-      content,
-      step: line?.contentStep,
-      up: line?.priceStepUp,
-      down: line?.priceStepDown,
-    })
+    const settleQty = settlementQty(weigh, lot.content, mode)
+    const unitEx =
+      mode === BASIS_CALC_MODES.CONTENT
+        ? calcContentUnitPrice({
+            basePrice: baseEx,
+            baseContent: line?.baseContent,
+            content,
+            step: line?.contentStep,
+            up: line?.priceStepUp,
+            down: line?.priceStepDown,
+          })
+        : round4(baseEx)
     const unitIn = round4(unitEx * (1 + taxRate / 100))
     return {
       ...lot,
       content,
       weighQty: weigh,
+      settleQty,
       unitPriceExTax: unitEx,
       unitPriceInTax: unitIn,
-      amountExTax: round4(weigh * unitEx),
-      amountInTax: round4(weigh * unitIn),
+      amountExTax: round4(settleQty * unitEx),
+      amountInTax: round4(settleQty * unitIn),
     }
   })
-  const weighSum = round4(rows.reduce((sum, row) => sum + (Number(row.weighQty) || 0), 0))
+  const weighSum = round4(
+    rows.reduce(
+      (sum, row) =>
+        sum + (Number(mode === BASIS_CALC_MODES.CONTENT ? row.weighQty : row.settleQty) || 0),
+      0,
+    ),
+  )
   const amountEx = round4(rows.reduce((sum, row) => sum + (Number(row.amountExTax) || 0), 0))
   const amountIn = round4(rows.reduce((sum, row) => sum + (Number(row.amountInTax) || 0), 0))
   const text = rows
     .map((row) => {
       const no = row.batchNo ? `${row.batchNo} ` : ''
+      if (mode === BASIS_CALC_MODES.MOISTURE) return `${no}干基 ${row.settleQty}`
+      if (mode === BASIS_CALC_MODES.CONCENTRATION) return `${no}有效量 ${row.settleQty}`
       return `${no}${row.content}% × ${row.weighQty}`
     })
     .join('；')

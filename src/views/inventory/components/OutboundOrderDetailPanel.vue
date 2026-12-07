@@ -923,7 +923,7 @@ const relatedInboundColumns = [
   { title: '状态', key: 'status', width: 90 },
   { title: '入库单号', key: 'docNo', width: 160 },
   { title: '入库类型', dataIndex: 'inboundType', width: 110 },
-  { title: '入库仓库', dataIndex: 'warehouse', width: 110 },
+  { title: '入库位置', dataIndex: 'warehouse', width: 110 },
   { title: '入库时间', key: 'inboundAt', width: 160 },
 ]
 
@@ -1210,8 +1210,9 @@ export default { name: 'OutboundOrderDetailPanel' }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 12px 16px;
+  margin-bottom: 8px;
+  padding: 4px 12px;
+  min-height: 40px;
   border: 1px solid #e8eef8;
   border-radius: 8px;
   background: linear-gradient(180deg, #f0f5ff 0%, #ffffff 100%);
@@ -1292,15 +1293,8 @@ export default { name: 'OutboundOrderDetailPanel' }
 }
 
 .edit-tab-body {
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-
-  :deep(.outbound-form-modal),
-  :deep(.form-embedded-content-only) {
-    flex: 1;
-    min-height: 0;
-  }
+  /* 与「基本信息」Tab 同一滚动层，避免内嵌表单 height:100% 算不出高度被裁切 */
+  display: block;
 }
 
 .section-card {

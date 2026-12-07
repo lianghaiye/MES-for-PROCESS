@@ -195,7 +195,9 @@
         </a-col>
         <a-col v-if="contentPricing" :span="24">
           <div class="field-hint">
-            订单金额按基准含量估算。发货时用批次实测含量计算结算单价，一车多批按过磅净重分别计价。加减价按不含税。
+            订单金额按基准{{ contentBasisLabel('含量') }}估算。发货时用批次实测{{
+              contentBasisLabel('含量')
+            }}计算结算单价，一车多批按过磅净重分别计价。加减价按不含税。
           </div>
         </a-col>
         <a-col :span="8">
@@ -328,6 +330,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 import { message, Upload } from 'ant-design-vue'
 import { UploadOutlined } from '@ant-design/icons-vue'
 import dayjs from 'dayjs'

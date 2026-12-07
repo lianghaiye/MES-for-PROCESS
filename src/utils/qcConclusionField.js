@@ -1,35 +1,54 @@
 import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
 
-/** 默认结论选项文案 */
-export const QC_CONCLUSION_PASS_OPTION = '合格'
-export const QC_CONCLUSION_FAIL_OPTION = '不合格'
-export const QC_CONCLUSION_CONCESSION_OPTION = '让步合格'
-export const QC_CONCLUSION_PARTIAL_OPTION = '部分合格'
+/**
+ * 默认结论选项文案（流程 MES）
+ * 放行 / 不放行 / 偏差放行 / 待复检；不用离散「合格/让步/部分」
+ */
+export const QC_CONCLUSION_PASS_OPTION = '放行'
+export const QC_CONCLUSION_FAIL_OPTION = '不放行'
+export const QC_CONCLUSION_CONCESSION_OPTION = '偏差放行'
+export const QC_CONCLUSION_RECHECK_OPTION = '待复检'
+/** @deprecated 离散遗留，不再进默认项 */
+export const QC_CONCLUSION_PARTIAL_OPTION = '部分放行'
 
 export const QC_CONCLUSION_FIELD_CODE = 'QC_CONCLUSION'
 export const QC_INSPECT_METHOD_FIELD_CODE = 'QC_INSPECT_METHOD'
+/** 指标库别名：过程/产出侧「化验方式」，模板内仍规范为 QC_INSPECT_METHOD */
+export const QC_ASSAY_METHOD_FIELD_CODE = 'QC_ASSAY_METHOD'
 export const QC_INSPECT_QTY_FIELD_CODE = 'QC_INSPECT_QTY'
+/** 指标库别名：过程/产出侧「取样量」，模板内仍规范为 QC_INSPECT_QTY */
+export const QC_SAMPLE_QTY_FIELD_CODE = 'QC_SAMPLE_QTY'
 export const QC_INSPECT_REMARK_FIELD_CODE = 'QC_INSPECT_REMARK'
 
 /** 来料 / 外协：按件或按批收货 */
 export const LOT_INSPECT_METHODS = ['抽检', '全检']
-/** 过程检 / 产出化验：取样代表整批，结论不按样品拆件 */
+/** 过程检 / 产出化验 / 出厂化验：取样代表整批，结论不按样品拆件 */
 export const PROCESS_INSPECT_METHODS = ['取样送检', '在线检测', '留样复验']
 
 export function isProcessAssayBizScope(bizScope) {
   return bizScope === '生产过程检' || bizScope === '成品检'
 }
 
+/** 使用「化验方式 + 取样量」槽位的业务类型（过程 / 成品 / 出厂） */
+export function usesAssayInspectFields(bizScope) {
+  return isProcessAssayBizScope(bizScope) || bizScope === '出厂质检'
+}
+
 export function inspectMethodsForBizScope(bizScope) {
-  return isProcessAssayBizScope(bizScope) ? [...PROCESS_INSPECT_METHODS] : [...LOT_INSPECT_METHODS]
+  return usesAssayInspectFields(bizScope) ? [...PROCESS_INSPECT_METHODS] : [...LOT_INSPECT_METHODS]
 }
 
 export function defaultInspectMethodForBizScope(bizScope) {
-  return isProcessAssayBizScope(bizScope) ? '取样送检' : '抽检'
+  return usesAssayInspectFields(bizScope) ? '取样送检' : '抽检'
+}
+
+/** 来料/外协叫质检方式；过程/产出/出厂叫化验方式（同一系统槽位） */
+export function inspectMethodFieldName(bizScope) {
+  return usesAssayInspectFields(bizScope) ? '化验方式' : '质检方式'
 }
 
 export function inspectQtyFieldName(bizScope) {
-  return isProcessAssayBizScope(bizScope) ? '取样量' : '质检数量'
+  return usesAssayInspectFields(bizScope) ? '取样量' : '质检数量'
 }
 
 function resolveInspectMethodOptions(partial = {}) {
@@ -39,7 +58,7 @@ function resolveInspectMethodOptions(partial = {}) {
   if (!partial.bizScope) return given.length ? given : [...LOT_INSPECT_METHODS]
   const catalog = inspectMethodsForBizScope(partial.bizScope)
   if (!given.length) return catalog
-  const other = isProcessAssayBizScope(partial.bizScope)
+  const other = usesAssayInspectFields(partial.bizScope)
     ? LOT_INSPECT_METHODS
     : PROCESS_INSPECT_METHODS
   if (given.every((o) => other.includes(o))) return catalog
@@ -59,34 +78,62 @@ const CONCLUSION_MAP_RESULTS = new Set([
   QC_TASK_RESULT.PARTIAL,
 ])
 
-/** 默认结论选项（合格/不合格不可删；让步合格、部分合格可删） */
+/** 默认结论选项（放行/不放行不可删；偏差放行、待复检可删） */
 export const DEFAULT_CONCLUSION_OPTION_ITEMS = [
   { value: QC_CONCLUSION_PASS_OPTION, result: QC_TASK_RESULT.PASS, locked: true },
   { value: QC_CONCLUSION_FAIL_OPTION, result: QC_TASK_RESULT.FAIL, locked: true },
   { value: QC_CONCLUSION_CONCESSION_OPTION, result: QC_TASK_RESULT.PASS, locked: false },
-  { value: QC_CONCLUSION_PARTIAL_OPTION, result: QC_TASK_RESULT.PARTIAL, locked: false },
+  { value: QC_CONCLUSION_RECHECK_OPTION, result: QC_TASK_RESULT.FAIL, locked: false },
 ]
 
-/** 不可删除的结论文案（仅合格/不合格） */
+/** 不可删除的结论文案（含历史合格*） */
 export const LOCKED_CONCLUSION_OPTION_VALUES = new Set([
   QC_CONCLUSION_PASS_OPTION,
   QC_CONCLUSION_FAIL_OPTION,
+  '合格',
+  '合格放行',
+  '不合格',
 ])
 
-export const PRESET_CONCLUSION_OPTION_VALUES = new Set(
-  DEFAULT_CONCLUSION_OPTION_ITEMS.map((o) => o.value),
-)
+const DELETABLE_CONCLUSION_PRESETS = new Set([
+  QC_CONCLUSION_CONCESSION_OPTION,
+  QC_CONCLUSION_RECHECK_OPTION,
+  QC_CONCLUSION_PARTIAL_OPTION,
+  '让步放行',
+  '让步合格',
+  '部分合格',
+  '部分放行',
+  '需复检',
+  '待复检',
+])
 
-/** locked = 不可删除；文案仍可改。让步合格可删。 */
+export const PRESET_CONCLUSION_OPTION_VALUES = new Set([
+  ...DEFAULT_CONCLUSION_OPTION_ITEMS.map((o) => o.value),
+  '合格',
+  '合格放行',
+  '不合格',
+  '让步合格',
+  '让步放行',
+  '部分合格',
+  '部分放行',
+  '需复检',
+])
+
+/** locked = 不可删除；文案仍可改。偏差放行/待复检可删。 */
 export function isLockedConclusionOption(item = {}) {
   if (item?.locked === true) return true
   const v = String(item?.value || '').trim()
+  if (DELETABLE_CONCLUSION_PRESETS.has(v)) return false
   return LOCKED_CONCLUSION_OPTION_VALUES.has(v)
 }
 
 const PASS_VALUES = new Set([
   QC_CONCLUSION_PASS_OPTION,
   QC_CONCLUSION_CONCESSION_OPTION,
+  '合格',
+  '合格放行',
+  '让步合格',
+  '让步放行',
   '通过',
   '质检通过',
   'OK',
@@ -96,6 +143,10 @@ const PASS_VALUES = new Set([
 ])
 const FAIL_VALUES = new Set([
   QC_CONCLUSION_FAIL_OPTION,
+  QC_CONCLUSION_RECHECK_OPTION,
+  '不合格',
+  '待复检',
+  '需复检',
   '不通过',
   '质检不通过',
   'NG',
@@ -105,6 +156,7 @@ const FAIL_VALUES = new Set([
 ])
 const PARTIAL_VALUES = new Set([
   QC_CONCLUSION_PARTIAL_OPTION,
+  '部分合格',
   '部分通过',
   QC_TASK_RESULT.PARTIAL,
   'PARTIAL',
@@ -114,11 +166,33 @@ const PARTIAL_VALUES = new Set([
 function guessResultForLabel(label) {
   const v = String(label || '').trim()
   if (!v) return QC_TASK_RESULT.PASS
-  if (PARTIAL_VALUES.has(v) || v.includes('部分合格') || v.includes('部分通过')) {
+  if (
+    PARTIAL_VALUES.has(v) ||
+    v.includes('部分合格') ||
+    v.includes('部分通过') ||
+    v.includes('部分放行')
+  ) {
     return QC_TASK_RESULT.PARTIAL
   }
-  if (FAIL_VALUES.has(v)) return QC_TASK_RESULT.FAIL
-  if (PASS_VALUES.has(v)) return QC_TASK_RESULT.PASS
+  // 「不放行」须先于「放行」判断
+  if (
+    FAIL_VALUES.has(v) ||
+    v === '不放行' ||
+    v.includes('不合格') ||
+    v.includes('不通过') ||
+    v.includes('复检')
+  ) {
+    return QC_TASK_RESULT.FAIL
+  }
+  if (
+    PASS_VALUES.has(v) ||
+    v.includes('让步') ||
+    v.includes('偏差') ||
+    v.includes('放行') ||
+    v.includes('通过')
+  ) {
+    return QC_TASK_RESULT.PASS
+  }
   return QC_TASK_RESULT.PASS
 }
 
@@ -141,23 +215,24 @@ export function isQcConclusionField(field = {}) {
   return /(_RESULT|_CONCLUSION)$/.test(code) || code === 'RESULT' || code === 'CONCLUSION'
 }
 
-/** 判定是否为系统固定「质检方式」 */
+/** 判定是否为系统固定「质检方式 / 化验方式」 */
 export function isQcInspectMethodField(field = {}) {
   if (field.isPresetInspectMethod === true) return true
   const code = String(field.code || '')
     .trim()
     .toUpperCase()
-  if (code === QC_INSPECT_METHOD_FIELD_CODE) return true
-  return String(field.name || '').trim() === '质检方式'
+  if (code === QC_INSPECT_METHOD_FIELD_CODE || code === QC_ASSAY_METHOD_FIELD_CODE) return true
+  const name = String(field.name || '').trim()
+  return name === '质检方式' || name === '化验方式'
 }
 
-/** 判定是否为系统固定「质检数量」 */
+/** 判定是否为系统固定「质检数量 / 取样量」 */
 export function isQcInspectQtyField(field = {}) {
   if (field.isPresetInspectQty === true) return true
   const code = String(field.code || '')
     .trim()
     .toUpperCase()
-  if (code === QC_INSPECT_QTY_FIELD_CODE) return true
+  if (code === QC_INSPECT_QTY_FIELD_CODE || code === QC_SAMPLE_QTY_FIELD_CODE) return true
   const name = String(field.name || '').trim()
   return name === '质检数量' || name === '取样量'
 }
@@ -228,10 +303,25 @@ function parseRawOptionItems(field = {}) {
   return []
 }
 
+const LEGACY_CONCLUSION_LABEL_MAP = {
+  合格: QC_CONCLUSION_PASS_OPTION,
+  合格放行: QC_CONCLUSION_PASS_OPTION,
+  不合格: QC_CONCLUSION_FAIL_OPTION,
+  让步合格: QC_CONCLUSION_CONCESSION_OPTION,
+  让步放行: QC_CONCLUSION_CONCESSION_OPTION,
+  需复检: QC_CONCLUSION_RECHECK_OPTION,
+  待复检: QC_CONCLUSION_RECHECK_OPTION,
+}
+
+function migrateLegacyConclusionLabel(value) {
+  const v = String(value || '').trim()
+  return LEGACY_CONCLUSION_LABEL_MAP[v] || v
+}
+
 /**
  * 规范化结论选项（与检验项「人工判定」一致）：
- * - 文案可改；合格/不合格不可删除；让步合格可删
- * - 不强制把已删的让步合格补回
+ * - 文案可改；放行/不放行不可删除；偏差放行/待复检可删
+ * - 历史默认名迁到当前流程 MES 文案；不强制补回已删项
  */
 export function normalizeConclusionOptionItems(field = {}) {
   const parsed = parseRawOptionItems(field)
@@ -241,27 +331,41 @@ export function normalizeConclusionOptionItems(field = {}) {
 
   const defaultSet = new Set()
   parsed.forEach((o) => {
-    if (o?.isDefault && String(o.value || '').trim()) {
-      defaultSet.add(String(o.value).trim())
-    }
+    const migrated = migrateLegacyConclusionLabel(o?.value)
+    if (o?.isDefault && migrated) defaultSet.add(migrated)
   })
-  const defVal = String(field.defaultValue || '').trim()
+  const defVal = migrateLegacyConclusionLabel(field.defaultValue || '')
   if (defVal) defaultSet.add(defVal)
 
-  return parsed.map((o) => {
-    const value = String(o?.value ?? '').trim()
-    const result = coerceConclusionResult(o?.result, value)
-    const locked =
-      value === QC_CONCLUSION_CONCESSION_OPTION || value === QC_CONCLUSION_PARTIAL_OPTION
-        ? false
-        : Boolean(o?.locked) || LOCKED_CONCLUSION_OPTION_VALUES.has(value)
-    return {
+  const filled = []
+  const missingDefaults = DEFAULT_CONCLUSION_OPTION_ITEMS.filter(
+    (def) =>
+      !parsed.some((o) => migrateLegacyConclusionLabel(o?.value) === def.value) &&
+      !parsed.some((o) => String(o?.value || '').trim() === def.value),
+  )
+  let missingIndex = 0
+  parsed.forEach((o) => {
+    let value = migrateLegacyConclusionLabel(o?.value)
+    let result = coerceConclusionResult(o?.result, value)
+    // 空文案占位补上尚未出现的默认项（偏差放行 / 待复检）
+    if (!value && missingDefaults[missingIndex]) {
+      const next = missingDefaults[missingIndex]
+      missingIndex += 1
+      value = next.value
+      result = next.result
+    }
+    if (!value) return
+    const locked = DELETABLE_CONCLUSION_PRESETS.has(value)
+      ? false
+      : Boolean(o?.locked) || LOCKED_CONCLUSION_OPTION_VALUES.has(value)
+    filled.push({
       value,
       result,
       locked,
       isDefault: Boolean(value && defaultSet.has(value)),
-    }
+    })
   })
+  return filled.length ? filled : DEFAULT_CONCLUSION_OPTION_ITEMS.map((def) => ({ ...def }))
 }
 
 export function optionItemsToOptions(optionItems = []) {
@@ -344,21 +448,32 @@ export function extractSheetConclusionOptionItems(fields = [], fallbackItems) {
   return DEFAULT_CONCLUSION_OPTION_ITEMS.map((o) => ({ ...o }))
 }
 
-/** 系统固定：质检方式 */
+/** 系统固定：质检方式（来料/外协）或化验方式（过程/产出） */
 export function createPresetInspectMethodField(partial = {}) {
   const opts = resolveInspectMethodOptions(partial)
   const preferred = String(partial.defaultValue || '').trim()
   const fallback = defaultInspectMethodForBizScope(partial.bizScope)
   const def = opts.includes(preferred) ? preferred : opts.includes(fallback) ? fallback : opts[0]
+  const name = partial.bizScope
+    ? inspectMethodFieldName(partial.bizScope)
+    : partial.name === '化验方式'
+      ? '化验方式'
+      : '质检方式'
+  const placeholder =
+    name === '化验方式'
+      ? '请选择化验方式'
+      : partial.placeholder && !String(partial.placeholder).includes('化验方式')
+        ? partial.placeholder
+        : '请选择质检方式'
   return {
     code: QC_INSPECT_METHOD_FIELD_CODE,
-    name: '质检方式',
+    name,
     type: 'radio',
     required: true,
     enabled: partial.enabled !== false,
     options: opts,
     defaultValue: def,
-    placeholder: partial.placeholder || '请选择质检方式',
+    placeholder,
     sortOrder: 1,
     isPresetField: true,
     isPresetInspectMethod: true,
@@ -612,7 +727,7 @@ export function insertFieldBeforeConclusion(fields, field) {
 
 /**
  * 将结论字段原始值映射为任务级 qcResult。
- * 优先读 optionItems / optionResults；无配置时回退文案启发式（让步合格→质检通过）。
+ * 优先读 optionItems / optionResults；无配置时回退文案启发式（偏差放行/让步*→质检通过；待复检→不通过）。
  */
 export function mapConclusionValueToQcResult(raw, field = null) {
   const v = String(raw ?? '').trim()
@@ -630,11 +745,32 @@ export function mapConclusionValueToQcResult(raw, field = null) {
     if (field.failOption && v === field.failOption) return QC_TASK_RESULT.FAIL
   }
 
-  if (PARTIAL_VALUES.has(v) || v.includes('部分合格') || v.includes('部分通过')) {
+  if (
+    PARTIAL_VALUES.has(v) ||
+    v.includes('部分合格') ||
+    v.includes('部分通过') ||
+    v.includes('部分放行')
+  ) {
     return QC_TASK_RESULT.PARTIAL
   }
-  if (PASS_VALUES.has(v)) return QC_TASK_RESULT.PASS
-  if (FAIL_VALUES.has(v)) return QC_TASK_RESULT.FAIL
+  if (
+    FAIL_VALUES.has(v) ||
+    v === '不放行' ||
+    v.includes('不合格') ||
+    v.includes('不通过') ||
+    v.includes('复检')
+  ) {
+    return QC_TASK_RESULT.FAIL
+  }
+  if (
+    PASS_VALUES.has(v) ||
+    v.includes('让步') ||
+    v.includes('偏差') ||
+    v.includes('放行') ||
+    v.includes('通过')
+  ) {
+    return QC_TASK_RESULT.PASS
+  }
   return ''
 }
 

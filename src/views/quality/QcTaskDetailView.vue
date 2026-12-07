@@ -412,16 +412,11 @@ function sumQcReworkQty(row) {
   }, 0)
 }
 
-/** 过程检 / 成品检完成后：有返工数，或不通过/部分通过时可发起返工 */
-const canCreateRework = computed(() => {
-  if (!task.value || !isProductionScope.value) return false
-  if (task.value.qcStatus !== QC_TASK_STATUS.COMPLETED) return false
-  if (String(task.value.reworkOrderNo || '').trim()) return false
-  if (sumQcReworkQty(task.value) > 0) return true
-  return (
-    task.value.qcResult === QC_TASK_RESULT.FAIL || task.value.qcResult === QC_TASK_RESULT.PARTIAL
-  )
-})
+/**
+ * 流程 MES：过程/产出检详情不再「发起返工」。
+ * 待复检 → 原批令补加/重检；转再提 → 批令/待处置产出开再提；已入库再加工才走返工菜单。
+ */
+const canCreateRework = computed(() => false)
 
 const basicFields = computed(() => {
   const t = task.value || {}

@@ -111,6 +111,7 @@
         >
           清空
         </a-button>
+        <a-button type="link" size="small" @click="openLineBoard">看产线</a-button>
       </a-space>
       <a-space :size="4" class="toolbar-icons">
         <TableColumnSettingButton @click="columnDrawerOpen = true" />
@@ -518,6 +519,12 @@ function resetSearch() {
 function openDetail(record) {
   const path = `/production/work-orders/${record.id}`
   openTab(path, record.batchNo || '批次指令')
+  router.push(path)
+}
+
+function openLineBoard() {
+  const path = '/production/line-board'
+  openTab(path, '产线看板')
   router.push(path)
 }
 

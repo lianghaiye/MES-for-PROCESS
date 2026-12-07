@@ -1,5 +1,8 @@
 import dayjs from 'dayjs'
-import { getSalesOrderStockFulfillmentDefault } from '@/store/functionParamStore'
+import {
+  getSalesOrderPricingModeDefault,
+  getSalesOrderStockFulfillmentDefault,
+} from '@/store/functionParamStore'
 import { normalizeStockFulfillmentMode } from '@/utils/salesStockFulfillment'
 
 function createLineItem(partial = {}) {
@@ -8,6 +11,8 @@ function createLineItem(partial = {}) {
   const stockFulfillmentMode = normalizeStockFulfillmentMode(
     hasExplicitMode ? partial.stockFulfillmentMode : getSalesOrderStockFulfillmentDefault(),
   )
+  const hasExplicitPricing = Object.prototype.hasOwnProperty.call(partial, 'pricingMode')
+  const pricingMode = hasExplicitPricing ? partial.pricingMode : getSalesOrderPricingModeDefault()
   return {
     id: `line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     productAttr: '',
@@ -67,8 +72,6 @@ function createLineItem(partial = {}) {
     variantValues: {},
     variantSummary: '',
     materialGradeId: '',
-    /** flat 按档次一口价；content 按含量计价，单价是基准价 */
-    pricingMode: 'flat',
     baseContent: null,
     contentStep: null,
     priceStepUp: null,
@@ -84,6 +87,8 @@ function createLineItem(partial = {}) {
     ...partial,
     salesQty,
     qty: salesQty,
+    /** flat 按档次一口价；content 按含量计价。显式传入优先，否则用功能参数默认 */
+    pricingMode: hasExplicitPricing ? partial.pricingMode : pricingMode,
     /** 库存履约：prefer_stock | force_mto | stock_only；新建默认取功能参数 */
     stockFulfillmentMode,
   }
@@ -143,7 +148,7 @@ export const mockSalesOrders = [
     salesperson: 'admin1',
     progressStatus: '进行中',
     documentDate: '2026-05-29',
-    reminderDate: '',
+    reminderDate: '2026-11-01',
     urgency: '正常',
     remark: '自动同步',
     inventoryStatus: '充足',
@@ -166,6 +171,7 @@ export const mockSalesOrders = [
         qty: 3,
         salesQty: 3,
         shippedQty: 0,
+        deliveryDate: '2026-11-01',
         totalPriceExTax: 86.31,
         totalPriceInTax: 86.31,
       }),
@@ -256,8 +262,21 @@ export function filterSalesOrders(list, filters) {
     if (filters.material && !lineTextIncludes(order, 'material', filters.material)) return false
     if (filters.orderSource && order.orderSource !== filters.orderSource) return false
     if (filters.salesperson && order.salesperson !== filters.salesperson) return false
-    if (filters.progressStatus && order.progressStatus !== filters.progressStatus) return false
+    if (filters.progressStatus) {
+      const displayStatus =
+        typeof filters.resolveDisplayStatus === 'function'
+          ? filters.resolveDisplayStatus(order)
+          : order.progressStatus
+      if (displayStatus !== filters.progressStatus) return false
+    }
     if (filters.deliveryStatus && order.deliveryStatus !== filters.deliveryStatus) return false
+    if (filters.overdueStatus) {
+      const overdue =
+        typeof filters.resolveOverdueStatus === 'function'
+          ? filters.resolveOverdueStatus(order)
+          : order.overdueStatus
+      if (overdue !== filters.overdueStatus) return false
+    }
     if (filters.documentDateRange?.length === 2) {
       const [start, end] = filters.documentDateRange
       if (

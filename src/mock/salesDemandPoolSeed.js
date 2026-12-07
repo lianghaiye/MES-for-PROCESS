@@ -88,6 +88,8 @@ export function buildProcessDemandDemoSalesOrders() {
       approvedAt: dayjs().subtract(2, 'day').format('YYYY-MM-DD HH:mm'),
       urgency: '正常',
       remark: '流程需求池演示：同产品两行不同交期，待合并排产',
+      contactPerson: '刘经理',
+      contactPhone: '13710001001',
       approvalRecords: [
         {
           name: 'admin1',
@@ -95,6 +97,55 @@ export function buildProcessDemandDemoSalesOrders() {
           result: '已通过',
           time: dayjs().subtract(2, 'day').format('YYYY-MM-DD HH:mm'),
           opinion: '已进入需求池，由计划合并排产',
+        },
+      ],
+      deliveryApplications: [
+        {
+          id: 'do-proc-ob-pending-1',
+          deliveryCode: 'SH-PROC-OB-001',
+          createdAt: dayjs().subtract(2, 'day').format('YYYY-MM-DD 09:30'),
+          deliveryDate: dayjs().add(1, 'day').format('YYYY-MM-DD'),
+          shipmentMethod: '送货',
+          outboundWarehouse: '成品漆罐',
+          deliveryAddress: '天津市滨海新区化工大道 88 号',
+          status: '已提交',
+          remark: '首批 1 吨 · 待出库',
+          totalShipQty: 1000,
+          lineItems: [
+            {
+              id: 'dl-proc-ob-1',
+              salesLineId: 'line-proc-pool-1a',
+              productName: '醇酸面漆',
+              productCode: 'FG-PAINT',
+              unit: 'kg',
+              shipQty: 1000,
+              orderQty: 5000,
+            },
+          ],
+          scatterShipments: [],
+        },
+        {
+          id: 'do-proc-pending-1',
+          deliveryCode: 'SH-PROC-PEND-001',
+          createdAt: dayjs().subtract(1, 'day').format('YYYY-MM-DD 10:15'),
+          deliveryDate: dayjs().add(3, 'day').format('YYYY-MM-DD'),
+          shipmentMethod: '送货',
+          outboundWarehouse: '成品漆罐',
+          status: '已提交',
+          remark: '第二批发运申请 · 待发货',
+          totalShipQty: 1200,
+          lineItems: [
+            {
+              id: 'dl-proc-pend-1a',
+              salesLineId: 'line-proc-pool-1a',
+              productName: '醇酸面漆',
+              productCode: 'FG-PAINT',
+              unit: 'kg',
+              shipQty: 1200,
+              orderQty: 5000,
+            },
+          ],
+          scatterShipments: [],
         },
       ],
       lineItems: [
@@ -129,6 +180,8 @@ export function buildProcessDemandDemoSalesOrders() {
       approvedAt: dayjs().subtract(4, 'day').format('YYYY-MM-DD HH:mm'),
       urgency: '加急',
       remark: '流程需求池演示：部分已纳入生产计划，剩余可再合并',
+      contactPerson: '周主管',
+      contactPhone: '13720002002',
       approvalRecords: [
         {
           name: 'admin1',
@@ -136,6 +189,34 @@ export function buildProcessDemandDemoSalesOrders() {
           result: '已通过',
           time: dayjs().subtract(4, 'day').format('YYYY-MM-DD HH:mm'),
           opinion: '已进入需求池，由计划合并排产',
+        },
+      ],
+      deliveryApplications: [
+        {
+          id: 'do-proc-shipped-1',
+          deliveryCode: 'SH-PROC-SHIP-001',
+          createdAt: dayjs().subtract(5, 'day').format('YYYY-MM-DD 11:20'),
+          deliveryDate: dayjs().subtract(3, 'day').format('YYYY-MM-DD'),
+          shipmentMethod: '物流',
+          logisticsNo: 'SF2026PROC88001',
+          outboundWarehouse: '成品漆罐',
+          status: '已发货',
+          remark: '已出库 800kg',
+          totalShipQty: 800,
+          actualShipQty: 800,
+          lineItems: [
+            {
+              id: 'dl-proc-ship-1',
+              salesLineId: 'line-proc-pool-2a',
+              productName: '醇酸面漆',
+              productCode: 'FG-PAINT',
+              unit: 'kg',
+              shipQty: 800,
+              orderQty: 2800,
+              actualShipQty: 800,
+            },
+          ],
+          scatterShipments: [],
         },
       ],
       lineItems: [
@@ -163,6 +244,8 @@ export function buildProcessDemandDemoSalesOrders() {
       approvedAt: dayjs().subtract(1, 'day').format('YYYY-MM-DD 16:20'),
       urgency: '正常',
       remark: '流程需求池演示：工碳成品，跨月交期',
+      contactPerson: '陈工',
+      contactPhone: '13730003003',
       approvalRecords: [
         {
           name: 'admin1',
@@ -170,6 +253,32 @@ export function buildProcessDemandDemoSalesOrders() {
           result: '已通过',
           time: dayjs().subtract(1, 'day').format('YYYY-MM-DD 16:20'),
           opinion: '已进入需求池，由计划合并排产',
+        },
+      ],
+      deliveryApplications: [
+        {
+          id: 'do-proc-pending-lic',
+          deliveryCode: 'SH-PROC-LIC-001',
+          createdAt: dayjs().format('YYYY-MM-DD 11:05'),
+          deliveryDate: dayjs().add(7, 'day').format('YYYY-MM-DD'),
+          shipmentMethod: '自提',
+          outboundWarehouse: '锂盐成品仓',
+          status: '已提交',
+          remark: '半车量 8 吨 · 待发货',
+          totalShipQty: 8000,
+          lineItems: [
+            {
+              id: 'dl-proc-lic-1',
+              salesLineId: 'line-proc-pool-3b',
+              productName: '工业级碳酸锂',
+              productCode: 'FG-LIC-IND',
+              unit: 'kg',
+              shipQty: 8000,
+              orderQty: 16000,
+              pricingMode: 'content',
+            },
+          ],
+          scatterShipments: [],
         },
       ],
       lineItems: [

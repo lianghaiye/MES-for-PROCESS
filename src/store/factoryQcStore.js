@@ -7,15 +7,90 @@ import {
 } from '@/mock/factoryQcRecords'
 import { buildSharedFactoryQcSeed } from '@/mock/qcSharedDemoSeed'
 import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
-import { aggregateLineConclusions, resolveQcResultFromFieldValues } from '@/utils/qcConclusionField'
+import {
+  aggregateLineConclusions,
+  defaultInspectMethodForBizScope,
+  resolveQcResultFromFieldValues,
+} from '@/utils/qcConclusionField'
 import { bindQcLineTemplate, summarizeTaskTemplates } from '@/store/qcTaskStore'
 import { ensureQcTemplateDemoSeed } from '@/store/qcTemplateStore'
+import { formatContentPctText } from '@/utils/batchContent'
 import { persistJson } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_factory_qc'
-const STORAGE_VERSION = 7
+const STORAGE_VERSION = 8
 const QC_NO_PREFIX = 'CCZJ'
 export const FACTORY_QC_BIZ_SCOPE = '出厂质检'
+
+/** 从出库明细带出批次号 / 含量（支持一行多批次分配） */
+export function resolveOutboundLineBatchFields(line = {}) {
+  const batchAllocations = Array.isArray(line.batchAllocations)
+    ? line.batchAllocations
+        .filter((a) => a && (a.batchId || a.batchNo))
+        .map((a) => ({
+          batchId: a.batchId,
+          batchNo: a.batchNo,
+          qty: a.qty,
+          unit: a.unit,
+        }))
+    : []
+  const allocNos = [
+    ...new Set(batchAllocations.map((a) => String(a.batchNo || '').trim()).filter(Boolean)),
+  ]
+  const batchNo =
+    (allocNos.length ? allocNos.join('、') : '') ||
+    line.issuedBatchNo ||
+    line.pickedBatchNo ||
+    line.barcodeBatchNo ||
+    line.batchNo ||
+    ''
+  const batchId = batchAllocations[0]?.batchId || line.pickedBatchId || line.batchId || ''
+  return {
+    batchNo,
+    batchId,
+    content: line.content,
+    batchAttrs: line.batchAttrs ? { ...line.batchAttrs } : undefined,
+    batchAllocations: batchAllocations.length ? batchAllocations : undefined,
+  }
+}
+
+export function factoryQcLineBatchNo(line = {}) {
+  const allocNos = (line?.batchAllocations || [])
+    .map((a) => String(a?.batchNo || '').trim())
+    .filter(Boolean)
+  if (allocNos.length) return [...new Set(allocNos)].join('、')
+  return line.batchNo || line.issuedBatchNo || line.pickedBatchNo || line.barcodeBatchNo || ''
+}
+
+export function formatFactoryQcBatchNos(record) {
+  const nos = [
+    ...new Set(
+      (record?.lineItems || [])
+        .map((l) => factoryQcLineBatchNo(l))
+        .flatMap((v) =>
+          String(v || '')
+            .split(/[、,，;；]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ),
+    ),
+  ]
+  return nos.length ? nos.join('、') : ''
+}
+
+export function formatFactoryQcContents(record) {
+  const texts = []
+  const seen = new Set()
+  ;(record?.lineItems || []).forEach((line) => {
+    const raw = line?.content ?? line?.batchAttrs?.content
+    const text = formatContentPctText(raw)
+    if (text !== '—' && !seen.has(text)) {
+      seen.add(text)
+      texts.push(text)
+    }
+  })
+  return texts.length ? texts.join('、') : ''
+}
 
 function loadFromStorage() {
   try {
@@ -166,12 +241,17 @@ export function bindFactoryQcLines(rawLines = []) {
     if (!bound.ok) {
       return { ok: false, message: bound.message || '模板匹配失败' }
     }
+    const batchFields = resolveOutboundLineBatchFields(line)
     boundLines.push({
       ...bound.line,
       shipQty: line.shipQty ?? bound.line.receiptQty,
       shipWarehouse: line.shipWarehouse || '',
       outboundLineId: line.outboundLineId,
       receiptQty: line.shipQty ?? bound.line.receiptQty,
+      batchNo: batchFields.batchNo || bound.line.batchNo || '',
+      batchId: batchFields.batchId || bound.line.batchId || '',
+      content: batchFields.content ?? bound.line.content,
+      batchAttrs: batchFields.batchAttrs || bound.line.batchAttrs,
     })
   }
   const summary = summarizeTaskTemplates(boundLines)
@@ -195,7 +275,10 @@ export function ensureFactoryQcTemplates(record) {
     templateCode: bound.summary.templateCode,
     templateName: bound.summary.templateName,
     templateFields: bound.summary.templateFields,
-    inspectMethod: bound.summary.inspectMethod || record.inspectMethod || '抽检',
+    inspectMethod:
+      bound.summary.inspectMethod ||
+      record.inspectMethod ||
+      defaultInspectMethodForBizScope(FACTORY_QC_BIZ_SCOPE),
   })
   return record
 }
@@ -224,6 +307,7 @@ function mapFailedQcLinesToNewTask(outbound, previousQc) {
       (outbound.lineItems || []).find(
         (l) => l.itemCode === qcLine.itemCode || l.id === qcLine.outboundLineId,
       ) || {}
+    const batchFields = resolveOutboundLineBatchFields({ ...qcLine, ...obLine })
     return createQcLineItem({
       itemName: qcLine.itemName || obLine.itemName,
       itemCode: qcLine.itemCode || obLine.itemCode,
@@ -231,8 +315,9 @@ function mapFailedQcLinesToNewTask(outbound, previousQc) {
       shipQty: obLine.shipQty ?? qcLine.shipQty,
       shipWarehouse: qcLine.shipWarehouse || obLine.shipWarehouse,
       unit: qcLine.unit || obLine.unit,
-      inspectQty: obLine.shipQty ?? qcLine.shipQty,
+      inspectQty: qcLine.inspectQty ?? Math.min(0.5, Number(obLine.shipQty) || 0.5),
       outboundLineId: obLine.id,
+      ...batchFields,
     })
   })
 }
@@ -257,18 +342,22 @@ export function createFactoryQcFromOutbound(outbound, options = {}) {
     if (existingActive?.qcStatus === '待质检') {
       return { ok: false, message: `销售单「${outbound.salesOrderNo}」已有待质检任务` }
     }
-    rawLines = (outbound.lineItems || []).map((line) =>
-      createQcLineItem({
+    rawLines = (outbound.lineItems || []).map((line) => {
+      const batchFields = resolveOutboundLineBatchFields(line)
+      const shipQty = Number(line.shipQty) || 0
+      return createQcLineItem({
         itemName: line.itemName,
         itemCode: line.itemCode,
         specModel: line.specModel,
         shipQty: line.shipQty,
         shipWarehouse: line.shipWarehouse,
         unit: line.unit,
-        inspectQty: line.shipQty,
+        // 出厂化验默认取样量，可在录入页按模板调整
+        inspectQty: shipQty > 0 ? Math.min(0.5, shipQty) : 0.5,
         outboundLineId: line.id,
-      }),
-    )
+        ...batchFields,
+      })
+    })
   }
 
   if (!rawLines.length) {
@@ -300,7 +389,7 @@ export function createFactoryQcFromOutbound(outbound, options = {}) {
     templateCode: summary.templateCode,
     templateName: summary.templateName,
     templateFields: summary.templateFields,
-    inspectMethod: summary.inspectMethod || '抽检',
+    inspectMethod: summary.inspectMethod || defaultInspectMethodForBizScope(FACTORY_QC_BIZ_SCOPE),
     inspectDate: dayjs().format('YYYY-MM-DD'),
     remark: retryFromQc
       ? `复检（原质检单 ${retryFromQc.qcNo || retryFromQc.id}）`

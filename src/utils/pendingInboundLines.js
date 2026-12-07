@@ -2,6 +2,7 @@
 
 import dayjs from 'dayjs'
 import { inboundSourceLabel, normalizeInboundStatus } from '@/mock/inboundOptions'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 export const PENDING_INBOUND_STATUSES = ['待入库', '部分入库']
 
@@ -128,6 +129,9 @@ export function flattenPendingInboundLines(orders = []) {
         lineStatus: line.lineStatus || '待入库',
         qty: line.qty,
         warehouse: line.warehouse || order.warehouse || '',
+        productionDate: line.productionDate || '',
+        expiryDate: line.expiryDate || '',
+        content: line.content,
         unit: line.unit || '',
       })
     })
@@ -146,6 +150,9 @@ export function filterPendingInboundLines(rows = [], filters = {}) {
     if (f.itemCode && !includesText(row.itemCode, f.itemCode)) return false
     if (f.specModel && !includesText(row.specModel, f.specModel)) return false
     if (f.material && !includesText(row.material, f.material)) return false
+    if (f.locationType && resolveInboundLocationType(row.warehouse) !== f.locationType) {
+      return false
+    }
     if (f.warehouse && row.warehouse !== f.warehouse) return false
     if (f.supplier && row.supplier !== f.supplier) return false
     if (!matchCreatedAtRange(row.createdAt, f.createdAtRange)) return false

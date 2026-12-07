@@ -151,18 +151,18 @@ export function priceChangeStatusColor(status) {
   return 'default'
 }
 
-/** 销售订单列表「变更状态」展示文案 */
+/** 销售订单列表「变更状态」展示文案（兼容旧文案） */
 export function salesOrderChangeStatusLabel(status) {
-  if (status === PRICE_CHANGE_STATUS.PENDING) return '变更审核中'
+  if (status === PRICE_CHANGE_STATUS.PENDING) return '变更中'
   if (status === PRICE_CHANGE_STATUS.APPROVED) return '已通过'
-  if (status === PRICE_CHANGE_STATUS.REJECTED) return '已拒绝'
+  if (status === PRICE_CHANGE_STATUS.REJECTED) return '变更已拒绝'
   return '-'
 }
 
 export function salesOrderChangeStatusColor(label) {
   if (label === '已通过') return 'success'
-  if (label === '已拒绝') return 'error'
-  if (label === '变更审核中') return 'warning'
+  if (label === '变更已拒绝' || label === '已拒绝') return 'error'
+  if (label === '变更中' || label === '变更审核中') return 'warning'
   return 'default'
 }
 

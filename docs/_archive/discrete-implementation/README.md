@@ -1,5 +1,8 @@
 # I-DOMS 场景化实施文档包
 
+> **已归档（离散）**：路径现为 `docs/_archive/discrete-implementation/`。  
+> **不适用于**本仓流程型 1.0（仍写报工工资 / 生产工单五场景）。现行范围见 `docs/yunxiao/` 与 `docs/README.md`。
+
 面向售前、实施顾问。**V2.0** 按五场景重组。
 
 ## 交付物（推荐直接用）

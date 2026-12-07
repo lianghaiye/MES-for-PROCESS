@@ -1,5 +1,7 @@
 /** 列表页列显隐 / 冻结 / 排序 */
 
+import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
+
 export function getColumnKey(col) {
   return col.key || col.dataIndex
 }
@@ -12,7 +14,7 @@ export function createDefaultColumnSettings(
   defaultHiddenKeys = [],
 ) {
   const hiddenSet = new Set(defaultHiddenKeys || [])
-  return baseColumns
+  return withContentBasisTitles(baseColumns)
     .filter((c) => {
       const key = getColumnKey(c)
       return key && !excludeKeys.includes(key)
@@ -80,7 +82,7 @@ export function buildTableColumns(baseColumns, settings, options = {}) {
     result.push({ ...actionCol, fixed: pinActionColumn ? 'right' : undefined })
   }
 
-  return result
+  return withContentBasisTitles(result)
 }
 
 export function calcTableScrollX(columns, min = 1200) {

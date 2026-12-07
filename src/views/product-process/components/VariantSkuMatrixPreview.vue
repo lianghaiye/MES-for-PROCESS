@@ -44,9 +44,6 @@
           <a-tag v-if="record.existingSku" color="green">已有 SKU</a-tag>
           <a-tag v-else color="default">待生成</a-tag>
         </template>
-        <template v-else-if="column.key === 'bomSource'">
-          {{ record.bomSource || '—' }}
-        </template>
         <template v-else-if="column.dynamic">
           {{ record.variantValues[column.key] || '—' }}
         </template>
@@ -93,7 +90,6 @@ const displayColumns = computed(() => {
   cols.push(
     { title: 'SKU编码', dataIndex: 'previewCode', key: 'previewCode', width: 140 },
     { title: '预览名称', dataIndex: 'previewName', key: 'previewName', width: 160, ellipsis: true },
-    { title: 'BOM来源', key: 'bomSource', width: 80 },
     { title: '状态', key: 'status', width: 88 },
     { title: '启用', key: 'enabled', width: 64, fixed: 'right' },
   )
@@ -107,7 +103,7 @@ function rebuildMatrix() {
     code: props.spu?.code || '',
     variantAxes: props.variantAxes || [],
     skuCodePattern: props.skuCodePattern,
-    bomStrategy: props.spu?.bomStrategy,
+    bomStrategy: 'independent',
   }
   // null/undefined：未指定，默认全部启用；数组（含空）：显式启用集合，空数组=全部停用
   const isExplicit = Array.isArray(props.enabledKeys)

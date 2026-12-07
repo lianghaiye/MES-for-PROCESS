@@ -81,11 +81,15 @@
             </a-col>
             <a-col :span="12">
               <span class="info-label">检验时间：</span>
-              <span class="info-value">{{ task.inspectedAt || '—' }}</span>
+              <span class="info-value">{{ formatDateTimeMinute(task.inspectedAt) || '—' }}</span>
             </a-col>
-            <a-col :span="24">
+            <a-col :span="12">
+              <span class="info-label">创建人：</span>
+              <span class="info-value">{{ task.creator || '—' }}</span>
+            </a-col>
+            <a-col :span="12">
               <span class="info-label">创建时间：</span>
-              <span class="info-value">{{ task.createdAt || '—' }}</span>
+              <span class="info-value">{{ formatDateTimeMinute(task.createdAt) || '—' }}</span>
             </a-col>
             <a-col v-if="task.remark" :span="24">
               <span class="info-label">备注：</span>
@@ -137,6 +141,7 @@ import { DownOutlined, RightOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import { QC_TASK_STATUS, QC_TASK_RESULT } from '@/store/qcTaskStore'
 import { useDrawerWidth } from '@/composables/useDrawerWidth'
+import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
 import QcLineFieldValuesReadonly from './QcLineFieldValuesReadonly.vue'
 
 const props = defineProps({

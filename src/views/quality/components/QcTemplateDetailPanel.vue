@@ -127,6 +127,9 @@
             <template v-else-if="column.key === 'keyForSheetPass'">
               {{ row.keyForSheetPass ? '是' : '—' }}
             </template>
+            <template v-else-if="column.key === 'writeBack'">
+              {{ fieldWriteBackText(row) }}
+            </template>
             <template v-else-if="column.key === 'options'">
               <span :title="formatOptions(row)">{{ formatOptions(row) }}</span>
             </template>
@@ -202,6 +205,7 @@ import {
 import { qcBizScopeLabel } from '@/constants/qcBizScopeLabel'
 import { assayTypeLabel } from '@/utils/qcProcessConfig'
 import { fieldTypeTagColor } from '@/mock/qcFieldLibrary'
+import { getQcLibraryFieldByCode } from '@/store/qcFieldLibraryStore'
 import { buildStandardText } from '@/utils/qcFieldStandard'
 import {
   isQcConclusionField,
@@ -246,7 +250,11 @@ const fieldColumns = computed(() => {
   if (normalizeSheetPassRule(props.record?.sheetPassRule) === 'keyFields') {
     cols.push({ title: '关键项', key: 'keyForSheetPass', width: 72, align: 'center' })
   }
-  cols.push({ title: '选项', key: 'options', width: 160, ellipsis: true })
+  cols.push(
+    { title: '输入提示', dataIndex: 'placeholder', width: 140, ellipsis: true },
+    { title: '回写批次', key: 'writeBack', width: 88, align: 'center' },
+    { title: '选项', key: 'options', width: 160, ellipsis: true },
+  )
   return cols
 })
 
@@ -266,6 +274,13 @@ const fieldTableScrollX = computed(() =>
 
 function isCompositeRow(row) {
   return row?.type === 'composite' && Array.isArray(row.childFields) && row.childFields.length > 0
+}
+
+function fieldWriteBackText(row) {
+  if (row?.writeBackToBatch || row?.asContentBasis) return '是'
+  const lib = getQcLibraryFieldByCode(row?.code)
+  if (lib && (lib.writeBackToBatch || lib.asContentBasis)) return '是'
+  return '否'
 }
 
 const fieldExpandable = computed(() => ({

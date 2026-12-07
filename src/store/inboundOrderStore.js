@@ -506,6 +506,8 @@ function prepareAndApplyInboundLine(order, line) {
             ? Number(line.content)
             : Number(line.content) / 100
           : undefined,
+      /** 入库行手填的生产/失效日期，写入库存批次 attrs 供 FEFO / 效期预警使用 */
+      productionDate: line.productionDate || undefined,
       expiryDate: line.expiryDate || undefined,
     },
   }
@@ -1311,7 +1313,7 @@ function taskHasProductionInboundableQty(task) {
 }
 
 /**
- * 成品检 → 生成成品入库单（数量优先：合格数 + 让步合格数）
+ * 成品检 → 生成成品入库单（数量优先：可入库存数 + 偏差可入数）
  * @param {object} task 成品检质检单
  */
 export function createInboundFromFinishedQc(task, partial = {}) {
@@ -1319,7 +1321,7 @@ export function createInboundFromFinishedQc(task, partial = {}) {
   if (task.bizScope !== '成品检') return { ok: false, message: '仅成品检可生成成品入库单' }
   if (task.qcStatus !== '已完成') return { ok: false, message: '仅已完成的成品检可生成入库单' }
   if (task.qcResult === '质检不通过' && !taskHasProductionInboundableQty(task)) {
-    return { ok: false, message: '质检不通过且无可入库数量（合格数/让步合格数）' }
+    return { ok: false, message: '质检不通过且无可入库数量（可入库存数/偏差可入数）' }
   }
   if (String(task.inboundOrderNo || '').trim()) {
     return { ok: false, message: `已关联入库单「${task.inboundOrderNo}」` }
@@ -1353,7 +1355,7 @@ export function createInboundFromFinishedQc(task, partial = {}) {
     .filter(Boolean)
 
   if (!lineItems.length) {
-    return { ok: false, message: '无可入库数量（请检查合格数/让步合格数）' }
+    return { ok: false, message: '无可入库数量（请检查可入库存数/偏差可入数）' }
   }
 
   const workOrderNo = task.workOrderNo || task.sourceDocNo || ''
@@ -1388,7 +1390,7 @@ export function createInboundFromFinishedQc(task, partial = {}) {
 }
 
 /**
- * 生产过程检 → 生成半成品入库单（数量优先：合格数 + 让步合格数）
+ * 生产过程检 → 生成半成品入库单（数量优先：放行数 + 偏差放行数）
  * @param {object} task 生产过程检质检单
  */
 export function createInboundFromProcessQc(task, partial = {}) {
@@ -1398,7 +1400,7 @@ export function createInboundFromProcessQc(task, partial = {}) {
   }
   if (task.qcStatus !== '已完成') return { ok: false, message: '仅已完成的生产过程检可生成入库单' }
   if (task.qcResult === '质检不通过' && !taskHasProductionInboundableQty(task)) {
-    return { ok: false, message: '质检不通过且无可入库数量（合格数/让步合格数）' }
+    return { ok: false, message: '质检不通过且无可入库数量（放行数/偏差放行数）' }
   }
   if (String(task.inboundOrderNo || '').trim()) {
     return { ok: false, message: `已关联入库单「${task.inboundOrderNo}」` }
@@ -1432,7 +1434,7 @@ export function createInboundFromProcessQc(task, partial = {}) {
     .filter(Boolean)
 
   if (!lineItems.length) {
-    return { ok: false, message: '无可入库数量（请检查合格数/让步合格数）' }
+    return { ok: false, message: '无可入库数量（请检查放行数/偏差放行数）' }
   }
 
   const workOrderNo = task.workOrderNo || task.sourceDocNo || ''

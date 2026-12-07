@@ -163,6 +163,8 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { formatContentPctText } from '@/utils/batchContent'
+import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
@@ -310,23 +312,25 @@ const outputColumns = [
   { title: '生成下游指令', dataIndex: 'downstreamText', width: 220, ellipsis: true },
   { title: '预期数量', dataIndex: 'expectedQty', align: 'right', width: 120 },
 ]
-const lineColumns = [
-  { title: '序号', dataIndex: 'index', width: 64, align: 'center' },
-  { title: '物料', dataIndex: 'item', width: 140 },
-  { title: '编码', dataIndex: 'code', width: 120 },
-  { title: '类型', dataIndex: 'materialType', width: 90 },
-  { title: '规格', dataIndex: 'specModel', width: 150 },
-  { title: '顺序', dataIndex: 'feedSequence', width: 70 },
-  { title: '所属阶段', dataIndex: 'stepText', width: 140 },
-  { title: '投料量', dataIndex: 'feedQtyText', align: 'right', width: 110 },
-  { title: '配比', dataIndex: 'ratioText', align: 'right', width: 90 },
-  { title: '损耗', dataIndex: 'lossText', align: 'right', width: 90 },
-  { title: '允差(±)', dataIndex: 'toleranceText', align: 'right', width: 100 },
-  { title: '关键物料', dataIndex: 'keyText', width: 90 },
-  { title: '辅料', dataIndex: 'auxText', width: 80 },
-  { title: '按有效含量折算', dataIndex: 'contentText', width: 160 },
-  { title: '理论投料', dataIndex: 'theoreticalQty', align: 'right', width: 110 },
-]
+const lineColumns = computed(() =>
+  withContentBasisTitles([
+    { title: '序号', dataIndex: 'index', width: 64, align: 'center' },
+    { title: '物料', dataIndex: 'item', width: 140 },
+    { title: '编码', dataIndex: 'code', width: 120 },
+    { title: '类型', dataIndex: 'materialType', width: 90 },
+    { title: '规格', dataIndex: 'specModel', width: 150 },
+    { title: '顺序', dataIndex: 'feedSequence', width: 70 },
+    { title: '所属阶段', dataIndex: 'stepText', width: 140 },
+    { title: '投料量', dataIndex: 'feedQtyText', align: 'right', width: 110 },
+    { title: '配比', dataIndex: 'ratioText', align: 'right', width: 90 },
+    { title: '损耗', dataIndex: 'lossText', align: 'right', width: 90 },
+    { title: '允差(±)', dataIndex: 'toleranceText', align: 'right', width: 100 },
+    { title: '关键物料', dataIndex: 'keyText', width: 90 },
+    { title: '辅料', dataIndex: 'auxText', width: 80 },
+    { title: '按有效含量折算', dataIndex: 'contentText', width: 160 },
+    { title: '理论投料', dataIndex: 'theoreticalQty', align: 'right', width: 110 },
+  ]),
+)
 const stepColumns = [
   { title: '阶段', dataIndex: 'stepNo', width: 70 },
   { title: '工序', dataIndex: 'processName', width: 140 },
@@ -414,7 +418,9 @@ const lineRows = computed(() =>
       keyText: key ? '是' : '否',
       auxText: aux ? '是' : '否',
       contentText: line.convertByContent
-        ? `是（有效含量 ${line.content == null || line.content === '' ? '—' : percentText(line.content)}）`
+        ? `是（${contentBasisLabel()} ${
+            line.content == null || line.content === '' ? '—' : formatContentPctText(line.content)
+          }）`
         : '否',
       theoreticalQty: calc.ok ? calc.qty : '—',
     }

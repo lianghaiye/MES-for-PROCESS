@@ -16,7 +16,17 @@ export const fulfillmentMethodOptions = ['整机成品发货', '软件零部件�
 export const deliveryModeOptions = ['整件', '散件']
 export const orderSourceOptions = ['内部新增', '客户门户', 'API导入']
 export const deliveryStatusOptions = ['未发货', '部分发货', '已发货', '已签收']
-export const progressStatusOptions = ['待提交', '待审核', '已拒绝', '进行中', '已完成', '已作废']
+export const overdueStatusOptions = ['未逾期', '已逾期']
+export const progressStatusOptions = [
+  '待提交',
+  '待审核',
+  '已拒绝',
+  '进行中',
+  '已完成',
+  '已作废',
+  '变更中',
+  '变更已拒绝',
+]
 export const salesChannelOptions = ['直销', '经销', '电商']
 export const inventoryStatusOptions = ['充足', '缺货', '部分缺货']
 export const settlementTypeOptions = ['月结', '预付', '货到付款']
