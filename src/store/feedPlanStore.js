@@ -11,6 +11,7 @@ import {
 } from '@/store/batchInstructionStore'
 import { getMaterialBatch } from '@/store/materialBatchStore'
 import { getFormula } from '@/store/processFormulaStore'
+import { normalizeOwnerNames, resolveWorkCenterOwners } from '@/store/workCenterStore'
 import {
   buildFeedPlanPeriod,
   defaultPlanName,
@@ -86,7 +87,7 @@ function ensurePlanNumbers(plans) {
 
 const SEED_VERSION_KEY = 'i_doms_feed_plan_seed_v'
 /** 升版本会在下次进入时合并补种；空库即使版本已到也会再灌。 */
-const CURRENT_SEED_VERSION = '5'
+const CURRENT_SEED_VERSION = '6'
 
 function planSeedRow({
   id,
@@ -95,6 +96,7 @@ function planSeedRow({
   periodType,
   period,
   workCenterId,
+  owners,
   targetQty,
   parentId,
   rootPlanNo,
@@ -107,13 +109,18 @@ function planSeedRow({
   demandLinks,
 }) {
   const range = periodType === FEED_PLAN_PERIOD.CUSTOM ? [period.start, period.end] : undefined
+  const centerId = workCenterId || ''
+  const ownerNames = normalizeOwnerNames(
+    owners != null ? owners : resolveWorkCenterOwners(centerId),
+  )
   return {
     id,
     periodType,
     ...period,
     formulaId: formula.id,
     itemId: formula.itemId,
-    workCenterId: workCenterId || '',
+    workCenterId: centerId,
+    owners: ownerNames,
     targetQty,
     parentId: parentId || '',
     source,
@@ -230,7 +237,7 @@ function seedPlans() {
         sourceRef: 'RP-LIC-1201',
         splitTo: FEED_PLAN_SPLIT.NONE,
         planName: '2026年12月碳酸锂月计划',
-        remark: 'MOCK：酸浸沉锂，未拆下级。',
+        remark: 'MOCK：酸浸沉锂；已挂主令 BO-PLAN-LIC-001 及其下游子令 BO-PLAN-FSW-001。',
         createdAt: '2026-12-02 08:30',
       }),
     )
@@ -358,8 +365,11 @@ function seedPlans() {
 function normalizePlanRow(row) {
   if (!row || typeof row !== 'object') return row
   const workCenterId = String(row.workCenterId || '').trim()
-  const next = { ...row, workCenterId }
+  let owners = normalizeOwnerNames(row.owners != null ? row.owners : row.ownerNames)
+  if (!owners.length && workCenterId) owners = resolveWorkCenterOwners(workCenterId)
+  const next = { ...row, workCenterId, owners }
   delete next.productionLineId
+  delete next.ownerNames
   return next
 }
 
@@ -368,14 +378,17 @@ function mergeSeedPlans(list) {
   seedPlans().forEach((demo) => {
     const idx = next.findIndex((row) => row.id === demo.id || row.planNo === demo.planNo)
     if (idx >= 0) {
-      // 已有种子计划时仍回写销售需求关联，保证与需求池演示数据双向挂钩
+      // 已有种子计划：同步 MOCK 备注；有销售需求关联时一并回写
+      next[idx] = {
+        ...next[idx],
+        remark: demo.remark || next[idx].remark,
+      }
       if (demo.demandLinks?.length) {
         next[idx] = {
           ...next[idx],
           demandLinks: demo.demandLinks,
           source: demo.source,
           sourceRef: demo.sourceRef,
-          remark: demo.remark || next[idx].remark,
         }
       }
       return
@@ -586,6 +599,7 @@ export function sumActualFeed(plan) {
   let sum = 0
   for (const order of batchInstructionState.orders || []) {
     if (order.status === 'cancelled') continue
+    if (order.parentOrderId) continue
     if (order.formulaId !== plan.formulaId) continue
     for (const feed of order.feeds || []) {
       if (!ids.has(feed.itemId)) continue
@@ -630,13 +644,15 @@ export function listSideOutputQtys(plan) {
   )
 }
 
-/** 主产出实收：优先按挂靠计划树，否则按同配方且期间内有投料的槽次。 */
+/** 主产出实收：优先按挂靠计划树，否则按同配方且期间内有投料的槽次。不含下游子令（配方通常不同）。 */
 export function sumActualOutput(plan) {
   if (!plan) return 0
   const planIds = new Set([plan.id, ...collectDescendantIds(plan.id)])
   let sum = 0
   for (const order of batchInstructionState.orders || []) {
     if (order.status === 'cancelled') continue
+    // 下游子令另配方，不计入本计划主产出
+    if (order.parentOrderId) continue
     let hit = false
     if (order.feedPlanId) {
       hit = planIds.has(order.feedPlanId)
@@ -658,14 +674,42 @@ export function feedOutputRatio(plan) {
   return roundNumber(output / input, 4)
 }
 
-function planLinkedOrders(plan) {
+/**
+ * 计划关联批次（物料类 KPI 用）。默认不含下游子令，避免异配方产出/投料打进本计划口径。
+ * @param {{ includeBranch?: boolean }} [options] includeBranch=true 时含开下游子令（执行张数等）
+ */
+function planLinkedOrders(plan, { includeBranch = false } = {}) {
   if (!plan) return []
   const planIds = new Set([plan.id, ...collectDescendantIds(plan.id)])
+  const linkedIds = new Set()
+  ;(batchInstructionState.orders || []).forEach((order) => {
+    if (order.status === 'cancelled') return
+    if (order.feedPlanId && planIds.has(order.feedPlanId)) {
+      linkedIds.add(order.id)
+      return
+    }
+    if (order.formulaId !== plan.formulaId) return
+    if ((order.feeds || []).some((feed) => dateInPeriod(feed.at, plan.start, plan.end))) {
+      linkedIds.add(order.id)
+    }
+  })
+  if (includeBranch) {
+    let grew = true
+    while (grew) {
+      grew = false
+      ;(batchInstructionState.orders || []).forEach((order) => {
+        if (order.status === 'cancelled' || linkedIds.has(order.id)) return
+        if (order.parentOrderId && linkedIds.has(order.parentOrderId)) {
+          linkedIds.add(order.id)
+          grew = true
+        }
+      })
+    }
+  }
   return (batchInstructionState.orders || []).filter((order) => {
-    if (order.status === 'cancelled') return false
-    if (order.feedPlanId) return planIds.has(order.feedPlanId)
-    if (order.formulaId !== plan.formulaId) return false
-    return (order.feeds || []).some((feed) => dateInPeriod(feed.at, plan.start, plan.end))
+    if (!linkedIds.has(order.id)) return false
+    if (!includeBranch && order.parentOrderId) return false
+    return true
   })
 }
 
@@ -739,7 +783,9 @@ export function metalRecoveryRate(plan) {
  */
 export function buildFeedPlanKpis(plan) {
   if (!plan) return null
-  const orders = planLinkedOrders(plan)
+  // 物料 KPI 不含下游子令；张数含主令+子令（同计划执行全景）
+  const materialOrders = planLinkedOrders(plan, { includeBranch: false })
+  const orders = planLinkedOrders(plan, { includeBranch: true })
   const feedQty = sumActualFeed(plan)
   const outputQty = sumActualOutput(plan)
   const auxQty = sumAuxFeed(plan)
@@ -749,7 +795,7 @@ export function buildFeedPlanKpis(plan) {
   const auxUnitConsume = outputQty > 0 && auxQty >= 0 ? roundNumber(auxQty / outputQty, 4) : null
   const recovery = metalRecoveryRate(plan)
 
-  const doneOrders = orders.filter((row) => row.status === 'done')
+  const doneOrders = materialOrders.filter((row) => row.status === 'done')
   const runningCount = orders.filter((row) => row.status === 'running').length
   const pendingCount = orders.filter((row) => row.status === 'pending_release').length
   const doneCount = doneOrders.length
@@ -880,6 +926,7 @@ function syncDescendantsIdentity(parent, { prevTargetQty } = {}) {
     child.formulaId = parent.formulaId
     child.itemId = parent.itemId
     child.workCenterId = parent.workCenterId || ''
+    child.owners = normalizeOwnerNames(parent.owners)
     child.source = parent.source
     child.sourceRef = parent.sourceRef || ''
     child.theoreticalYield = yieldRate
@@ -937,8 +984,9 @@ export function saveFeedPlan(payload, id) {
     }
   }
 
-  // 子计划编辑时产品/配方/工作中心跟主计划走，不允许单独改
+  // 子计划编辑时产品/配方/工作中心/负责人跟主计划走，不允许单独改
   let parentId = payload.parentId || ''
+  let owners = normalizeOwnerNames(payload.owners)
   if (editId && existing.parentId) {
     parentId = existing.parentId
     const parent = getFeedPlan(parentId)
@@ -950,6 +998,7 @@ export function saveFeedPlan(payload, id) {
       ) {
         throw new Error('子计划的产品、配方、工作中心须与主计划一致，请编辑主计划')
       }
+      owners = normalizeOwnerNames(parent.owners)
     }
   }
 
@@ -973,6 +1022,7 @@ export function saveFeedPlan(payload, id) {
     formulaId: formula.id,
     itemId: existing ? existing.itemId : formula.itemId,
     workCenterId,
+    owners,
     targetQty: roundNumber(targetQty, 3),
     parentId,
     source,
@@ -1108,6 +1158,7 @@ export function splitFeedPlan(planId, splitTo, { replace = false, skipRestDays =
       formulaId: parent.formulaId,
       itemId: parent.itemId,
       workCenterId: parent.workCenterId || '',
+      owners: normalizeOwnerNames(parent.owners),
       targetQty: qtys[index],
       parentId: parent.id,
       source: parent.source || FEED_PLAN_SOURCE.MPS,
@@ -1199,7 +1250,7 @@ export function planFeedCoverage(planId) {
 /** 在本档计划上按计划投料量生成批次指令。未传数量时按剩余目标和基准批量拆分。 */
 export function executeFeedPlan(
   planId,
-  { qtys, ceil = false, actor, workCenterId, batchNos, remark } = {},
+  { qtys, ceil = false, actor, workCenterId, owners, batchNos, remark } = {},
 ) {
   const plan = getFeedPlan(planId)
   if (!plan) throw new Error('计划不存在')
@@ -1226,12 +1277,16 @@ export function executeFeedPlan(
     : workCenterId === undefined
       ? ''
       : String(workCenterId || '').trim()
+  const ownerNames = normalizeOwnerNames(
+    owners != null ? owners : plan.owners?.length ? plan.owners : resolveWorkCenterOwners(centerId),
+  )
   const remarkText = String(remark || '').trim()
   const created = rows.map((qty, index) =>
     createTankChargeFromPlan({
       formulaId: plan.formulaId,
       feedPlanId: plan.id,
       workCenterId: centerId,
+      owners: ownerNames,
       sourceLabel: planSourceLabel(plan),
       planStart: plan.start,
       planEnd: plan.end,

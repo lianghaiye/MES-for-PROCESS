@@ -251,8 +251,9 @@
         <strong>产出化验</strong>
         （门禁可改，不回写工序主数据）；过程检在工艺阶段/工序化验清单配置。记产出时按勾选带出检单。
         <template v-if="spawnBranchOrderEnabled">
-          支线另配方时：勾选「生成下游指令」并可选<strong>多个</strong>下游配方。仅挂 1
-          个时可「过账后自动开」；挂多个时只能「手动生成」，登记产出时勾选并由现场选用哪张配方。支线处理方式见功能参数。
+          支线另配方时：勾选「生成下游指令」并可选<strong>多个</strong>下游配方。开单为<strong>手动合批开</strong>（已登记明细
+          /
+          下游总览多选合并开一张）；「过账后自动开」已停用。多配方时现场开单时再选。支线处理方式见功能参数。
         </template>
         <template v-else>
           当前功能参数为「仅同批关支线」，本页不配置下游开单；支线在批令上关闭即可。
@@ -361,7 +362,7 @@
                   class="downstream-mode-select"
                 />
                 <div v-if="(record.downstreamFormulaIds || []).length > 1" class="downstream-hint">
-                  多个下游时只能手动生成，现场选配方
+                  多个下游时只能手动合批开，现场选配方
                 </div>
               </template>
               <span v-else class="muted">—</span>
@@ -538,59 +539,10 @@
       </a-table>
     </div>
 
-    <a-modal
+    <UnitConvertToolModal
       v-model:open="convertOpen"
-      title="换算工具"
-      :width="520"
-      :mask-closable="true"
-      destroy-on-close
-    >
-      <div class="mode-switch">
-        <div class="mode-switch-label">换算方式</div>
-        <a-radio-group
-          v-model:value="convertDraft.unit"
-          option-type="button"
-          button-style="solid"
-          size="small"
-          :options="feedConvertUnitOptions"
-        />
-        <div class="mode-switch-hint">{{ convertModeHint }}</div>
-      </div>
-      <a-form layout="inline" class="horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :span="12">
-            <a-form-item label="数量">
-              <a-input-number
-                v-model:value="convertDraft.qty"
-                size="small"
-                :min="0"
-                :addon-after="convertUnitAddon"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="convertDraft.unit !== 'g'" :span="12">
-            <a-form-item label="密度">
-              <a-input-number
-                v-model:value="convertDraft.density"
-                size="small"
-                :min="0"
-                addon-after="kg/L"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-        </a-row>
-      </a-form>
-      <div class="convert-result-card">
-        <span class="convert-result-label">折合公斤</span>
-        <span class="convert-result-value">{{ convertKgText }}</span>
-      </div>
-      <p class="convert-tip">结果不会写入投料明细，请把公斤数自行填到对应行的投料量。</p>
-      <template #footer>
-        <a-button @click="convertOpen = false">关闭</a-button>
-      </template>
-    </a-modal>
+      tip="结果不会写入投料明细，请把公斤数/面积自行填到对应行的投料量。"
+    />
   </FormCreateShell>
 </template>
 
@@ -606,6 +558,7 @@ import { basisFeedFormulaText } from '@/store/businessRuleStore'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
+import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
 import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
 import EquipmentSearchSelect from '@/views/product-process/components/EquipmentSearchSelect.vue'
@@ -626,7 +579,6 @@ import {
 } from '@/mock/processConfigSeed'
 import {
   calcTheoreticalFeed,
-  convertToFeedKg,
   isRatioOnlyFormula,
   ratiosClosed,
   sumFeedRatios,
@@ -882,7 +834,7 @@ function downstreamModeOptions(record) {
   // 列宽收窄：下拉用短文案，细则见表格上方说明
   return downstreamSpawnModeOptionsFor(record.downstreamFormulaIds || []).map((o) => ({
     value: o.value,
-    label: o.value === DOWNSTREAM_SPAWN_MODE.AUTO ? '过账后自动开' : '手动生成',
+    label: o.value === DOWNSTREAM_SPAWN_MODE.AUTO ? '自动开（已停用）' : '手动合批开',
   }))
 }
 
@@ -1239,23 +1191,7 @@ function onFeedQtyChange(record) {
   if (hasPositive(record.feedQty)) record.ratio = null
 }
 
-const feedConvertUnitOptions = [
-  { value: 'g', label: '克' },
-  { value: 'mL', label: '毫升' },
-  { value: 'L', label: '升' },
-]
 const convertOpen = ref(false)
-const convertDraft = reactive({ qty: null, unit: 'g', density: null })
-const convertUnitAddon = computed(() => ({ g: 'g', mL: 'mL', L: 'L' })[convertDraft.unit] || 'g')
-const convertModeHint = computed(() => {
-  if (convertDraft.unit === 'g') return '1000 g = 1 kg，不使用密度'
-  if (convertDraft.unit === 'mL') return '公斤 = 毫升 × 密度（kg/L）÷ 1000'
-  return '公斤 = 升 × 密度（kg/L）'
-})
-const convertKgText = computed(() => {
-  const kg = convertToFeedKg(convertDraft.qty, convertDraft.unit, convertDraft.density)
-  return kg == null ? '—' : `${kg} kg`
-})
 
 function onRatioChange(record) {
   if (hasPositive(record.ratio)) record.feedQty = null
@@ -1607,40 +1543,6 @@ function handleSaveAsNew() {
   min-width: 0;
   color: rgba(0, 0, 0, 0.88);
   word-break: break-all;
-}
-.mode-switch {
-  margin-bottom: 12px;
-}
-.mode-switch-label {
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: rgba(0, 0, 0, 0.65);
-}
-.mode-switch-hint,
-.convert-tip {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 20px;
-  color: rgba(0, 0, 0, 0.45);
-}
-.convert-result-card {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: #e7f2f0;
-  border: 1px solid #a9c6c2;
-  border-radius: 6px;
-}
-.convert-result-label {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-}
-.convert-result-value {
-  color: rgba(0, 0, 0, 0.88);
-  font-size: 16px;
-  font-weight: 600;
 }
 .ratio-bar {
   display: flex;

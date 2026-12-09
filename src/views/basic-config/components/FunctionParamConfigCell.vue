@@ -102,6 +102,21 @@
       </a-radio>
     </a-radio-group>
 
+    <a-checkbox-group
+      v-else-if="record.key === 'blankSizeAssistTools'"
+      class="checkbox-wrap"
+      :value="blankSizeAssistKeys"
+      @change="onBlankSizeAssistChange"
+    >
+      <a-checkbox
+        v-for="option in BLANK_SIZE_ASSIST_OPTIONS"
+        :key="option.value"
+        :value="option.value"
+      >
+        {{ option.label }}
+      </a-checkbox>
+    </a-checkbox-group>
+
     <a-switch
       v-else-if="record.key === 'enableSalesOrderDiscount'"
       :checked="enableSalesOrderDiscount"
@@ -272,6 +287,9 @@ import {
   setTransferRequireInboundConfirm,
   isStocktakeAutoPostOnApprove,
   setStocktakeAutoPostOnApprove,
+  BLANK_SIZE_ASSIST_OPTIONS,
+  getBlankSizeAssistTools,
+  setBlankSizeAssistTools,
   getDisplayParams,
   setDisplayParam,
 } from '@/store/functionParamStore'
@@ -328,6 +346,14 @@ const autoApproveDocKeys = computed(() =>
   ).map((option) => option.value),
 )
 
+const blankSizeAssistKeys = computed(() => {
+  void functionParamState.params.blankSizeAssistTools
+  const tools = getBlankSizeAssistTools()
+  return BLANK_SIZE_ASSIST_OPTIONS.filter((option) => tools[option.value]).map(
+    (option) => option.value,
+  )
+})
+
 function toastSave(res, successText = '已保存') {
   if (!res.ok) {
     message.warning(res.message || '保存失败')
@@ -341,6 +367,9 @@ function onSalaryPushChange(mode) {
 }
 function onAutoApproveDocsChange(keys) {
   toastSave(setAutoApproveDocs(keys))
+}
+function onBlankSizeAssistChange(keys) {
+  toastSave(setBlankSizeAssistTools(keys), '已更新辅助工具')
 }
 function onInventoryDeductChange(mode) {
   toastSave(setInventoryDeductMode(mode))

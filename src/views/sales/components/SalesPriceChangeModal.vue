@@ -77,7 +77,7 @@
                   <a-input
                     v-model:value="form.reason"
                     size="small"
-                    placeholder="如：客户取消某产品、交期调整、未发货部分按新单价执行（选填）"
+                    placeholder="如：客户减量、交期顺延、未发货部分按新单价/含量结算（选填）"
                   />
                 </a-form-item>
               </a-col>
@@ -141,19 +141,6 @@
                     placeholder="请输入 合同编号"
                   />
                   <FieldChangeHint :diff="headerDiffs.contractNo" />
-                </a-form-item>
-              </a-col>
-              <a-col :span="6">
-                <a-form-item
-                  label="结算币种"
-                  :class="{ 'is-changed': !!headerDiffs.settlementCurrency }"
-                >
-                  <a-select
-                    v-model:value="form.header.settlementCurrency"
-                    size="small"
-                    :options="currencyOpts"
-                  />
-                  <FieldChangeHint :diff="headerDiffs.settlementCurrency" />
                 </a-form-item>
               </a-col>
               <a-col :span="6">
@@ -234,19 +221,6 @@
                 </a-form-item>
               </a-col>
               <a-col :span="6">
-                <a-form-item
-                  label="技术规范编码"
-                  :class="{ 'is-changed': !!headerDiffs.techSpecCode }"
-                >
-                  <a-input
-                    v-model:value="form.header.techSpecCode"
-                    size="small"
-                    placeholder="请输入 技术规范编码"
-                  />
-                  <FieldChangeHint :diff="headerDiffs.techSpecCode" />
-                </a-form-item>
-              </a-col>
-              <a-col :span="6">
                 <a-form-item label="交货日期" :class="{ 'is-changed': !!headerDiffs.reminderDate }">
                   <a-date-picker
                     v-model:value="form.header.reminderDate"
@@ -266,49 +240,6 @@
                     show-search
                   />
                   <FieldChangeHint :diff="headerDiffs.salesperson" />
-                </a-form-item>
-              </a-col>
-              <a-col :span="6">
-                <a-form-item
-                  label="结算类型"
-                  :class="{ 'is-changed': !!headerDiffs.settlementType }"
-                >
-                  <a-select
-                    v-model:value="form.header.settlementType"
-                    size="small"
-                    allow-clear
-                    placeholder="请选择 结算类型"
-                    :options="settlementTypeOpts"
-                  />
-                  <FieldChangeHint :diff="headerDiffs.settlementType" />
-                </a-form-item>
-              </a-col>
-              <a-col :span="6">
-                <a-form-item label="付款比例" :class="{ 'is-changed': !!headerDiffs.paymentRatio }">
-                  <a-select
-                    v-model:value="form.header.paymentRatio"
-                    size="small"
-                    allow-clear
-                    placeholder="请选择 付款比例"
-                    :options="paymentRatioOpts"
-                  />
-                  <FieldChangeHint :diff="headerDiffs.paymentRatio" />
-                </a-form-item>
-              </a-col>
-              <a-col :span="6">
-                <a-form-item
-                  label="首付/定金金额"
-                  :class="{ 'is-changed': !!headerDiffs.downPaymentAmount }"
-                >
-                  <a-input-number
-                    v-model:value="form.header.downPaymentAmount"
-                    size="small"
-                    :min="0"
-                    :precision="2"
-                    style="width: 100%"
-                    placeholder="请输入 首付/定金金额"
-                  />
-                  <FieldChangeHint :diff="headerDiffs.downPaymentAmount" />
                 </a-form-item>
               </a-col>
               <a-col :span="24">
@@ -414,6 +345,37 @@
                 />
                 <span v-else :class="{ 'cell-changed': taxChanged(record) }">{{
                   record.newTaxRate ?? '—'
+                }}</span>
+              </template>
+              <template v-else-if="column.key === 'newPricingMode'">
+                <a-select
+                  v-if="!isReview"
+                  :value="record.newPricingMode || 'manual'"
+                  size="small"
+                  style="width: 100%"
+                  :options="pricingModeOptions"
+                  :disabled="record.cancelled"
+                  :class="{ 'cell-changed': pricingModeChanged(record) }"
+                  @change="(mode) => onPricingModeChange(record, mode)"
+                />
+                <span v-else :class="{ 'cell-changed': pricingModeChanged(record) }">{{
+                  pricingModeLabel(record.newPricingMode || record.oldPricingMode)
+                }}</span>
+              </template>
+              <template v-else-if="column.key === 'newPriceTier'">
+                <a-select
+                  v-if="!isReview && lineHasPriceTiers(record)"
+                  :value="record.newPriceTierId || undefined"
+                  size="small"
+                  style="width: 100%"
+                  placeholder="请选择价档"
+                  :options="priceTierOptions(record)"
+                  :disabled="record.cancelled"
+                  :class="{ 'cell-changed': priceTierChanged(record) }"
+                  @change="(tierId) => onPriceTierChange(record, tierId)"
+                />
+                <span v-else :class="{ 'cell-changed': priceTierChanged(record) }">{{
+                  record.newPriceTierName || record.oldPriceTierName || '—'
                 }}</span>
               </template>
               <template v-else-if="column.key === 'newUnitPriceExTax'">
@@ -596,14 +558,25 @@ import {
   submitSalesPriceChange,
 } from '@/store/salesPriceChangeStore'
 import { getSalesOrderById, salesOrderState } from '@/store/salesOrderStore'
+import { productInfoState } from '@/store/productInfoStore'
+import { materialInfoState } from '@/store/materialInfoStore'
+import {
+  SALES_PRICING_MODE,
+  SALES_PRICING_MODE_OPTIONS,
+  applyFlatPriceTierToLine,
+  applyProductContentPricingToLine,
+  findFlatPriceTier,
+  flatPriceTierSelectOptions,
+  formatFlatPriceTierLabel,
+  hasMultiFlatPriceTiers,
+  normalizeFlatPriceTiers,
+  normalizeSalesPricingMode,
+} from '@/utils/salesContentPricing'
 import { getCustomerOptions } from '@/store/customerStore'
 import {
   contractTypeOptions,
-  settlementCurrencyOptions,
   orderTypeOptions,
   deliveryMethodOptions,
-  settlementTypeOptions,
-  paymentRatioOptions,
   salespersonOptions,
 } from '@/mock/salesOrderOptions'
 import { getUrgencyOptions } from '@/constants/urgency'
@@ -699,11 +672,8 @@ const inTaxColumnKeys = new Set([
 
 const urgencyOpts = getUrgencyOptions()
 const contractTypeOpts = contractTypeOptions.map((v) => ({ label: v, value: v }))
-const currencyOpts = settlementCurrencyOptions.map((v) => ({ label: v, value: v }))
 const orderTypeOpts = orderTypeOptions.map((v) => ({ label: v, value: v }))
 const deliveryMethodOpts = deliveryMethodOptions.map((v) => ({ label: v, value: v }))
-const settlementTypeOpts = settlementTypeOptions.map((v) => ({ label: v, value: v }))
-const paymentRatioOpts = paymentRatioOptions.map((v) => ({ label: v, value: v }))
 const salespersonOpts = salespersonOptions.map((v) => ({ label: v, value: v }))
 
 const taxModeHint = computed(() =>
@@ -787,6 +757,104 @@ function priceInChanged(row) {
   return numChanged(row?.newUnitPriceInTax, row?.oldUnitPriceInTax)
 }
 
+function priceTierChanged(row) {
+  return String(row?.newPriceTierId || '') !== String(row?.oldPriceTierId || '')
+}
+
+function pricingModeChanged(row) {
+  return String(row?.newPricingMode || '') !== String(row?.oldPricingMode || '')
+}
+
+const pricingModeOptions = SALES_PRICING_MODE_OPTIONS
+
+function pricingModeLabel(mode) {
+  return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '—'
+}
+
+function resolvePriceChangeLineMaster(record) {
+  const id = record?.productId
+  if (!id) return null
+  return (
+    productInfoState.products.find((item) => item.id === id) ||
+    materialInfoState.materials.find((item) => item.id === id) ||
+    null
+  )
+}
+
+function lineHasPriceTiers(record) {
+  const mode = record?.newPricingMode || record?.pricingMode
+  if (mode !== SALES_PRICING_MODE.FLAT) return false
+  if (hasMultiFlatPriceTiers(record)) return true
+  return hasMultiFlatPriceTiers(resolvePriceChangeLineMaster(record))
+}
+
+function priceTierOptions(record) {
+  const master = resolvePriceChangeLineMaster(record)
+  const source = hasMultiFlatPriceTiers(record)
+    ? record
+    : hasMultiFlatPriceTiers(master)
+      ? master
+      : record
+  return flatPriceTierSelectOptions(source)
+}
+
+function onPricingModeChange(record, mode) {
+  if (record.cancelled) return
+  const nextMode = normalizeSalesPricingMode(mode) || SALES_PRICING_MODE.MANUAL
+  record.newPricingMode = nextMode
+  record.pricingMode = nextMode
+  const master = resolvePriceChangeLineMaster(record)
+  if (nextMode === SALES_PRICING_MODE.CONTENT) {
+    record.newPriceTierId = ''
+    record.newPriceTierName = ''
+    record.salesFlatPriceTiers = []
+    applyProductContentPricingToLine(record, master, { force: true })
+    onPriceChange(record, 'unitPrice')
+    return
+  }
+  record.baseContent = null
+  record.contentStep = null
+  record.priceStepUp = null
+  record.priceStepDown = null
+  if (nextMode === SALES_PRICING_MODE.MANUAL) {
+    record.newPriceTierId = ''
+    record.newPriceTierName = ''
+    record.salesFlatPriceTiers = []
+    onPriceChange(record, 'unitPrice')
+    return
+  }
+  // flat
+  applyFlatPriceTierToLine(record, master || record, { force: true })
+  record.newPriceTierId = record.priceTierId || ''
+  record.newPriceTierName = record.priceTierName || ''
+  if (Number(record.listUnitPriceExTax) > 0) {
+    const rate = normalizeDiscountRate(record.newLineDiscountRate, 1)
+    record.newUnitPriceExTax = round2(Number(record.listUnitPriceExTax) * rate)
+  }
+  onPriceChange(record, 'unitPrice')
+}
+
+function onPriceTierChange(record, tierId) {
+  if (record.cancelled) return
+  const master = resolvePriceChangeLineMaster(record)
+  const source = hasMultiFlatPriceTiers(record)
+    ? record
+    : hasMultiFlatPriceTiers(master)
+      ? master
+      : record
+  const tier = findFlatPriceTier(source, tierId)
+  if (!tier) return
+  record.salesFlatPriceTiers = normalizeFlatPriceTiers(source.salesFlatPriceTiers)
+  record.newPriceTierId = tier.id
+  record.newPriceTierName = formatFlatPriceTierLabel(tier)
+  record.priceTierId = tier.id
+  record.priceTierName = formatFlatPriceTierLabel(tier)
+  record.listUnitPriceExTax = Number(tier.unitPrice) || 0
+  const rate = normalizeDiscountRate(record.newLineDiscountRate, 1)
+  record.newUnitPriceExTax = round2(record.listUnitPriceExTax * rate)
+  onPriceChange(record, 'unitPrice')
+}
+
 const moneyKeys = new Set([
   'oldUnitPriceExTax',
   'oldUnitPriceInTax',
@@ -833,6 +901,8 @@ const allColumns = [
   { title: '新交货日期', key: 'newDeliveryDate', width: 140 },
   { title: '原税率(%)', dataIndex: 'oldTaxRate', width: 88, align: 'right' },
   { title: '新税率(%)', key: 'newTaxRate', width: 100, align: 'right' },
+  { title: '计价方式', key: 'newPricingMode', width: 140 },
+  { title: '价档', key: 'newPriceTier', width: 160 },
   { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 122, align: 'right' },
   { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 110, align: 'right' },
   { title: '原总额（不含税）', key: 'oldAmountExTax', width: 122, align: 'right' },
@@ -892,7 +962,11 @@ function resetDraftFromOrder(order) {
   form.oldCustomerName = String(form.headerOld.customerName || '').trim()
   form.newCustomerName = form.oldCustomerName
   taxModeExcluding.value = true
-  form.lines = attachDiscountPercent(buildPriceChangeDraftLines(order))
+  form.lines = attachDiscountPercent(
+    buildPriceChangeDraftLines(order, {
+      resolveMaster: (line) => resolvePriceChangeLineMaster(line),
+    }),
+  )
 }
 
 function loadFromPending(change, order) {
@@ -1065,6 +1139,13 @@ function handleSubmit() {
     message.warning('请先选择销售订单')
     return
   }
+  const missingTier = (form.lines || []).find(
+    (row) => !row.cancelled && lineHasPriceTiers(row) && !String(row.newPriceTierId || '').trim(),
+  )
+  if (missingTier) {
+    message.warning(`「${missingTier.productName || missingTier.productCode || '明细'}」请选择价档`)
+    return
+  }
   form.newCustomerName = form.header.customerName
   const res = submitSalesPriceChange({
     salesOrder: activeOrder.value,
@@ -1120,8 +1201,20 @@ function handleReject() {
 </script>
 
 <style lang="less" scoped>
+.price-change-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  /* 压过 FormCreateShell / 全局 .modal-basic-card 的 margin，间距只用 gap */
+  .section-block,
+  .section-block.modal-basic-card {
+    margin-bottom: 0;
+  }
+}
+
 .pending-alert {
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .reason-form {
@@ -1150,7 +1243,6 @@ function handleReject() {
 }
 
 .section-block {
-  margin-bottom: 12px;
   padding: 8px 12px 12px;
   border: 1px solid #f0f0f0;
   border-radius: 6px;

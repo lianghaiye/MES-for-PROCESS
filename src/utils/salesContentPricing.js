@@ -1,4 +1,4 @@
-/** 销售计价：按档次一口价 / 按含量依据计价。含量用百分数，98.5 表示 98.5%。 */
+/** 销售计价：按档次一口价 / 按含量计价 / 手工定价。含量用百分数，98.5 表示 98.5%。 */
 
 import { getSalesOrderPricingModeDefault } from '@/store/functionParamStore'
 import { contentBasisLabel } from '@/utils/qcBatchWriteback'
@@ -7,6 +7,8 @@ import { BASIS_CALC_MODES, getBasisCalcMode } from '@/store/businessRuleStore'
 export const SALES_PRICING_MODE = {
   FLAT: 'flat',
   CONTENT: 'content',
+  /** 手填单价：无含量规则、无价档关联 */
+  MANUAL: 'manual',
 }
 
 export const SALES_PRICING_MODE_OPTIONS = [
@@ -17,20 +19,35 @@ export const SALES_PRICING_MODE_OPTIONS = [
       return `按${contentBasisLabel('含量')}计价`
     },
   },
+  { value: SALES_PRICING_MODE.MANUAL, label: '手工定价' },
 ]
+
+export function normalizeSalesPricingMode(mode) {
+  if (mode === SALES_PRICING_MODE.CONTENT) return SALES_PRICING_MODE.CONTENT
+  if (mode === SALES_PRICING_MODE.MANUAL) return SALES_PRICING_MODE.MANUAL
+  if (mode === SALES_PRICING_MODE.FLAT) return SALES_PRICING_MODE.FLAT
+  return null
+}
 
 export function isContentPricing(line) {
   return line?.pricingMode === SALES_PRICING_MODE.CONTENT
 }
 
+export function isFlatPricing(line) {
+  return normalizeSalesPricingMode(line?.pricingMode) === SALES_PRICING_MODE.FLAT
+}
+
+export function isManualPricing(line) {
+  return line?.pricingMode === SALES_PRICING_MODE.MANUAL
+}
+
 function resolveDefaultPricingMode(masterMode) {
-  if (masterMode === SALES_PRICING_MODE.CONTENT || masterMode === SALES_PRICING_MODE.FLAT) {
-    return masterMode
-  }
+  const normalized = normalizeSalesPricingMode(masterMode)
+  if (normalized) return normalized
   try {
     return getSalesOrderPricingModeDefault()
   } catch {
-    return SALES_PRICING_MODE.FLAT
+    return SALES_PRICING_MODE.MANUAL
   }
 }
 
@@ -117,6 +134,39 @@ export function hasMultiFlatPriceTiers(masterOrLine) {
   return normalizeFlatPriceTiers(masterOrLine?.salesFlatPriceTiers).length > 0
 }
 
+/**
+ * 整单保存：一口价且存在多档时，必须已选手选档。
+ * @param {object[]} lines
+ * @param {(line: object) => object|null} [resolveMaster] 可选，用主数据补全价档表
+ */
+export function validateSalesLinesFlatPriceTiers(lines, resolveMaster) {
+  const list = Array.isArray(lines) ? lines : []
+  for (let i = 0; i < list.length; i += 1) {
+    const line = list[i]
+    if (!line || line.cancelled) continue
+    if (!isFlatPricing(line)) continue
+    const master = typeof resolveMaster === 'function' ? resolveMaster(line) : null
+    const hasTiers = hasMultiFlatPriceTiers(master) || hasMultiFlatPriceTiers(line)
+    if (!hasTiers) continue
+    if (!String(line.priceTierId || '').trim()) {
+      const name = String(line.productName || line.productCode || `第 ${i + 1} 行`).trim()
+      return { ok: false, message: `「${name}」为按档次一口价且有多档，请选择价档` }
+    }
+  }
+  return { ok: true }
+}
+
+/** 列表/标签展示：计价方式 + 价档名 */
+export function formatPricingModeWithTier(line) {
+  if (!line) return '—'
+  const mode =
+    SALES_PRICING_MODE_OPTIONS.find((o) => o.value === line.pricingMode)?.label ||
+    (isManualPricing(line) ? '手工定价' : '按档次一口价')
+  const tierName = String(line.priceTierName || '').trim()
+  if (isFlatPricing(line) && tierName) return `${mode} · ${tierName}`
+  return mode
+}
+
 export function findFlatPriceTier(masterOrLine, tierId) {
   const tiers = normalizeFlatPriceTiers(masterOrLine?.salesFlatPriceTiers)
   if (!tiers.length) return null
@@ -159,7 +209,14 @@ export function resolveDefaultFlatListPrice(master) {
  * @param {{ force?: boolean, tierId?: string }} options
  */
 export function applyFlatPriceTierToLine(line, master, options = {}) {
-  if (!line || line.pricingMode === SALES_PRICING_MODE.CONTENT) return line
+  if (!line || !isFlatPricing(line)) {
+    if (line && options.force) {
+      line.priceTierId = ''
+      line.priceTierName = ''
+      line.salesFlatPriceTiers = []
+    }
+    return line
+  }
   const tiers = normalizeFlatPriceTiers(master?.salesFlatPriceTiers)
   if (!tiers.length) {
     if (options.force) {
@@ -252,6 +309,7 @@ export function toContentPercent(value) {
 
 export function formatPricingRule(line) {
   if (!line) return '—'
+  if (isManualPricing(line)) return '手工定价（手填单价）'
   if (!isContentPricing(line)) {
     const tierName = String(line.priceTierName || '').trim()
     if (tierName) return `按档次一口价 · ${tierName}`

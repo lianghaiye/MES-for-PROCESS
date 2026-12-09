@@ -169,11 +169,10 @@ function persist() {
     tasks: slimTasksForStorage(qcTaskState.tasks),
   })
   if (ok) return
-  // 仍失败：尝试只留 seed 体积，保证后续可读
-  persistJson(STORAGE_KEY, {
-    version: STORAGE_VERSION,
-    tasks: slimTasksForStorage(cloneMockIncomingQcTasks()),
-  })
+  // 配额满时切勿回写「仅 MOCK」覆盖内存中的真实检单，否则批令上挂的 taskId 会变孤儿
+  if (typeof console !== 'undefined' && console.warn) {
+    console.warn('[qcTaskStore] persist failed; keep in-memory tasks, skip seed wipe')
+  }
 }
 
 export function generateQcTaskNo(bizScope) {
@@ -428,7 +427,20 @@ export function listQcTasks(filter = {}) {
 }
 
 export function getQcTaskById(id) {
+  if (!id) return null
   return qcTaskState.tasks.find((t) => t.id === id) || null
+}
+
+/** 按质检单号查找（用于批令关联孤儿 taskId 时的兜底） */
+export function getQcTaskByNo(qcNo) {
+  const no = String(qcNo || '').trim()
+  if (!no || no === '—') return null
+  return qcTaskState.tasks.find((t) => String(t.qcNo || '').trim() === no) || null
+}
+
+/** id 优先，其次单号 */
+export function resolveQcTask(taskId, qcNo) {
+  return getQcTaskById(taskId) || getQcTaskByNo(qcNo)
 }
 
 export function findQcTaskByKey(key = {}) {
@@ -790,11 +802,12 @@ export function createOutputInboundQc({
       (row.bizScope || '成品检') === bizScope,
   )
   const reusable = [...records].reverse().find((row) => {
-    const prev = getQcTaskById(row.taskId)
+    const prev = resolveQcTask(row.taskId, row.qcNo)
     return prev && prev.qcStatus !== QC_TASK_STATUS.CANCELLED
   })
   if (reusable && !forceNew) {
-    return { ok: true, task: getQcTaskById(reusable.taskId), created: false }
+    const task = resolveQcTask(reusable.taskId, reusable.qcNo)
+    if (task) return { ok: true, task, created: false }
   }
 
   const item = resolveBatchItemProfile(itemId)

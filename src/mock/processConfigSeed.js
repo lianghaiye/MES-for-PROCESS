@@ -61,6 +61,12 @@ export const PROCESS_GATE_OPTIONS = [
   { value: PROCESS_GATE_HARD, label: '硬门禁 · 系统自动卡' },
 ]
 
+/** 产出登记等窄列用短文案 */
+export const PROCESS_GATE_SHORT_OPTIONS = [
+  { value: PROCESS_GATE_RECORD, label: '记录' },
+  { value: PROCESS_GATE_HARD, label: '硬门禁' },
+]
+
 export function normalizeProcessGate(value) {
   return value === PROCESS_GATE_HARD ? PROCESS_GATE_HARD : PROCESS_GATE_RECORD
 }

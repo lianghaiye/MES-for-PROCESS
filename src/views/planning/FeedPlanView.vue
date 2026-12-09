@@ -169,6 +169,9 @@
           <template v-else-if="column.key === 'workCenter'">
             {{ record.workCenterText || '—' }}
           </template>
+          <template v-else-if="column.key === 'owners'">
+            {{ record.ownersText || '—' }}
+          </template>
           <template v-else-if="column.key === 'sourceRef'">{{ record.sourceRef || '—' }}</template>
           <template v-else-if="column.key === 'splitTo'">{{ splitText(record) }}</template>
           <template v-else-if="column.key === 'targetQty'">
@@ -329,9 +332,11 @@
                 <FeedPlanSearchSelect
                   v-model="form.formulaId"
                   title="选择配方"
-                  :placeholder="form.itemId ? '输入编号或名称' : '先选主产品'"
+                  placeholder="输入编号或名称"
                   :options="formulaOptions"
-                  :disabled="childIdentityLocked || !form.itemId"
+                  :item-id="form.itemId"
+                  :include-ids="form.formulaId ? [form.formulaId] : []"
+                  :disabled="childIdentityLocked"
                   @change="
                     () => {
                       form.parentId = undefined
@@ -352,9 +357,28 @@
                   placeholder="可不选"
                   :options="workCenterOptions"
                   :disabled="childIdentityLocked"
+                  @change="onWorkCenterChange"
                 />
               </a-form-item>
             </a-col>
+            <a-col :span="8">
+              <a-form-item label="负责人">
+                <a-select
+                  v-model:value="form.owners"
+                  mode="multiple"
+                  size="small"
+                  allow-clear
+                  show-search
+                  option-filter-prop="label"
+                  placeholder="选工作中心后带出，可多选"
+                  :options="ownerOptions"
+                  :disabled="childIdentityLocked"
+                  style="width: 100%"
+                />
+              </a-form-item>
+            </a-col>
+            <!-- 占位，让「数量口径」与目标量同一行、紧挨在前 -->
+            <a-col :span="8" />
             <a-col :span="8">
               <a-form-item label="数量口径">
                 <a-radio-group
@@ -675,8 +699,12 @@ import {
 import {
   formatWorkCenterLabel,
   listEnabledWorkCenters,
+  normalizeOwnerNames,
+  resolveWorkCenterOwners,
   workCenterState,
 } from '@/store/workCenterStore'
+import { personInChargeOptions } from '@/mock/workOrderOptions'
+import { personnelOptions } from '@/mock/personnel'
 import {
   buildFeedPlanPeriod,
   FEED_PLAN_PERIOD,
@@ -735,6 +763,13 @@ const baseColumns = [
     width: 150,
     ellipsis: true,
   },
+  {
+    title: '负责人',
+    key: 'owners',
+    dataIndex: 'ownersText',
+    width: 140,
+    ellipsis: true,
+  },
   { title: '主产品', key: 'product', dataIndex: 'product', width: 160, ellipsis: true },
   { title: '配方', key: 'formula', dataIndex: 'formula', width: 160, ellipsis: true },
   { title: '主原料', key: 'materials', dataIndex: 'materials', width: 160, ellipsis: true },
@@ -761,8 +796,8 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('feed-plan-list-v10', baseColumns, {
-    minScrollX: 2020,
+  useTableColumnSettings('feed-plan-list-v11', baseColumns, {
+    minScrollX: 2160,
     excludeKeys: ['index', 'action'],
   })
 
@@ -831,6 +866,7 @@ const form = reactive({
   itemId: undefined,
   formulaId: undefined,
   workCenterId: undefined,
+  owners: [],
   targetQty: null,
   parentId: undefined,
   source: FEED_PLAN_SOURCE.MPS,
@@ -895,7 +931,10 @@ const autoForm = reactive({
 })
 
 const formulaOptions = computed(() => {
-  const rows = listFormulas().filter((row) => row.status === 'active' && row.itemId === form.itemId)
+  let rows = listFormulas().filter((row) => row.status === 'active')
+  if (form.itemId) {
+    rows = rows.filter((row) => row.itemId === form.itemId)
+  }
   if (form.formulaId && !rows.some((row) => row.id === form.formulaId)) {
     const current = getFormula(form.formulaId)
     if (current) rows.unshift(current)
@@ -913,6 +952,33 @@ const workCenterOptions = computed(() => {
     label: `${row.code || ''} ${row.name || ''}`.trim(),
   }))
 })
+
+const ownerOptions = computed(() => {
+  void workCenterState.centers
+  const bag = new Map()
+  ;[
+    ...personnelOptions,
+    ...personInChargeOptions.map((name) => ({ label: name, value: name })),
+  ].forEach((row) => {
+    const value = String(row.value || '').trim()
+    if (!value || bag.has(value)) return
+    bag.set(value, { label: row.label || value, value })
+  })
+  ;['admin1'].forEach((name) => {
+    if (!bag.has(name)) bag.set(name, { label: name, value: name })
+  })
+  listEnabledWorkCenters().forEach((row) => {
+    normalizeOwnerNames(row.managers?.length ? row.managers : row.manager).forEach((name) => {
+      if (!bag.has(name)) bag.set(name, { label: name, value: name })
+    })
+  })
+  return [...bag.values()]
+})
+
+function onWorkCenterChange(centerId) {
+  if (childIdentityLocked.value) return
+  form.owners = resolveWorkCenterOwners(centerId)
+}
 
 const qtyInputMode = ref('by_feed')
 const targetOutputQty = ref(null)
@@ -1085,6 +1151,7 @@ function enrichPlan(plan) {
   return {
     ...plan,
     workCenterText: formatWorkCenterLabel(plan.workCenterId),
+    ownersText: normalizeOwnerNames(plan.owners).join('、') || '—',
     planName:
       plan.planName || defaultPlanName(plan.periodType, plan.start, [plan.start, plan.end]) || '—',
     product: itemLabel(plan.itemId),
@@ -1427,6 +1494,11 @@ function onProductChange() {
 }
 
 function onFormulaChangeForQty() {
+  const formula = getFormula(form.formulaId)
+  // 按配方回填主产品（编辑锁定主产品时不改）
+  if (formula?.itemId && !productLocked.value) {
+    form.itemId = formula.itemId
+  }
   if (qtyInputMode.value === 'by_output') syncFeedFromOutput()
   else syncOutputFromFeed()
 }
@@ -1443,6 +1515,7 @@ function resetForm() {
   form.itemId = undefined
   form.formulaId = undefined
   form.workCenterId = undefined
+  form.owners = []
   form.targetQty = null
   form.parentId = undefined
   form.source = FEED_PLAN_SOURCE.MPS
@@ -1472,6 +1545,7 @@ function openEdit(record) {
   form.itemId = record.itemId || getFormula(record.formulaId)?.itemId
   form.formulaId = record.formulaId
   form.workCenterId = record.workCenterId || undefined
+  form.owners = normalizeOwnerNames(record.owners)
   form.targetQty = record.targetQty
   form.parentId = record.parentId || undefined
   form.source = record.source || FEED_PLAN_SOURCE.MPS
@@ -1509,6 +1583,7 @@ function persistPlan() {
         planName: form.planName,
         formulaId: form.formulaId,
         workCenterId: form.workCenterId,
+        owners: form.owners,
         targetQty: form.targetQty,
         parentId: form.parentId,
         source: form.source,
@@ -1540,7 +1615,7 @@ function handleSave() {
     if (descCount > 0) {
       Modal.confirm({
         title: '确认修改',
-        content: `本次修改将同步到 ${descCount} 条下级计划（配方、工作中心、计划来源等；目标量按现有份额比例重分；主产品与计划编号不可改）。是否继续？`,
+        content: `本次修改将同步到 ${descCount} 条下级计划（配方、工作中心、负责人、计划来源等；目标量按现有份额比例重分；主产品与计划编号不可改）。是否继续？`,
         okText: '确认修改',
         cancelText: '取消',
         onOk() {

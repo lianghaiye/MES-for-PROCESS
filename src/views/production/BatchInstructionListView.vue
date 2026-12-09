@@ -3,7 +3,7 @@
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="7"
+          :field-count="8"
           search-text="查询"
           reset-text="重置"
           @search="applySearch"
@@ -54,14 +54,21 @@
           </a-form-item>
           <a-form-item label="来源">
             <a-select
-              v-model:value="filters.sourceKey"
+              v-model:value="filters.sourceType"
               size="small"
               allow-clear
-              show-search
-              option-filter-prop="label"
               placeholder="全部"
               style="width: 100%"
-              :options="sourceOptions"
+              :options="BATCH_ORDER_SOURCE_OPTIONS"
+            />
+          </a-form-item>
+          <a-form-item label="来源计划">
+            <a-input
+              v-model:value="filters.sourcePlan"
+              size="small"
+              allow-clear
+              placeholder="计划号 / 来源文案，模糊搜索"
+              @press-enter="applySearch"
             />
           </a-form-item>
           <a-form-item label="工作中心">
@@ -162,11 +169,15 @@
           <template v-else-if="column.key === 'item'">{{ record.productText }}</template>
           <template v-else-if="column.key === 'formula'">{{ record.formulaText }}</template>
           <template v-else-if="column.key === 'workCenter'">{{ record.workCenterText }}</template>
+          <template v-else-if="column.key === 'owners'">{{ record.ownersText }}</template>
           <template v-else-if="column.key === 'seq'">{{ record.seqText }}</template>
           <template v-else-if="column.key === 'qty'">{{ record.qtyText }}</template>
           <template v-else-if="column.key === 'feed'">{{ record.feedText }}</template>
           <template v-else-if="column.key === 'output'">{{ record.outputText }}</template>
           <template v-else-if="column.key === 'gap'">{{ record.gapText }}</template>
+          <template v-else-if="column.key === 'sourceType'">
+            <a-tag>{{ record.sourceTypeLabel }}</a-tag>
+          </template>
           <template v-else-if="column.key === 'source'">{{ record.sourceText }}</template>
           <template v-else-if="column.key === 'createdBy'">{{ record.createdBy || '—' }}</template>
           <template v-else-if="column.key === 'createdAt'">{{ record.createdAt || '—' }}</template>
@@ -253,11 +264,17 @@ import {
 import {
   formatWorkCenterLabel,
   listEnabledWorkCenters,
+  normalizeOwnerNames,
   workCenterState,
 } from '@/store/workCenterStore'
 import { getFeedPlan } from '@/store/feedPlanStore'
 import { currentProcessStep } from '@/utils/processRouteBoard'
 import { formatQty } from '@/utils/numberFormat'
+import {
+  BATCH_ORDER_SOURCE_OPTIONS,
+  batchOrderSourceLabel,
+  resolveBatchOrderSourceType,
+} from '@/utils/batchOrderSource'
 import GenerateBatchInstructionModal from '@/views/production/components/GenerateBatchInstructionModal.vue'
 import ConfirmReleaseBatchModal from '@/views/production/components/ConfirmReleaseBatchModal.vue'
 import PendingBatchEditModal from '@/views/production/components/PendingBatchEditModal.vue'
@@ -315,7 +332,8 @@ const filters = reactive({
   status: undefined,
   itemId: undefined,
   formulaId: undefined,
-  sourceKey: undefined,
+  sourceType: undefined,
+  sourcePlan: '',
   workCenterId: undefined,
   createdRange: null,
 })
@@ -324,7 +342,8 @@ const applied = reactive({
   status: undefined,
   itemId: undefined,
   formulaId: undefined,
-  sourceKey: undefined,
+  sourceType: undefined,
+  sourcePlan: '',
   workCenterId: undefined,
   createdFrom: '',
   createdTo: '',
@@ -350,6 +369,8 @@ const baseColumns = [
   { title: '得率差', key: 'gap', dataIndex: 'gapText', width: 90, align: 'right' },
   { title: '配方', key: 'formula', dataIndex: 'formulaText', width: 180, ellipsis: true },
   { title: '工作中心', key: 'workCenter', dataIndex: 'workCenterText', width: 140, ellipsis: true },
+  { title: '负责人', key: 'owners', dataIndex: 'ownersText', width: 140, ellipsis: true },
+  { title: '来源', key: 'sourceType', dataIndex: 'sourceTypeLabel', width: 100 },
   { title: '来源计划', key: 'source', dataIndex: 'sourceText', width: 180, ellipsis: true },
   { title: '创建人', key: 'createdBy', dataIndex: 'createdBy', width: 110 },
   { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 150 },
@@ -359,8 +380,8 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('batch-instruction-list-v2', baseColumns, {
-    minScrollX: 2200,
+  useTableColumnSettings('batch-instruction-list-v4', baseColumns, {
+    minScrollX: 2460,
     excludeKeys: ['index', 'action'],
   })
 
@@ -406,19 +427,6 @@ const formulaOptions = computed(() => {
     .sort((a, b) => String(a.label).localeCompare(String(b.label), 'zh-CN'))
 })
 
-const sourceOptions = computed(() => {
-  void batchInstructionState.orders
-  const map = new Map()
-  batchInstructionState.orders.forEach((order) => {
-    const text = resolveSourceText(order)
-    if (!text || map.has(text)) return
-    map.set(text, text)
-  })
-  return [...map.entries()]
-    .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => String(a.label).localeCompare(String(b.label), 'zh-CN'))
-})
-
 function statusColor(status) {
   if (status === 'done') return 'success'
   if (status === 'running') return 'processing'
@@ -450,6 +458,9 @@ const rows = computed(() => {
   const keyword = String(applied.keyword || '')
     .trim()
     .toLowerCase()
+  const sourcePlanKw = String(applied.sourcePlan || '')
+    .trim()
+    .toLowerCase()
   return batchInstructionState.orders
     .filter((order) => {
       if (applied.status && order.status !== applied.status) return false
@@ -458,9 +469,12 @@ const rows = computed(() => {
       if (applied.workCenterId && order.workCenterId !== applied.workCenterId) {
         return false
       }
-      if (applied.sourceKey) {
-        const sourceText = resolveSourceText(order) || '—'
-        if (sourceText !== applied.sourceKey) return false
+      if (applied.sourceType && resolveBatchOrderSourceType(order) !== applied.sourceType) {
+        return false
+      }
+      if (sourcePlanKw) {
+        const sourceText = resolveSourceText(order) || ''
+        if (!sourceText.toLowerCase().includes(sourcePlanKw)) return false
       }
       if (!matchCreatedRange(order)) return false
       if (!keyword) return true
@@ -472,6 +486,7 @@ const rows = computed(() => {
       const stage = currentProcessStep(order, getFormula)
       const feed = sumFeed(order)
       const split = Number(order.batchCount) > 1
+      const sourceType = resolveBatchOrderSourceType(order)
       const sourceText = resolveSourceText(order) || '—'
       return {
         ...order,
@@ -479,6 +494,7 @@ const rows = computed(() => {
         productText: itemLabel(order.itemId) || '—',
         formulaText: `${order.formulaName || '—'} ${order.formulaVersion || ''}`.trim(),
         workCenterText: order.workCenterId ? formatWorkCenterLabel(order.workCenterId) || '—' : '—',
+        ownersText: normalizeOwnerNames(order.owners).join('、') || '—',
         stageText: stage?.text || '—',
         seqText: split ? `${order.seq}/${order.batchCount}` : '—',
         qtyText: qtyText(order),
@@ -488,6 +504,8 @@ const rows = computed(() => {
             ? '—'
             : `${formatQty(order.actualOutput)} ${order.unit || ''}`.trim(),
         gapText: order.yieldGap == null || order.yieldGap === '' ? '—' : String(order.yieldGap),
+        sourceType,
+        sourceTypeLabel: batchOrderSourceLabel(sourceType),
         sourceText,
       }
     })
@@ -498,7 +516,8 @@ function applySearch() {
   applied.status = filters.status
   applied.itemId = filters.itemId
   applied.formulaId = filters.formulaId
-  applied.sourceKey = filters.sourceKey
+  applied.sourceType = filters.sourceType
+  applied.sourcePlan = filters.sourcePlan
   applied.workCenterId = filters.workCenterId
   const range = filters.createdRange
   applied.createdFrom = range?.[0] ? dayjs(range[0]).format('YYYY-MM-DD') : ''
@@ -510,7 +529,8 @@ function resetSearch() {
   filters.status = undefined
   filters.itemId = undefined
   filters.formulaId = undefined
-  filters.sourceKey = undefined
+  filters.sourceType = undefined
+  filters.sourcePlan = ''
   filters.workCenterId = undefined
   filters.createdRange = null
   applySearch()

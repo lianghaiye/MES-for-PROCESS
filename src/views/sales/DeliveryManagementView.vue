@@ -332,7 +332,15 @@
             <a class="link-code" @click="openDetailFromLine(record)">{{ record.deliveryCode }}</a>
           </template>
           <template v-else-if="column.key === 'pricingMode'">
-            <a-tag :color="record.pricingMode === 'content' ? 'purple' : 'default'">
+            <a-tag
+              :color="
+                record.pricingMode === 'content'
+                  ? 'purple'
+                  : record.pricingMode === 'manual'
+                    ? 'blue'
+                    : 'default'
+              "
+            >
               {{ pricingModeLabel(record) }}
             </a-tag>
           </template>

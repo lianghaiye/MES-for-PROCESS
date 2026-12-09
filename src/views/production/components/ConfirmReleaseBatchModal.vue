@@ -82,11 +82,14 @@
       :data-source="stepEdits"
       :pagination="false"
       row-key="key"
-      :scroll="{ x: 960 }"
+      :scroll="{ x: 1080 }"
       :locale="{ emptyText: '这张指令没有工艺步骤' }"
     >
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'equipment'">
+        <template v-if="column.key === 'equipmentCategory'">
+          <span>{{ record.equipmentCategoryText || '—' }}</span>
+        </template>
+        <template v-else-if="column.key === 'equipment'">
           <a-select
             v-model:value="record.equipmentIds"
             mode="multiple"
@@ -129,8 +132,8 @@
       </template>
     </a-table>
     <p class="field-hint">
-      设备、岗位可改；门禁 / 化验 / 过程记录 /
-      转移条件来自配方快照，只读对照。确认本步时再从候选设备中选定实际执行台。
+      设备类型、默认候选设备取自当前配方阶段（待下发时按最新配方带出，配方已清空则不再带旧设备）；设备、岗位可改。门禁
+      / 化验 / 过程记录 / 转移条件来自生成时快照，只读对照。确认本步时再从候选设备中选定实际执行台。
     </p>
 
     <template #footer>
@@ -241,6 +244,7 @@ const previewOutputText = computed(() => {
 const routeColumns = [
   { title: '步骤', dataIndex: 'stepNo', width: 64 },
   { title: '工序', dataIndex: 'name', width: 110, ellipsis: true },
+  { title: '设备类型', key: 'equipmentCategory', width: 110 },
   { title: '设备', key: 'equipment', width: 200 },
   { title: '岗位', key: 'position', width: 160 },
   { title: '门禁', key: 'gate', width: 88 },
@@ -269,12 +273,18 @@ function equipmentOptions(record) {
   void equipmentState.devices
   const proc = record?.processId ? getProcessById(record.processId) : null
   const allow = proc?.equipmentIds?.length ? new Set(proc.equipmentIds) : null
-  const devices = listDevices().filter(
-    (device) =>
-      device.status !== EQUIPMENT_STATUS.SCRAPPED &&
-      device.status !== EQUIPMENT_STATUS.REPAIRING &&
-      (!allow || allow.has(device.id)),
-  )
+  const category = String(record?.equipmentCategory || '').trim()
+  const devices = listDevices().filter((device) => {
+    if (
+      device.status === EQUIPMENT_STATUS.SCRAPPED ||
+      device.status === EQUIPMENT_STATUS.REPAIRING
+    ) {
+      return false
+    }
+    if (category && device.category !== category) return false
+    if (allow && !allow.has(device.id)) return false
+    return true
+  })
   const options = devices.map((device) => ({
     value: device.id,
     label: device.code ? `${device.name}（${device.code}）` : device.name,
@@ -295,9 +305,39 @@ function stepAssayText(step, proc) {
     .join('、')
 }
 
+function findLiveFormulaStep(formula, step, index) {
+  if (!formula?.steps?.length) return null
+  const stepNo = Number(step?.stepNo || index + 1)
+  const byNo = formula.steps.find((row) => Number(row.stepNo) === stepNo)
+  if (byNo) return byNo
+  const processId = String(step?.processId || '').trim()
+  if (!processId) return null
+  return formula.steps.find((row) => String(row.processId || '').trim() === processId) || null
+}
+
+/** 待下发：设备默认以当前配方为准（配方清空则不带旧快照设备）；其它状态沿用指令快照。 */
+function resolveReleaseEquipmentDefaults(step, formulaStep, preferLiveFormula) {
+  if (preferLiveFormula && formulaStep) {
+    return stepEquipmentIds(formulaStep)
+  }
+  return stepEquipmentIds(step)
+}
+
+function resolveReleaseEquipmentCategory(step, formulaStep, preferLiveFormula) {
+  if (preferLiveFormula && formulaStep) {
+    return String(formulaStep.equipmentCategory || '').trim()
+  }
+  return String(step?.equipmentCategory || formulaStep?.equipmentCategory || '').trim()
+}
+
 function buildStepEdits() {
-  return (order.value?.routeSnapshot || []).map((step, index) => {
+  const current = order.value
+  const preferLiveFormula = current?.status === 'pending_release'
+  const formula = current?.formulaId ? getFormula(current.formulaId) : null
+  return (current?.routeSnapshot || []).map((step, index) => {
     const proc = step.processId ? getProcessById(step.processId) : null
+    const formulaStep = findLiveFormulaStep(formula, step, index)
+    const equipmentCategory = resolveReleaseEquipmentCategory(step, formulaStep, preferLiveFormula)
     const savedPositions = Array.isArray(step.positionNames)
       ? step.positionNames.map((name) => String(name || '').trim()).filter(Boolean)
       : []
@@ -309,7 +349,9 @@ function buildStepEdits() {
       stepNo: step.stepNo || index + 1,
       name: step.name || step.processName || '—',
       processId: step.processId || '',
-      equipmentIds: stepEquipmentIds(step),
+      equipmentCategory,
+      equipmentCategoryText: equipmentCategory || '—',
+      equipmentIds: resolveReleaseEquipmentDefaults(step, formulaStep, preferLiveFormula),
       positionNames: savedPositions.length ? savedPositions : resolveDefaultExecutors(proc),
       gateHard: gateMode === PROCESS_GATE_HARD,
       gateLabel: formatProcessGate(gateMode).startsWith('硬') ? '硬门禁' : '记录',
@@ -381,6 +423,7 @@ function submit() {
       remark: remark.value,
       steps: stepEdits.value.map((row) => ({
         stepNo: row.stepNo,
+        equipmentCategory: row.equipmentCategory || '',
         equipmentIds: row.equipmentIds,
         positionNames: row.positionNames,
       })),

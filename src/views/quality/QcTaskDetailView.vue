@@ -22,23 +22,6 @@
             >
               生成入库单
             </a-button>
-            <a-button
-              v-if="canShowFinishedInbound"
-              type="primary"
-              size="small"
-              @click="openFinishedInbound"
-            >
-              生成入库单
-            </a-button>
-            <a-button
-              v-if="canShowProcessInbound"
-              type="primary"
-              size="small"
-              :loading="processInboundSaving"
-              @click="openProcessInbound"
-            >
-              生成入库单
-            </a-button>
             <a-button v-if="canInspect" type="primary" size="small" @click="openInspect">
               质检
             </a-button>
@@ -200,12 +183,6 @@
       @saved="onOutsourcingInboundSaved"
     />
 
-    <FinishedQcInboundModal
-      v-model:open="finishedInboundOpen"
-      :tasks="finishedInboundTasks"
-      @saved="onFinishedInboundSaved"
-    />
-
     <QcTaskPrintModal v-model:open="printModalOpen" :task="task" />
   </div>
 </template>
@@ -238,9 +215,7 @@ import {
   formatTreatmentPlanDisplay,
   getDispositionFieldLabels,
   isMultiBucketDisposition,
-  resolveInboundableQty,
 } from '@/utils/qcTreatmentPlan'
-import { createInboundFromProcessQc } from '@/store/inboundOrderStore'
 import { getQcTaskRouteBundle } from '@/utils/qcTaskRoutes'
 import { isProductionQcScope, resolveProductionQcHeader } from '@/utils/qcProductionContext'
 import { evaluateQcInboundGate, resolveSourceReceiptForQcTask } from '@/utils/qcInboundFromReceipt'
@@ -258,7 +233,6 @@ import GenerateInboundOrderModal from '@/views/procurement/components/GenerateIn
 import OutsourcingGenerateInboundModal from '@/views/procurement/components/OutsourcingGenerateInboundModal.vue'
 import QcLineFieldValuesReadonly from './components/QcLineFieldValuesReadonly.vue'
 import QcTaskPrintModal from './components/QcTaskPrintModal.vue'
-import FinishedQcInboundModal from './components/FinishedQcInboundModal.vue'
 import { REWORK_ORDER_SOURCE } from '@/constants/reworkOrder'
 import { getWorkOrders } from '@/store/workOrderStore'
 import { openCreateTab } from '@/utils/openCreateTab'
@@ -286,8 +260,6 @@ const wxInboundModalOpen = ref(false)
 const wxInboundOrder = ref(null)
 const wxInboundReceipt = ref(null)
 const printModalOpen = ref(false)
-const finishedInboundOpen = ref(false)
-const finishedInboundTasks = ref([])
 
 const routeBundle = computed(() =>
   getQcTaskRouteBundle(route.meta.bizScope || task.value?.bizScope || '来料质检'),
@@ -372,37 +344,6 @@ const canShowGenerateInbound = computed(() => {
   if (hasInboundOrder(task.value)) return false
   if (task.value.qcStatus !== QC_TASK_STATUS.COMPLETED) return false
   return evaluateQcInboundGate(task.value).ok
-})
-
-function productionTaskHasInboundableQty(row) {
-  if (!row) return false
-  return (row.lineItems || []).some((line) => {
-    if (resolveInboundableQty(line) > 0) return true
-    return Number(line.acceptInboundQty) > 0
-  })
-}
-
-const canShowFinishedInbound = computed(() => {
-  if (!task.value) return false
-  if ((route.meta.bizScope || task.value.bizScope) !== '成品检') return false
-  if (hasInboundOrder(task.value)) return false
-  if (task.value.qcStatus !== QC_TASK_STATUS.COMPLETED) return false
-  if (task.value.qcResult === QC_TASK_RESULT.FAIL && !productionTaskHasInboundableQty(task.value)) {
-    return false
-  }
-  return true
-})
-
-const processInboundSaving = ref(false)
-const canShowProcessInbound = computed(() => {
-  if (!task.value) return false
-  if ((route.meta.bizScope || task.value.bizScope) !== '生产过程检') return false
-  if (hasInboundOrder(task.value)) return false
-  if (task.value.qcStatus !== QC_TASK_STATUS.COMPLETED) return false
-  if (task.value.qcResult === QC_TASK_RESULT.FAIL && !productionTaskHasInboundableQty(task.value)) {
-    return false
-  }
-  return true
 })
 
 function sumQcReworkQty(row) {
@@ -631,41 +572,6 @@ function openRework() {
 function applyInboundGateToHints(gate) {
   inboundQcQtyHints.value = gate.qtyHints || null
   inboundQcEnforceCap.value = Boolean(gate.enforceQtyCap && gate.qtyHints)
-}
-
-function openFinishedInbound() {
-  if (!task.value) return
-  finishedInboundTasks.value = [task.value]
-  finishedInboundOpen.value = true
-}
-
-function openProcessInbound() {
-  if (!task.value || processInboundSaving.value) return
-  processInboundSaving.value = true
-  try {
-    const result = createInboundFromProcessQc(task.value)
-    if (!result.ok) {
-      message.warning(result.message || '生成半成品入库单失败')
-      return
-    }
-    message.success(result.message || '已生成半成品入库单')
-    loadTask()
-    if (result.order?.id) {
-      const path = `/inventory/inbound/${result.order.id}`
-      openTab(path, `入库单 ${result.order.docNo || ''}`.trim())
-      router.push({ name: 'inventory-inbound-detail', params: { id: result.order.id } })
-    }
-  } finally {
-    processInboundSaving.value = false
-  }
-}
-
-function onFinishedInboundSaved(orders) {
-  if (orders?.length === 1 && orders[0]?.id) {
-    const path = `/inventory/inbound/${orders[0].id}`
-    openTab(path, `入库单 ${orders[0].docNo || ''}`.trim())
-    router.push({ name: 'inventory-inbound-detail', params: { id: orders[0].id } })
-  }
 }
 
 function openGenerateInbound() {

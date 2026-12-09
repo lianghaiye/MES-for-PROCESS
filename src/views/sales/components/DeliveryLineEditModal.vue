@@ -150,7 +150,13 @@
           <span v-if="bagHint">，{{ bagHint }}</span>
         </div>
       </div>
-      <div v-else class="field-hint settle-flat">按档次一口价，发货沿用订单单价。</div>
+      <div v-else class="field-hint settle-flat">
+        {{
+          draft.pricingMode === 'manual'
+            ? '手工定价，发货沿用订单手填单价。'
+            : '按档次一口价，发货沿用订单单价。'
+        }}
+      </div>
 
       <a-row :gutter="12">
         <a-col :span="8">

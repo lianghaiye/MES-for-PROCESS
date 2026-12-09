@@ -227,8 +227,9 @@ export const PROCESS_ITEMS = [
 export const BATCH_STATUS_LABEL = {
   pending: '待检',
   await_inbound: '待入库',
-  await_decide: '待判定',
+  await_decide: '留位待判',
   await_staging: '待合并入库',
+  await_hold_feed: '下游待投',
   await_reuse: '待回用',
   await_reextract: '待再提',
   released: '已入库',
@@ -699,6 +700,52 @@ export function ensureDemoPendingDispositionBatches() {
   return ensured
 }
 
+/**
+ * 生产计划「主令+下游子令」演示：氟渣产出批，挂碳酸锂主令，供子令预填投料。
+ */
+export function ensureDemoPlanBranchBatches() {
+  const day = today()
+  const def = {
+    id: 'mb-demo-plan-fslag',
+    batchNo: 'BO-PLAN-FSLAG-001',
+    itemId: 'pi-f-slag',
+    status: 'await_hold_feed',
+    disposition: 'hold_feed',
+    qty: 2800,
+    content: 1,
+    locationId: 'wh-licarbon',
+    sourceType: 'output',
+    sourceId: 'bo-demo-plan-lic',
+  }
+  let row = materialBatchState.batches.find((b) => b.id === def.id)
+  if (!row) {
+    row = batchRow({
+      ...def,
+      unit: findProcessItem(def.itemId)?.unit || 'kg',
+      productionDate: day,
+      expiryDate: dayjs().add(180, 'day').format('YYYY-MM-DD'),
+      supplierBatchNo: '',
+      qcNo: '',
+      qcResult: '',
+      receivedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+    })
+    materialBatchState.batches.unshift(row)
+  } else {
+    Object.assign(row, {
+      status: def.status,
+      disposition: def.disposition,
+      qty: def.qty,
+      content: def.content,
+      locationId: def.locationId,
+      sourceType: def.sourceType,
+      sourceId: def.sourceId,
+      itemId: def.itemId,
+      batchNo: def.batchNo,
+    })
+  }
+  return [row]
+}
+
 export function listIssueableBatches(itemId) {
   const day = today()
   return listMaterialBatches()
@@ -752,8 +799,13 @@ export function listFeedableBatches(itemId, order, options = {}) {
       if (reextractId) {
         return b.id === reextractId && b.status === 'await_reextract'
       }
+      // 留位待投：永不进回流料池；仅本单预填源批可在线边/分批投里选到
+      if (b.status === 'await_hold_feed') {
+        if (source === 'recycle') return false
+        return isPreferredSourceBatch(b, order) && recycleBatchPassesAssayGate(b)
+      }
       if (source === 'recycle') {
-        // 待回用；或「允许回流」物料的待合并入库批次
+        // 待回用；或「允许回流」物料的待合并入库批次（不含留位待投）
         if (b.status === 'await_reuse') return recycleBatchPassesAssayGate(b)
         if (b.status === 'await_staging' && isProcessItemAllowRecycle(b.itemId)) {
           return recycleBatchPassesAssayGate(b)
@@ -882,6 +934,16 @@ export function setBatchStatus(id, status) {
   return row
 }
 
+/** 是否下游指令预填的源批（留位待投只允许被这类订单扣） */
+function isPreferredSourceBatch(batch, order) {
+  if (!batch?.id || !order) return false
+  if ((order.branchSourceBatchIds || []).includes(batch.id)) return true
+  return (order.theoreticalFeeds || []).some((line) => {
+    if (line.preferredBatchId === batch.id) return true
+    return (line.preferredBatches || []).some((row) => row.batchId === batch.id)
+  })
+}
+
 export function canConsumeBatchForFeed(batch, order, source) {
   if (!batch) return false
   const day = today()
@@ -893,6 +955,10 @@ export function canConsumeBatchForFeed(batch, order, source) {
     batch.status === 'await_reextract'
   ) {
     return true
+  }
+  // 留位待投：不进回流料池；仅下游预填源批可扣
+  if (batch.status === 'await_hold_feed') {
+    return isPreferredSourceBatch(batch, order) && recycleBatchPassesAssayGate(batch)
   }
   const mode = source || (batch.status === 'await_reuse' ? 'recycle' : 'fresh')
   if (mode === 'recycle') {
@@ -925,13 +991,55 @@ export function consumeBatchQty(id, qty, movement, order, source) {
   if (!row) throw new Error('批次不存在')
   if (!canConsumeBatchForFeed(row, order, source)) {
     throw new Error(
-      '线边新料须可用；回流料须已确认回用且通过化验硬门禁（如有）；再提只可用本单待再提批次',
+      '线边新料须可用；回流料须已确认回用且通过化验硬门禁（如有）；下游待投仅预填源批可扣；再提只可用本单待再提批次',
     )
   }
   if (take > Number(row.qty) + 1e-9)
     throw new Error(`批次 ${row.batchNo} 剩余 ${row.qty}，不够扣 ${take}`)
   row.qty = round3(Number(row.qty) - take)
   pushMovement({ type: '投料消耗', batchId: row.id, batchNo: row.batchNo, qty: take, ...movement })
+  return row
+}
+
+/** 撤销投料时把数量回补到原料批次（不做罐容校验，允许回到扣减前液位）。 */
+export function restoreBatchQty(id, qty, movement = {}) {
+  const row = getMaterialBatch(id)
+  const add = round3(qty)
+  if (!row) throw new Error('批次不存在')
+  if (!(add > 0)) throw new Error('回补数量须大于 0')
+  row.qty = round3(Number(row.qty) + add)
+  pushMovement({
+    type: movement.type || '投料撤销回补',
+    batchId: row.id,
+    batchNo: row.batchNo,
+    qty: add,
+    ...movement,
+  })
+  return row
+}
+
+/**
+ * 作废产出批次：仅当剩余量仍等于登记量（未被下游/投料消耗）时可删。
+ * 将数量清零并从列表移除，避免脏批继续被选中。
+ */
+export function voidOutputBatch(id, expectedQty) {
+  const row = getMaterialBatch(id)
+  if (!row) return null
+  const expect = round3(expectedQty)
+  const remain = round3(Number(row.qty) || 0)
+  if (expect > 0 && remain + 1e-9 < expect) {
+    throw new Error(`产出批次 ${row.batchNo} 已有消耗（剩余 ${remain}），不能删除登记`)
+  }
+  pushMovement({
+    type: '产出登记撤销',
+    batchId: row.id,
+    batchNo: row.batchNo,
+    qty: remain,
+    locationId: row.locationId,
+    orderId: row.sourceId,
+  })
+  const idx = materialBatchState.batches.findIndex((b) => b.id === id)
+  if (idx >= 0) materialBatchState.batches.splice(idx, 1)
   return row
 }
 

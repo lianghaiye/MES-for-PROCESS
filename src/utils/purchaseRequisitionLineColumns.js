@@ -17,7 +17,7 @@ export const purchaseRequisitionFormLineColumns = [
   { title: '图号', dataIndex: 'drawingNo', key: 'drawingNo', width: 100, ellipsis: true },
   { title: '采购单位', dataIndex: 'unit', key: 'unit', width: 80 },
   {
-    title: '订货尺寸',
+    title: '订货换算',
     dataIndex: 'orderSizeText',
     key: 'orderSizeText',
     width: 160,

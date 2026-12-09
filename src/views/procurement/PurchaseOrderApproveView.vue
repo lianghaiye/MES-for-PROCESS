@@ -216,7 +216,7 @@ const lineColumns = [
   { title: '结算单位', dataIndex: 'settleUnit', width: 80 },
   { title: '预计结算数量', dataIndex: 'settleQty', key: 'settleQty', width: 110, align: 'right' },
   {
-    title: '订货尺寸',
+    title: '订货换算',
     key: 'orderSizeText',
     dataIndex: 'orderSizeText',
     width: 160,

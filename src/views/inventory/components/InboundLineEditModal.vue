@@ -255,66 +255,17 @@
       </a-row>
     </a-form>
 
-    <!-- 与配方编辑同款：体积/质量 → 公斤，可填入入库数量 -->
-    <a-modal
+    <UnitConvertToolModal
       v-model:open="convertOpen"
-      title="换算工具"
-      :width="520"
-      :mask-closable="true"
-      destroy-on-close
       :z-index="1100"
-    >
-      <div class="mode-switch">
-        <div class="mode-switch-label">换算方式</div>
-        <a-radio-group
-          v-model:value="convertDraft.unit"
-          option-type="button"
-          button-style="solid"
-          size="small"
-          :options="feedConvertUnitOptions"
-        />
-        <div class="mode-switch-hint">{{ convertModeHint }}</div>
-      </div>
-      <a-form layout="inline" class="horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :span="12">
-            <a-form-item label="数量">
-              <a-input-number
-                v-model:value="convertDraft.qty"
-                size="small"
-                :min="0"
-                :addon-after="convertUnitAddon"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="convertDraft.unit !== 'g'" :span="12">
-            <a-form-item label="密度">
-              <a-input-number
-                v-model:value="convertDraft.density"
-                size="small"
-                :min="0"
-                addon-after="kg/L"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-        </a-row>
-      </a-form>
-      <div class="convert-result-card">
-        <span class="convert-result-label">折合公斤</span>
-        <span class="convert-result-value">{{ convertKgText }}</span>
-      </div>
-      <p class="convert-tip">
-        可把结果填入「入库数量」。若换算方式为升且点收单位也是升，会同步点收数量。
-      </p>
-      <template #footer>
-        <a-button @click="convertOpen = false">关闭</a-button>
-        <a-button type="primary" :disabled="!(convertKgNum > 0)" @click="applyConvertToInbound">
-          填入入库数量
-        </a-button>
-      </template>
-    </a-modal>
+      :initial-mode="convertInitial.mode"
+      :initial-qty="convertInitial.qty"
+      :initial-density="convertInitial.density"
+      applyable
+      apply-label="填入入库数量"
+      tip="可把结果填入「入库数量」。若换算方式为升且点收单位也是升，会同步点收数量。"
+      @apply="applyConvertToInbound"
+    />
 
     <template #footer>
       <a-button @click="handleCancel">取消</a-button>
@@ -332,6 +283,7 @@ import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/n
 import { computed, reactive, ref, watch } from 'vue'
 import { contentBasisLabel, contentBasisUnit, isConcentrationBasis } from '@/utils/qcBatchWriteback'
 import { message } from 'ant-design-vue'
+import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import {
   AccountBookOutlined,
   DollarOutlined,
@@ -365,8 +317,6 @@ import {
   resolvePurchaseConvertRate,
   resolvePurchaseUnit,
 } from '@/utils/purchaseUomConvert'
-import { convertToFeedKg } from '@/utils/processBatchMath'
-
 function formatQty(val) {
   return formatNumber(val, 4, { empty: '0' })
 }
@@ -438,64 +388,47 @@ const costPriceLabel = computed(() =>
   hasSettleUnitLine.value ? `入库成本价（元/${draft.value?.settleUnit || 'kg'}）` : '入库成本价',
 )
 
-// —— 换算工具（对齐 FormulaEditView）——
-const feedConvertUnitOptions = [
-  { value: 'g', label: '克' },
-  { value: 'mL', label: '毫升' },
-  { value: 'L', label: '升' },
-]
+// —— 换算工具（与通用 UnitConvertToolModal 对齐，含面积/重量）——
 const convertOpen = ref(false)
-const convertDraft = reactive({ qty: null, unit: 'L', density: null })
-const convertUnitAddon = computed(() => ({ g: 'g', mL: 'mL', L: 'L' })[convertDraft.unit] || 'g')
-const convertModeHint = computed(() => {
-  if (convertDraft.unit === 'g') return '1000 g = 1 kg，不使用密度'
-  if (convertDraft.unit === 'mL') return '公斤 = 毫升 × 密度（kg/L）÷ 1000'
-  return '公斤 = 升 × 密度（kg/L）'
-})
-const convertKgNum = computed(() =>
-  convertToFeedKg(convertDraft.qty, convertDraft.unit, convertDraft.density),
-)
-const convertKgText = computed(() => {
-  const kg = convertKgNum.value
-  return kg == null ? '—' : `${formatNumber(kg, 4)} kg`
-})
+const convertInitial = reactive({ mode: 'L', qty: null, density: null })
 
 /** 打开换算工具：预填密度、点收升数 */
 function openConvertTool() {
   const mat = resolvedMaterial.value || {}
   const density = Number(mat.density ?? convertRate.value)
-  convertDraft.density = density > 0 ? density : null
-  // 点收单位是升时，用点收数量作默认体积
+  convertInitial.density = density > 0 ? density : null
   const pur = String(purchaseUnitLabel.value || '')
   if (pur === '升' || pur === 'L' || pur === 'l') {
-    convertDraft.unit = 'L'
-    convertDraft.qty = Number(draft.value?.purchaseQty) > 0 ? Number(draft.value.purchaseQty) : null
+    convertInitial.mode = 'L'
+    convertInitial.qty =
+      Number(draft.value?.purchaseQty) > 0 ? Number(draft.value.purchaseQty) : null
+  } else if (String(stockUnitLabel.value || '').includes('㎡') || stockUnitLabel.value === 'm2') {
+    convertInitial.mode = 'area'
+    convertInitial.qty = null
   } else {
-    convertDraft.unit = 'L'
-    convertDraft.qty = null
+    convertInitial.mode = 'L'
+    convertInitial.qty = null
   }
   convertOpen.value = true
 }
 
-/** 折合公斤写入入库数量；升↔点收同步 */
-function applyConvertToInbound() {
-  const kg = convertKgNum.value
-  if (!(kg > 0) || !draft.value) {
-    message.warning('请先填写有效数量与密度')
+/** 换算结果写入入库数量；升↔点收同步 */
+function applyConvertToInbound(payload = {}) {
+  const value = Number(payload.value)
+  if (!(value > 0) || !draft.value) {
+    message.warning('请先填写有效换算条件')
     return
   }
-  draft.value.qty = kg
-  // 换算按「升」且点收也是升：同步点收，避免两列对不上
+  draft.value.qty = value
   const pur = String(purchaseUnitLabel.value || '')
   if (
-    convertDraft.unit === 'L' &&
+    payload.mode === 'L' &&
     (pur === '升' || pur === 'L' || pur === 'l') &&
-    Number(convertDraft.qty) > 0
+    Number(payload.sourceQty) > 0
   ) {
-    draft.value.purchaseQty = Number(convertDraft.qty)
+    draft.value.purchaseQty = Number(payload.sourceQty)
   }
   syncInboundLineTotalFromUnit(draft.value)
-  convertOpen.value = false
   message.success('已填入入库数量')
 }
 
@@ -639,40 +572,5 @@ function handleOk() {
   margin-left: 8px;
   color: #1677ff;
   cursor: pointer;
-}
-
-.mode-switch {
-  margin-bottom: 12px;
-}
-.mode-switch-label {
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: rgba(0, 0, 0, 0.65);
-}
-.mode-switch-hint,
-.convert-tip {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 20px;
-  color: rgba(0, 0, 0, 0.45);
-}
-.convert-result-card {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: #e7f2f0;
-  border: 1px solid #a9c6c2;
-  border-radius: 6px;
-}
-.convert-result-label {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-}
-.convert-result-value {
-  color: rgba(0, 0, 0, 0.88);
-  font-size: 16px;
-  font-weight: 600;
 }
 </style>

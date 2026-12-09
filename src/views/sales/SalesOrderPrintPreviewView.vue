@@ -52,6 +52,7 @@
                     <th>变体属性</th>
                     <th>数量</th>
                     <th>单位</th>
+                    <th>价档</th>
                     <th>税率</th>
                     <th>不含税单价</th>
                     <th>含税单价</th>
@@ -69,6 +70,7 @@
                     <td>{{ row.variantAttr }}</td>
                     <td class="cell-num">{{ row.salesQty }}</td>
                     <td>{{ row.unit }}</td>
+                    <td>{{ row.priceTier }}</td>
                     <td class="cell-num">{{ row.taxRate }}</td>
                     <td class="cell-num">{{ row.unitPriceExTax }}</td>
                     <td class="cell-num">{{ row.unitPriceInTax }}</td>

@@ -18,8 +18,8 @@ import {
 } from '@/utils/productStatus'
 
 const STORAGE_KEY = 'i_doms_product_info'
-/** v26：包装规格不再维护销售/采购单价，取价统一走销售/采购页 */
-const DATA_VERSION = 27
+/** v28：一口价多档价表（醇酸面漆演示）强制回种 */
+const DATA_VERSION = 28
 
 export { PRODUCT_STATUS, isProductActive, isProductArchived, normalizeProductStatus }
 let codeSeq = 20000

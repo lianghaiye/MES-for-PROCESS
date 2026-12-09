@@ -127,7 +127,7 @@ const columns = [
   { title: '名称', dataIndex: 'name', key: 'name', width: 140 },
   { title: '机构类型', key: 'orgType', width: 90 },
   { title: '上级机构', key: 'parent', width: 140 },
-  { title: '负责人', dataIndex: 'manager', key: 'manager', width: 90 },
+  { title: '负责人', dataIndex: 'manager', key: 'manager', width: 140, ellipsis: true },
   { title: '挂靠班组', key: 'groupCount', width: 90, align: 'right' },
   { title: '状态', key: 'status', width: 80 },
   { title: '备注', dataIndex: 'remark', key: 'remark', ellipsis: true },

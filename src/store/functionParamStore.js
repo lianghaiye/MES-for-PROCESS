@@ -13,8 +13,8 @@ import {
 import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 
 const STORAGE_KEY = 'i_doms_function_params'
-/** 尺寸辅助默认从「全关」升级为「全开」的一次性迁移版本 */
-const BLANK_SIZE_ASSIST_DEFAULTS_VERSION = 2
+/** 尺寸辅助默认迁移版本：v4 确保「面积换算 / 重量计算」对换算工具可见 */
+const BLANK_SIZE_ASSIST_DEFAULTS_VERSION = 4
 
 export const SALARY_PUSH_MODES = {
   ON_REPORT: 'on_report',
@@ -240,22 +240,28 @@ export const DUAL_UNIT_ISSUE_STRATEGY_DESCRIPTION =
   '「需下料结算」——领出后登记实耗，余料通过下料结算回库。' +
   '仅对需要管余料的下料类物料有意义；普通物料不受本项影响。'
 
-/** 下料/订货尺寸辅助（勾选即显示对应能力，默认开启） */
+/** 换算工具可选方式（勾选即显示，默认全开） */
 export const BLANK_SIZE_ASSIST_TYPES = {
+  GRAM: 'gram',
+  MILLILITER: 'milliliter',
+  LITER: 'liter',
   PLATE_AREA_MEASURE: 'plateAreaMeasure',
-  BOM_WEIGHT_CALC: 'bomWeightCalc', // 存储键兼容；作用于 BOM 下料尺寸与采购订货尺寸
+  BOM_WEIGHT_CALC: 'bomWeightCalc', // 存储键兼容；作用于 BOM 下料尺寸与采购订货换算
 }
 
 export const BLANK_SIZE_ASSIST_OPTIONS = [
+  { value: BLANK_SIZE_ASSIST_TYPES.GRAM, label: '克' },
+  { value: BLANK_SIZE_ASSIST_TYPES.MILLILITER, label: '毫升' },
+  { value: BLANK_SIZE_ASSIST_TYPES.LITER, label: '升' },
   { value: BLANK_SIZE_ASSIST_TYPES.PLATE_AREA_MEASURE, label: '面积换算' },
   { value: BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC, label: '重量计算' },
 ]
 
 export const BLANK_SIZE_ASSIST_DESCRIPTION =
-  '作用于 BOM「下料尺寸」与采购「订货尺寸」弹窗，默认开启；勾选即显示，取消勾选则不显示。' +
-  '「面积换算」：弹窗可选「面积计算」，库存单位为㎡时入库也可用「长 × 宽」换算面积。' +
-  '「重量计算」：弹窗增加「重量计算」页签，可按型材/密度估算重量并回填尺寸（BOM 下料另回填单位用量）。' +
-  '不需要面积或重量辅助的客户取消勾选即可。'
+  '控制换算工具里可选的换算方式，默认全部开启；勾选即显示，取消勾选则不显示。' +
+  '「克 / 毫升 / 升」：折算为公斤（毫升、升需填密度）；也作用于采购「订货换算」页签。' +
+  '「面积换算」：长 × 宽折合㎡，也作用于 BOM 下料尺寸与采购订货换算的面积计算。' +
+  '「重量计算」：按型材与密度估算公斤，也作用于 BOM 下料尺寸与采购订货换算的重量页签。'
 
 export const ENABLE_BOM_LEVEL_MTS_DESCRIPTION =
   '开启后，生产计划展开 BOM 时支持子件级按库存MTS：子件主数据为按库存MTS 且库存充足时，可不下推该层生产/采购需求；关闭则生产计划仍按订单展开，仅成品级计划策略生效。默认关闭。'
@@ -301,6 +307,7 @@ export const SALES_ORDER_STOCK_FULFILLMENT_DEFAULT_DESCRIPTION =
 export const SALES_ORDER_PRICING_MODE = {
   FLAT: 'flat',
   CONTENT: 'content',
+  MANUAL: 'manual',
 }
 
 export const SALES_ORDER_PRICING_MODE_DEFAULT_OPTIONS = [
@@ -311,16 +318,21 @@ export const SALES_ORDER_PRICING_MODE_DEFAULT_OPTIONS = [
       return `按${contentBasisLabel('含量')}计价`
     },
   },
+  { value: SALES_ORDER_PRICING_MODE.MANUAL, label: '手工定价' },
 ]
 
 export const SALES_ORDER_PRICING_MODE_DEFAULT_DESCRIPTION =
   '新建销售订单明细「计价方式」的默认值。' +
   '产品主数据已维护默认计价时，以产品为准；未维护时取本参数。' +
-  '下单时可逐行修改；不影响已保存订单。默认「按档次一口价」。'
+  '下单时可逐行修改；不影响已保存订单。默认「手工定价」。' +
+  '「手工定价」表示单价完全手填，不关联含量规则与价档。'
+
+/** 升版本时把功能参数默认计价切到手工定价（仅影响未再改过的本地缓存） */
+export const SALES_ORDER_PRICING_MODE_DEFAULT_VERSION = 1
 
 function normalizeSalesOrderPricingModeDefault(mode) {
   if (SALES_ORDER_PRICING_MODE_DEFAULT_OPTIONS.some((item) => item.value === mode)) return mode
-  return SALES_ORDER_PRICING_MODE.FLAT
+  return SALES_ORDER_PRICING_MODE.MANUAL
 }
 
 /** 质检门控：按业务类型配置（强管控阻断 / 弱管控仅预警） */
@@ -448,8 +460,11 @@ function normalizeAutoApproveDocs(value) {
 
 function createDefaultBlankSizeAssistTools() {
   return {
-    [BLANK_SIZE_ASSIST_TYPES.PLATE_AREA_MEASURE]: false,
-    [BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC]: false,
+    [BLANK_SIZE_ASSIST_TYPES.GRAM]: true,
+    [BLANK_SIZE_ASSIST_TYPES.MILLILITER]: true,
+    [BLANK_SIZE_ASSIST_TYPES.LITER]: true,
+    [BLANK_SIZE_ASSIST_TYPES.PLATE_AREA_MEASURE]: true,
+    [BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC]: true,
   }
 }
 
@@ -460,7 +475,10 @@ function normalizeBlankSizeAssistTools(value, legacy = {}) {
     return {
       ...defaults,
       ...Object.fromEntries(
-        BLANK_SIZE_ASSIST_OPTIONS.map((item) => [item.value, Boolean(value[item.value])]),
+        BLANK_SIZE_ASSIST_OPTIONS.map((item) => [
+          item.value,
+          value[item.value] == null ? defaults[item.value] : Boolean(value[item.value]),
+        ]),
       ),
     }
   }
@@ -508,6 +526,11 @@ export const FUNCTION_PARAM_CATEGORIES = [
     key: 'quality',
     label: '质量',
     description: '质检下游门控强度（入库 / 报工 / 出库）。',
+  },
+  {
+    key: 'assist',
+    label: '辅助工具',
+    description: '录入辅助能力开关，不影响核心业务规则。',
   },
   {
     key: 'message',
@@ -817,6 +840,12 @@ export const FUNCTION_PARAM_ROWS = [
     description: SALARY_PUSH_DESCRIPTION,
   },
   {
+    key: 'blankSizeAssistTools',
+    category: 'assist',
+    scenario: '换算工具',
+    description: BLANK_SIZE_ASSIST_DESCRIPTION,
+  },
+  {
     key: 'wechatMessagePush',
     category: 'message',
     scenario: '微信消息推送',
@@ -974,7 +1003,13 @@ function loadFromStorage() {
             readLegacyStocktakeAutoPostOnApprove(),
           ),
           dualUnitIssueStrategy: DUAL_UNIT_ISSUE_STRATEGIES.PARTIAL,
-          blankSizeAssistTools: createDefaultBlankSizeAssistTools(),
+          blankSizeAssistTools: (() => {
+            const assistVersion = Number(parsed.blankSizeAssistToolsVersion) || 0
+            if (assistVersion < BLANK_SIZE_ASSIST_DEFAULTS_VERSION) {
+              return createDefaultBlankSizeAssistTools()
+            }
+            return normalizeBlankSizeAssistTools(parsed.blankSizeAssistTools, parsed)
+          })(),
           blankSizeAssistToolsVersion: BLANK_SIZE_ASSIST_DEFAULTS_VERSION,
           enableBomLevelMts: false,
           enableSequentialProcessTask: false,
@@ -991,9 +1026,14 @@ function loadFromStorage() {
           salesOrderStockFulfillmentDefault: normalizeSalesOrderStockFulfillmentDefault(
             parsed.salesOrderStockFulfillmentDefault,
           ),
-          salesOrderPricingModeDefault: normalizeSalesOrderPricingModeDefault(
-            parsed.salesOrderPricingModeDefault,
-          ),
+          salesOrderPricingModeDefault: (() => {
+            const ver = Number(parsed.salesOrderPricingModeDefaultVersion) || 0
+            if (ver < SALES_ORDER_PRICING_MODE_DEFAULT_VERSION) {
+              return SALES_ORDER_PRICING_MODE.MANUAL
+            }
+            return normalizeSalesOrderPricingModeDefault(parsed.salesOrderPricingModeDefault)
+          })(),
+          salesOrderPricingModeDefaultVersion: SALES_ORDER_PRICING_MODE_DEFAULT_VERSION,
           paymentLinkMode: normalizePaymentLinkMode(parsed.paymentLinkMode),
           qcDefaultGatePolicy: normalizeQcGatePolicyParam(parsed.qcDefaultGatePolicy),
           qcGatePolicyByBizScope: normalizeQcGatePolicyMap(parsed.qcGatePolicyByBizScope),
@@ -1047,7 +1087,8 @@ export const functionParamState = reactive({
     processFeedDeductModeRecycle: PROCESS_FEED_DEDUCT_MODES.BATCH_PICK,
     enableSalesOrderDiscount: true,
     salesOrderStockFulfillmentDefault: STOCK_FULFILLMENT_MODE.PREFER_STOCK,
-    salesOrderPricingModeDefault: SALES_ORDER_PRICING_MODE.FLAT,
+    salesOrderPricingModeDefault: SALES_ORDER_PRICING_MODE.MANUAL,
+    salesOrderPricingModeDefaultVersion: SALES_ORDER_PRICING_MODE_DEFAULT_VERSION,
     paymentLinkMode: PAYMENT_LINK_MODES.BOTH,
     qcDefaultGatePolicy: 'soft',
     qcGatePolicyByBizScope: normalizeQcGatePolicyMap(),
@@ -1292,7 +1333,7 @@ export function isWholeWithRemnantIssue() {
   return getDualUnitIssueStrategy() === DUAL_UNIT_ISSUE_STRATEGIES.WHOLE_WITH_REMNANT
 }
 
-/** 下料/订货尺寸辅助勾选项 */
+/** 下料/订货换算辅助勾选项 */
 export function getBlankSizeAssistTools() {
   return normalizeBlankSizeAssistTools(functionParamState.params.blankSizeAssistTools, {
     enablePlateAreaMeasure: functionParamState.params.enablePlateAreaMeasure,
@@ -1300,17 +1341,39 @@ export function getBlankSizeAssistTools() {
   })
 }
 
-export function setBlankSizeAssistTools() {
-  functionParamState.params.blankSizeAssistTools = createDefaultBlankSizeAssistTools()
+export function setBlankSizeAssistTools(enabledKeys = []) {
+  const keys = Array.isArray(enabledKeys) ? enabledKeys : []
+  functionParamState.params.blankSizeAssistTools = normalizeBlankSizeAssistTools(
+    Object.fromEntries(
+      BLANK_SIZE_ASSIST_OPTIONS.map((item) => [item.value, keys.includes(item.value)]),
+    ),
+  )
   functionParamState.params.blankSizeAssistToolsVersion = BLANK_SIZE_ASSIST_DEFAULTS_VERSION
   delete functionParamState.params.enablePlateAreaMeasure
   delete functionParamState.params.enableBomWeightCalc
   return { ok: true }
 }
 
-/** 是否开放面积换算（下料尺寸 / 订货尺寸 / 入库长×宽；默认开） */
+/** 换算工具某一方式是否开放（默认开） */
+export function isConvertToolModeEnabled(type) {
+  return Boolean(getBlankSizeAssistTools()[type])
+}
+
+export function isConvertGramEnabled() {
+  return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.GRAM)
+}
+
+export function isConvertMilliliterEnabled() {
+  return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.MILLILITER)
+}
+
+export function isConvertLiterEnabled() {
+  return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.LITER)
+}
+
+/** 是否开放面积换算（下料尺寸 / 订货换算 / 入库长×宽；默认开） */
 export function isPlateAreaMeasureEnabled() {
-  return false
+  return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.PLATE_AREA_MEASURE)
 }
 
 export function setEnablePlateAreaMeasure(enabled) {
@@ -1324,9 +1387,9 @@ export function setEnablePlateAreaMeasure(enabled) {
   )
 }
 
-/** 是否开放「重量计算」页签（BOM 下料尺寸 / 采购订货尺寸；默认开） */
+/** 是否开放「重量计算」页签（BOM 下料尺寸 / 采购订货换算；默认开） */
 export function isBomWeightCalcEnabled() {
-  return false
+  return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC)
 }
 
 export function setEnableBomWeightCalc(enabled) {

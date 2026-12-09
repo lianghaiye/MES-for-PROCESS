@@ -1,13 +1,22 @@
 <template>
   <div class="bxz-root" :data-theme="theme">
-    <!-- 可拖动悬浮小人 -->
+    <!-- 可拖动悬浮小人：可收起，避免一直挡在页面最上 -->
     <div
-      v-show="!open"
+      v-show="!open && !fabHidden"
       class="bxz-fab"
       :class="{ 'is-dragging': dragging }"
       :style="fabStyle"
       @pointerdown="onFabPointerDown"
     >
+      <button
+        type="button"
+        class="bxz-fab__hide"
+        title="收起泵小智"
+        @pointerdown.stop
+        @click.stop="hideFab"
+      >
+        ✕
+      </button>
       <button
         v-if="notifyBubble"
         type="button"
@@ -29,6 +38,16 @@
         <img :src="avatarUrl" alt="泵小智" class="bxz-fab__avatar" draggable="false" />
       </button>
     </div>
+    <button
+      v-show="!open && fabHidden"
+      type="button"
+      class="bxz-fab-mini"
+      title="展开泵小智"
+      :style="fabStyle"
+      @click="showFab"
+    >
+      泵小智
+    </button>
 
     <!-- 遮罩（大尺寸抽屉） -->
     <div v-if="open && sizeMode === 'large'" class="bxz-mask" @click="open = false" />
@@ -157,6 +176,7 @@ import { useTabs } from '@/composables/useTabs'
 import avatarUrl from '@/assets/agent/beng-xiaozhi-mascot.png'
 
 const FAB_POS_KEY = 'i_doms_bxz_fab_pos'
+const FAB_HIDDEN_KEY = 'i_doms_bxz_fab_hidden'
 const SIZE_KEY = 'i_doms_bxz_size_mode'
 const DRAWER_W_KEY = 'i_doms_bxz_drawer_width'
 const DRAWER_MIN = 360
@@ -182,6 +202,7 @@ const listRef = ref(null)
 let abortCtrl = null
 
 const fabPos = ref({ right: 28, bottom: 28 })
+const fabHidden = ref(false)
 const drawerWidth = ref(440)
 const dragging = ref(false)
 let dragMoved = false
@@ -227,10 +248,21 @@ function loadPrefs() {
   } catch {
     /* ignore */
   }
+  fabHidden.value = localStorage.getItem(FAB_HIDDEN_KEY) === '1'
   const size = localStorage.getItem(SIZE_KEY)
   if (size === 'small' || size === 'large') sizeMode.value = size
   const dw = Number(localStorage.getItem(DRAWER_W_KEY))
   if (Number.isFinite(dw) && dw > 0) drawerWidth.value = clampDrawer(dw)
+}
+
+function hideFab() {
+  fabHidden.value = true
+  localStorage.setItem(FAB_HIDDEN_KEY, '1')
+}
+
+function showFab() {
+  fabHidden.value = false
+  localStorage.setItem(FAB_HIDDEN_KEY, '0')
 }
 
 function saveFabPos() {
@@ -444,7 +476,8 @@ onBeforeUnmount(() => {
 
 .bxz-fab {
   position: fixed;
-  z-index: 1050;
+  /* 低于 Modal(1000)，避免一直压在弹窗之上 */
+  z-index: 900;
   width: 96px;
   display: flex;
   flex-direction: column;
@@ -455,6 +488,29 @@ onBeforeUnmount(() => {
 
   &.is-dragging {
     cursor: grabbing;
+  }
+
+  &__hide {
+    position: absolute;
+    top: -4px;
+    right: 8px;
+    z-index: 4;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-size: 11px;
+    line-height: 20px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &:hover .bxz-fab__hide {
+    opacity: 1;
   }
 
   &__hover-bubble {
@@ -575,6 +631,25 @@ onBeforeUnmount(() => {
     object-fit: contain;
     filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.18));
     pointer-events: none;
+  }
+}
+
+.bxz-fab-mini {
+  position: fixed;
+  z-index: 900;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--divider, #e5e6eb);
+  border-radius: 14px;
+  background: #fff;
+  color: #307068;
+  font-size: 12px;
+  line-height: 26px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+
+  &:hover {
+    border-color: #307068;
   }
 }
 

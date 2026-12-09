@@ -331,7 +331,7 @@ const replenishQtyColumns = [
 const baseColumnDefsAfterQty = [
   { key: 'planQty', title: '计划采购数', width: 120, editable: true, total: true, numeric: true },
   { key: 'unit', title: '采购单位', width: 100, editable: true, total: false },
-  { key: 'orderSizeText', title: '订货尺寸', width: 160, total: false },
+  { key: 'orderSizeText', title: '订货换算', width: 160, total: false },
   { key: 'convertHint', title: '换算说明', width: 130, total: false },
   { key: 'remark', title: '备注', width: 140, total: false },
   { key: 'action', title: '操作', width: 72, total: false },

@@ -323,8 +323,10 @@
               {{ formatInventoryQty(record.currentLength) }}
             </template>
             <template v-else-if="column.key === 'content'">
-              <div>{{ formatBatchContent(record) }}</div>
-              <div v-if="formatBatchQcAttrs(record)">{{ formatBatchQcAttrs(record) }}</div>
+              {{ formatBatchContent(record) }}
+            </template>
+            <template v-else-if="column.key === 'qcAttrs'">
+              {{ formatBatchQcAttrs(record) || '—' }}
             </template>
             <template v-else-if="column.key === 'unitCost'">
               {{ formatInventoryMoney(record.unitCost) }}
@@ -490,8 +492,10 @@
                 }}
               </template>
               <template v-else-if="column.key === 'content'">
-                <div>{{ formatBatchContent(record) }}</div>
-                <div v-if="formatBatchQcAttrs(record)">{{ formatBatchQcAttrs(record) }}</div>
+                {{ formatBatchContent(record) }}
+              </template>
+              <template v-else-if="column.key === 'qcAttrs'">
+                {{ formatBatchQcAttrs(record) || '—' }}
               </template>
               <template v-else-if="column.key === 'unitCost'">
                 {{ formatInventoryMoney(record.unitCost) }}
@@ -966,6 +970,7 @@ const batchQueryColumns = computed(() =>
     { title: '产品名称', dataIndex: 'itemName', key: 'itemName', width: 140, ellipsis: true },
     { title: '单位', dataIndex: 'unit', key: 'unit', width: 64 },
     { title: '有效含量', key: 'content', width: 80, align: 'right' },
+    { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
     { title: '在库数量', key: 'currentLength', width: 100, align: 'right' },
     { title: '批次成本', key: 'unitCost', width: 100, align: 'right' },
     { title: '状态', dataIndex: 'status', key: 'status', width: 80 },
@@ -1177,6 +1182,7 @@ const drawerBatchColumns = computed(() => {
     { title: '来源单号', dataIndex: 'sourceDocNo', key: 'sourceDocNo', width: 132, ellipsis: true },
     { title: '在库数量', key: 'currentLength', width: 110, align: 'right' },
     { title: '有效含量', key: 'content', width: 80, align: 'right' },
+    { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
     { title: '批次成本', key: 'unitCost', width: 100, align: 'right' },
     { title: '点收数量', key: 'inboundQty', width: 110, align: 'right' },
   )

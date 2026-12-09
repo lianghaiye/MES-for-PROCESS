@@ -43,6 +43,22 @@
               :options="workCenterOptions"
               :disabled="workCenterLocked"
               style="width: 100%"
+              @change="onWorkCenterChange"
+            />
+          </a-form-item>
+        </a-col>
+        <a-col :span="24">
+          <a-form-item label="负责人">
+            <a-select
+              v-model:value="owners"
+              mode="multiple"
+              size="small"
+              allow-clear
+              show-search
+              option-filter-prop="label"
+              placeholder="选工作中心后带出，可多选"
+              :options="ownerOptions"
+              style="width: 100%"
             />
           </a-form-item>
         </a-col>
@@ -72,8 +88,12 @@ import { getFeedPlan } from '@/store/feedPlanStore'
 import {
   formatWorkCenterLabel,
   listEnabledWorkCenters,
+  normalizeOwnerNames,
+  resolveWorkCenterOwners,
   workCenterState,
 } from '@/store/workCenterStore'
+import { personInChargeOptions } from '@/mock/workOrderOptions'
+import { personnelOptions } from '@/mock/personnel'
 import { formatQty } from '@/utils/numberFormat'
 
 const props = defineProps({
@@ -84,6 +104,7 @@ const emit = defineEmits(['update:open', 'saved'])
 
 const batchNo = ref('')
 const workCenterId = ref(undefined)
+const owners = ref([])
 const remark = ref('')
 
 const order = computed(() => (props.orderId ? getBatchOrder(props.orderId) : null))
@@ -108,6 +129,22 @@ const workCenterOptions = computed(() => {
   }
   return rows
 })
+const ownerOptions = computed(() => {
+  void workCenterState.centers
+  const bag = new Map()
+  ;[
+    ...personnelOptions,
+    ...personInChargeOptions.map((name) => ({ label: name, value: name })),
+  ].forEach((row) => {
+    const value = String(row.value || '').trim()
+    if (!value || bag.has(value)) return
+    bag.set(value, { label: row.label || value, value })
+  })
+  ;['admin1'].forEach((name) => {
+    if (!bag.has(name)) bag.set(name, { label: name, value: name })
+  })
+  return [...bag.values()]
+})
 const productText = computed(() => itemLabel(order.value?.itemId) || '—')
 const formulaText = computed(() => {
   const name = order.value?.formulaName || '—'
@@ -119,12 +156,17 @@ const qtyText = computed(() => {
   return `${formatQty(order.value?.qty)} ${order.value?.unit || ''}`.trim() || '—'
 })
 
+function onWorkCenterChange(centerId) {
+  owners.value = resolveWorkCenterOwners(centerId)
+}
+
 watch(
   () => [props.open, props.orderId],
   ([open]) => {
     if (!open) return
     batchNo.value = order.value?.batchNo || ''
     workCenterId.value = order.value?.workCenterId || undefined
+    owners.value = normalizeOwnerNames(order.value?.owners)
     remark.value = order.value?.remark || ''
   },
 )
@@ -138,6 +180,7 @@ function submit() {
     updatePendingOrder(props.orderId, {
       batchNo: batchNo.value,
       workCenterId: workCenterLocked.value ? planWorkCenterId.value : workCenterId.value,
+      owners: owners.value,
       remark: remark.value,
     })
     message.success('已保存')

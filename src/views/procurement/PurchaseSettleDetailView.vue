@@ -1487,7 +1487,7 @@ const columns = [
   { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
   { title: '材质', dataIndex: 'material', key: 'material', width: 90, ellipsis: true },
   {
-    title: '订货尺寸',
+    title: '订货换算',
     dataIndex: 'orderSizeText',
     key: 'orderSizeText',
     width: 110,

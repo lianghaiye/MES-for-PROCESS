@@ -4,8 +4,18 @@ import { persistJson } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_work_centers'
 const SEED_VERSION_KEY = 'i_doms_work_centers_v'
-/** v3：机构类型 + 上级机构 */
-const SEED_VERSION = '3'
+/** v4：默认负责人支持多人（managers[]，兼容旧 manager 字符串） */
+const SEED_VERSION = '4'
+
+/** 把负责人字段规范成去重后的姓名数组（兼容数组 / 逗号顿号分隔字符串）。 */
+export function normalizeOwnerNames(value) {
+  const parts = Array.isArray(value)
+    ? value
+    : String(value || '')
+        .split(/[,，、;；]/)
+        .map((s) => s.trim())
+  return [...new Set(parts.map((s) => String(s || '').trim()).filter(Boolean))]
+}
 
 /** 机构类型（组织树节点） */
 export const ORG_TYPE_OPTIONS = [
@@ -31,7 +41,7 @@ function createSeed() {
       name: '示例公司',
       orgType: 'company',
       parentId: '',
-      manager: '',
+      managers: [],
       status: '启用',
       remark: '根节点',
       createdAt: now,
@@ -43,7 +53,7 @@ function createSeed() {
       name: '默认工厂',
       orgType: 'factory',
       parentId: 'wc-co',
-      manager: 'admin1',
+      managers: ['admin1'],
       status: '启用',
       remark: '',
       createdAt: now,
@@ -55,7 +65,7 @@ function createSeed() {
       name: '酸浸一线',
       orgType: 'workshop',
       parentId: 'wc-default',
-      manager: '',
+      managers: ['张三', '王五'],
       status: '启用',
       remark: '示例：对应产线 A / 1 组包线',
       createdAt: now,
@@ -67,7 +77,7 @@ function createSeed() {
       name: '酸浸二线',
       orgType: 'workshop',
       parentId: 'wc-default',
-      manager: '',
+      managers: ['李四'],
       status: '启用',
       remark: '示例：对应产线 B / 2 组包线',
       createdAt: now,
@@ -79,7 +89,7 @@ function createSeed() {
       name: '蒸发浓缩',
       orgType: 'workshop',
       parentId: 'wc-default',
-      manager: '',
+      managers: ['孙琴丽'],
       status: '启用',
       remark: '',
       createdAt: now,
@@ -91,7 +101,7 @@ function createSeed() {
       name: '反应车间',
       orgType: 'workshop',
       parentId: 'wc-default',
-      manager: '张三',
+      managers: ['张三'],
       status: '启用',
       remark: '兼容原下拉选项',
       createdAt: now,
@@ -103,7 +113,7 @@ function createSeed() {
       name: '配漆车间',
       orgType: 'workshop',
       parentId: 'wc-default',
-      manager: '李四',
+      managers: ['李四', '孙琴丽'],
       status: '启用',
       remark: '兼容原下拉选项',
       createdAt: now,
@@ -115,7 +125,7 @@ function createSeed() {
       name: '机泵',
       orgType: 'workshop',
       parentId: 'wc-default',
-      manager: '',
+      managers: [],
       status: '启用',
       remark: '兼容员工组别旧种子',
       createdAt: now,
@@ -127,7 +137,7 @@ function createSeed() {
       name: '组装中心',
       orgType: 'workshop',
       parentId: 'wc-default',
-      manager: '',
+      managers: [],
       status: '启用',
       remark: '兼容员工组别旧种子',
       createdAt: now,
@@ -149,11 +159,16 @@ function load() {
 
 function normalizeRow(row) {
   if (!row || typeof row !== 'object') return row
+  const managers = normalizeOwnerNames(
+    Array.isArray(row.managers) && row.managers.length ? row.managers : row.manager,
+  )
   return {
     ...row,
     orgType: ORG_TYPE_LABEL[row.orgType] ? row.orgType : 'workshop',
     parentId: String(row.parentId || '').trim(),
-    manager: String(row.manager || ''),
+    managers,
+    // 兼容旧列表/检索：单字段展示用顿号拼接
+    manager: managers.join('、'),
     status: row.status === '禁用' ? '禁用' : '启用',
     remark: String(row.remark || ''),
   }
@@ -161,10 +176,26 @@ function normalizeRow(row) {
 
 function ensure(list) {
   const versionOk = localStorage.getItem(SEED_VERSION_KEY) === SEED_VERSION
-  if (versionOk && Array.isArray(list) && list.length) return list.map(normalizeRow)
-  const seed = createSeed()
+  if (Array.isArray(list) && list.length) {
+    const normalized = list.map(normalizeRow)
+    // 升版本只做字段规范化（manager → managers），不整表覆盖用户数据
+    if (!versionOk) {
+      persistJson(STORAGE_KEY, normalized)
+      try {
+        localStorage.setItem(SEED_VERSION_KEY, SEED_VERSION)
+      } catch {
+        /* ignore */
+      }
+    }
+    return normalized
+  }
+  const seed = createSeed().map(normalizeRow)
   persistJson(STORAGE_KEY, seed)
-  localStorage.setItem(SEED_VERSION_KEY, SEED_VERSION)
+  try {
+    localStorage.setItem(SEED_VERSION_KEY, SEED_VERSION)
+  } catch {
+    /* ignore */
+  }
   return seed
 }
 
@@ -285,12 +316,16 @@ function assertPayload(payload, id) {
     }
   }
 
+  const managers = normalizeOwnerNames(
+    payload.managers != null ? payload.managers : payload.manager,
+  )
   return {
     code,
     name,
     orgType,
     parentId,
-    manager: String(payload.manager || '').trim(),
+    managers,
+    manager: managers.join('、'),
     status: payload.status === '禁用' ? '禁用' : '启用',
     remark: String(payload.remark || '').trim(),
   }
@@ -333,7 +368,16 @@ export function deleteWorkCenter(id) {
   workCenterState.centers.splice(idx, 1)
 }
 
-export function resolveWorkCenterOwner(workCenterNameOrId) {
+/** 工作中心默认负责人（多人）。 */
+export function resolveWorkCenterOwners(workCenterNameOrId) {
   const row = getWorkCenterById(workCenterNameOrId) || getWorkCenterByName(workCenterNameOrId)
-  return row?.manager || ''
+  if (!row) return []
+  return normalizeOwnerNames(
+    Array.isArray(row.managers) && row.managers.length ? row.managers : row.manager,
+  )
+}
+
+/** @deprecated 请优先用 resolveWorkCenterOwners；保留首个负责人兼容旧调用 */
+export function resolveWorkCenterOwner(workCenterNameOrId) {
+  return resolveWorkCenterOwners(workCenterNameOrId)[0] || ''
 }

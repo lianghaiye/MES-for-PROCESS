@@ -73,7 +73,10 @@ export function findBomsReferencingItem(record) {
     itemName: ref.parentItemName || '—',
     itemCode: ref.parentItemCode || '—',
     version: ref.parentVersion || '—',
-    unitQty: '—',
+    unitQty:
+      ref.defaultUnitQty != null && Number.isFinite(Number(ref.defaultUnitQty))
+        ? formatOverviewQty(ref.defaultUnitQty)
+        : '—',
     detailPath: ref.detailPath,
   }))
 }

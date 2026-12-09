@@ -46,7 +46,17 @@
           </a-col>
           <a-col :span="8">
             <a-form-item label="负责人">
-              <a-input v-model:value="form.manager" size="small" placeholder="选填" allow-clear />
+              <a-select
+                v-model:value="form.managers"
+                mode="multiple"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="可多选，选填"
+                :options="managerOptions"
+                style="width: 100%"
+              />
             </a-form-item>
           </a-col>
           <a-col :span="8">
@@ -80,9 +90,12 @@ import {
   ORG_TYPE_OPTIONS,
   addWorkCenter,
   listParentCandidateOptions,
+  normalizeOwnerNames,
   updateWorkCenter,
   workCenterState,
 } from '@/store/workCenterStore'
+import { personInChargeOptions } from '@/mock/workOrderOptions'
+import { personnelOptions } from '@/mock/personnel'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -106,13 +119,29 @@ const parentOptions = computed(() => {
   return listParentCandidateOptions(props.record?.id || '')
 })
 
+const managerOptions = computed(() => {
+  const bag = new Map()
+  ;[
+    ...personnelOptions,
+    ...personInChargeOptions.map((name) => ({ label: name, value: name })),
+  ].forEach((row) => {
+    const value = String(row.value || '').trim()
+    if (!value || bag.has(value)) return
+    bag.set(value, { label: row.label || value, value })
+  })
+  ;['admin1'].forEach((name) => {
+    if (!bag.has(name)) bag.set(name, { label: name, value: name })
+  })
+  return [...bag.values()]
+})
+
 function emptyForm() {
   return {
     code: '',
     name: '',
     orgType: 'workshop',
     parentId: undefined,
-    manager: '',
+    managers: [],
     status: '启用',
     remark: '',
   }
@@ -128,7 +157,9 @@ watch(
         name: props.record.name || '',
         orgType: props.record.orgType || 'workshop',
         parentId: props.record.parentId || undefined,
-        manager: props.record.manager || '',
+        managers: normalizeOwnerNames(
+          props.record.managers?.length ? props.record.managers : props.record.manager,
+        ),
         status: props.record.status || '启用',
         remark: props.record.remark || '',
       })

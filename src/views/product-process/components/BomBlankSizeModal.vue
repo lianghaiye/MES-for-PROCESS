@@ -18,7 +18,7 @@
     </div>
 
     <div class="mode-switch">
-      <div class="mode-switch-label">{{ isOrderPurpose ? '订货方式' : '下料方式' }}</div>
+      <div class="mode-switch-label">{{ isOrderPurpose ? '换算方式' : '下料方式' }}</div>
       <a-radio-group
         v-model:value="selectedUiTab"
         option-type="button"
@@ -27,11 +27,46 @@
         :options="uiTabOpts"
         @change="onUiTabChange"
       />
-      <div v-if="!weightTabActive" class="mode-switch-hint">{{ modeHint }}</div>
+      <div v-if="massConvertTabActive" class="mode-switch-hint">{{ massConvertHint }}</div>
+      <div v-else-if="!weightTabActive" class="mode-switch-hint">{{ modeHint }}</div>
       <div v-else class="mode-switch-hint">尺寸与其它页签共用；选好型材与密度后自动估算重量</div>
     </div>
 
-    <div v-show="!weightTabActive">
+    <div v-show="massConvertTabActive">
+      <a-form layout="inline" class="horizontal-form">
+        <a-row :gutter="[12, 8]" style="width: 100%">
+          <a-col :span="12">
+            <a-form-item label="数量">
+              <a-input-number
+                v-model:value="massDraft.qty"
+                size="small"
+                :min="0"
+                :addon-after="massUnitAddon"
+                style="width: 100%"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="selectedUiTab !== 'g'" :span="12">
+            <a-form-item label="密度">
+              <a-input-number
+                v-model:value="massDraft.density"
+                size="small"
+                :min="0"
+                addon-after="kg/L"
+                style="width: 100%"
+              />
+            </a-form-item>
+          </a-col>
+        </a-row>
+      </a-form>
+      <div class="convert-result-card">
+        <span class="convert-result-label">折合公斤</span>
+        <span class="convert-result-value">{{ massKgText }}</span>
+      </div>
+      <p class="convert-tip">确认后写入本行「{{ orderLabel }}」文案；采购数量需自行填写或核对。</p>
+    </div>
+
+    <div v-show="!weightTabActive && !massConvertTabActive">
       <a-form layout="vertical" class="blank-size-form">
         <div class="field-group-label">{{ plateMode ? '主尺寸（必填）' : '主尺寸' }}</div>
         <a-row :gutter="[12, 8]">
@@ -95,7 +130,7 @@
       </a-form>
       <div class="preview">
         <div>
-          {{ isOrderPurpose ? '订货尺寸' : '下料尺寸' }}预览：
+          {{ isOrderPurpose ? orderLabel : '下料尺寸' }}预览：
           <strong>{{ previewText || '（未填写）' }}</strong>
         </div>
         <div v-if="plateMode && !isOrderPurpose" class="preview-area">
@@ -138,33 +173,49 @@ import {
 import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import { materialInfoState } from '@/store/materialInfoStore'
 import { inferUomRelation } from '@/utils/variableLengthMaterial'
-import { isPlateAreaMeasureEnabled, isBomWeightCalcEnabled } from '@/store/functionParamStore'
+import {
+  isPlateAreaMeasureEnabled,
+  isBomWeightCalcEnabled,
+  isConvertGramEnabled,
+  isConvertMilliliterEnabled,
+  isConvertLiterEnabled,
+  functionParamState,
+} from '@/store/functionParamStore'
+import { convertToFeedKg } from '@/utils/processBatchMath'
+import {
+  ORDER_SIZE_LABEL,
+  formatOrderMassConvertText,
+  isOrderMassConvertMode,
+} from '@/utils/orderSize'
 import BomWeightCalcPanel from '@/views/product-process/components/BomWeightCalcPanel.vue'
 
-/** 弹窗顶栏页签：尺寸模式 + 可选重量计算（非落库 blankSizeMode） */
+/** 弹窗顶栏页签：尺寸模式 + 可选重量计算 / 质量体积换算（非落库 blankSizeMode） */
 const UI_TAB_WEIGHT = 'weight'
 
 const props = defineProps({
   open: Boolean,
   /** 当前编辑行 */
   line: { type: Object, default: null },
-  /** blank=下料尺寸（默认）；order=订货尺寸 */
+  /** blank=下料尺寸（默认）；order=订货换算 */
   purpose: { type: String, default: 'blank' },
 })
 
 const emit = defineEmits(['update:open', 'confirm'])
 
 const draft = reactive(emptyBlankSize())
+const massDraft = reactive({ qty: null, density: null })
 const weightPanelRef = ref(null)
 /** 落库下料方式：仅通用 / 板材 */
 const selectedMode = ref(BLANK_SIZE_MODE.GENERIC)
-/** 顶栏当前页签：通用 / 板材 / 重量计算 */
+/** 顶栏当前页签：通用 / 板材 / 重量计算 / 克·毫升·升 */
 const selectedUiTab = ref(BLANK_SIZE_MODE.GENERIC)
 
 const isOrderPurpose = computed(() => props.purpose === 'order')
+const orderLabel = ORDER_SIZE_LABEL
 const weightCalcEnabled = computed(() => isBomWeightCalcEnabled())
 
 const uiTabOpts = computed(() => {
+  void functionParamState.params.blankSizeAssistTools
   const opts = [{ label: '通用', value: BLANK_SIZE_MODE.GENERIC }]
   if (weightCalcEnabled.value) {
     opts.push({ label: '重量计算', value: UI_TAB_WEIGHT })
@@ -172,10 +223,29 @@ const uiTabOpts = computed(() => {
   if (isPlateAreaMeasureEnabled()) {
     opts.push({ label: '面积计算', value: BLANK_SIZE_MODE.PLATE })
   }
+  // 克/毫升/升仅采购「订货换算」入口；下料尺寸仍只做几何尺寸
+  if (isOrderPurpose.value) {
+    if (isConvertGramEnabled()) opts.push({ label: '克', value: 'g' })
+    if (isConvertMilliliterEnabled()) opts.push({ label: '毫升', value: 'mL' })
+    if (isConvertLiterEnabled()) opts.push({ label: '升', value: 'L' })
+  }
   return opts
 })
 
 const weightTabActive = computed(() => selectedUiTab.value === UI_TAB_WEIGHT)
+const massConvertTabActive = computed(() => isOrderMassConvertMode(selectedUiTab.value))
+const massUnitAddon = computed(() => ({ g: 'g', mL: 'mL', L: 'L' })[selectedUiTab.value] || 'g')
+const massConvertHint = computed(() => {
+  if (selectedUiTab.value === 'g') return '1000 g = 1 kg，不使用密度'
+  if (selectedUiTab.value === 'mL') return '公斤 = 毫升 × 密度（kg/L）÷ 1000'
+  return '公斤 = 升 × 密度（kg/L）'
+})
+const massKgNum = computed(() =>
+  convertToFeedKg(massDraft.qty, selectedUiTab.value, massDraft.density),
+)
+const massKgText = computed(() =>
+  massKgNum.value == null ? '—' : `${formatNumber(massKgNum.value, 4)} kg`,
+)
 
 function getModalContainer() {
   return typeof document !== 'undefined' ? document.body : false
@@ -237,7 +307,11 @@ function resolveModeSource() {
 const plateMode = computed(() => selectedMode.value === BLANK_SIZE_MODE.PLATE)
 
 const modalTitle = computed(() => {
-  const kind = isOrderPurpose.value ? '订货尺寸' : '下料尺寸'
+  const kind = isOrderPurpose.value ? orderLabel : '下料尺寸'
+  if (massConvertTabActive.value) {
+    const map = { g: '克', mL: '毫升', L: '升' }
+    return `${kind} · ${map[selectedUiTab.value] || '换算'}`
+  }
   if (weightTabActive.value) return `${kind} · 重量计算`
   if (plateMode.value) return `${kind}（面积计算）`
   return kind
@@ -246,7 +320,7 @@ const modalTitle = computed(() => {
 const modeHint = computed(() => {
   if (isOrderPurpose.value) {
     if (plateMode.value) return '按板材长×宽记录向供应商订货的尺寸'
-    return '仅记录订货尺寸文案，可与生产下料尺寸不同'
+    return '记录订货换算文案（尺寸/面积），可与生产下料尺寸不同；克·毫升·升见其它页签'
   }
   if (plateMode.value) return '按长×宽换算单件面积（㎡），用于板材领料需求'
   return '仅记录尺寸文案，不强制按长或面积换算需求'
@@ -293,11 +367,29 @@ function onUiTabChange(e) {
   syncModeFromUiTab(tab)
 }
 
+function resetMassDraftFromLine() {
+  const convert = props.line?.orderConvert
+  if (convert && isOrderMassConvertMode(convert.mode)) {
+    massDraft.qty = convert.qty != null ? Number(convert.qty) : null
+    massDraft.density = convert.density != null ? Number(convert.density) : null
+    return convert.mode
+  }
+  massDraft.qty = null
+  massDraft.density = null
+  return null
+}
+
 watch(
   () => [props.open, props.line?.id],
   ([visible]) => {
     if (!visible) return
     resetDraftFromLine()
+    const massMode = resetMassDraftFromLine()
+    if (massMode && isOrderPurpose.value) {
+      selectedMode.value = BLANK_SIZE_MODE.GENERIC
+      selectedUiTab.value = massMode
+      return
+    }
     const mode = resolveBlankSizeModeForEditor(resolveModeSource(), {
       enablePlateArea: isPlateAreaMeasureEnabled(),
     })
@@ -309,6 +401,13 @@ watch(
 watch(weightCalcEnabled, (enabled) => {
   if (!enabled && selectedUiTab.value === UI_TAB_WEIGHT) {
     selectedUiTab.value = selectedMode.value
+  }
+})
+
+watch(uiTabOpts, (opts) => {
+  if (!opts.some((o) => o.value === selectedUiTab.value)) {
+    selectedUiTab.value = opts[0]?.value || BLANK_SIZE_MODE.GENERIC
+    syncModeFromUiTab(selectedUiTab.value)
   }
 })
 
@@ -343,13 +442,37 @@ function handleOk() {
   const sizeLabel = isOrderPurpose.value ? '订货' : '下料'
   let pieceWeightKg = null
 
+  if (massConvertTabActive.value) {
+    const mode = selectedUiTab.value
+    const kg = massKgNum.value
+    if (!(kg > 0)) {
+      message.warning(mode === 'g' ? '请填写有效克数' : '请填写有效数量与密度')
+      return
+    }
+    emit('confirm', {
+      blankSize: null,
+      mode,
+      qty: massDraft.qty,
+      density: massDraft.density,
+      kg,
+      text: formatOrderMassConvertText({
+        mode,
+        qty: massDraft.qty,
+        density: massDraft.density,
+        kg,
+      }),
+    })
+    closeModal()
+    return
+  }
+
   if (weightTabActive.value) {
     const state = weightPanelRef.value?.getConfirmState?.()
     if (!state?.calc?.ok) {
       message.warning(state?.calc?.message || '请完善重量计算所需尺寸与密度')
       return
     }
-    // 订货尺寸只回填尺寸；单位用量仅 BOM 下料使用
+    // 订货换算只回填尺寸；单位用量仅 BOM 下料使用
     if (!isOrderPurpose.value) {
       pieceWeightKg = state.calc.pieceWeightKg
     }
@@ -453,5 +576,30 @@ function handleOk() {
 }
 .weight-tab-panel {
   margin-top: 0;
+}
+.convert-result-card {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #e7f2f0;
+  border: 1px solid #a9c6c2;
+  border-radius: 6px;
+}
+.convert-result-label {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+.convert-result-value {
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 16px;
+  font-weight: 600;
+}
+.convert-tip {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.45);
 }
 </style>

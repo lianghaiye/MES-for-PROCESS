@@ -23,7 +23,7 @@ export const purchaseOrderFormLineColumns = [
   { title: '结算单位', dataIndex: 'settleUnit', key: 'settleUnit', width: 80 },
   { title: '预计结算数量', key: 'settleQty', width: 110 },
   {
-    title: '订货尺寸',
+    title: '订货换算',
     dataIndex: 'orderSizeText',
     key: 'orderSizeText',
     width: 160,

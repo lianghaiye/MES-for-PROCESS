@@ -556,7 +556,6 @@ import {
   inspectMethodsForBizScope,
   inspectQtyFieldName,
   defaultInspectMethodForBizScope,
-  LOT_INSPECT_METHODS,
   mapConclusionValueToQcResult,
   normalizeConclusionOptionItems,
 } from '@/utils/qcConclusionField'
@@ -625,10 +624,7 @@ import { getQcLibraryFieldByCode, ensureQcLibraryDemoSeed } from '@/store/qcFiel
 import { isProductionQcScope, resolveProductionQcHeader } from '@/utils/qcProductionContext'
 import { getQcTemplateByCode, ensureQcTemplateDemoSeed } from '@/store/qcTemplateStore'
 import { cloneTemplateFieldsSnapshot } from '@/store/qcTaskStore'
-import {
-  createInboundFromIncomingQc,
-  createInboundFromProductionQc,
-} from '@/store/inboundOrderStore'
+import { createInboundFromIncomingQc } from '@/store/inboundOrderStore'
 import { createReworkFromProductionQc } from '@/store/reworkOrderStore'
 import QcInspectComplexField from './components/QcInspectComplexField.vue'
 
@@ -639,7 +635,7 @@ const { closeTab } = useTabs()
 const bizScope = computed(() => route.meta.bizScope || task.value?.bizScope || '来料质检')
 const isFactoryScope = computed(() => bizScope.value === FACTORY_QC_BIZ_SCOPE)
 const isProductionScope = computed(() => isProductionQcScope(bizScope.value))
-/** 来料/外协/成品检默认勾选；生产过程检默认不勾选 */
+/** 仅来料/外协可勾选；过程/产出入库走批令产出去向，不由化验开单 */
 const autoCreateInbound = ref(true)
 /** 流程 MES：过程/产出检不再自动生成返工单（返工仅已入库再加工；待复检/再提走批令） */
 const autoCreateRework = ref(false)
@@ -670,8 +666,11 @@ function supportsDispositionBizScope(scope) {
   return isMultiBucketDisposition(scope)
 }
 
-/** 来料 / 外协 / 过程检 / 成品检：完成后可一键生成入库单 */
-const showAutoInboundSwitch = computed(() => supportsDispositionBizScope(bizScope.value))
+/** 仅来料 / 外协：完成后可一键生成入库单（产出/过程入库由批令去向确认） */
+const showAutoInboundSwitch = computed(() => {
+  const scope = bizScope.value
+  return scope === '来料质检' || scope === '外协回货检'
+})
 
 /** 流程 MES 过程/产出检不提供「完成后生成返工单」 */
 const showAutoReworkSwitch = computed(() => false)
@@ -679,10 +678,7 @@ const showAutoReworkSwitch = computed(() => false)
 watch(
   () => bizScope.value,
   (scope) => {
-    if (supportsDispositionBizScope(scope)) {
-      // 生产过程检默认不勾选入库；其余支持处置的业务默认勾选
-      autoCreateInbound.value = scope !== '生产过程检'
-    }
+    autoCreateInbound.value = scope === '来料质检' || scope === '外协回货检'
     autoCreateRework.value = false
   },
   { immediate: true },
@@ -819,9 +815,12 @@ function hydrateLineDraft(line, t) {
     if (f.code === 'QC_INSPECT_METHOD') {
       const scope = task.value?.bizScope || bizScope.value
       const current = line.inspectMethod || f.defaultValue
-      const allowed = inspectMethodsForBizScope(scope)
+      const allowed =
+        Array.isArray(f.options) && f.options.length ? f.options : inspectMethodsForBizScope(scope)
       fieldMap[f.code] =
-        current && allowed.includes(current) ? current : defaultInspectMethodForBizScope(scope)
+        current && allowed.includes(current)
+          ? current
+          : allowed[0] || defaultInspectMethodForBizScope(scope)
       return
     }
     if (f.code === 'QC_INSPECT_QTY') {
@@ -1006,6 +1005,8 @@ function enrichInspectField(field = {}) {
 
 function fieldLabel(field) {
   const scope = task.value?.bizScope || bizScope.value
+  const named = String(field?.name || '').trim()
+  if (named) return named
   if (isQcInspectMethodField(field)) return inspectMethodFieldName(scope)
   if (isQcInspectQtyField(field)) return inspectQtyFieldName(scope)
   return field.name
@@ -1017,16 +1018,9 @@ function methodOptsFor(line) {
   const scope = task.value?.bizScope || bizScope.value
   const fields = resolveLineFields(line, task.value)
   const methodField = fields.find((f) => isQcInspectMethodField(f))
-  let opts = methodField?.options?.length
+  const opts = methodField?.options?.length
     ? [...methodField.options]
     : inspectMethodsForBizScope(scope)
-  if (
-    isProcessAssayBizScope(scope) &&
-    opts.length &&
-    opts.every((o) => LOT_INSPECT_METHODS.includes(o))
-  ) {
-    opts = inspectMethodsForBizScope(scope)
-  }
   return opts.map((v) => ({ label: v, value: v }))
 }
 
@@ -1783,9 +1777,7 @@ async function doSubmit() {
     const doneTask = res.task || getQcTaskById(task.value.id)
     const extras = []
     if (showAutoInboundSwitch.value && autoCreateInbound.value) {
-      const inboundRes = isProductionDispositionScope(doneTask?.bizScope || bizScope.value)
-        ? createInboundFromProductionQc(doneTask)
-        : createInboundFromIncomingQc(doneTask)
+      const inboundRes = createInboundFromIncomingQc(doneTask)
       if (inboundRes.ok) {
         const nos = (inboundRes.orders || [])
           .map((o) => o.docNo)

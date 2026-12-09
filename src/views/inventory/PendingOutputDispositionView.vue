@@ -100,7 +100,7 @@
           showSizeChanger: true,
           showTotal: (n) => `共 ${n} 条`,
         }"
-        :scroll="{ x: 1400 }"
+        :scroll="{ x: 1580 }"
         :locale="{ emptyText: tableEmptyText }"
       >
         <template #bodyCell="{ column, record }">
@@ -128,8 +128,10 @@
             locationName(record.locationId)
           }}</template>
           <template v-else-if="column.key === 'content'">
-            <div>{{ formatContentPctText(record.content) }}</div>
-            <div v-if="batchAttrText(record)" class="attr-line">{{ batchAttrText(record) }}</div>
+            {{ formatContentPctText(record.content) }}
+          </template>
+          <template v-else-if="column.key === 'qcAttrs'">
+            {{ batchAttrText(record) || '—' }}
           </template>
           <template v-else-if="column.key === 'qty'">{{
             formatQtyWithUnit(record.qty, record.unit)
@@ -197,13 +199,13 @@
                   size="small"
                   style="width: 100%"
                   :options="decideDispositionOptions"
-                  placeholder="回用 / 再提 / 入库 / 待合并入库 / 废弃"
+                  placeholder="下游待投 / 留位待判 / 回用 / 再提 / 入库 / 废弃"
                   @change="onDecideDispositionChange"
                 />
               </a-form-item>
             </a-col>
             <a-col :span="24">
-              <a-form-item label="去向位置" required>
+              <a-form-item label="最终位置" required>
                 <a-select
                   v-model:value="decideForm.locationId"
                   size="small"
@@ -219,7 +221,7 @@
           </a-row>
         </a-form>
         <p class="section-hint">
-          待合并入库不生成入库单，须在本页勾选后「合并入库」。入仓库、入储罐会立刻生成生产入库单。
+          留位待判在此确认最终去向与最终位置。「下游待投」不进回流料池；「回用」进回流料池。待合并入库须勾选后「合并入库」。
         </p>
       </div>
     </a-modal>
@@ -310,6 +312,7 @@ import {
   OUTPUT_DISPOSITION_LABEL,
   OUTPUT_DISPOSITION_OPTIONS,
   OUTPUT_ROLE_LABEL,
+  isPendingDecideDisposition,
   itemLabel,
   locationKindForDisposition,
 } from '@/store/processFormulaStore'
@@ -329,6 +332,7 @@ import {
   isOutputAssayHardGate,
   listPendingDispositionOutputs,
   mergeStagingBatchesToInbound,
+  resolveHoldFeedLocationId,
 } from '@/store/batchInstructionStore'
 
 const router = useRouter()
@@ -336,7 +340,7 @@ const { openTab } = useTabs()
 
 /** 与批次指令列表同壳：提示条文案 */
 const pageHint =
-  '汇总待判定、待合并入库、待回用、待再提产出。待判定可确认去向（含待合并入库）；待合并入库可勾选「合并入库」生成生产入库单。硬门禁须化验合格后才能确认回用/再提/入仓入罐/待合并入库。待合并入库的批次不可发货；仅物料允许回流时可回流投料。'
+  '汇总留位待判、待合并入库、下游待投、待回用、待再提。用途未定可选留位待判，后再确认去向；本页也可合并入库。硬门禁须化验合格后才能确认最终处置或回流/下游投（废弃除外）。下游待投不进回流料池。'
 
 /** 列序对齐批次指令：序号 → 状态 → 业务列；状态不再叫「放行状态」 */
 const columns = computed(() =>
@@ -348,8 +352,9 @@ const columns = computed(() =>
     { title: '角色', key: 'role', width: 90 },
     { title: '物料', key: 'item', width: 160, ellipsis: true },
     { title: '处理方式', key: 'disposition', width: 90 },
-    { title: '位置', key: 'location', width: 120 },
+    { title: '当前位置', key: 'location', width: 120 },
     { title: '有效含量', key: 'content', width: 90, align: 'right' },
+    { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
     { title: '剩余', key: 'qty', width: 120, align: 'right' },
     { title: '登记时间', dataIndex: 'at', width: 150 },
     { title: '操作', key: 'action', width: 140, fixed: 'right' },
@@ -357,9 +362,13 @@ const columns = computed(() =>
 )
 
 /** 本页会出现的批次状态，供状态下拉。 */
-const statusFilterOptions = ['await_decide', 'await_staging', 'await_reuse', 'await_reextract'].map(
-  (value) => ({ value, label: BATCH_STATUS_LABEL[value] }),
-)
+const statusFilterOptions = [
+  'await_decide',
+  'await_staging',
+  'await_hold_feed',
+  'await_reuse',
+  'await_reextract',
+].map((value) => ({ value, label: BATCH_STATUS_LABEL[value] }))
 
 const emptyFilters = () => ({
   orderNo: '',
@@ -466,11 +475,12 @@ const decideForm = reactive({
   locationId: '',
   itemId: '',
   role: '',
+  stepNo: null,
 })
 
 const decideDispositionOptions = computed(() =>
   OUTPUT_DISPOSITION_OPTIONS.filter((item) => {
-    if (item.value === 'pending_decide') return false
+    if (isPendingDecideDisposition(item.value)) return false
     if (item.value === 'staging' && !isProcessItemAllowWorkshopStaging(decideForm.itemId)) {
       return false
     }
@@ -573,16 +583,22 @@ const formalLocationOptions = computed(() => {
 })
 
 function locationPlaceholder(disposition) {
-  if (disposition === 'tank') return '选择储罐'
-  if (disposition === 'warehouse') return '选择仓库'
-  if (disposition === 'staging') return '选择仓/罐'
-  if (disposition === 'reuse') return '回流罐或仓'
-  if (disposition === 'reextract') return '待再提位置'
-  if (disposition === 'scrap') return '废弃位置'
-  return '选择位置'
+  if (disposition === 'hold_feed') {
+    return '选择下游待投位置'
+  }
+  if (disposition === 'tank') return '选择最终储罐'
+  if (disposition === 'warehouse') return '选择最终仓库'
+  if (disposition === 'staging') return '选择最终仓/罐'
+  if (disposition === 'reuse') return '选择最终回流位置'
+  if (disposition === 'reextract') return '选择最终待再提位置'
+  if (disposition === 'scrap') return '选择废弃位置'
+  return '选择最终位置'
 }
 
-function defaultOutputLocation(itemId, role, disposition) {
+function defaultOutputLocation(itemId, role, disposition, stepNo, orderId) {
+  if (disposition === 'hold_feed') {
+    return resolveHoldFeedLocationId(getBatchOrder(orderId), stepNo) || listTanks()[0]?.id || ''
+  }
   const kind = locationKindForDisposition(disposition)
   const tanks = listTanks().filter((row) => {
     if (!kind) return true
@@ -610,6 +626,7 @@ function defaultOutputLocation(itemId, role, disposition) {
 function statusColor(status) {
   if (status === 'await_decide') return 'default'
   if (status === 'await_staging') return 'cyan'
+  if (status === 'await_hold_feed') return 'cyan'
   if (status === 'await_reuse') return 'processing'
   if (status === 'await_reextract') return 'warning'
   return 'default'
@@ -635,6 +652,7 @@ function openDecide(record) {
   decideForm.inspectConclusion = record.inspectConclusion || '—'
   decideForm.itemId = record.itemId || ''
   decideForm.role = record.role || ''
+  decideForm.stepNo = record.stepNo || null
   decideForm.disposition = undefined
   decideForm.locationId = record.locationId || ''
   decideOpen.value = true
@@ -650,6 +668,8 @@ function onDecideDispositionChange() {
       decideForm.itemId,
       decideForm.role,
       decideForm.disposition,
+      decideForm.stepNo,
+      decideForm.orderId,
     )
   }
 }
@@ -664,7 +684,7 @@ function saveDecide() {
     return
   }
   if (!decideForm.locationId) {
-    message.warning(`请选择${locationPlaceholder(decideForm.disposition)}`)
+    message.warning('请选择最终位置')
     return
   }
   decideSaving.value = true

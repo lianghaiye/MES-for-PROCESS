@@ -54,6 +54,7 @@ export function buildSalesOrderPrintPayload(order, options = {}) {
     drawingNo: formatPrintFieldValue(line.drawingNo),
     salesQty: formatPrintQty(line.salesQty ?? line.qty),
     unit: formatPrintFieldValue(line.unit),
+    priceTier: formatPrintFieldValue(line.priceTierName),
     unitPriceExTax: formatPrintMoney(line.unitPriceExTax),
     unitPriceInTax: formatPrintMoney(line.unitPriceInTax),
     taxRate: formatPrintTaxRate(line.taxRate),

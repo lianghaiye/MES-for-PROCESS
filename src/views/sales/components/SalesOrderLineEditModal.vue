@@ -391,6 +391,8 @@ import {
   flatPriceTierSelectOptions,
   hasMultiFlatPriceTiers,
   isContentPricing,
+  isFlatPricing,
+  normalizeSalesPricingMode,
   toContentPercent,
 } from '@/utils/salesContentPricing'
 
@@ -510,7 +512,7 @@ const pricingModeOptions = SALES_PRICING_MODE_OPTIONS
 const contentPricing = computed(() => isContentPricing(draft))
 const showFlatPriceTierSelect = computed(
   () =>
-    !contentPricing.value &&
+    isFlatPricing(draft) &&
     (hasMultiFlatPriceTiers(lineMaster.value) || hasMultiFlatPriceTiers(draft)),
 )
 const flatPriceTierOptions = computed(() =>
@@ -667,7 +669,7 @@ function createDraft(line = {}) {
     lineDiscountPercent: round2(normalizeDiscountRate(line.lineDiscountRate, 1) * 100),
     unitPriceExTax: line.unitPriceExTax ?? 0,
     unitPriceInTax: line.unitPriceInTax ?? 0,
-    pricingMode: line.pricingMode || SALES_PRICING_MODE.FLAT,
+    pricingMode: normalizeSalesPricingMode(line.pricingMode) || SALES_PRICING_MODE.MANUAL,
     priceTierId: line.priceTierId || '',
     priceTierName: line.priceTierName || '',
     salesFlatPriceTiers: Array.isArray(line.salesFlatPriceTiers)
@@ -813,7 +815,7 @@ function onDeliveryDateChange(date) {
 }
 
 function onPricingModeChange(mode) {
-  draft.pricingMode = mode || SALES_PRICING_MODE.FLAT
+  draft.pricingMode = normalizeSalesPricingMode(mode) || SALES_PRICING_MODE.MANUAL
   if (draft.pricingMode === SALES_PRICING_MODE.CONTENT) {
     applyProductContentPricingToLine(draft, lineMaster.value, { force: false })
     if (!(Number(draft.contentStep) > 0)) draft.contentStep = 0.1
@@ -826,6 +828,12 @@ function onPricingModeChange(mode) {
   draft.contentStep = null
   draft.priceStepUp = null
   draft.priceStepDown = null
+  if (draft.pricingMode === SALES_PRICING_MODE.MANUAL) {
+    draft.priceTierId = ''
+    draft.priceTierName = ''
+    draft.salesFlatPriceTiers = []
+    return
+  }
   if (!contractPriceLocked.value) {
     applyFlatPriceTierToLine(draft, lineMaster.value, { force: true })
     if (Number(draft.listUnitPriceExTax) > 0) {
@@ -969,12 +977,11 @@ function handleSave() {
       : normalizeDiscountRate((Number(draft.lineDiscountPercent) || 100) / 100, 1),
     unitPriceExTax: Number(draft.unitPriceExTax) || 0,
     unitPriceInTax: Number(draft.unitPriceInTax) || 0,
-    pricingMode: draft.pricingMode || SALES_PRICING_MODE.FLAT,
-    priceTierId: contentPricing.value ? '' : draft.priceTierId || '',
-    priceTierName: contentPricing.value ? '' : draft.priceTierName || '',
-    salesFlatPriceTiers: contentPricing.value
-      ? []
-      : Array.isArray(draft.salesFlatPriceTiers)
+    pricingMode: normalizeSalesPricingMode(draft.pricingMode) || SALES_PRICING_MODE.MANUAL,
+    priceTierId: draft.pricingMode === SALES_PRICING_MODE.FLAT ? draft.priceTierId || '' : '',
+    priceTierName: draft.pricingMode === SALES_PRICING_MODE.FLAT ? draft.priceTierName || '' : '',
+    salesFlatPriceTiers:
+      draft.pricingMode === SALES_PRICING_MODE.FLAT && Array.isArray(draft.salesFlatPriceTiers)
         ? draft.salesFlatPriceTiers.map((row) => ({ ...row }))
         : [],
     baseContent: contentPricing.value ? toContentPercent(draft.baseContent) : null,

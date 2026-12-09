@@ -10,6 +10,7 @@
 | [yunxiao/流程MES-1.1-化验需求.md](./yunxiao/流程MES-1.1-化验需求.md)                         | 1.1 化验增补                         |
 | [yunxiao/流程MES-1.1-产品主数据需求.md](./yunxiao/流程MES-1.1-产品主数据需求.md)             | 1.1 产品主数据增补                   |
 | [yunxiao/流程MES-1.1-过程参数多轮记录需求.md](./yunxiao/流程MES-1.1-过程参数多轮记录需求.md) | 1.1 过程参数                         |
+| [yunxiao/流程MES-1.1-选择配方弹窗优化.md](./yunxiao/流程MES-1.1-选择配方弹窗优化.md)         | 1.1 选择配方弹窗优化（PSGG-171）     |
 | [yunxiao/](./yunxiao/) 下其它短文                                                            | 专题（路线拓扑、支线、产出拉子批等） |
 | [superpowers/specs/](./superpowers/specs/) 中 **2026-11 及之后**                             | 设计细节（怎么做，不替代范围）       |
 | [调研/](./调研/)                                                                             | 现场输入，不是功能清单               |

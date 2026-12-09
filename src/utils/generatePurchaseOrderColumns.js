@@ -31,7 +31,7 @@ export const generatePurchaseOrderColumns = [
   },
   { title: '需求量', key: 'demandQty', dataIndex: 'demandQty', width: 80, align: 'right' },
   {
-    title: '订货尺寸',
+    title: '订货换算',
     key: 'orderSizeText',
     dataIndex: 'orderSizeText',
     width: 160,

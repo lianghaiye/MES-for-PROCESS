@@ -381,12 +381,12 @@
                   <template v-else-if="column.key === 'orderSizeText'">
                     <span
                       v-if="isOrderSizeReadonly(record)"
-                      :title="'来自生产计划的订货尺寸，不可修改'"
+                      :title="'来自生产计划的订货换算，不可修改'"
                     >
                       {{ displayOrderSizeText(record) || '—' }}
                     </span>
                     <a v-else class="order-size-link" @click.prevent="openOrderSizeEdit(record)">
-                      {{ displayOrderSizeText(record) || '填写订货尺寸' }}
+                      {{ displayOrderSizeText(record) || '填写订货换算' }}
                     </a>
                   </template>
                   <template v-else-if="column.key === 'unitPriceExTax'">
@@ -1883,7 +1883,7 @@ function openLineEdit(record) {
 
 function openOrderSizeEdit(record) {
   if (isOrderSizeReadonly(record)) {
-    message.info('来自生产计划的订货尺寸不可修改')
+    message.info('来自生产计划的订货换算不可修改')
     return
   }
   orderSizeTargetLine.value = record
@@ -1893,10 +1893,16 @@ function openOrderSizeEdit(record) {
 function onOrderSizeConfirm(payload) {
   const line = orderSizeTargetLine.value
   if (!line || isOrderSizeReadonly(line)) return
-  applyOrderSizeToLine(line, payload?.blankSize ?? payload, { mode: payload?.mode })
+  applyOrderSizeToLine(line, payload?.blankSize ?? payload, {
+    mode: payload?.mode,
+    qty: payload?.qty,
+    density: payload?.density,
+    kg: payload?.kg,
+    text: payload?.text,
+  })
   line.orderSizeFromPlan = false
   line.orderSizeLocked = false
-  message.success(line.orderSizeText ? '订货尺寸已更新' : '已清空订货尺寸')
+  message.success(line.orderSizeText ? '订货换算已更新' : '已清空订货换算')
 }
 
 function onLineEditSave(updated) {

@@ -55,14 +55,9 @@ function resolveInspectMethodOptions(partial = {}) {
   const given = Array.isArray(partial.options)
     ? partial.options.map((o) => String(o).trim()).filter(Boolean)
     : []
-  if (!partial.bizScope) return given.length ? given : [...LOT_INSPECT_METHODS]
-  const catalog = inspectMethodsForBizScope(partial.bizScope)
-  if (!given.length) return catalog
-  const other = usesAssayInspectFields(partial.bizScope)
-    ? LOT_INSPECT_METHODS
-    : PROCESS_INSPECT_METHODS
-  if (given.every((o) => other.includes(o))) return catalog
-  return given
+  if (given.length) return given
+  if (!partial.bizScope) return [...LOT_INSPECT_METHODS]
+  return inspectMethodsForBizScope(partial.bizScope)
 }
 
 /** 结论选项可映射的任务结果 */
@@ -454,11 +449,9 @@ export function createPresetInspectMethodField(partial = {}) {
   const preferred = String(partial.defaultValue || '').trim()
   const fallback = defaultInspectMethodForBizScope(partial.bizScope)
   const def = opts.includes(preferred) ? preferred : opts.includes(fallback) ? fallback : opts[0]
-  const name = partial.bizScope
-    ? inspectMethodFieldName(partial.bizScope)
-    : partial.name === '化验方式'
-      ? '化验方式'
-      : '质检方式'
+  const name =
+    String(partial.name || '').trim() ||
+    (partial.bizScope ? inspectMethodFieldName(partial.bizScope) : '质检方式')
   const placeholder =
     name === '化验方式'
       ? '请选择化验方式'

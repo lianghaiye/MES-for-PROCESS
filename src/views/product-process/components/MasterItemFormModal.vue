@@ -554,6 +554,13 @@
                       </div>
                     </a-col>
                   </template>
+                  <template v-else-if="form.defaultSalesPricingMode === 'manual'">
+                    <a-col :span="24">
+                      <div class="field-hint">
+                        手工定价：只维护参考单价；下单后单价完全手填，不关联含量规则，也不选手选价档。
+                      </div>
+                    </a-col>
+                  </template>
                   <template v-else>
                     <a-col :span="24">
                       <div class="field-hint">
@@ -564,7 +571,7 @@
                 </a-row>
               </a-form>
               <div
-                v-if="form.defaultSalesPricingMode !== 'content'"
+                v-if="form.defaultSalesPricingMode === 'flat'"
                 class="purchase-supplier-block flat-tier-block"
               >
                 <div class="section-head">
@@ -1297,6 +1304,7 @@ import {
   SALES_PRICING_MODE_OPTIONS,
   createEmptyFlatPriceTier,
   normalizeFlatPriceTiers,
+  normalizeSalesPricingMode,
   validateFlatPriceTiers,
 } from '@/utils/salesContentPricing'
 import {
@@ -1408,18 +1416,31 @@ const unitPriceInclTax = computed(() => {
 const isContentSalesPricing = computed(
   () => form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT,
 )
+const isManualSalesPricing = computed(
+  () => form.defaultSalesPricingMode === SALES_PRICING_MODE.MANUAL,
+)
 const salesUnitPriceLabel = computed(() =>
-  isContentSalesPricing.value ? '基准单价(不含税)' : '标准单价(不含税)',
+  isContentSalesPricing.value
+    ? '基准单价(不含税)'
+    : isManualSalesPricing.value
+      ? '参考单价(不含税)'
+      : '标准单价(不含税)',
 )
 const salesUnitPriceInclLabel = computed(() =>
-  isContentSalesPricing.value ? '基准单价(含税)' : '标准单价(含税)',
+  isContentSalesPricing.value
+    ? '基准单价(含税)'
+    : isManualSalesPricing.value
+      ? '参考单价(含税)'
+      : '标准单价(含税)',
 )
 const salesUnitPricePlaceholder = computed(() =>
   isContentSalesPricing.value
     ? '基准含量下的不含税单价'
-    : form.salesFlatPriceTiers?.length
-      ? '默认档同步，可改'
-      : '请输入标准单价(不含税)',
+    : isManualSalesPricing.value
+      ? '下单可改，仅作参考'
+      : form.salesFlatPriceTiers?.length
+        ? '默认档同步，可改'
+        : '请输入标准单价(不含税)',
 )
 const salesPriceAddon = computed(() => {
   const unit = String(form.inventoryUnit || '').trim()
@@ -1462,13 +1483,17 @@ function setDefaultFlatPriceTier(id) {
 }
 
 function syncUnitPriceFromDefaultTier() {
-  if (form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT) return
+  if (form.defaultSalesPricingMode !== SALES_PRICING_MODE.FLAT) return
   const tiers = normalizeFlatPriceTiers(form.salesFlatPriceTiers)
   if (!tiers.length) return
   const tier = tiers.find((row) => row.isDefault) || tiers[0]
   if (Number.isFinite(Number(tier.unitPrice))) {
     form.unitPrice = Number(tier.unitPrice)
   }
+}
+
+function resolveFormSalesPricingMode() {
+  return normalizeSalesPricingMode(form.defaultSalesPricingMode) || SALES_PRICING_MODE.MANUAL
 }
 
 function formatMoney(val) {
@@ -1753,7 +1778,7 @@ const form = reactive({
   stockUnit: undefined,
   uomRelation: '',
   unitPrice: undefined,
-  defaultSalesPricingMode: SALES_PRICING_MODE.FLAT,
+  defaultSalesPricingMode: SALES_PRICING_MODE.MANUAL,
   salesFlatPriceTiers: [],
   salesBaseContent: undefined,
   salesContentStep: undefined,
@@ -2059,7 +2084,7 @@ function resetForm() {
   form.stockUnit = undefined
   form.uomRelation = ''
   form.unitPrice = undefined
-  form.defaultSalesPricingMode = SALES_PRICING_MODE.FLAT
+  form.defaultSalesPricingMode = SALES_PRICING_MODE.MANUAL
   form.salesFlatPriceTiers = []
   form.salesBaseContent = undefined
   form.salesContentStep = undefined
@@ -2148,10 +2173,11 @@ function loadEditRecord(record) {
   form.uomRelation = source.uomRelation || form.uomRelation || ''
   form.unitPrice = source.unitPrice
   form.defaultSalesPricingMode =
-    source.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
-      ? SALES_PRICING_MODE.CONTENT
-      : SALES_PRICING_MODE.FLAT
-  form.salesFlatPriceTiers = normalizeFlatPriceTiers(source.salesFlatPriceTiers)
+    normalizeSalesPricingMode(source.defaultSalesPricingMode) || SALES_PRICING_MODE.MANUAL
+  form.salesFlatPriceTiers =
+    form.defaultSalesPricingMode === SALES_PRICING_MODE.FLAT
+      ? normalizeFlatPriceTiers(source.salesFlatPriceTiers)
+      : []
   form.salesBaseContent = source.salesBaseContent
   form.salesContentStep = source.salesContentStep
   form.salesPriceStepUp = source.salesPriceStepUp
@@ -2498,7 +2524,7 @@ function validate() {
       activeTabKey.value = 'packs'
       return false
     }
-    if (form.defaultSalesPricingMode !== SALES_PRICING_MODE.CONTENT) {
+    if (resolveFormSalesPricingMode() === SALES_PRICING_MODE.FLAT) {
       const tierCheck = validateFlatPriceTiers(form.salesFlatPriceTiers)
       if (!tierCheck.ok) {
         message.warning(tierCheck.message)
@@ -2507,6 +2533,8 @@ function validate() {
       }
       form.salesFlatPriceTiers = tierCheck.tiers
       syncUnitPriceFromDefaultTier()
+    } else {
+      form.salesFlatPriceTiers = []
     }
     const expiryCheck = validateExpiryAlert(form.alert)
     if (!expiryCheck.ok) {
@@ -2646,28 +2674,25 @@ function buildProductPayload() {
     standardSpec: form.standardSpec || '',
     techParams: form.techParams?.trim() || '',
     unitPrice: form.unitPrice ?? 0,
-    defaultSalesPricingMode:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
-        ? SALES_PRICING_MODE.CONTENT
-        : SALES_PRICING_MODE.FLAT,
+    defaultSalesPricingMode: resolveFormSalesPricingMode(),
     salesFlatPriceTiers:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
-        ? []
-        : normalizeFlatPriceTiers(form.salesFlatPriceTiers),
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.FLAT
+        ? normalizeFlatPriceTiers(form.salesFlatPriceTiers)
+        : [],
     salesBaseContent:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesBaseContent ?? null)
         : null,
     salesContentStep:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesContentStep ?? null)
         : null,
     salesPriceStepUp:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesPriceStepUp ?? null)
         : null,
     salesPriceStepDown:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesPriceStepDown ?? null)
         : null,
     purchaseUnitPrice: form.purchaseUnitPrice ?? 0,
@@ -2768,28 +2793,25 @@ function buildMaterialPayload() {
             : 'per_piece_length')
       : '',
     unitPrice: form.unitPrice ?? 0,
-    defaultSalesPricingMode:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
-        ? SALES_PRICING_MODE.CONTENT
-        : SALES_PRICING_MODE.FLAT,
+    defaultSalesPricingMode: resolveFormSalesPricingMode(),
     salesFlatPriceTiers:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
-        ? []
-        : normalizeFlatPriceTiers(form.salesFlatPriceTiers),
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.FLAT
+        ? normalizeFlatPriceTiers(form.salesFlatPriceTiers)
+        : [],
     salesBaseContent:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesBaseContent ?? null)
         : null,
     salesContentStep:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesContentStep ?? null)
         : null,
     salesPriceStepUp:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesPriceStepUp ?? null)
         : null,
     salesPriceStepDown:
-      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+      resolveFormSalesPricingMode() === SALES_PRICING_MODE.CONTENT
         ? (form.salesPriceStepDown ?? null)
         : null,
     purchaseUnitPrice: form.purchaseUnitPrice ?? 0,

@@ -63,26 +63,43 @@ export const OUTPUT_ROLE_LABEL = Object.fromEntries(
 )
 
 /**
- * 记产出去向：
- * 待判定 → 先落暂存位，化验后再定回用/再提/入库/废弃；
- * 入仓库 / 入储罐 → 库存批次 + 入库单；
- * 待合并入库 → 先落到仓库仓/罐，不生成入库单，后续合并入库；
- * 回用 / 再提 → 待回用 / 待再提批次；
- * 废弃 → 已拒收，不生成入库单。
+ * 记产出去向（登记即选意图 + 位置；硬门禁卡「能否使用」，不卡登记选型）：
+ * 回用 → 待回用，进回流料池（硬门禁未过不可回流投）；
+ * 下游待投 → 所选位置供下游预填源批投，不进回流池；
+ * 留位待判 → 现场暂无法确认用途；落 await_decide，后由「确认去向」选最终用途与位置（硬门禁卡确认，废弃除外）；
+ * 待合并入库 / 入库--仓库 / 入库--储罐 / 再提 / 废弃 同既有规则。
+ * 旧值 pending_decide（原「待判定」）仅兼容历史数据，新登记用 hold_decide。
  */
 export const OUTPUT_DISPOSITION_OPTIONS = [
-  { value: 'pending_decide', label: '待判定' },
-  { value: 'warehouse', label: '入仓库' },
-  { value: 'tank', label: '入储罐' },
-  { value: 'staging', label: '待合并入库' },
   { value: 'reuse', label: '回用' },
+  { value: 'hold_feed', label: '下游待投' },
+  { value: 'hold_decide', label: '留位待判' },
+  { value: 'staging', label: '待合并入库' },
+  { value: 'warehouse', label: '入库--仓库' },
+  { value: 'tank', label: '入库--储罐' },
   { value: 'reextract', label: '再提' },
   { value: 'scrap', label: '废弃' },
 ]
 
-export const OUTPUT_DISPOSITION_LABEL = Object.fromEntries(
-  OUTPUT_DISPOSITION_OPTIONS.map((item) => [item.value, item.label]),
-)
+/** 旧 value pending_decide：展示统一为留位待判（不再用「待判定」文案） */
+const OUTPUT_DISPOSITION_LEGACY_LABEL = {
+  pending_decide: '留位待判',
+}
+
+export const OUTPUT_DISPOSITION_LABEL = {
+  ...OUTPUT_DISPOSITION_LEGACY_LABEL,
+  ...Object.fromEntries(OUTPUT_DISPOSITION_OPTIONS.map((item) => [item.value, item.label])),
+}
+
+/** 是否待判态（留位待判 / 旧待判定；须确认去向） */
+export function isPendingDecideDisposition(value) {
+  const text = normalizeOutputDisposition(value)
+  return text === 'hold_decide' || text === 'pending_decide'
+}
+
+export function outputLocationFieldLabel() {
+  return '位置'
+}
 
 /** 会生成库存批次与入库单的去向 */
 export function isStockOutputDisposition(value) {
@@ -96,6 +113,8 @@ export function createsOutputBatchDisposition(value) {
   return (
     isStockOutputDisposition(text) ||
     text === 'staging' ||
+    text === 'hold_feed' ||
+    text === 'hold_decide' ||
     text === 'reuse' ||
     text === 'reextract' ||
     text === 'pending_decide' ||
@@ -103,7 +122,7 @@ export function createsOutputBatchDisposition(value) {
   )
 }
 
-/** 位置主数据 kind：warehouse→silo，tank→tank；待合并入库不限仓/罐 */
+/** 位置主数据 kind：warehouse→silo，tank→tank；其余不限仓/罐 */
 export function locationKindForDisposition(value) {
   const text = String(value || '').trim()
   if (text === 'tank') return 'tank'
@@ -113,9 +132,10 @@ export function locationKindForDisposition(value) {
 
 export function batchStatusForDisposition(value) {
   const text = String(value || '').trim()
+  if (text === 'hold_feed') return 'await_hold_feed'
   if (text === 'reuse') return 'await_reuse'
   if (text === 'reextract') return 'await_reextract'
-  if (text === 'pending_decide') return 'await_decide'
+  if (text === 'hold_decide' || text === 'pending_decide') return 'await_decide'
   if (text === 'staging') return 'await_staging'
   if (text === 'scrap') return 'rejected'
   // 入仓库 / 入储罐：先待仓管确认入库，确认后才变为可用（released）
@@ -573,8 +593,31 @@ function seed() {
       // 角色口径：卤水/渣=副产品；洗渣水/母液=回收料；氟钙镁渣=废弃物
       outputs: [
         { role: 'main', itemId: 'pi-licarbon', expectedQty: 6400, stepNo: 10 },
-        { role: 'by', itemId: 'pi-acid-brine', expectedQty: 95000, stepNo: 3 },
-        { role: 'by', itemId: 'pi-acid-slag', expectedQty: 82000, stepNo: 3 },
+        // 压滤副产：演示产出化验硬门禁 + 可开下游（软合批）
+        {
+          role: 'by',
+          itemId: 'pi-acid-brine',
+          expectedQty: 95000,
+          stepNo: 3,
+          assayScopes: ['成品检'],
+          assayHardGate: true,
+          downstreamSpawnEnabled: true,
+          downstreamFormulaIds: ['formula-acid-brine-treat'],
+          downstreamFormulaId: 'formula-acid-brine-treat',
+          downstreamSpawnMode: 'manual',
+        },
+        {
+          role: 'by',
+          itemId: 'pi-acid-slag',
+          expectedQty: 82000,
+          stepNo: 3,
+          assayScopes: ['成品检'],
+          assayHardGate: true,
+          downstreamSpawnEnabled: true,
+          downstreamFormulaIds: ['formula-acid-slag-wash'],
+          downstreamFormulaId: 'formula-acid-slag-wash',
+          downstreamSpawnMode: 'manual',
+        },
         { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 12000, stepNo: 6 },
         { role: 'recycle', itemId: 'pi-mother-liquor', expectedQty: 8000, stepNo: 8 },
         {
@@ -870,6 +913,131 @@ function seed() {
         },
       ],
     },
+    {
+      id: 'formula-acid-slag-wash',
+      formulaNo: 'PF-ASW-001',
+      name: '酸浸渣洗涤（支线MOCK）',
+      itemId: 'pi-acid-slag',
+      version: 'V1.0',
+      lineageId: 'lineage-acid-slag-wash',
+      formulaType: 'standard',
+      status: 'active',
+      isDefault: false,
+      baseBatchQty: 1000,
+      theoreticalYield: 0.92,
+      routeId: '',
+      outputs: [
+        { role: 'main', itemId: 'pi-acid-slag', expectedQty: 920, stepNo: 2 },
+        { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 300, stepNo: 2 },
+      ],
+      lines: [
+        {
+          itemId: 'pi-acid-slag',
+          feedQty: 1000,
+          ratio: null,
+          lossRate: 0,
+          tolerance: 0.05,
+          feedSequence: 1,
+          stepNo: 1,
+          convertByContent: false,
+          content: 1,
+          isKeyMaterial: true,
+          isAuxiliary: false,
+        },
+      ],
+      steps: [
+        {
+          stepNo: 1,
+          name: '酸浸渣投料',
+          processId: 'proc-op-011',
+          equipmentCategory: '分离设备',
+          equipmentIds: ['eq-d-3'],
+          params: [],
+        },
+        {
+          stepNo: 2,
+          name: '洗涤出料',
+          processId: 'proc-op-011',
+          equipmentCategory: '分离设备',
+          equipmentIds: ['eq-d-3'],
+          params: [],
+        },
+      ],
+      creator: '系统管理员',
+      createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
+      updater: '系统管理员',
+      updatedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+      operationLogs: [
+        {
+          id: 'flog-asw-1',
+          operatedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+          action: '审核发布',
+          operator: '系统管理员',
+          remark: 'MOCK 支线：承接压滤酸浸渣洗涤',
+        },
+      ],
+    },
+    {
+      id: 'formula-acid-brine-treat',
+      formulaNo: 'PF-ABT-001',
+      name: '酸浸卤水除杂（支线MOCK）',
+      itemId: 'pi-acid-brine',
+      version: 'V1.0',
+      lineageId: 'lineage-acid-brine-treat',
+      formulaType: 'standard',
+      status: 'active',
+      isDefault: false,
+      baseBatchQty: 1000,
+      theoreticalYield: 0.98,
+      routeId: '',
+      outputs: [{ role: 'main', itemId: 'pi-acid-brine', expectedQty: 980, stepNo: 2 }],
+      lines: [
+        {
+          itemId: 'pi-acid-brine',
+          feedQty: 1000,
+          ratio: null,
+          lossRate: 0,
+          tolerance: 0.05,
+          feedSequence: 1,
+          stepNo: 1,
+          convertByContent: false,
+          content: 1,
+          isKeyMaterial: true,
+          isAuxiliary: false,
+        },
+      ],
+      steps: [
+        {
+          stepNo: 1,
+          name: '卤水进料',
+          processId: 'proc-op-011',
+          equipmentCategory: '反应设备',
+          equipmentIds: ['eq-r-1'],
+          params: [],
+        },
+        {
+          stepNo: 2,
+          name: '除杂出料',
+          processId: 'proc-op-011',
+          equipmentCategory: '反应设备',
+          equipmentIds: ['eq-r-1'],
+          params: [],
+        },
+      ],
+      creator: '系统管理员',
+      createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
+      updater: '系统管理员',
+      updatedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+      operationLogs: [
+        {
+          id: 'flog-abt-1',
+          operatedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+          action: '审核发布',
+          operator: '系统管理员',
+          remark: 'MOCK 支线：承接压滤酸浸卤水除杂',
+        },
+      ],
+    },
   ]
 }
 
@@ -993,6 +1161,13 @@ function ensureFSlagWashFormula(list) {
   list.push(normalizeStoredFormula(demo))
 }
 
+function ensureBranchFormulaById(list, formulaId) {
+  const demo = seed().find((row) => row.id === formulaId)
+  if (!demo) return
+  if (list.some((row) => row.id === formulaId || row.formulaNo === demo.formulaNo)) return
+  list.push(normalizeStoredFormula(demo))
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -1004,6 +1179,8 @@ function load() {
     migrateLicarbonOutputRoles(list)
     migrateLicarbonParallelSteps(list)
     ensureFSlagWashFormula(list)
+    ensureBranchFormulaById(list, 'formula-acid-slag-wash')
+    ensureBranchFormulaById(list, 'formula-acid-brine-treat')
     exclusiveActiveDefault(list)
     return list
   } catch {
@@ -1380,6 +1557,18 @@ export function saveFormula(payload, id) {
       if (spawn.downstreamFormulaIds.some((fid) => fid === selfId)) {
         throw new Error('下游配方不能是本配方')
       }
+      const assayScopes = fromSchemes.length
+        ? fromSchemes
+        : normalizeOutputAssayScopes(o.assayScopes)
+      const finished = (step?.assaySchemes || []).filter((s) => s?.bizScope === '成品检')
+      const schemeHard = finished.some(
+        (s) => Boolean(s?.hardGate) || String(s?.gateMode || '').includes('hard'),
+      )
+      let assayHardGate = false
+      if (assayScopes.length) {
+        if (o.assayHardGate === false) assayHardGate = false
+        else if (o.assayHardGate === true || schemeHard || fromSchemes.length) assayHardGate = true
+      }
       return {
         role: o.role,
         itemId: o.itemId,
@@ -1387,7 +1576,8 @@ export function saveFormula(payload, id) {
         stepNo,
         stepName: step?.name || o.stepName || '',
         // 优先按产出工序上的化验方案快照推导；无方案时保留行上手勾的业务类型
-        assayScopes: fromSchemes.length ? fromSchemes : normalizeOutputAssayScopes(o.assayScopes),
+        assayScopes,
+        assayHardGate,
         ...spawn,
       }
     }),

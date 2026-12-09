@@ -21,7 +21,8 @@ import { SALES_ORDER_STATUS, normalizeSalesOrderProgressStatus } from '@/utils/s
 import { ensureSalesApprovalDemoPriceChanges } from '@/mock/salesApprovalDemoSeed'
 
 const STORAGE_KEY = 'i_doms_sales_price_changes'
-const DATA_VERSION = 4
+/** v5：变更原因改为流程口径；演示种子对齐工碳订单 */
+const DATA_VERSION = 5
 
 function loadFromStorage() {
   try {
@@ -49,41 +50,41 @@ function buildSeed() {
   return [
     normalizePriceChangeRecord({
       id: 'spc-seed-1',
-      changeNo: 'JGBG20260515001',
-      salesOrderId: 'so-seed-1',
-      salesOrderNo: '1-20260512-005',
+      changeNo: 'JGBG20261201001',
+      salesOrderId: 'so-proc-pool-3',
+      salesOrderNo: 'SO-PROC-POOL-003',
       status: PRICE_CHANGE_STATUS.APPROVED,
-      reasonType: '设计变更',
-      reason: '客户确认叶轮材质升级，未发货部分按新单价执行。',
-      oldCustomerName: '山东化工泵业集团',
-      newCustomerName: '山东化工泵业集团',
+      reasonType: '原料涨价',
+      reason: '碳酸锂原料上涨，未发货部分按新基准单价执行。',
+      oldCustomerName: '锂电材料贸易',
+      newCustomerName: '锂电材料贸易',
       taxModeExcluding: true,
       lines: [
         {
-          salesLineId: 'line-seed-1a',
-          productCode: 'CP2610001',
-          productName: '清水离心泵 ISG50-160',
-          specModel: 'ISG50-160',
-          material: '铸铁',
-          unit: '台',
-          qty: 3,
+          salesLineId: 'line-proc-pool-3b',
+          productCode: 'FG-LIC-IND',
+          productName: '工业级碳酸锂',
+          specModel: '工碳 Li2CO3≥98.5%',
+          unit: 'kg',
+          qty: 16000,
           taxRate: 13,
-          listUnitPriceExTax: 9800,
-          oldUnitPriceExTax: 9800,
-          oldUnitPriceInTax: 11074,
-          newUnitPriceExTax: 10800,
-          newUnitPriceInTax: 12204,
+          listUnitPriceExTax: 90000,
+          oldUnitPriceExTax: 90000,
+          oldUnitPriceInTax: 101700,
+          newUnitPriceExTax: 92000,
+          newUnitPriceInTax: 103960,
           oldLineDiscountRate: 1,
-          newLineDiscountRate: 1.102,
+          newLineDiscountRate: 1,
+          pricingMode: 'content',
         },
       ],
       creator: '王芳',
-      createdAt: '2026-05-15 11:20',
+      createdAt: dayjs().subtract(8, 'day').format('YYYY-MM-DD 11:20'),
       submitter: '王芳',
-      submittedAt: '2026-05-15 11:20',
+      submittedAt: dayjs().subtract(8, 'day').format('YYYY-MM-DD 11:20'),
       approver: 'admin1',
-      approvedAt: '2026-05-15 14:05',
-      opinion: '同意按材质升级调价',
+      approvedAt: dayjs().subtract(8, 'day').format('YYYY-MM-DD 14:05'),
+      opinion: '同意按原料涨价调基准价',
     }),
   ]
 }
@@ -312,6 +313,41 @@ function applyApprovedPrices(change) {
       line.taxRate = Number(row.newTaxRate) || 0
     }
     line.cancelled = Boolean(row.cancelled)
+    if (row.newPricingMode != null && row.newPricingMode !== '') {
+      line.pricingMode = row.newPricingMode
+    }
+    if (row.newPricingMode === 'content') {
+      line.baseContent = row.baseContent ?? null
+      line.contentStep = row.contentStep ?? null
+      line.priceStepUp = row.priceStepUp ?? null
+      line.priceStepDown = row.priceStepDown ?? null
+      line.priceTierId = ''
+      line.priceTierName = ''
+      line.salesFlatPriceTiers = []
+    } else if (row.newPricingMode === 'manual') {
+      line.baseContent = null
+      line.contentStep = null
+      line.priceStepUp = null
+      line.priceStepDown = null
+      line.priceTierId = ''
+      line.priceTierName = ''
+      line.salesFlatPriceTiers = []
+    } else {
+      line.baseContent = null
+      line.contentStep = null
+      line.priceStepUp = null
+      line.priceStepDown = null
+      if (row.newPriceTierId !== undefined) {
+        line.priceTierId = row.newPriceTierId || ''
+        line.priceTierName = row.newPriceTierName || ''
+      }
+      if (Array.isArray(row.salesFlatPriceTiers) && row.salesFlatPriceTiers.length) {
+        line.salesFlatPriceTiers = row.salesFlatPriceTiers.map((tier) => ({ ...tier }))
+      }
+    }
+    if (Number.isFinite(Number(row.listUnitPriceExTax))) {
+      line.listUnitPriceExTax = Number(row.listUnitPriceExTax)
+    }
     if (taxModeExcluding) {
       const newEx = Number(row.newUnitPriceExTax)
       if (Number.isFinite(newEx)) line.unitPriceExTax = newEx

@@ -183,75 +183,25 @@
       </a-form>
     </a-modal>
 
-    <!-- 与配方编辑同款：体积/质量 → 公斤，可填入默认换算率 -->
-    <a-modal
+    <UnitConvertToolModal
       v-model:open="convertOpen"
-      title="换算工具"
-      :width="520"
-      :mask-closable="true"
-      destroy-on-close
       :z-index="1100"
-    >
-      <div class="mode-switch">
-        <div class="mode-switch-label">换算方式</div>
-        <a-radio-group
-          v-model:value="convertDraft.unit"
-          option-type="button"
-          button-style="solid"
-          size="small"
-          :options="feedConvertUnitOptions"
-        />
-        <div class="mode-switch-hint">{{ convertModeHint }}</div>
-      </div>
-      <a-form layout="inline" class="horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :span="12">
-            <a-form-item label="数量">
-              <a-input-number
-                v-model:value="convertDraft.qty"
-                size="small"
-                :min="0"
-                :addon-after="convertUnitAddon"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="convertDraft.unit !== 'g'" :span="12">
-            <a-form-item label="密度">
-              <a-input-number
-                v-model:value="convertDraft.density"
-                size="small"
-                :min="0"
-                addon-after="kg/L"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-        </a-row>
-      </a-form>
-      <div class="convert-result-card">
-        <span class="convert-result-label">折合公斤</span>
-        <span class="convert-result-value">{{ convertKgText }}</span>
-      </div>
-      <p class="convert-tip">
-        主单位为 kg 时：数量填 1、单位选升，折合公斤即「1 升 = N kg」的默认换算率。
-      </p>
-      <template #footer>
-        <a-button @click="convertOpen = false">关闭</a-button>
-        <a-button type="primary" :disabled="!(convertKgNum > 0)" @click="applyConvertToRate">
-          填入换算率
-        </a-button>
-      </template>
-    </a-modal>
+      :initial-mode="convertInitialMode"
+      :initial-qty="1"
+      :initial-density="convertInitialDensity"
+      tip="主单位为 kg 时：数量填 1、单位选升，折合公斤即「1 升 = N kg」的默认换算率。面积结果请勿当作换算率。"
+      applyable
+      apply-label="填入换算率"
+      @apply="onConvertApply"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
+import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import { buildUnitCaliberHint } from '@/utils/unitCaliber'
-import { convertToFeedKg } from '@/utils/processBatchMath'
-import { formatNumber } from '@/utils/numberFormat'
 import {
   UNIT_CONVERT,
   UNIT_CONVERT_OPTIONS,
@@ -290,27 +240,10 @@ const modalOpen = ref(false)
 const editingId = ref(null)
 const draft = reactive(createEmptyAuxUnit())
 
-// —— 换算工具（对齐 FormulaEditView / 入库明细）——
-const feedConvertUnitOptions = [
-  { value: 'g', label: '克' },
-  { value: 'mL', label: '毫升' },
-  { value: 'L', label: '升' },
-]
+// —— 换算工具（统一 UnitConvertToolModal）——
 const convertOpen = ref(false)
-const convertDraft = reactive({ qty: 1, unit: 'L', density: null })
-const convertUnitAddon = computed(() => ({ g: 'g', mL: 'mL', L: 'L' })[convertDraft.unit] || 'g')
-const convertModeHint = computed(() => {
-  if (convertDraft.unit === 'g') return '1000 g = 1 kg，不使用密度'
-  if (convertDraft.unit === 'mL') return '公斤 = 毫升 × 密度（kg/L）÷ 1000'
-  return '公斤 = 升 × 密度（kg/L）'
-})
-const convertKgNum = computed(() =>
-  convertToFeedKg(convertDraft.qty, convertDraft.unit, convertDraft.density),
-)
-const convertKgText = computed(() => {
-  const kg = convertKgNum.value
-  return kg == null ? '—' : `${formatNumber(kg, 4)} kg`
-})
+const convertInitialMode = ref('L')
+const convertInitialDensity = ref(null)
 
 function resolveConvertUnitFromDraft() {
   const u = String(draft.unit || '').trim()
@@ -321,23 +254,23 @@ function resolveConvertUnitFromDraft() {
 }
 
 function openConvertTool() {
-  convertDraft.unit = resolveConvertUnitFromDraft()
-  convertDraft.qty = 1
+  const mode = resolveConvertUnitFromDraft()
+  convertInitialMode.value = mode
   const existing = Number(draft.rate)
-  // 已有换算率时预填密度，便于微调
-  convertDraft.density =
-    convertDraft.unit !== 'g' && existing > 0 && convertDraft.qty === 1 ? existing : null
+  convertInitialDensity.value = mode !== 'g' && existing > 0 ? existing : null
   convertOpen.value = true
 }
 
-function applyConvertToRate() {
-  const kg = convertKgNum.value
-  if (!(kg > 0)) {
-    message.warning('请先填写有效数量与密度')
+function onConvertApply({ mode, value }) {
+  if (mode === 'area') {
+    message.warning('面积结果不能作为默认换算率，请用克/毫升/升或重量计算')
     return
   }
-  draft.rate = Number(Number(kg).toFixed(4))
-  convertOpen.value = false
+  if (!(value > 0)) {
+    message.warning('请先填写有效换算条件')
+    return
+  }
+  draft.rate = Number(Number(value).toFixed(4))
   message.success('已填入默认换算率')
 }
 
@@ -656,46 +589,6 @@ defineExpose({
   margin-top: 6px;
   color: rgba(0, 0, 0, 0.45);
   font-size: 12px;
-}
-
-.mode-switch {
-  margin-bottom: 12px;
-}
-
-.mode-switch-label {
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: rgba(0, 0, 0, 0.65);
-}
-
-.mode-switch-hint,
-.convert-tip {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 20px;
-  color: rgba(0, 0, 0, 0.45);
-}
-
-.convert-result-card {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: #e7f2f0;
-  border: 1px solid #a9c6c2;
-  border-radius: 6px;
-}
-
-.convert-result-label {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-}
-
-.convert-result-value {
-  color: rgba(0, 0, 0, 0.88);
-  font-size: 16px;
-  font-weight: 600;
 }
 
 .role-soon {

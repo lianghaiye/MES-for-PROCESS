@@ -42,6 +42,22 @@
                 placeholder="请选择工作中心"
                 :options="workCenterOptions"
                 :disabled="workCenterLocked"
+                @change="onWorkCenterChange"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="负责人">
+              <a-select
+                v-model:value="owners"
+                mode="multiple"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="选工作中心后带出，可多选"
+                :options="ownerOptions"
+                style="width: 100%"
               />
             </a-form-item>
           </a-col>
@@ -199,8 +215,12 @@ import { getFormula, itemLabel, itemUnit } from '@/store/processFormulaStore'
 import {
   formatWorkCenterLabel,
   listEnabledWorkCenters,
+  normalizeOwnerNames,
+  resolveWorkCenterOwners,
   workCenterState,
 } from '@/store/workCenterStore'
+import { personInChargeOptions } from '@/mock/workOrderOptions'
+import { personnelOptions } from '@/mock/personnel'
 import { round3, splitPlanFeedQty, theoreticalOutput } from '@/utils/processBatchMath'
 import { inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 
@@ -224,6 +244,7 @@ const feedQty = ref(null)
 const ceil = ref(false)
 const remark = ref('')
 const workCenterId = ref(undefined)
+const owners = ref([])
 const lines = ref([])
 const saving = ref(false)
 let lineKey = 0
@@ -247,6 +268,33 @@ const workCenterOptions = computed(() => {
   }
   return rows
 })
+const ownerOptions = computed(() => {
+  void workCenterState.centers
+  const bag = new Map()
+  ;[
+    ...personnelOptions,
+    ...personInChargeOptions.map((name) => ({ label: name, value: name })),
+  ].forEach((row) => {
+    const value = String(row.value || '').trim()
+    if (!value || bag.has(value)) return
+    bag.set(value, { label: row.label || value, value })
+  })
+  ;['admin1'].forEach((name) => {
+    if (!bag.has(name)) bag.set(name, { label: name, value: name })
+  })
+  return [...bag.values()]
+})
+
+function resolveOwnersForCenter(centerId, planRow) {
+  const fromPlan = normalizeOwnerNames(planRow?.owners)
+  if (fromPlan.length) return fromPlan
+  return resolveWorkCenterOwners(centerId)
+}
+
+function onWorkCenterChange(centerId) {
+  owners.value = resolveOwnersForCenter(centerId, plan.value)
+}
+
 const planLabel = computed(() => {
   const row = plan.value
   if (!row) return '—'
@@ -355,6 +403,7 @@ function fillDefault() {
   remark.value = ''
   splitMode.value = 'by_count'
   workCenterId.value = plan.value?.workCenterId || undefined
+  owners.value = resolveOwnersForCenter(workCenterId.value, plan.value)
   // 先按剩余目标拆一版，再按张数对齐（保证整批在前、余数/补足在后，便于倒序展示）
   const rows = splitPlanFeedQty(remaining, coverage.value.base, { ceil: ceil.value })
   lines.value = withPrefillBatchNos(rows.map((row) => nextLine(row.qty)))
@@ -455,6 +504,7 @@ function submit() {
       qtys,
       batchNos,
       workCenterId: workCenterId.value || '',
+      owners: owners.value,
       ceil: ceil.value,
       remark: String(remark.value || '').trim(),
     })

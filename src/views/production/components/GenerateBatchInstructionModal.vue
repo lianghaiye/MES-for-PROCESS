@@ -38,9 +38,10 @@
               <FeedPlanSearchSelect
                 v-model="formulaId"
                 title="选择配方"
-                :placeholder="itemId ? '输入编号或名称' : '先选主产品'"
+                placeholder="输入编号或名称"
                 :options="formulaOptions"
-                :disabled="!itemId || Boolean(feedPlanId)"
+                :item-id="itemId"
+                :disabled="Boolean(feedPlanId)"
                 @change="onFormulaChange"
               />
             </a-form-item>
@@ -61,6 +62,22 @@
                 placeholder="请选择工作中心"
                 :options="workCenterOptions"
                 :disabled="workCenterLocked"
+                @change="onWorkCenterChange"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
+            <a-form-item label="负责人">
+              <a-select
+                v-model:value="owners"
+                mode="multiple"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="选工作中心后带出，可多选"
+                :options="ownerOptions"
+                style="width: 100%"
               />
             </a-form-item>
           </a-col>
@@ -246,8 +263,12 @@ import {
 import {
   formatWorkCenterLabel,
   listEnabledWorkCenters,
+  normalizeOwnerNames,
+  resolveWorkCenterOwners,
   workCenterState,
 } from '@/store/workCenterStore'
+import { personInChargeOptions } from '@/mock/workOrderOptions'
+import { personnelOptions } from '@/mock/personnel'
 import { FEED_PLAN_PERIOD_LABEL } from '@/utils/feedPlanPeriod'
 import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
 import FeedPlanSearchSelect from '@/views/planning/components/FeedPlanSearchSelect.vue'
@@ -272,15 +293,16 @@ const ceil = ref(false)
 const sourceLabel = ref('')
 const remark = ref('')
 const workCenterId = ref(undefined)
+const owners = ref([])
 const saving = ref(false)
 const preview = ref([])
 let previewKey = 0
 
 const formulaOptions = computed(() => {
-  if (!itemId.value) return []
-  const rows = listFormulas().filter(
-    (row) => row.status === 'active' && row.itemId === itemId.value,
-  )
+  let rows = listFormulas().filter((row) => row.status === 'active')
+  if (itemId.value) {
+    rows = rows.filter((row) => row.itemId === itemId.value)
+  }
   return rows
     .slice()
     .sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)))
@@ -297,6 +319,33 @@ const selectedPlan = computed(() => (feedPlanId.value ? getFeedPlan(feedPlanId.v
 const workCenterLocked = computed(() =>
   Boolean(String(selectedPlan.value?.workCenterId || '').trim()),
 )
+const ownerOptions = computed(() => {
+  void workCenterState.centers
+  const bag = new Map()
+  ;[
+    ...personnelOptions,
+    ...personInChargeOptions.map((name) => ({ label: name, value: name })),
+  ].forEach((row) => {
+    const value = String(row.value || '').trim()
+    if (!value || bag.has(value)) return
+    bag.set(value, { label: row.label || value, value })
+  })
+  ;['admin1'].forEach((name) => {
+    if (!bag.has(name)) bag.set(name, { label: name, value: name })
+  })
+  return [...bag.values()]
+})
+
+function resolveOwnersForCenter(centerId, planRow) {
+  const fromPlan = normalizeOwnerNames(planRow?.owners)
+  if (fromPlan.length) return fromPlan
+  return resolveWorkCenterOwners(centerId)
+}
+
+function onWorkCenterChange(centerId) {
+  owners.value = resolveOwnersForCenter(centerId, selectedPlan.value)
+}
+
 const workCenterOptions = computed(() => {
   void workCenterState.centers
   const rows = listEnabledWorkCenters().map((row) => ({
@@ -413,6 +462,7 @@ function resetForm() {
   sourceLabel.value = props.presetSource || ''
   remark.value = ''
   workCenterId.value = undefined
+  owners.value = []
   preview.value = []
 }
 
@@ -456,6 +506,7 @@ function onPlanChange() {
   const plan = selectedPlan.value
   if (!plan) {
     workCenterId.value = undefined
+    owners.value = []
     refreshPreview()
     return
   }
@@ -463,6 +514,7 @@ function onPlanChange() {
   itemId.value = plan.itemId || formula?.itemId
   formulaId.value = plan.formulaId
   workCenterId.value = plan.workCenterId || undefined
+  owners.value = resolveOwnersForCenter(workCenterId.value, plan)
   const remaining = planFeedCoverage(plan.id).remaining
   if (remaining > 0) {
     demandQty.value = remaining
@@ -490,6 +542,11 @@ function onProductChange() {
 }
 
 function onFormulaChange() {
+  const formula = selectedFormula.value
+  // 按配方回填主产品（未锁定计划时）
+  if (formula?.itemId && !feedPlanId.value) {
+    itemId.value = formula.itemId
+  }
   refreshPreview()
 }
 
@@ -641,6 +698,7 @@ function submit() {
         qtys,
         batchNos,
         workCenterId: workCenterId.value || '',
+        owners: owners.value,
         ceil: ceil.value,
         remark: remarkText,
       })
@@ -649,6 +707,7 @@ function submit() {
         createTankChargeFromPlan({
           formulaId: formulaId.value,
           workCenterId: workCenterId.value || '',
+          owners: owners.value,
           sourceLabel: sourceLabel.value || '手工需求',
           plannedQty: row.qty,
           seq: index + 1,

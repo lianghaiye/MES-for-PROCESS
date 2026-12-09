@@ -685,7 +685,7 @@ const lineColumns = [
   { title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
   { title: '采购数量', key: 'purchaseQty', width: 120, align: 'right' },
   {
-    title: '订货尺寸',
+    title: '订货换算',
     key: 'orderSizeText',
     dataIndex: 'orderSizeText',
     width: 160,

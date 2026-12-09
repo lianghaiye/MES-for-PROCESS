@@ -570,6 +570,12 @@ const routes = [
         meta: { title: '批次指令' },
       },
       {
+        path: 'production/work-orders/:id/output-register',
+        name: 'production-batch-output-register',
+        component: () => import('@/views/production/BatchInstructionDetailView.vue'),
+        meta: { title: '产出登记', listPath: '/production/work-orders' },
+      },
+      {
         path: 'production/work-orders/:id',
         name: 'production-batch-instruction-detail',
         component: () => import('@/views/production/BatchInstructionDetailView.vue'),

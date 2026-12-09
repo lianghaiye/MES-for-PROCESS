@@ -14,35 +14,35 @@ export const priceChangeStatusOptions = [
   { label: PRICE_CHANGE_STATUS.REJECTED, value: PRICE_CHANGE_STATUS.REJECTED },
 ]
 
+/** 流程行业口径：加量/减量、交期、规格含量、配方、原料、包装、价格 */
 export const PRICE_CHANGE_REASON_OPTIONS = [
-  { value: '客户增配', label: '客户增配' },
-  { value: '客户取消订货', label: '客户取消订货' },
-  { value: '设计变更', label: '设计变更' },
-  { value: '材质升级', label: '材质升级' },
-  { value: '工艺加价', label: '工艺加价' },
-  { value: '材料涨价', label: '材料涨价' },
+  { value: '客户加量', label: '客户加量' },
+  { value: '客户减量/取消', label: '客户减量/取消' },
   { value: '交期调整', label: '交期调整' },
+  { value: '规格/含量调整', label: '规格/含量调整' },
+  { value: '配方变更', label: '配方变更' },
+  { value: '原料涨价', label: '原料涨价' },
+  { value: '包装调整', label: '包装调整' },
+  { value: '价格调整', label: '价格调整' },
   { value: '其他', label: '其他' },
 ]
 
-/** 订单变更可改的基本信息（不含销售单号） */
+/**
+ * 订单变更可改的基本信息（不含销售单号）
+ * 与销售订单基本信息对齐：已去掉结算币种、技术规范、结算类型、付款比例、首付/定金
+ */
 export const ORDER_CHANGE_HEADER_KEYS = [
   'urgency',
   'contractType',
   'contractNo',
-  'settlementCurrency',
   'orderType',
   'customerName',
   'contactPerson',
   'contactPhone',
   'deliveryAddress',
   'deliveryMethod',
-  'techSpecCode',
   'reminderDate',
   'salesperson',
-  'settlementType',
-  'paymentRatio',
-  'downPaymentAmount',
   'remark',
 ]
 
@@ -50,19 +50,14 @@ export const ORDER_CHANGE_HEADER_LABELS = {
   urgency: '紧急度',
   contractType: '合同类型',
   contractNo: '合同编号',
-  settlementCurrency: '结算币种',
   orderType: '订单类型',
   customerName: '客户名称',
   contactPerson: '联系人',
   contactPhone: '联系人电话',
   deliveryAddress: '交货地址',
   deliveryMethod: '交货方式',
-  techSpecCode: '技术规范编码',
   reminderDate: '交货日期',
   salesperson: '业务员',
-  settlementType: '结算类型',
-  paymentRatio: '付款比例',
-  downPaymentAmount: '首付/定金金额',
   remark: '备注',
 }
 
@@ -216,6 +211,8 @@ export function isPriceChangeLineChanged(row) {
   if (!row) return false
   if (Boolean(row.cancelled) !== Boolean(row.oldCancelled)) return true
   if (String(row.newDeliveryDate || '') !== String(row.oldDeliveryDate || '')) return true
+  if (String(row.newPriceTierId || '') !== String(row.oldPriceTierId || '')) return true
+  if (String(row.newPricingMode || '') !== String(row.oldPricingMode || '')) return true
   const checks = [
     [row.newUnitPriceExTax, row.oldUnitPriceExTax],
     [row.newUnitPriceInTax, row.oldUnitPriceInTax],
@@ -226,7 +223,9 @@ export function isPriceChangeLineChanged(row) {
   return checks.some(([a, b]) => Math.abs((Number(a) || 0) - (Number(b) || 0)) > 1e-9)
 }
 
-export function buildPriceChangeDraftLines(order) {
+export function buildPriceChangeDraftLines(order, options = {}) {
+  const resolveMaster =
+    typeof options.resolveMaster === 'function' ? options.resolveMaster : () => null
   return (order?.lineItems || [])
     .filter((line) => line.productName || line.productCode)
     .map((line) => {
@@ -241,13 +240,37 @@ export function buildPriceChangeDraftLines(order) {
       const listUnitPriceExTax = round2(Number(line.listUnitPriceExTax) || oldUnitPriceExTax)
       const oldLineDiscountRate = normalizeDiscountRate(line.lineDiscountRate, 1)
       const alreadyCancelled = Boolean(line.cancelled)
+      const priceTierId = line.priceTierId || ''
+      const priceTierName = line.priceTierName || ''
+      const pricingMode = line.pricingMode || 'flat'
+      const master = resolveMaster(line)
+      const tierSource =
+        Array.isArray(line.salesFlatPriceTiers) && line.salesFlatPriceTiers.length
+          ? line.salesFlatPriceTiers
+          : master?.salesFlatPriceTiers
       const row = {
         salesLineId: line.id,
+        productId: line.productId || '',
         productCode: line.productCode || '',
         productName: line.productName || '',
         specModel: line.specModel || '',
         material: line.material || '',
         unit: line.unit || '',
+        oldPricingMode: pricingMode,
+        newPricingMode: pricingMode,
+        /** 与 newPricingMode 同步，便于复用 isFlatPricing 等工具 */
+        pricingMode,
+        salesFlatPriceTiers: Array.isArray(tierSource)
+          ? tierSource.map((tier) => ({ ...tier }))
+          : [],
+        oldPriceTierId: priceTierId,
+        oldPriceTierName: priceTierName,
+        newPriceTierId: priceTierId,
+        newPriceTierName: priceTierName,
+        baseContent: line.baseContent ?? null,
+        contentStep: line.contentStep ?? null,
+        priceStepUp: line.priceStepUp ?? null,
+        priceStepDown: line.priceStepDown ?? null,
         qty,
         oldQty: qty,
         newQty: qty,
@@ -362,6 +385,18 @@ export function normalizePriceChangeLine(row, taxModeExcluding = true) {
   if (next.oldCancelled == null) next.oldCancelled = false
   if (next.cancelled == null) next.cancelled = false
   if (next.appliedShipQty == null) next.appliedShipQty = 0
+  if (next.oldPricingMode == null) next.oldPricingMode = next.pricingMode || 'flat'
+  if (next.newPricingMode == null) next.newPricingMode = next.oldPricingMode || 'flat'
+  next.pricingMode = next.newPricingMode || next.oldPricingMode || 'flat'
+  if (next.oldPriceTierId == null) next.oldPriceTierId = ''
+  if (next.newPriceTierId == null) next.newPriceTierId = next.oldPriceTierId || ''
+  if (next.oldPriceTierName == null) next.oldPriceTierName = ''
+  if (next.newPriceTierName == null) next.newPriceTierName = next.oldPriceTierName || ''
+  if (!Array.isArray(next.salesFlatPriceTiers)) next.salesFlatPriceTiers = []
+  if (next.baseContent === undefined) next.baseContent = null
+  if (next.contentStep === undefined) next.contentStep = null
+  if (next.priceStepUp === undefined) next.priceStepUp = null
+  if (next.priceStepDown === undefined) next.priceStepDown = null
   if (next.listUnitPriceExTax == null || next.listUnitPriceExTax === '') {
     next.listUnitPriceExTax = next.oldUnitPriceExTax
   }

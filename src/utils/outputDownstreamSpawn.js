@@ -5,6 +5,7 @@
  */
 
 import { isSpawnBranchOrderEnabled } from '@/store/functionParamStore'
+import { isPendingDecideDisposition, normalizeOutputDisposition } from '@/store/processFormulaStore'
 
 export const DOWNSTREAM_SPAWN_MODE = {
   MANUAL: 'manual',
@@ -12,8 +13,11 @@ export const DOWNSTREAM_SPAWN_MODE = {
 }
 
 export const DOWNSTREAM_SPAWN_MODE_OPTIONS = [
-  { value: DOWNSTREAM_SPAWN_MODE.MANUAL, label: '手动生成（登记产出时勾选「开下游指令」）' },
-  { value: DOWNSTREAM_SPAWN_MODE.AUTO, label: '过账后自动开（仅限唯一下游配方）' },
+  { value: DOWNSTREAM_SPAWN_MODE.MANUAL, label: '手动合批开（已登记明细 / 下游总览勾选合并开）' },
+  {
+    value: DOWNSTREAM_SPAWN_MODE.AUTO,
+    label: '过账后自动开（已停用：软合批后不再按笔自动开）',
+  },
 ]
 
 /** 归一下游配方 id 列表（兼容旧字段 downstreamFormulaId 单值） */
@@ -63,23 +67,105 @@ export function hasDownstreamSpawnConfig(row = {}) {
   return cfg.downstreamSpawnEnabled && cfg.downstreamFormulaIds.length > 0
 }
 
-/** 是否允许自动开（启用 + 恰好一个下游 + 模式 auto） */
-export function canAutoSpawnBranch(row = {}) {
-  if (!isSpawnBranchOrderEnabled()) return false
-  const cfg = normalizeDownstreamSpawn(row)
-  return (
-    cfg.downstreamSpawnEnabled &&
-    cfg.downstreamFormulaIds.length === 1 &&
-    cfg.downstreamSpawnMode === DOWNSTREAM_SPAWN_MODE.AUTO
-  )
+/**
+ * 产出行缺下游配置时，从配方/预期产出计划行回补（兼容已过账旧数据）。
+ * @param {object} outputRow
+ * @param {object[]} [planRows] expectedOutputs 或 formula.outputs
+ */
+export function withDownstreamSpawnFromPlan(outputRow = {}, planRows = []) {
+  if (hasDownstreamSpawnConfig(outputRow)) return outputRow
+  const list = Array.isArray(planRows) ? planRows : []
+  const plan = list.find((line) => {
+    if (String(line.itemId || '') !== String(outputRow.itemId || '')) return false
+    if (outputRow.role && line.role && line.role !== outputRow.role) return false
+    if (
+      outputRow.stepNo != null &&
+      line.stepNo != null &&
+      Number(line.stepNo) !== Number(outputRow.stepNo)
+    ) {
+      return false
+    }
+    return hasDownstreamSpawnConfig(line)
+  })
+  if (!plan) return outputRow
+  return { ...outputRow, ...normalizeDownstreamSpawn(plan) }
 }
 
-/** 产出行是否还能开下游指令（有批、已配下游、尚未开过） */
+/**
+ * 是否允许自动开。
+ * 软合批后按笔自动开会打散合批，故始终 false；配方配置可暂留 AUTO 文案提示已停用。
+ */
+export function canAutoSpawnBranch() {
+  return false
+}
+
+/**
+ * 开下游允许的去向：下游待投，或留位待判（开时强制确认为下游待投）。
+ * 回用 / 入库 / 再提走「确认去向」，不开下游。
+ */
+export function isDownstreamSpawnDisposition(disposition) {
+  const next = normalizeOutputDisposition(disposition)
+  return next === 'hold_feed' || isPendingDecideDisposition(next)
+}
+
+/**
+ * 产出行是否还能开下游指令（有批、已配下游、尚未开过）。
+ * 仅「下游待投」或「留位待判」可开；留位待判在弹窗内确认为下游待投。
+ * 硬门禁是否已化验合格由调用方结合订单再判（见 store assert）。
+ */
 export function canSpawnBranchFromOutput(outputRow = {}) {
   if (!hasDownstreamSpawnConfig(outputRow)) return false
   if (!outputRow.batchId) return false
   if (outputRow.branchOrderId) return false
+  const disposition = normalizeOutputDisposition(outputRow.disposition)
+  if (disposition === 'scrap') return false
+  if (!isDownstreamSpawnDisposition(disposition)) return false
   return true
+}
+
+/** 是否须在开下游时顺带确认去向（仅留位待判；最终去向固定下游待投） */
+export function needsDecideOnSpawn(outputRow = {}) {
+  return isPendingDecideDisposition(outputRow.disposition)
+}
+
+/** 不可开下游时的短原因（用于 UI 提示） */
+export function spawnBlockedReason(outputRow = {}) {
+  if (!hasDownstreamSpawnConfig(outputRow)) return '未配置下游配方'
+  if (!outputRow.batchId) return '产出尚未生成批次'
+  if (outputRow.branchOrderId) return '已开过下游指令'
+  const disposition = normalizeOutputDisposition(outputRow.disposition)
+  if (disposition === 'scrap') return '废弃产出不能开下游'
+  if (!isDownstreamSpawnDisposition(disposition)) {
+    return '回用/入库/再提请走「确认去向」；开下游仅支持「下游待投」或「留位待判」'
+  }
+  return ''
+}
+
+/** 多笔产出是否可软合批开同一张下游（同物料 + 下游配方有交集） */
+export function canMergeSpawnOutputs(rows = []) {
+  const list = (Array.isArray(rows) ? rows : []).filter(Boolean)
+  if (list.length < 1) return false
+  if (!list.every((row) => canSpawnBranchFromOutput(row))) return false
+  const itemId = String(list[0].itemId || '')
+  if (!itemId || list.some((row) => String(row.itemId || '') !== itemId)) return false
+  let intersection = listDownstreamFormulaIds(list[0])
+  for (let i = 1; i < list.length; i += 1) {
+    const ids = new Set(listDownstreamFormulaIds(list[i]))
+    intersection = intersection.filter((id) => ids.has(id))
+  }
+  return intersection.length > 0
+}
+
+/** 多笔待开产出的下游配方交集 */
+export function intersectDownstreamFormulaIds(rows = []) {
+  const list = (Array.isArray(rows) ? rows : []).filter(Boolean)
+  if (!list.length) return []
+  let intersection = listDownstreamFormulaIds(list[0])
+  for (let i = 1; i < list.length; i += 1) {
+    const ids = new Set(listDownstreamFormulaIds(list[i]))
+    intersection = intersection.filter((id) => ids.has(id))
+  }
+  return intersection
 }
 
 /** 开单方式下拉：多配方时只留手动生成 */
@@ -95,8 +181,8 @@ export function downstreamSpawnModeOptionsFor(ids = []) {
 export function formatDownstreamSpawnModeLabel(mode) {
   const m =
     mode === DOWNSTREAM_SPAWN_MODE.AUTO ? DOWNSTREAM_SPAWN_MODE.AUTO : DOWNSTREAM_SPAWN_MODE.MANUAL
-  if (m === DOWNSTREAM_SPAWN_MODE.AUTO) return '过账后自动开'
-  return '手动生成'
+  if (m === DOWNSTREAM_SPAWN_MODE.AUTO) return '自动开（已停用）'
+  return '手动合批开'
 }
 
 /**

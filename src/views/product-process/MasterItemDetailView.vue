@@ -572,7 +572,7 @@ const auxUnitColumns = [
 
 const salesFlatTiers = computed(() => {
   const r = record.value || {}
-  if (r.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT) return []
+  if (r.defaultSalesPricingMode !== SALES_PRICING_MODE.FLAT) return []
   return normalizeFlatPriceTiers(r.salesFlatPriceTiers)
 })
 
@@ -603,28 +603,35 @@ const salesFields = computed(() => {
   const incl =
     Number.isFinite(ex) && Number.isFinite(rate) ? Number((ex * (1 + rate / 100)).toFixed(2)) : ex
   const contentMode = r.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+  const manualMode = r.defaultSalesPricingMode === SALES_PRICING_MODE.MANUAL
   const modeLabel =
     SALES_PRICING_MODE_OPTIONS.find((o) => o.value === r.defaultSalesPricingMode)?.label ||
     '按档次一口价'
   const moneySuffix = salesMoneySuffix.value
+  const exLabel = contentMode
+    ? '基准单价(不含税)'
+    : manualMode
+      ? '参考单价(不含税)'
+      : salesFlatTiers.value.length
+        ? '默认档单价(不含税)'
+        : '标准单价(不含税)'
+  const inLabel = contentMode
+    ? '基准单价(含税)'
+    : manualMode
+      ? '参考单价(含税)'
+      : salesFlatTiers.value.length
+        ? '默认档单价(含税)'
+        : '标准单价(含税)'
   const fields = [
     { key: 'pricingMode', label: '默认计价方式', value: modeLabel },
     {
       key: 'unitPrice',
-      label: contentMode
-        ? '基准单价(不含税)'
-        : salesFlatTiers.value.length
-          ? '默认档单价(不含税)'
-          : '标准单价(不含税)',
+      label: exLabel,
       value: displayMoney(r.unitPrice) === '—' ? '—' : `${displayMoney(r.unitPrice)}${moneySuffix}`,
     },
     {
       key: 'unitPriceInclTax',
-      label: contentMode
-        ? '基准单价(含税)'
-        : salesFlatTiers.value.length
-          ? '默认档单价(含税)'
-          : '标准单价(含税)',
+      label: inLabel,
       value: displayMoney(incl) === '—' ? '—' : `${displayMoney(incl)}${moneySuffix}`,
     },
     {

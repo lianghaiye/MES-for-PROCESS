@@ -12,10 +12,24 @@ export const INSPECT_CONCLUSION = {
 export function displayInspectConclusion(raw) {
   const text = String(raw || '').trim()
   if (!text || text === '—') return INSPECT_CONCLUSION.EMPTY
-  if (/让步|concession|部分通过|PARTIAL/i.test(text)) return INSPECT_CONCLUSION.CONCESSION
-  if (/不通过|不合格|拒收|FAIL|rejected/i.test(text)) return INSPECT_CONCLUSION.FAIL
-  if (/通过|合格|PASS|released/i.test(text) && !/不/.test(text)) return INSPECT_CONCLUSION.PASS
+  // 让步 / 偏差放行优先（避免被「放行」误判为合格）
+  if (/让步|concession|部分通过|PARTIAL|偏差放行/i.test(text)) {
+    return INSPECT_CONCLUSION.CONCESSION
+  }
+  if (/不通过|不合格|拒收|FAIL|rejected|不放行/i.test(text)) {
+    return INSPECT_CONCLUSION.FAIL
+  }
+  // 质检通过 / 合格 / 放行
+  if (/通过|合格|PASS|released|放行/i.test(text) && !/不/.test(text)) {
+    return INSPECT_CONCLUSION.PASS
+  }
   return INSPECT_CONCLUSION.EMPTY
+}
+
+/** 是否视为硬门禁可通过（合格或让步） */
+export function isInspectConclusionPass(raw) {
+  const text = displayInspectConclusion(raw)
+  return text === INSPECT_CONCLUSION.PASS || text === INSPECT_CONCLUSION.CONCESSION
 }
 
 export function inspectConclusionColor(value) {

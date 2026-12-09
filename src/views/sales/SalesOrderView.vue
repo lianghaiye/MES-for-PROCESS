@@ -464,9 +464,22 @@
             <a-tag v-if="record.cancelled" color="default" style="margin-left: 4px">已取消</a-tag>
           </template>
           <template v-else-if="column.key === 'pricingMode'">
-            <a-tag :color="record.pricingMode === 'content' ? 'purple' : 'default'">
-              {{ pricingModeLabel(record) }}
-            </a-tag>
+            <div class="pricing-mode-cell">
+              <a-tag
+                :color="
+                  record.pricingMode === 'content'
+                    ? 'purple'
+                    : record.pricingMode === 'manual'
+                      ? 'blue'
+                      : 'default'
+                "
+              >
+                {{ pricingModeLabel(record) }}
+              </a-tag>
+              <span v-if="record.priceTierName" class="price-tier-name">{{
+                record.priceTierName
+              }}</span>
+            </div>
           </template>
           <template v-else-if="column.key === 'salesQty'">
             {{ formatQtyWithUnit(record.salesQty, record.unit) }}
@@ -1010,7 +1023,7 @@ const lineBaseColumns = [
     width: 140,
     ellipsis: true,
   },
-  { title: '计价方式', key: 'pricingMode', width: 120 },
+  { title: '计价方式', key: 'pricingMode', width: 180 },
   {
     title: '销售数量',
     key: 'salesQty',
@@ -1807,6 +1820,19 @@ function confirmDelete(record) {
   display: flex;
   justify-content: flex-end;
   margin-top: 12px;
+}
+
+.pricing-mode-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.price-tier-name {
+  font-size: 12px;
+  line-height: 18px;
+  color: #4e5969;
 }
 </style>
 

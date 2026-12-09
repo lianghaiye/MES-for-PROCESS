@@ -256,6 +256,8 @@ export function flattenSalesOrderLines(orders = []) {
         supplementDesc: line.supplementDesc || '',
         lineRemark: line.lineRemark || '',
         pricingMode: line.pricingMode || 'flat',
+        priceTierId: line.priceTierId || '',
+        priceTierName: line.priceTierName || '',
         cancelled: Boolean(line.cancelled),
       })
     })

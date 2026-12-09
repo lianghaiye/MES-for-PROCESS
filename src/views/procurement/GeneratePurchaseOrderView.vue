@@ -136,7 +136,7 @@
             {{ displayOrderSizeText(record) || '—' }}
           </span>
           <a v-else class="order-size-link" @click.prevent="openOrderSizeEdit(record)">
-            {{ displayOrderSizeText(record) || '填写订货尺寸' }}
+            {{ displayOrderSizeText(record) || '填写订货换算' }}
           </a>
         </template>
 
@@ -606,12 +606,12 @@ const orderSizeModalLine = computed(() => toOrderSizeModalLine(orderSizeTargetLi
 
 function orderSizeReadonlyTip(record) {
   if (!isOrderSizeReadonly(record)) return ''
-  return '来自生产计划的订货尺寸，不可修改'
+  return '来自生产计划的订货换算，不可修改'
 }
 
 function openOrderSizeEdit(record) {
   if (isOrderSizeReadonly(record)) {
-    message.info('来自生产计划的订货尺寸不可修改')
+    message.info('来自生产计划的订货换算不可修改')
     return
   }
   orderSizeTargetLine.value = record
@@ -621,11 +621,17 @@ function openOrderSizeEdit(record) {
 function onOrderSizeConfirm(payload) {
   const line = orderSizeTargetLine.value
   if (!line || isOrderSizeReadonly(line)) return
-  applyOrderSizeToLine(line, payload?.blankSize ?? payload, { mode: payload?.mode })
+  applyOrderSizeToLine(line, payload?.blankSize ?? payload, {
+    mode: payload?.mode,
+    qty: payload?.qty,
+    density: payload?.density,
+    kg: payload?.kg,
+    text: payload?.text,
+  })
   // 手填不算计划带出，允许后续再改
   line.orderSizeFromPlan = false
   line.orderSizeLocked = false
-  message.success(line.orderSizeText ? '订货尺寸已更新' : '已清空订货尺寸')
+  message.success(line.orderSizeText ? '订货换算已更新' : '已清空订货换算')
 }
 
 const columnWidths = reactive(

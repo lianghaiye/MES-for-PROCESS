@@ -226,15 +226,21 @@
           </a-table>
         </DetailSectionCard>
 
-        <DetailSectionCard v-else :title="`批次指令 (${ownOrderRows.length})`">
+        <DetailSectionCard v-else :title="`批次指令 (${ownOrderFlatCount})`">
+          <p class="section-hint" style="margin-bottom: 8px">
+            含本计划主令及其开下游生成的子令；子令挂在主令下可展开查看，也可点「上游主令」跳转。
+          </p>
           <a-table
+            class="order-tree-table"
             :columns="orderColumns"
-            :data-source="ownOrderRows"
+            :data-source="ownOrderTree"
             row-key="id"
             size="small"
             :pagination="false"
-            :scroll="{ x: 880 }"
+            :scroll="{ x: 1100 }"
+            :expanded-row-keys="orderExpandedKeys"
             :locale="{ emptyText: '还没有批次指令' }"
+            @expand="onExpandOrderTree"
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'batchNo'">
@@ -244,6 +250,19 @@
                 <a-tag :color="batchStatusColor(record.status)">
                   {{ ORDER_STATUS_LABEL[record.status] || record.status || '—' }}
                 </a-tag>
+              </template>
+              <template v-else-if="column.key === 'sourceType'">
+                <a-tag>{{ record.sourceTypeLabel }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'parentBatch'">
+                <a
+                  v-if="record.parentOrderId && record.parentBatchNo"
+                  class="link"
+                  @click="goBatchDetailById(record.parentOrderId, record.parentBatchNo)"
+                >
+                  {{ record.parentBatchNo }}
+                </a>
+                <span v-else>—</span>
               </template>
               <template v-else-if="column.key === 'qty'">
                 {{
@@ -395,12 +414,15 @@ import { theoreticalOutput } from '@/utils/processBatchMath'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
 import { useTabs } from '@/composables/useTabs'
 import { getFormula, itemLabel, itemUnit, OUTPUT_ROLE_LABEL } from '@/store/processFormulaStore'
-import { formatWorkCenterLabel } from '@/store/workCenterStore'
+import { formatWorkCenterLabel, normalizeOwnerNames } from '@/store/workCenterStore'
 import {
   ORDER_STATUS_LABEL,
   batchInstructionState,
+  ensureDemoPlanBranchOrders,
+  getBatchOrder,
   listOrdersByFeedPlan,
 } from '@/store/batchInstructionStore'
+import { batchOrderSourceLabel, resolveBatchOrderSourceType } from '@/utils/batchOrderSource'
 import {
   childPlans,
   canGenerateFeedPlan,
@@ -456,6 +478,27 @@ const operationLogs = computed(() =>
     ...row,
     remark: row.remark || '—',
   })),
+)
+
+function isLicarbonDemoPlan(row) {
+  if (!row) return false
+  if (row.id === 'fp-seed-licarbon-dec' || row.planNo === 'PP20261201004') return true
+  const remark = String(row.remark || '')
+  return remark.includes('BO-PLAN-LIC-001') || remark.includes('BO-PLAN-FSW-001')
+}
+
+/** 打开碳酸锂演示计划时补种主令+下游子令（按当前计划真实 id 挂靠） */
+watch(
+  plan,
+  (row) => {
+    if (!isLicarbonDemoPlan(row)) return
+    try {
+      ensureDemoPlanBranchOrders(row.id)
+    } catch (error) {
+      console.warn('[MOCK] ensureDemoPlanBranchOrders', error)
+    }
+  },
+  { immediate: true },
 )
 
 watch(
@@ -760,6 +803,10 @@ const basicFields = computed(() => {
     { label: '计划名称', value: plan.value.planName || '—' },
     { label: '期间', value: plan.value.periodLabel || '—' },
     { label: '工作中心', value: formatWorkCenterLabel(plan.value.workCenterId) },
+    {
+      label: '负责人',
+      value: normalizeOwnerNames(plan.value.owners).join('、') || '—',
+    },
     { label: '计划来源', value: FEED_PLAN_SOURCE_LABEL[plan.value.source] || '—' },
     { label: '来源单号', value: plan.value.sourceRef || '—' },
     { label: '主产品', value: itemLabel(plan.value.itemId) },
@@ -820,6 +867,8 @@ compareTips.exec = execProgressTip
 const orderColumns = [
   { title: '批次号', key: 'batchNo', width: 180 },
   { title: '状态', key: 'status', width: 100 },
+  { title: '来源', key: 'sourceType', width: 100 },
+  { title: '上游主令', key: 'parentBatch', width: 160 },
   { title: '计划投料量', key: 'qty', width: 140, align: 'right' },
   { title: '创建时间', dataIndex: 'createdAt', width: 160 },
 ]
@@ -858,14 +907,32 @@ function buildPlanNode(planRow, seqNo) {
     .slice()
     .sort((a, b) => String(a.start).localeCompare(String(b.start)))
     .map((row, index) => buildPlanNode(row, `${seqNo}.${index + 1}`))
-  const batches = listOrdersByFeedPlan(planRow.id)
+  const batchOrders = listOrdersByFeedPlan(planRow.id)
     .slice()
-    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
-    .map((order) => ({
+    .sort((a, b) => {
+      const aParent = a.parentOrderId || ''
+      const bParent = b.parentOrderId || ''
+      if (!aParent && bParent) return -1
+      if (aParent && !bParent) return 1
+      return String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+    })
+  const batchNodeByOrderId = new Map()
+  batchOrders.forEach((order) => {
+    const parent = order.parentOrderId ? getBatchOrder(order.parentOrderId) : null
+    const sourceLabel = batchOrderSourceLabel(order)
+    // 已挂树层级时，子令不再把「← 上游」写进批次号，避免与缩进重复
+    const batchNoText =
+      order.parentOrderId && batchOrders.some((row) => row.id === order.parentOrderId)
+        ? order.batchNo
+        : order.parentOrderId
+          ? `${order.batchNo || '—'}（${sourceLabel}${parent?.batchNo ? ` ← ${parent.batchNo}` : ''}）`
+          : order.batchNo
+    batchNodeByOrderId.set(order.id, {
       kind: 'batch',
       id: `batch-${order.id}`,
       orderId: order.id,
-      batchNo: order.batchNo,
+      parentOrderId: order.parentOrderId || '',
+      batchNo: batchNoText,
       status: order.status,
       seqNo: '—',
       targetText: orderQtyText(order),
@@ -874,7 +941,28 @@ function buildPlanNode(planRow, seqNo) {
       openedAt: '—',
       expectedAt: '—',
       periodText: '—',
-    }))
+      children: [],
+    })
+  })
+  const batchRoots = []
+  batchOrders.forEach((order) => {
+    const node = batchNodeByOrderId.get(order.id)
+    const parentId = order.parentOrderId || ''
+    if (parentId && batchNodeByOrderId.has(parentId)) {
+      batchNodeByOrderId.get(parentId).children.push(node)
+      return
+    }
+    batchRoots.push(node)
+  })
+  const pruneBatchNodes = (nodes) =>
+    nodes.map((node) => {
+      const kids = pruneBatchNodes(node.children || [])
+      const next = { ...node }
+      if (kids.length) next.children = kids
+      else delete next.children
+      return next
+    })
+  const batches = pruneBatchNodes(batchRoots)
   const childrenNodes = [...nested, ...batches]
   return {
     kind: 'plan',
@@ -1019,17 +1107,79 @@ function resetChildSearch() {
   appliedChild.period = undefined
 }
 
+/** 扁平批次行（含来源/上游主令），供计数与组树 */
 const ownOrderRows = computed(() => {
   if (!plan.value) return []
   void batchInstructionState.orders
+  // 演示计划：渲染前再兜底挂一次（本地配方 id 不一致时此前可能跳过）
+  if (isLicarbonDemoPlan(plan.value)) {
+    try {
+      ensureDemoPlanBranchOrders(plan.value.id)
+    } catch (error) {
+      console.warn('[MOCK] ensureDemoPlanBranchOrders(render)', error)
+    }
+  }
   return listOrdersByFeedPlan(plan.value.id)
     .slice()
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .map((order) => {
+      const sourceType = resolveBatchOrderSourceType(order)
+      const parent = order.parentOrderId ? getBatchOrder(order.parentOrderId) : null
+      return {
+        ...order,
+        sourceType,
+        sourceTypeLabel: batchOrderSourceLabel(sourceType),
+        parentBatchNo: parent?.batchNo || order.parentBatchNo || '',
+      }
+    })
+    .sort((a, b) => {
+      const aParent = a.parentOrderId || ''
+      const bParent = b.parentOrderId || ''
+      if (!aParent && bParent) return -1
+      if (aParent && !bParent) return 1
+      if (aParent && bParent && aParent !== bParent) {
+        return String(aParent).localeCompare(String(bParent))
+      }
+      return String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+    })
 })
 
+const ownOrderFlatCount = computed(() => ownOrderRows.value.length)
+
+/** 主令为根、开下游子令挂 children（与子计划树同款展开层级） */
+function nestOrderRowsAsTree(rows) {
+  const byId = new Map()
+  rows.forEach((row) => {
+    byId.set(row.id, { ...row, children: [] })
+  })
+  const roots = []
+  rows.forEach((row) => {
+    const node = byId.get(row.id)
+    const parentId = row.parentOrderId || ''
+    if (parentId && byId.has(parentId)) {
+      byId.get(parentId).children.push(node)
+      return
+    }
+    roots.push(node)
+  })
+  const prune = (nodes) =>
+    nodes.map((node) => {
+      const kids = prune(node.children || [])
+      const next = { ...node }
+      if (kids.length) next.children = kids
+      else delete next.children
+      return next
+    })
+  return prune(roots)
+}
+
+const ownOrderTree = computed(() => nestOrderRowsAsTree(ownOrderRows.value))
+
 const expandedRowKeys = ref([])
+const orderExpandedKeys = ref([])
 const seenTreeIds = new Set()
+const seenOrderTreeIds = new Set()
 let treePlanId = ''
+let orderTreePlanId = ''
 
 function collectExpandableIds(nodes, bag = []) {
   nodes.forEach((node) => {
@@ -1061,6 +1211,26 @@ watch(
   { immediate: true },
 )
 
+watch(
+  ownOrderTree,
+  (rows) => {
+    const currentId = String(route.params.id || '')
+    if (orderTreePlanId !== currentId) {
+      orderTreePlanId = currentId
+      seenOrderTreeIds.clear()
+      orderExpandedKeys.value = []
+    }
+    const ids = collectExpandableIds(rows)
+    const next = new Set(orderExpandedKeys.value)
+    ids.forEach((id) => {
+      if (!seenOrderTreeIds.has(id)) next.add(id)
+      seenOrderTreeIds.add(id)
+    })
+    orderExpandedKeys.value = [...next]
+  },
+  { immediate: true },
+)
+
 function onExpandTree(expanded, record) {
   if (expanded) {
     if (!expandedRowKeys.value.includes(record.id)) {
@@ -1069,6 +1239,16 @@ function onExpandTree(expanded, record) {
     return
   }
   expandedRowKeys.value = expandedRowKeys.value.filter((key) => key !== record.id)
+}
+
+function onExpandOrderTree(expanded, record) {
+  if (expanded) {
+    if (!orderExpandedKeys.value.includes(record.id)) {
+      orderExpandedKeys.value = [...orderExpandedKeys.value, record.id]
+    }
+    return
+  }
+  orderExpandedKeys.value = orderExpandedKeys.value.filter((key) => key !== record.id)
 }
 
 function canGenerateRow(record) {
@@ -1115,8 +1295,13 @@ function goPlanDetail(record) {
 }
 
 function goBatchDetail(record) {
-  const path = `/production/work-orders/${record.orderId || record.id}`
-  openTab(path, record.batchNo || '批次指令')
+  goBatchDetailById(record.orderId || record.id, record.batchNo)
+}
+
+function goBatchDetailById(orderId, batchNo) {
+  if (!orderId) return
+  const path = `/production/work-orders/${orderId}`
+  openTab(path, batchNo || '批次指令')
   router.push(path)
 }
 

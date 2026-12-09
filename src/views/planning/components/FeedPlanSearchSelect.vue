@@ -26,47 +26,30 @@
     </template>
   </a-select>
 
-  <a-modal
-    :open="pickerOpen"
-    :title="title"
-    :width="720"
-    :mask-closable="false"
-    destroy-on-close
-    @cancel="pickerOpen = false"
-  >
-    <a-input
-      v-model:value="pickerKeyword"
-      size="small"
-      allow-clear
-      placeholder="输入编码或名称"
-      style="margin-bottom: 12px"
-    />
-    <a-table
-      size="small"
-      row-key="value"
-      :columns="columns"
-      :data-source="pickerRows"
-      :pagination="{ pageSize: 8, size: 'small', showTotal: (total) => `共 ${total} 条` }"
-      :row-selection="rowSelection"
-      :custom-row="customRow"
-      :locale="{ emptyText: '没有可选项' }"
-    />
-    <template #footer>
-      <a-button @click="pickerOpen = false">取消</a-button>
-      <a-button type="primary" :disabled="!pickedKey" @click="confirmPick">确定</a-button>
-    </template>
-  </a-modal>
+  <FormulaSelectModal
+    v-model:open="pickerOpen"
+    :selected-id="modelValue"
+    :item-id="itemId"
+    :active-only="activeOnly"
+    :include-ids="includeIds"
+    @confirm="onPickerConfirm"
+  />
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
+import FormulaSelectModal from '@/views/product-process/components/FormulaSelectModal.vue'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
   options: { type: Array, default: () => [] },
   placeholder: { type: String, default: '请选择' },
   disabled: { type: Boolean, default: false },
-  title: { type: String, default: '选择' },
+  title: { type: String, default: '选择配方' },
+  /** 限定主产品（弹窗列表过滤） */
+  itemId: { type: String, default: '' },
+  activeOnly: { type: Boolean, default: true },
+  includeIds: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
@@ -75,10 +58,6 @@ const DROPDOWN_LIMIT = 8
 const searchKeyword = ref('')
 const dropdownOpen = ref(false)
 const pickerOpen = ref(false)
-const pickerKeyword = ref('')
-const pickedKey = ref('')
-
-const columns = [{ title: '名称', dataIndex: 'label', key: 'label', ellipsis: true }]
 
 const displayOptions = computed(() => {
   const keyword = searchKeyword.value.trim().toLowerCase()
@@ -98,24 +77,6 @@ const displayOptions = computed(() => {
   return options
 })
 
-const pickerRows = computed(() => {
-  const keyword = pickerKeyword.value.trim().toLowerCase()
-  if (!keyword) return props.options
-  return props.options.filter((row) =>
-    String(row.label || '')
-      .toLowerCase()
-      .includes(keyword),
-  )
-})
-
-const rowSelection = computed(() => ({
-  type: 'radio',
-  selectedRowKeys: pickedKey.value ? [pickedKey.value] : [],
-  onChange: (keys) => {
-    pickedKey.value = keys[0] || ''
-  },
-}))
-
 function onSearch(keyword) {
   searchKeyword.value = keyword || ''
 }
@@ -133,24 +94,14 @@ function onSelectChange(value) {
 function openPicker() {
   if (props.disabled) return
   dropdownOpen.value = false
-  pickerKeyword.value = ''
-  pickedKey.value = props.modelValue || ''
   pickerOpen.value = true
 }
 
-function customRow(record) {
-  return {
-    onClick: () => {
-      pickedKey.value = record.value
-    },
-  }
-}
-
-function confirmPick() {
-  if (!pickedKey.value) return
-  emit('update:modelValue', pickedKey.value)
-  emit('change', pickedKey.value)
-  pickerOpen.value = false
+function onPickerConfirm(row) {
+  const id = row?.id || ''
+  if (!id) return
+  emit('update:modelValue', id)
+  emit('change', id)
 }
 </script>
 
