@@ -554,8 +554,107 @@
                       </div>
                     </a-col>
                   </template>
+                  <template v-else>
+                    <a-col :span="24">
+                      <div class="field-hint">
+                        一口价可只填上方标准单价；若合同按含量区间分档，可在下方维护多档，下单时手选档次写死单价（发货不自动落档）。
+                      </div>
+                    </a-col>
+                  </template>
                 </a-row>
               </a-form>
+              <div
+                v-if="form.defaultSalesPricingMode !== 'content'"
+                class="purchase-supplier-block flat-tier-block"
+              >
+                <div class="section-head">
+                  <span class="section-title">价档（手选）</span>
+                  <a-button
+                    v-if="!viewOnly"
+                    type="primary"
+                    size="small"
+                    ghost
+                    @click="addFlatPriceTier"
+                  >
+                    + 添加价档
+                  </a-button>
+                </div>
+                <a-table
+                  :columns="flatPriceTierColumns"
+                  :data-source="form.salesFlatPriceTiers"
+                  row-key="id"
+                  size="small"
+                  bordered
+                  :pagination="false"
+                  :locale="{ emptyText: '未配多档时沿用上方标准单价' }"
+                >
+                  <template #bodyCell="{ column, record }">
+                    <template v-if="column.key === 'name'">
+                      <a-input
+                        v-model:value="record.name"
+                        size="small"
+                        :disabled="viewOnly"
+                        placeholder="如 固体分 55%~60%"
+                      />
+                    </template>
+                    <template v-else-if="column.key === 'contentMin'">
+                      <a-input-number
+                        v-model:value="record.contentMin"
+                        size="small"
+                        :min="0"
+                        :max="100"
+                        :precision="2"
+                        :disabled="viewOnly"
+                        placeholder="可选"
+                        style="width: 100%"
+                      />
+                    </template>
+                    <template v-else-if="column.key === 'contentMax'">
+                      <a-input-number
+                        v-model:value="record.contentMax"
+                        size="small"
+                        :min="0"
+                        :max="100"
+                        :precision="2"
+                        :disabled="viewOnly"
+                        placeholder="可选"
+                        style="width: 100%"
+                      />
+                    </template>
+                    <template v-else-if="column.key === 'unitPrice'">
+                      <a-input-number
+                        v-model:value="record.unitPrice"
+                        size="small"
+                        :min="0"
+                        :precision="2"
+                        :disabled="viewOnly"
+                        :addon-after="salesPriceAddon"
+                        style="width: 100%"
+                        @change="syncUnitPriceFromDefaultTier"
+                      />
+                    </template>
+                    <template v-else-if="column.key === 'isDefault'">
+                      <a-radio
+                        :checked="Boolean(record.isDefault)"
+                        :disabled="viewOnly"
+                        @change="() => setDefaultFlatPriceTier(record.id)"
+                      >
+                        默认
+                      </a-radio>
+                    </template>
+                    <template v-else-if="column.key === 'actions'">
+                      <a
+                        v-if="!viewOnly"
+                        class="danger-link"
+                        @click="removeFlatPriceTier(record.id)"
+                      >
+                        删除
+                      </a>
+                      <span v-else>—</span>
+                    </template>
+                  </template>
+                </a-table>
+              </div>
             </div>
           </div>
         </a-tab-pane>
@@ -1193,7 +1292,13 @@ import { addSpu, updateSpu, generateSpuCode } from '@/store/spuStore'
 import { batchGenerateSkus, listSkusForSpu } from '@/utils/spuSkuSave'
 import { matrixRowsToSkuCombos } from '@/utils/spuMatrix'
 import { hydrateMaterialAxisFromSkus } from '@/utils/spuVariant'
-import { SALES_PRICING_MODE, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import {
+  SALES_PRICING_MODE,
+  SALES_PRICING_MODE_OPTIONS,
+  createEmptyFlatPriceTier,
+  normalizeFlatPriceTiers,
+  validateFlatPriceTiers,
+} from '@/utils/salesContentPricing'
 import {
   PRODUCT_SKU_CODE_PATTERN,
   SPU_BOM_STRATEGY,
@@ -1310,12 +1415,61 @@ const salesUnitPriceInclLabel = computed(() =>
   isContentSalesPricing.value ? '基准单价(含税)' : '标准单价(含税)',
 )
 const salesUnitPricePlaceholder = computed(() =>
-  isContentSalesPricing.value ? '基准含量下的不含税单价' : '请输入标准单价(不含税)',
+  isContentSalesPricing.value
+    ? '基准含量下的不含税单价'
+    : form.salesFlatPriceTiers?.length
+      ? '默认档同步，可改'
+      : '请输入标准单价(不含税)',
 )
 const salesPriceAddon = computed(() => {
   const unit = String(form.inventoryUnit || '').trim()
   return unit ? `元/${unit}` : '元/库存单位'
 })
+
+const flatPriceTierColumns = [
+  { title: '档次名称', key: 'name', width: 180 },
+  { title: '含量下限(%)', key: 'contentMin', width: 110 },
+  { title: '含量上限(%)', key: 'contentMax', width: 110 },
+  { title: '不含税单价', key: 'unitPrice', width: 160 },
+  { title: '默认', key: 'isDefault', width: 80 },
+  { title: '操作', key: 'actions', width: 72 },
+]
+
+function addFlatPriceTier() {
+  if (!Array.isArray(form.salesFlatPriceTiers)) form.salesFlatPriceTiers = []
+  const isFirst = form.salesFlatPriceTiers.length === 0
+  form.salesFlatPriceTiers.push(
+    createEmptyFlatPriceTier({
+      isDefault: isFirst,
+      unitPrice: isFirst ? form.unitPrice : undefined,
+    }),
+  )
+}
+
+function removeFlatPriceTier(id) {
+  form.salesFlatPriceTiers = (form.salesFlatPriceTiers || []).filter((row) => row.id !== id)
+  if (form.salesFlatPriceTiers.length && !form.salesFlatPriceTiers.some((row) => row.isDefault)) {
+    form.salesFlatPriceTiers[0].isDefault = true
+  }
+  syncUnitPriceFromDefaultTier()
+}
+
+function setDefaultFlatPriceTier(id) {
+  ;(form.salesFlatPriceTiers || []).forEach((row) => {
+    row.isDefault = row.id === id
+  })
+  syncUnitPriceFromDefaultTier()
+}
+
+function syncUnitPriceFromDefaultTier() {
+  if (form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT) return
+  const tiers = normalizeFlatPriceTiers(form.salesFlatPriceTiers)
+  if (!tiers.length) return
+  const tier = tiers.find((row) => row.isDefault) || tiers[0]
+  if (Number.isFinite(Number(tier.unitPrice))) {
+    form.unitPrice = Number(tier.unitPrice)
+  }
+}
 
 function formatMoney(val) {
   if (val == null || val === '') return '—'
@@ -1600,6 +1754,7 @@ const form = reactive({
   uomRelation: '',
   unitPrice: undefined,
   defaultSalesPricingMode: SALES_PRICING_MODE.FLAT,
+  salesFlatPriceTiers: [],
   salesBaseContent: undefined,
   salesContentStep: undefined,
   salesPriceStepUp: undefined,
@@ -1905,6 +2060,7 @@ function resetForm() {
   form.uomRelation = ''
   form.unitPrice = undefined
   form.defaultSalesPricingMode = SALES_PRICING_MODE.FLAT
+  form.salesFlatPriceTiers = []
   form.salesBaseContent = undefined
   form.salesContentStep = undefined
   form.salesPriceStepUp = undefined
@@ -1995,6 +2151,7 @@ function loadEditRecord(record) {
     source.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
       ? SALES_PRICING_MODE.CONTENT
       : SALES_PRICING_MODE.FLAT
+  form.salesFlatPriceTiers = normalizeFlatPriceTiers(source.salesFlatPriceTiers)
   form.salesBaseContent = source.salesBaseContent
   form.salesContentStep = source.salesContentStep
   form.salesPriceStepUp = source.salesPriceStepUp
@@ -2341,6 +2498,16 @@ function validate() {
       activeTabKey.value = 'packs'
       return false
     }
+    if (form.defaultSalesPricingMode !== SALES_PRICING_MODE.CONTENT) {
+      const tierCheck = validateFlatPriceTiers(form.salesFlatPriceTiers)
+      if (!tierCheck.ok) {
+        message.warning(tierCheck.message)
+        activeTabKey.value = 'sales'
+        return false
+      }
+      form.salesFlatPriceTiers = tierCheck.tiers
+      syncUnitPriceFromDefaultTier()
+    }
     const expiryCheck = validateExpiryAlert(form.alert)
     if (!expiryCheck.ok) {
       message.warning(expiryCheck.message)
@@ -2483,6 +2650,10 @@ function buildProductPayload() {
       form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
         ? SALES_PRICING_MODE.CONTENT
         : SALES_PRICING_MODE.FLAT,
+    salesFlatPriceTiers:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? []
+        : normalizeFlatPriceTiers(form.salesFlatPriceTiers),
     salesBaseContent:
       form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
         ? (form.salesBaseContent ?? null)
@@ -2601,6 +2772,10 @@ function buildMaterialPayload() {
       form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
         ? SALES_PRICING_MODE.CONTENT
         : SALES_PRICING_MODE.FLAT,
+    salesFlatPriceTiers:
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
+        ? []
+        : normalizeFlatPriceTiers(form.salesFlatPriceTiers),
     salesBaseContent:
       form.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT
         ? (form.salesBaseContent ?? null)
@@ -3418,6 +3593,16 @@ function handleOk() {
   margin-bottom: 16px;
 }
 
+.flat-tier-block {
+  margin-top: 12px;
+}
+
+.flat-tier-block .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .purchase-supplier-block .section-head {
   margin-bottom: 8px;
 }
@@ -3426,6 +3611,11 @@ function handleOk() {
   font-weight: 600;
   font-size: 13px;
   color: rgba(0, 0, 0, 0.88);
+}
+
+.danger-link {
+  color: #ff4d4f;
+  cursor: pointer;
 }
 
 .add-line-link {

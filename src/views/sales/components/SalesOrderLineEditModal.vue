@@ -144,6 +144,18 @@
             />
           </a-form-item>
         </a-col>
+        <a-col v-if="showFlatPriceTierSelect" :span="8">
+          <a-form-item label="价档" required>
+            <a-select
+              v-model:value="draft.priceTierId"
+              size="small"
+              :options="flatPriceTierOptions"
+              placeholder="请选择价档"
+              :disabled="contractPriceLocked"
+              @change="onPriceTierChange"
+            />
+          </a-form-item>
+        </a-col>
         <a-col v-if="contentPricing" :span="8">
           <a-form-item label="基准含量(%)" required>
             <a-input-number
@@ -374,7 +386,10 @@ import { isSpuLine, validateSalesLinesSkuResolved } from '@/utils/spuLineResolve
 import {
   SALES_PRICING_MODE,
   SALES_PRICING_MODE_OPTIONS,
+  applyFlatPriceTierToLine,
   applyProductContentPricingToLine,
+  flatPriceTierSelectOptions,
+  hasMultiFlatPriceTiers,
   isContentPricing,
   toContentPercent,
 } from '@/utils/salesContentPricing'
@@ -436,6 +451,7 @@ function syncDraftPackFields({ updatePrice = false } = {}) {
   if (updatePrice && !contractPriceLocked.value) {
     inventoryListPrice = resolveSalesListPrice(master, {
       packSpecId: packId === PACK_SPEC_NONE_VALUE ? '' : packId,
+      priceTierId: draft.priceTierId || '',
     }).price
   }
   applyPackSpecToSalesLine(draft, master, packId, {
@@ -492,6 +508,16 @@ const lineDiscountReadOnly = computed(
 
 const pricingModeOptions = SALES_PRICING_MODE_OPTIONS
 const contentPricing = computed(() => isContentPricing(draft))
+const showFlatPriceTierSelect = computed(
+  () =>
+    !contentPricing.value &&
+    (hasMultiFlatPriceTiers(lineMaster.value) || hasMultiFlatPriceTiers(draft)),
+)
+const flatPriceTierOptions = computed(() =>
+  flatPriceTierSelectOptions(
+    lineMaster.value?.salesFlatPriceTiers?.length ? lineMaster.value : draft,
+  ),
+)
 const exPriceLabel = computed(() =>
   contentPricing.value ? '基准单价（不含税）' : '单价（不含税）',
 )
@@ -642,6 +668,11 @@ function createDraft(line = {}) {
     unitPriceExTax: line.unitPriceExTax ?? 0,
     unitPriceInTax: line.unitPriceInTax ?? 0,
     pricingMode: line.pricingMode || SALES_PRICING_MODE.FLAT,
+    priceTierId: line.priceTierId || '',
+    priceTierName: line.priceTierName || '',
+    salesFlatPriceTiers: Array.isArray(line.salesFlatPriceTiers)
+      ? line.salesFlatPriceTiers.map((row) => ({ ...row }))
+      : [],
     baseContent: line.baseContent ?? null,
     contentStep: line.contentStep ?? null,
     priceStepUp: line.priceStepUp ?? null,
@@ -786,12 +817,33 @@ function onPricingModeChange(mode) {
   if (draft.pricingMode === SALES_PRICING_MODE.CONTENT) {
     applyProductContentPricingToLine(draft, lineMaster.value, { force: false })
     if (!(Number(draft.contentStep) > 0)) draft.contentStep = 0.1
+    draft.priceTierId = ''
+    draft.priceTierName = ''
+    draft.salesFlatPriceTiers = []
     return
   }
   draft.baseContent = null
   draft.contentStep = null
   draft.priceStepUp = null
   draft.priceStepDown = null
+  if (!contractPriceLocked.value) {
+    applyFlatPriceTierToLine(draft, lineMaster.value, { force: true })
+    if (Number(draft.listUnitPriceExTax) > 0) {
+      draft.unitPriceExTax = draft.listUnitPriceExTax
+      priceEditMode.value = 'unitPriceExTax'
+      onUnitPriceExTaxEdit()
+    }
+  }
+}
+
+function onPriceTierChange(tierId) {
+  if (contractPriceLocked.value) return
+  applyFlatPriceTierToLine(draft, lineMaster.value || draft, { force: true, tierId })
+  if (Number(draft.listUnitPriceExTax) > 0) {
+    draft.unitPriceExTax = draft.listUnitPriceExTax
+    priceEditMode.value = 'unitPriceExTax'
+    onUnitPriceExTaxEdit()
+  }
 }
 
 function formatMoney(val) {
@@ -833,6 +885,10 @@ function validate() {
   }
   if (draft.unitPriceInTax == null || draft.unitPriceInTax === '') {
     message.warning(contentPricing.value ? '请填写基准单价（含税）' : '请填写单价（含税）')
+    return false
+  }
+  if (showFlatPriceTierSelect.value && !draft.priceTierId) {
+    message.warning('请选择价档')
     return false
   }
   if (contentPricing.value) {
@@ -914,6 +970,13 @@ function handleSave() {
     unitPriceExTax: Number(draft.unitPriceExTax) || 0,
     unitPriceInTax: Number(draft.unitPriceInTax) || 0,
     pricingMode: draft.pricingMode || SALES_PRICING_MODE.FLAT,
+    priceTierId: contentPricing.value ? '' : draft.priceTierId || '',
+    priceTierName: contentPricing.value ? '' : draft.priceTierName || '',
+    salesFlatPriceTiers: contentPricing.value
+      ? []
+      : Array.isArray(draft.salesFlatPriceTiers)
+        ? draft.salesFlatPriceTiers.map((row) => ({ ...row }))
+        : [],
     baseContent: contentPricing.value ? toContentPercent(draft.baseContent) : null,
     contentStep: contentPricing.value ? Number(draft.contentStep) || null : null,
     priceStepUp: contentPricing.value ? Number(draft.priceStepUp) || 0 : null,

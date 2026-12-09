@@ -537,6 +537,16 @@
                       :options="pricingModeOptions"
                       @change="(mode) => onLinePricingModeChange(record, mode)"
                     />
+                    <a-select
+                      v-if="lineHasFlatPriceTiers(record)"
+                      :value="record.priceTierId || undefined"
+                      size="small"
+                      style="width: 100%"
+                      placeholder="选择价档"
+                      :options="flatPriceTierOptions(record)"
+                      :disabled="isContractPriceLocked(record)"
+                      @change="(tierId) => onLinePriceTierChange(record, tierId)"
+                    />
                     <a
                       v-if="isContentPricing(record)"
                       class="pricing-rule-link"
@@ -544,6 +554,9 @@
                     >
                       {{ formatPricingRule(record) }}
                     </a>
+                    <span v-else-if="record.priceTierName" class="pricing-rule-text">
+                      {{ formatPricingRule(record) }}
+                    </span>
                   </div>
                 </template>
 
@@ -918,8 +931,11 @@ import { resolveSalesLinePrice } from '@/utils/customerPrice'
 import {
   SALES_PRICING_MODE,
   SALES_PRICING_MODE_OPTIONS,
+  applyFlatPriceTierToLine,
   applyProductContentPricingToLine,
+  flatPriceTierSelectOptions,
   formatPricingRule,
+  hasMultiFlatPriceTiers,
   isContentPricing,
   readProductSalesPricingDefaults,
 } from '@/utils/salesContentPricing'
@@ -2033,8 +2049,11 @@ function mapPickerToSalesLine(payload) {
   const master = resolveMasterRecord(payload)
   const inventoryUnit = payload.inventoryUnit || master?.inventoryUnit || 'kg'
   // 默认「散装」：单价按库存单位；指定包装后再折成包装单位价
+  const pricingDefaults = readProductSalesPricingDefaults(master)
   const listPrice =
-    resolveSalesListPrice(master, { packSpecId: '' }).price || Number(payload.unitPrice) || 0
+    resolveSalesListPrice(master, { packSpecId: '', priceTierId: '' }).price ||
+    Number(payload.unitPrice) ||
+    0
   const customer = getCustomerByName(form.customerName)
   const contract = form.contractNo ? getSalesContractByNo(form.contractNo) : null
   const contractPriceHit = (contract?.priceItems || []).find(
@@ -2094,11 +2113,13 @@ function mapPickerToSalesLine(payload) {
     unitPriceInTax: 0,
     deliveryDate: headerDeliveryDateText(),
     stockFulfillmentMode: normalizeStockFulfillmentMode(),
-    pricingMode: readProductSalesPricingDefaults(master).pricingMode,
+    pricingMode: pricingDefaults.pricingMode,
   })
   applyPackSpecToSalesLine(line, master, PACK_SPEC_NONE_VALUE)
   if (line.pricingMode === SALES_PRICING_MODE.CONTENT) {
     applyProductContentPricingToLine(line, master, { force: true })
+  } else if (pricing.priceSource !== 'contract') {
+    applyFlatPriceTierToLine(line, master, { force: true })
   }
   return line
 }
@@ -2189,6 +2210,7 @@ function syncLinePackFields(record, { updatePrice = false } = {}) {
   if (updatePrice && record.priceSource !== 'contract') {
     inventoryListPrice = resolveSalesListPrice(master, {
       packSpecId: packId === PACK_SPEC_NONE_VALUE ? '' : packId,
+      priceTierId: record.priceTierId || '',
     }).price
   }
   applyPackSpecToSalesLine(record, master || { inventoryUnit }, packId, {
@@ -2206,17 +2228,49 @@ function onPackSpecChange(record, val) {
   recalcAll()
 }
 
+function lineHasFlatPriceTiers(record) {
+  if (isContentPricing(record)) return false
+  const master = lineMaster(record)
+  return hasMultiFlatPriceTiers(master) || hasMultiFlatPriceTiers(record)
+}
+
+function flatPriceTierOptions(record) {
+  const master = lineMaster(record)
+  const opts = flatPriceTierSelectOptions(master?.salesFlatPriceTiers?.length ? master : record)
+  return opts
+}
+
+function onLinePriceTierChange(record, tierId) {
+  if (isContractPriceLocked(record)) return
+  const master = lineMaster(record)
+  applyFlatPriceTierToLine(record, master || record, { force: true, tierId })
+  if (Number(record.listUnitPriceExTax) > 0) {
+    recalcLine(record, 'discount', true)
+  }
+  recalcAll()
+}
+
 function onLinePricingModeChange(record, mode) {
   record.pricingMode = mode || SALES_PRICING_MODE.FLAT
   if (record.pricingMode === SALES_PRICING_MODE.CONTENT) {
     applyProductContentPricingToLine(record, lineMaster(record), { force: false })
     if (!(Number(record.contentStep) > 0)) record.contentStep = 0.1
+    record.priceTierId = ''
+    record.priceTierName = ''
+    record.salesFlatPriceTiers = []
     return
   }
   record.baseContent = null
   record.contentStep = null
   record.priceStepUp = null
   record.priceStepDown = null
+  if (!isContractPriceLocked(record)) {
+    applyFlatPriceTierToLine(record, lineMaster(record), { force: true })
+    if (Number(record.listUnitPriceExTax) > 0) {
+      recalcLine(record, 'discount', true)
+      recalcAll()
+    }
+  }
 }
 
 function openLineEdit(record) {
@@ -2831,6 +2885,12 @@ function persistOrder() {
 .pricing-rule-link {
   font-size: 12px;
   line-height: 18px;
+}
+
+.pricing-rule-text {
+  font-size: 12px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.45);
 }
 
 .variant-field-link {

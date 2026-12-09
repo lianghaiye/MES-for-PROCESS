@@ -19,7 +19,7 @@ import {
 
 const STORAGE_KEY = 'i_doms_product_info'
 /** v26：包装规格不再维护销售/采购单价，取价统一走销售/采购页 */
-const DATA_VERSION = 26
+const DATA_VERSION = 27
 
 export { PRODUCT_STATUS, isProductActive, isProductArchived, normalizeProductStatus }
 let codeSeq = 20000

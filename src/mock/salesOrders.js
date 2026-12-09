@@ -76,6 +76,10 @@ function createLineItem(partial = {}) {
     contentStep: null,
     priceStepUp: null,
     priceStepDown: null,
+    /** 一口价手选档（产品多档时） */
+    priceTierId: '',
+    priceTierName: '',
+    salesFlatPriceTiers: [],
     /** 包装规格：空=散装；指定后销售数量按包装单位，inventoryQty 为折合库存 */
     packSpecId: '',
     packSpecName: '散装',

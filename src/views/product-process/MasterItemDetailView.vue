@@ -103,6 +103,33 @@
           </DetailSectionCard>
           <DetailSectionCard title="销售">
             <DetailInfoGrid :fields="salesFields" flush />
+            <a-table
+              v-if="salesFlatTiers.length"
+              class="detail-sub-table"
+              :columns="salesFlatTierColumns"
+              :data-source="salesFlatTiers"
+              row-key="id"
+              size="small"
+              bordered
+              :pagination="false"
+            >
+              <template #bodyCell="{ column, record: row }">
+                <template v-if="column.key === 'name'">
+                  {{ formatFlatPriceTierLabel(row) }}
+                  <a-tag v-if="row.isDefault" color="blue" style="margin-left: 6px">默认</a-tag>
+                </template>
+                <template v-else-if="column.key === 'contentRange'">
+                  {{ formatTierContentRange(row) }}
+                </template>
+                <template v-else-if="column.key === 'unitPrice'">
+                  {{
+                    displayMoney(row.unitPrice) === '—'
+                      ? '—'
+                      : `${displayMoney(row.unitPrice)}${salesMoneySuffix}`
+                  }}
+                </template>
+              </template>
+            </a-table>
           </DetailSectionCard>
           <DetailSectionCard title="采购">
             <DetailInfoGrid :fields="purchaseFields" flush />
@@ -185,13 +212,13 @@
 
       <a-modal
         v-model:open="bomRefModalOpen"
-        title="BOM引用"
+        title="被配方引用"
         width="760px"
         :footer="null"
         destroy-on-close
       >
         <p class="bom-ref-hint">
-          仅展示将该物品作为子件直接引用的 BOM（不含间接引用、已归档），点击 BOM 编码可打开详情。
+          仅统计将该物品作为子件直接引用的配方（不含间接展开、已归档、随货配件）。点击配方编码可打开详情。
         </p>
         <a-table
           :columns="bomRefColumns"
@@ -203,7 +230,7 @@
         >
           <template #bodyCell="{ column, record: row }">
             <template v-if="column.key === 'bomNo'">
-              <a class="bom-ref-link">{{ row.bomNo || '—' }}</a>
+              <a class="bom-ref-link" @click.prevent="openBomDetail(row)">{{ row.bomNo || '—' }}</a>
             </template>
             <template v-else-if="column.key === 'bomStatus'">
               <a-tag :color="bomStatusColor(row.bomStatus)">{{ row.bomStatus }}</a-tag>
@@ -239,7 +266,12 @@ import {
 } from '@/mock/productInfoOptions'
 import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 import { formatPackSpecText, normalizePackSpecs } from '@/utils/packSpec'
-import { SALES_PRICING_MODE, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import {
+  SALES_PRICING_MODE,
+  SALES_PRICING_MODE_OPTIONS,
+  formatFlatPriceTierLabel,
+  normalizeFlatPriceTiers,
+} from '@/utils/salesContentPricing'
 import { inboundQcOptions } from '@/mock/materialInfoOptions'
 import { hydratePurchaseSuppliers, calcPurchasePriceInclTax } from '@/utils/purchaseSuppliers'
 import {
@@ -321,7 +353,16 @@ const overviewCards = computed(() => {
   const o = overview.value
   const unit = o.unit || '件'
   const monthTip = '当月'
+  const bomRefCount = Number(o.bomRefCount) || 0
   return [
+    {
+      key: 'bomRef',
+      label: '被配方引用',
+      value: String(bomRefCount),
+      tone: 'orange',
+      tip: '作为子件直接出现在多少个配方中（不含间接引用、已归档、随货配件）；点击可查看明细',
+      clickable: bomRefCount > 0,
+    },
     {
       key: 'stock',
       label: '库存量',
@@ -368,16 +409,21 @@ const overviewCards = computed(() => {
 })
 
 const bomRefColumns = [
-  { title: 'BOM编码', dataIndex: 'bomNo', key: 'bomNo', width: 140 },
-  { title: 'BOM名称', dataIndex: 'bomName', key: 'bomName', ellipsis: true },
+  { title: '配方编码', dataIndex: 'bomNo', key: 'bomNo', width: 140 },
+  { title: '配方名称', dataIndex: 'bomName', key: 'bomName', ellipsis: true },
   { title: '状态', dataIndex: 'bomStatus', key: 'bomStatus', width: 88 },
   { title: '母件名称', dataIndex: 'itemName', key: 'itemName', ellipsis: true },
   { title: '版本', dataIndex: 'version', key: 'version', width: 80 },
   { title: '单位用量', dataIndex: 'unitQty', key: 'unitQty', width: 90, align: 'right' },
 ]
 
-function openBomDetail() {
-  return
+function openBomDetail(row) {
+  const path =
+    row?.detailPath || (row?.bomId || row?.id ? `/product-process/bom/${row.bomId || row.id}` : '')
+  if (!path) return
+  bomRefModalOpen.value = false
+  openTab(path, row?.bomName || row?.bomNo || '配方详情')
+  router.push(path)
 }
 
 function onOverviewCardClick(card) {
@@ -524,6 +570,32 @@ const auxUnitColumns = [
   { title: '状态', key: 'status', width: 80 },
 ]
 
+const salesFlatTiers = computed(() => {
+  const r = record.value || {}
+  if (r.defaultSalesPricingMode === SALES_PRICING_MODE.CONTENT) return []
+  return normalizeFlatPriceTiers(r.salesFlatPriceTiers)
+})
+
+const salesMoneySuffix = computed(() => {
+  const unit = String(record.value?.inventoryUnit || '').trim()
+  return unit ? ` 元/${unit}` : ''
+})
+
+const salesFlatTierColumns = [
+  { title: '价档', key: 'name' },
+  { title: '含量区间', key: 'contentRange', width: 140 },
+  { title: '不含税单价', key: 'unitPrice', width: 140, align: 'right' },
+]
+
+function formatTierContentRange(row) {
+  const min = Number(row?.contentMin)
+  const max = Number(row?.contentMax)
+  if (Number.isFinite(min) && Number.isFinite(max)) return `${min}%～${max}%`
+  if (Number.isFinite(min)) return `≥${min}%`
+  if (Number.isFinite(max)) return `≤${max}%`
+  return '—'
+}
+
 const salesFields = computed(() => {
   const r = record.value || {}
   const ex = Number(r.unitPrice)
@@ -534,18 +606,25 @@ const salesFields = computed(() => {
   const modeLabel =
     SALES_PRICING_MODE_OPTIONS.find((o) => o.value === r.defaultSalesPricingMode)?.label ||
     '按档次一口价'
-  const unit = String(r.inventoryUnit || '').trim()
-  const moneySuffix = unit ? ` 元/${unit}` : ''
+  const moneySuffix = salesMoneySuffix.value
   const fields = [
     { key: 'pricingMode', label: '默认计价方式', value: modeLabel },
     {
       key: 'unitPrice',
-      label: contentMode ? '基准单价(不含税)' : '标准单价(不含税)',
+      label: contentMode
+        ? '基准单价(不含税)'
+        : salesFlatTiers.value.length
+          ? '默认档单价(不含税)'
+          : '标准单价(不含税)',
       value: displayMoney(r.unitPrice) === '—' ? '—' : `${displayMoney(r.unitPrice)}${moneySuffix}`,
     },
     {
       key: 'unitPriceInclTax',
-      label: contentMode ? '基准单价(含税)' : '标准单价(含税)',
+      label: contentMode
+        ? '基准单价(含税)'
+        : salesFlatTiers.value.length
+          ? '默认档单价(含税)'
+          : '标准单价(含税)',
       value: displayMoney(incl) === '—' ? '—' : `${displayMoney(incl)}${moneySuffix}`,
     },
     {

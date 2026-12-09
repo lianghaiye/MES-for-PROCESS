@@ -34,6 +34,156 @@ function resolveDefaultPricingMode(masterMode) {
   }
 }
 
+function newTierId() {
+  return `tier-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+/** 一口价多档：新建空行 */
+export function createEmptyFlatPriceTier(partial = {}) {
+  return {
+    id: partial.id || newTierId(),
+    name: partial.name != null ? String(partial.name) : '',
+    contentMin:
+      partial.contentMin == null || partial.contentMin === '' ? null : Number(partial.contentMin),
+    contentMax:
+      partial.contentMax == null || partial.contentMax === '' ? null : Number(partial.contentMax),
+    unitPrice:
+      partial.unitPrice == null || partial.unitPrice === '' ? null : Number(partial.unitPrice),
+    isDefault: Boolean(partial.isDefault),
+  }
+}
+
+/** 规范化主数据价档表；保证至多一个默认档 */
+export function normalizeFlatPriceTiers(list) {
+  const rows = (Array.isArray(list) ? list : [])
+    .map((row) => createEmptyFlatPriceTier(row || {}))
+    .filter((row) => row.name.trim() || Number.isFinite(Number(row.unitPrice)))
+  if (!rows.length) return []
+  const defaultIdx = rows.findIndex((row) => row.isDefault)
+  return rows.map((row, index) => ({
+    ...row,
+    name: String(row.name || '').trim(),
+    contentMin: Number.isFinite(Number(row.contentMin)) ? Number(row.contentMin) : null,
+    contentMax: Number.isFinite(Number(row.contentMax)) ? Number(row.contentMax) : null,
+    unitPrice: Number.isFinite(Number(row.unitPrice)) ? Number(row.unitPrice) : 0,
+    isDefault: defaultIdx >= 0 ? index === defaultIdx : index === 0,
+  }))
+}
+
+export function validateFlatPriceTiers(list) {
+  const rows = Array.isArray(list) ? list : []
+  if (!rows.length) return { ok: true, tiers: [] }
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i] || {}
+    const name = String(row.name || '').trim()
+    if (!name) return { ok: false, message: `第 ${i + 1} 行价档名称不能为空` }
+    const price = Number(row.unitPrice)
+    if (!Number.isFinite(price) || price < 0) {
+      return { ok: false, message: `价档「${name}」请填写不含税单价` }
+    }
+    const min = row.contentMin == null || row.contentMin === '' ? null : Number(row.contentMin)
+    const max = row.contentMax == null || row.contentMax === '' ? null : Number(row.contentMax)
+    if (min != null && (!Number.isFinite(min) || min < 0 || min > 100)) {
+      return { ok: false, message: `价档「${name}」含量下限须在 0~100` }
+    }
+    if (max != null && (!Number.isFinite(max) || max < 0 || max > 100)) {
+      return { ok: false, message: `价档「${name}」含量上限须在 0~100` }
+    }
+    if (min != null && max != null && min > max) {
+      return { ok: false, message: `价档「${name}」含量下限不能大于上限` }
+    }
+  }
+  return { ok: true, tiers: normalizeFlatPriceTiers(rows) }
+}
+
+export function formatFlatPriceTierLabel(tier) {
+  if (!tier) return '—'
+  const name = String(tier.name || '').trim()
+  const min = Number(tier.contentMin)
+  const max = Number(tier.contentMax)
+  const range =
+    Number.isFinite(min) && Number.isFinite(max)
+      ? `${min}%～${max}%`
+      : Number.isFinite(min)
+        ? `≥${min}%`
+        : Number.isFinite(max)
+          ? `≤${max}%`
+          : ''
+  if (name && range && !name.includes('%')) return `${name}（${range}）`
+  return name || range || '—'
+}
+
+export function hasMultiFlatPriceTiers(masterOrLine) {
+  return normalizeFlatPriceTiers(masterOrLine?.salesFlatPriceTiers).length > 0
+}
+
+export function findFlatPriceTier(masterOrLine, tierId) {
+  const tiers = normalizeFlatPriceTiers(masterOrLine?.salesFlatPriceTiers)
+  if (!tiers.length) return null
+  if (tierId) {
+    const hit = tiers.find((row) => row.id === tierId)
+    if (hit) return hit
+  }
+  return tiers.find((row) => row.isDefault) || tiers[0]
+}
+
+export function flatPriceTierSelectOptions(master) {
+  return normalizeFlatPriceTiers(master?.salesFlatPriceTiers).map((tier) => ({
+    value: tier.id,
+    label: formatFlatPriceTierLabel(tier),
+    tier,
+  }))
+}
+
+/** 默认档单价；无多档时回退主数据 unitPrice */
+export function resolveDefaultFlatListPrice(master) {
+  const tiers = normalizeFlatPriceTiers(master?.salesFlatPriceTiers)
+  if (tiers.length) {
+    const tier = tiers.find((row) => row.isDefault) || tiers[0]
+    return {
+      price: Number(tier.unitPrice) || 0,
+      source: 'flat_tier',
+      priceUnit: 'inventory',
+      tier,
+    }
+  }
+  const n = Number(master?.unitPrice)
+  if (Number.isFinite(n) && n > 0) {
+    return { price: n, source: 'standard', priceUnit: 'inventory', tier: null }
+  }
+  return { price: 0, source: 'none', priceUnit: 'inventory', tier: null }
+}
+
+/**
+ * 把一口价档次落到销售行（手选；不按发货含量自动落档）。
+ * @param {{ force?: boolean, tierId?: string }} options
+ */
+export function applyFlatPriceTierToLine(line, master, options = {}) {
+  if (!line || line.pricingMode === SALES_PRICING_MODE.CONTENT) return line
+  const tiers = normalizeFlatPriceTiers(master?.salesFlatPriceTiers)
+  if (!tiers.length) {
+    if (options.force) {
+      line.priceTierId = ''
+      line.priceTierName = ''
+      line.salesFlatPriceTiers = []
+    }
+    return line
+  }
+  const force = Boolean(options.force)
+  const preferId = options.tierId != null ? options.tierId : line.priceTierId
+  const tier = findFlatPriceTier({ salesFlatPriceTiers: tiers }, preferId)
+  if (!tier) return line
+  const shouldApply = force || !line.priceTierId || options.tierId != null
+  if (!shouldApply && line.priceTierId && line.priceTierId !== tier.id) return line
+  line.priceTierId = tier.id
+  line.priceTierName = formatFlatPriceTierLabel(tier)
+  line.salesFlatPriceTiers = tiers
+  if (force || options.tierId != null || !(Number(line.listUnitPriceExTax) > 0)) {
+    line.listUnitPriceExTax = Number(tier.unitPrice) || 0
+  }
+  return line
+}
+
 /** 从产品主数据读取默认销售计价（含量规则一次维护，下单带出） */
 export function readProductSalesPricingDefaults(master) {
   if (!master) {
@@ -43,6 +193,7 @@ export function readProductSalesPricingDefaults(master) {
       contentStep: null,
       priceStepUp: null,
       priceStepDown: null,
+      salesFlatPriceTiers: [],
     }
   }
   const mode = resolveDefaultPricingMode(master.defaultSalesPricingMode)
@@ -58,6 +209,8 @@ export function readProductSalesPricingDefaults(master) {
       master.salesPriceStepDown == null || master.salesPriceStepDown === ''
         ? null
         : Number(master.salesPriceStepDown),
+    salesFlatPriceTiers:
+      mode === SALES_PRICING_MODE.FLAT ? normalizeFlatPriceTiers(master.salesFlatPriceTiers) : [],
   }
 }
 
@@ -83,6 +236,9 @@ export function applyProductContentPricingToLine(line, master, options = {}) {
   if (force || line.priceStepDown == null || line.priceStepDown === '') {
     line.priceStepDown = defaults.priceStepDown == null ? 0 : defaults.priceStepDown
   }
+  line.priceTierId = ''
+  line.priceTierName = ''
+  line.salesFlatPriceTiers = []
   return line
 }
 
@@ -96,7 +252,11 @@ export function toContentPercent(value) {
 
 export function formatPricingRule(line) {
   if (!line) return '—'
-  if (!isContentPricing(line)) return '按档次一口价'
+  if (!isContentPricing(line)) {
+    const tierName = String(line.priceTierName || '').trim()
+    if (tierName) return `按档次一口价 · ${tierName}`
+    return '按档次一口价'
+  }
   const base = toContentPercent(line.baseContent)
   const step = Number(line.contentStep)
   const up = Number(line.priceStepUp)
