@@ -87,7 +87,17 @@
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'equipmentCategory'">
-          <span>{{ record.equipmentCategoryText || '—' }}</span>
+          <a-select
+            v-model:value="record.equipmentCategory"
+            size="small"
+            allow-clear
+            show-search
+            option-filter-prop="label"
+            placeholder="请选择"
+            :options="equipmentCategoryOpts"
+            style="width: 100%"
+            @change="() => onEquipmentCategoryChange(record)"
+          />
         </template>
         <template v-else-if="column.key === 'equipment'">
           <a-select
@@ -132,7 +142,7 @@
       </template>
     </a-table>
     <p class="field-hint">
-      设备类型、默认候选设备取自当前配方阶段（待下发时按最新配方带出，配方已清空则不再带旧设备）；设备、岗位可改。门禁
+      默认设备类型与候选设备取自当前配方阶段（待下发时按最新配方带出，配方已清空则不再带旧设备）；设备类型、设备、岗位均可改（改类型会清掉不匹配的候选设备）。门禁
       / 化验 / 过程记录 / 转移条件来自生成时快照，只读对照。确认本步时再从候选设备中选定实际执行台。
     </p>
 
@@ -150,7 +160,12 @@ import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { getFormula, itemLabel } from '@/store/processFormulaStore'
 import { getProcessById, resolveDefaultExecutors } from '@/store/processConfigStore'
-import { deviceLabelById, equipmentState, listDevices } from '@/store/equipmentStore'
+import {
+  deviceLabelById,
+  equipmentState,
+  listCategorySelectOptions,
+  listDevices,
+} from '@/store/equipmentStore'
 import { positionOptions } from '@/store/employeeGroupStore'
 import {
   confirmReleaseOrder,
@@ -263,6 +278,17 @@ const positionSelectOptions = computed(() => {
   return [...names].map((name) => ({ value: name, label: name }))
 })
 
+const equipmentCategoryOpts = computed(() => {
+  void equipmentState.categories
+  const rows = listCategorySelectOptions()
+  const extras = new Set()
+  stepEdits.value.forEach((row) => {
+    const name = String(row.equipmentCategory || '').trim()
+    if (name && !rows.some((opt) => opt.value === name)) extras.add(name)
+  })
+  return [...extras].map((name) => ({ value: name, label: name })).concat(rows)
+})
+
 const routeTitle = computed(() => {
   const route = order.value?.equipmentRoute
   const name = `${route?.routeCode || ''} ${route?.routeName || ''}`.trim()
@@ -295,6 +321,22 @@ function equipmentOptions(record) {
     }
   })
   return options
+}
+
+/** 改设备类型后清掉不在新类型下的候选设备（不含「已选兜底」项） */
+function onEquipmentCategoryChange(record) {
+  if (!record) return
+  const category = String(record.equipmentCategory || '').trim()
+  record.equipmentCategoryText = category || '—'
+  if (!category) {
+    record.equipmentIds = []
+    return
+  }
+  const byId = new Map(listDevices().map((device) => [device.id, device]))
+  record.equipmentIds = (record.equipmentIds || []).filter((id) => {
+    const device = byId.get(id)
+    return device && device.category === category
+  })
 }
 
 function stepAssayText(step, proc) {
@@ -349,7 +391,7 @@ function buildStepEdits() {
       stepNo: step.stepNo || index + 1,
       name: step.name || step.processName || '—',
       processId: step.processId || '',
-      equipmentCategory,
+      equipmentCategory: equipmentCategory || undefined,
       equipmentCategoryText: equipmentCategory || '—',
       equipmentIds: resolveReleaseEquipmentDefaults(step, formulaStep, preferLiveFormula),
       positionNames: savedPositions.length ? savedPositions : resolveDefaultExecutors(proc),

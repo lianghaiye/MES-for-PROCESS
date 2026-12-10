@@ -8,6 +8,7 @@ export const outboundTypeOptions = [
   '发料出库',
   '调拨出库',
   '报废出库',
+  '备件出库',
   '其他出库',
 ]
 

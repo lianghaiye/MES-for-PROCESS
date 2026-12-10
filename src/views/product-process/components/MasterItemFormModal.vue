@@ -110,7 +110,7 @@
                     </a-form-item>
                   </a-col>
                   <a-col v-if="!isMultiVariantMode" :span="6">
-                    <a-form-item label="规格型号" required>
+                    <a-form-item label="规格型号">
                       <a-input
                         v-model:value="form.specModel"
                         size="small"
@@ -2489,10 +2489,6 @@ function validate() {
   }
   if (!form.supplyForm) {
     message.warning('请选择供应型态')
-    return false
-  }
-  if (!isMultiVariantMode.value && !form.specModel?.trim()) {
-    message.warning('请填写规格型号')
     return false
   }
   if (isMultiVariantMode.value) {

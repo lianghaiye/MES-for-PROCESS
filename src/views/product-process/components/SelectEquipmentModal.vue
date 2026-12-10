@@ -124,8 +124,13 @@ export default { name: 'SelectEquipmentModal' }
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { CloseOutlined } from '@ant-design/icons-vue'
-import { equipmentState, formatDeviceLabel, listDevices } from '@/store/equipmentStore'
-import { EQUIPMENT_CATEGORY_OPTIONS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import {
+  equipmentState,
+  formatDeviceLabel,
+  listCategorySelectOptions,
+  listDevices,
+} from '@/store/equipmentStore'
+import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -147,7 +152,10 @@ const selectedRowKeys = ref([])
 const selectedRows = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
 
-const categoryOpts = EQUIPMENT_CATEGORY_OPTIONS
+const categoryOpts = computed(() => {
+  void equipmentState.categories
+  return listCategorySelectOptions()
+})
 
 const allDevices = computed(() => {
   void equipmentState.devices

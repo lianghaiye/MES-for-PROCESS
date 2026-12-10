@@ -21,8 +21,7 @@ export const outboundFormLineColumns = [
   { title: '货位号', key: 'locationNo', dataIndex: 'locationNo', width: 110, ellipsis: true },
   /** 数量与单位合并展示，如「10 米」 */
   { title: '出库数量', key: 'shipQty', width: 120 },
-  { title: '出库重量(kg)', key: 'weight', width: 120, align: 'right' },
-  { title: '拣选批次', key: 'batchPick', width: 260 },
+  { title: '拣选批次', key: 'batchPick', width: 420 },
   { title: '有效含量', key: 'content', width: 110, align: 'right' },
   {
     title: '包装形式',
@@ -60,7 +59,7 @@ export function filterOutboundLineColumns(columns, outboundType) {
 
 /** 拣选批次列提示 */
 export function outboundBatchPickTipManual() {
-  return `自主选批：先填写出库数量，再多选批次（或点「搜索更多」）。系统按所选批次「余量小优先」跨批扣减；出库数量大于所选批次合计时拦截。允许跨批次扣减；${contentBasisLabel()}跟所选批次走。`
+  return `自主选批：先多选批次（或点「搜索更多」），再在分配表按批填写出库数量；行出库数量=各批合计。同含量可跨批；${contentBasisLabel()}不同时确定后按含量拆成多行，便于分别计价与返写。`
 }
 
 export const OUTBOUND_BATCH_PICK_TIP_MANUAL = outboundBatchPickTipManual()

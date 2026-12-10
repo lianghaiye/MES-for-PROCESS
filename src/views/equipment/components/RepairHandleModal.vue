@@ -4,7 +4,7 @@
     :title="title"
     :confirm-loading="saving"
     destroy-on-close
-    width="640px"
+    :width="mode === 'finish' ? 720 : 520"
     @ok="handleOk"
     @cancel="emit('update:open', false)"
   >
@@ -15,25 +15,83 @@
         <div>故障：{{ order.faultDesc }}</div>
       </div>
 
-      <a-form layout="vertical">
+      <a-form layout="inline" class="horizontal-form" style="width: 100%">
         <template v-if="mode === 'dispatch'">
-          <a-form-item label="维修人" required>
-            <a-input v-model:value="handler" placeholder="请输入维修人" />
-          </a-form-item>
+          <a-row :gutter="[12, 8]" style="width: 100%">
+            <a-col :span="24">
+              <a-form-item label="维修人" required>
+                <WorkOrderOwnerSelect
+                  v-model="handlers"
+                  multiple
+                  size="small"
+                  placeholder="搜索或选择执行人（可多选）"
+                />
+              </a-form-item>
+            </a-col>
+          </a-row>
         </template>
         <template v-else-if="mode === 'finish'">
-          <a-form-item label="处理结果" required>
-            <a-textarea v-model:value="result" :rows="3" placeholder="更换部件/调整参数等" />
-          </a-form-item>
-          <a-form-item label="备件消耗">
-            <a-input v-model:value="spareParts" placeholder="如：轴承 1 套" />
-          </a-form-item>
-          <a-form-item label="备注">
-            <a-input v-model:value="remark" />
-          </a-form-item>
+          <a-row :gutter="[12, 8]" style="width: 100%">
+            <a-col :span="24">
+              <a-form-item label="处理结果" required class="remark-item">
+                <a-textarea
+                  v-model:value="result"
+                  :rows="3"
+                  size="small"
+                  placeholder="更换部件/调整参数等"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="24">
+              <a-form-item label="备件消耗" class="remark-item">
+                <div class="spare-lines">
+                  <div v-for="(row, idx) in spareUsages" :key="row._key" class="spare-line">
+                    <SparePartSelect
+                      v-model="row.ids"
+                      size="small"
+                      class="spare-pick"
+                      :mode-single="true"
+                      placeholder="选择备件"
+                    />
+                    <a-input-number
+                      v-model:value="row.qty"
+                      size="small"
+                      class="spare-qty"
+                      :min="0"
+                      :precision="2"
+                      placeholder="用量"
+                    />
+                    <a-button type="link" size="small" danger @click="removeSpareRow(idx)">
+                      删除
+                    </a-button>
+                  </div>
+                  <a-button type="dashed" size="small" block @click="addSpareRow">
+                    + 添加备件
+                  </a-button>
+                </div>
+              </a-form-item>
+            </a-col>
+            <a-col :span="24">
+              <a-form-item label="备注" class="remark-item">
+                <a-textarea
+                  v-model:value="remark"
+                  :rows="3"
+                  size="small"
+                  placeholder="选填"
+                  class="remark-textarea"
+                />
+              </a-form-item>
+            </a-col>
+          </a-row>
         </template>
         <template v-else>
-          <p>确认验收通过并关闭工单？设备状态将恢复为「在用」。</p>
+          <p>确认验收通过？工单将变为「已完成」，设备状态恢复为「在用」。</p>
+          <a-checkbox v-if="canRecheck" v-model:checked="generateRecheck" style="margin-top: 8px">
+            生成复检任务（写入今日点检/巡检任务列表）
+          </a-checkbox>
+          <div v-if="canRecheck" class="recheck-hint">
+            勾选后：在【点检任务】或【巡检任务】生成一条「任务来源=复检」的待执行明细；不勾选则仅完成维修单。
+          </div>
         </template>
       </a-form>
     </template>
@@ -44,6 +102,9 @@
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { acceptRepairOrder, dispatchRepairOrder, finishRepairOrder } from '@/store/equipmentStore'
+import { getEquipmentSparePartById, resolveSpareDisplayText } from '@/store/equipmentSparePartStore'
+import SparePartSelect from '@/views/equipment/spare-parts/components/SparePartSelect.vue'
+import WorkOrderOwnerSelect from '@/views/production/components/WorkOrderOwnerSelect.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -53,48 +114,134 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'saved'])
 
 const saving = ref(false)
-const handler = ref('')
+const handlers = ref([])
 const result = ref('')
-const spareParts = ref('')
+const spareUsages = ref([])
 const remark = ref('')
+const generateRecheck = ref(true)
+
+function splitNames(text) {
+  return String(text || '')
+    .split(/[,，、;；]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function newSpareRow(sparePartId = '', qty = 1) {
+  return {
+    _key: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    /** SparePartSelect 单选仍用数组绑定，最多 1 个 */
+    ids: sparePartId ? [sparePartId] : [],
+    qty: qty == null || qty === '' ? null : Number(qty),
+  }
+}
+
+function addSpareRow() {
+  spareUsages.value.push(newSpareRow())
+}
+
+function removeSpareRow(idx) {
+  spareUsages.value.splice(idx, 1)
+}
 
 const title = computed(() => {
   if (props.mode === 'dispatch') return '派工'
   if (props.mode === 'finish') return '完工填报'
-  return '验收关闭'
+  return '验收'
+})
+
+const canRecheck = computed(() => {
+  const src = props.order?.source || ''
+  return src === '点检异常' || src === '巡检异常'
 })
 
 watch(
   () => [props.open, props.order, props.mode],
   ([open]) => {
     if (!open) return
-    handler.value = props.order?.handler || ''
+    handlers.value = splitNames(props.order?.handler)
     result.value = props.order?.result || ''
-    spareParts.value = props.order?.spareParts || ''
     remark.value = props.order?.remark || ''
+    generateRecheck.value = canRecheck.value
+    const usages = Array.isArray(props.order?.spareUsages) ? props.order.spareUsages : []
+    if (usages.length) {
+      spareUsages.value = usages.map((u) => newSpareRow(u.sparePartId, u.qty ?? 1))
+    } else if (Array.isArray(props.order?.sparePartIds) && props.order.sparePartIds.length) {
+      spareUsages.value = props.order.sparePartIds.map((id) => newSpareRow(id, 1))
+    } else {
+      spareUsages.value = []
+    }
   },
 )
+
+/** 组装备件行 + 文本快照 */
+function buildSparePayload() {
+  const rows = (spareUsages.value || [])
+    .map((row) => {
+      const id = Array.isArray(row.ids) ? row.ids[0] : ''
+      if (!id) return null
+      const part = getEquipmentSparePartById(id)
+      const name = part?.name || resolveSpareDisplayText([id], '') || id
+      const qty = row.qty != null && row.qty !== '' ? Number(row.qty) : null
+      return { sparePartId: id, name, qty: Number.isFinite(qty) ? qty : null }
+    })
+    .filter(Boolean)
+  const snap = rows
+    .map((r) => (r.qty != null ? `${r.name}×${r.qty}` : r.name))
+    .filter(Boolean)
+    .join('；')
+  return { spareUsages: rows, spareParts: snap }
+}
 
 async function handleOk() {
   saving.value = true
   try {
     let res
     if (props.mode === 'dispatch') {
-      res = dispatchRepairOrder(props.order.id, handler.value)
+      const names = (handlers.value || []).map((n) => String(n || '').trim()).filter(Boolean)
+      if (!names.length) {
+        message.warning('请选择维修人')
+        return
+      }
+      res = dispatchRepairOrder(props.order.id, names.join('、'))
     } else if (props.mode === 'finish') {
+      const bad = (spareUsages.value || []).find((row) => {
+        const id = Array.isArray(row.ids) ? row.ids[0] : ''
+        if (!id) return false
+        return row.qty == null || row.qty === '' || Number(row.qty) < 0
+      })
+      if (bad) {
+        message.warning('已选备件请填写用量')
+        return
+      }
+      const spare = buildSparePayload()
       res = finishRepairOrder(props.order.id, {
         result: result.value,
-        spareParts: spareParts.value,
+        spareUsages: spare.spareUsages,
+        spareParts: spare.spareParts,
         remark: remark.value,
       })
     } else {
-      res = acceptRepairOrder(props.order.id)
+      res = acceptRepairOrder(props.order.id, 'admin1', {
+        generateRecheck: canRecheck.value && generateRecheck.value,
+      })
     }
     if (!res.ok) {
       message.warning(res.message)
       return
     }
-    message.success('操作成功')
+    if (res.recheck?.ok && !res.recheck.skipped) {
+      message.success(
+        res.recheck.message ||
+          `验收成功，复检已生成至【${res.recheck.listLabel || '点检/巡检任务'}】${res.recheck.orderNo || ''}`,
+      )
+    } else if (res.recheck?.skipped) {
+      message.success(`验收成功（${res.recheck.message || '复检已存在'}）`)
+    } else if (props.mode === 'accept') {
+      message.success('验收成功，工单已完成')
+    } else {
+      message.success('操作成功')
+    }
     emit('update:open', false)
     emit('saved')
   } finally {
@@ -109,5 +256,32 @@ async function handleOk() {
   line-height: 1.7;
   color: rgba(0, 0, 0, 0.65);
   font-size: 13px;
+}
+.spare-lines {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.spare-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spare-pick {
+  flex: 1;
+  min-width: 0;
+}
+.spare-qty {
+  width: 120px;
+}
+.recheck-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #8c8c8c;
+}
+.remark-textarea {
+  width: 100%;
+  resize: vertical;
 }
 </style>

@@ -569,9 +569,10 @@ import {
   deviceLabelById,
   equipmentState,
   formatDeviceLabel,
+  listCategorySelectOptions,
   listDevices,
 } from '@/store/equipmentStore'
-import { EQUIPMENT_CATEGORY_OPTIONS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import {
   PROCESS_GATE_HARD,
   PROCESS_GATE_OPTIONS,
@@ -892,7 +893,10 @@ const stageColumns = [
   { title: '操作', key: 'action', width: 140 },
 ]
 
-const equipmentCategoryOpts = EQUIPMENT_CATEGORY_OPTIONS
+const equipmentCategoryOpts = computed(() => {
+  void equipmentState.categories
+  return listCategorySelectOptions()
+})
 const stageOptions = computed(() =>
   form.steps.map((step, index) => ({
     value: step.key,

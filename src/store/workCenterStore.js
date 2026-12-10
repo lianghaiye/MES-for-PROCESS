@@ -263,6 +263,14 @@ export function formatWorkCenterLabel(idOrName) {
   return byName?.name || String(idOrName || '') || '—'
 }
 
+/** 启用工作中心下拉（value=id）；离散设备表单等共用 */
+export function getWorkCenterSelectOptions() {
+  return listEnabledWorkCenters().map((row) => ({
+    value: row.id,
+    label: `${row.code || ''} ${row.name || ''}`.trim(),
+  }))
+}
+
 /** 可选上级：排除自身及子孙，避免成环。 */
 export function listParentCandidateOptions(excludeId = '') {
   const blocked = new Set()

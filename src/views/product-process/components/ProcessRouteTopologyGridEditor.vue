@@ -485,8 +485,13 @@ import {
   formatProcessGate,
 } from '@/store/processConfigStore'
 import { getEnabledProcessDocs, getProcessDocById } from '@/store/processDocStore'
-import { EQUIPMENT_CATEGORY_OPTIONS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
-import { equipmentState, formatDeviceLabel, listDevices } from '@/store/equipmentStore'
+import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import {
+  equipmentState,
+  formatDeviceLabel,
+  listCategorySelectOptions,
+  listDevices,
+} from '@/store/equipmentStore'
 import { ROUTE_QC_OVERRIDE_OPTIONS } from '@/utils/processRouteGrid'
 import EquipmentSearchSelect from './EquipmentSearchSelect.vue'
 
@@ -749,7 +754,10 @@ const paintedEdges = computed(() => {
     .filter(Boolean)
 })
 
-const equipmentCategoryOpts = EQUIPMENT_CATEGORY_OPTIONS
+const equipmentCategoryOpts = computed(() => {
+  void equipmentState.categories
+  return listCategorySelectOptions()
+})
 const routeQcOverrideOpts = ROUTE_QC_OVERRIDE_OPTIONS
 
 /** 当前格：按工序化验方案展开的本路线覆盖行 */

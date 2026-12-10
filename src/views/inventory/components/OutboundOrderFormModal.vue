@@ -111,11 +111,11 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
-              <a-form-item label="出库总重量(kg)">
+              <a-form-item label="出库合计">
                 <a-input-number
                   v-model:value="form.totalWeight"
                   :min="0"
-                  :precision="3"
+                  :precision="4"
                   size="small"
                   style="width: 100%"
                   @change="onTotalWeightManual"
@@ -352,10 +352,15 @@
                   </InventoryLineEditableCell>
                 </template>
                 <template v-else-if="column.key === 'locationNo'">
-                  {{ record.locationNo || '—' }}
+                  {{ locationNoDisplay(record) }}
                 </template>
                 <template v-else-if="column.key === 'shipQty'">
+                  <template v-if="isRecordManualPick(record) && manualBatchIds(record).length">
+                    {{ formatQtyWithUnit(record.shipQty, resolveOutboundStockUnit(record)) }}
+                    <div class="batch-alloc-summary">分配表合计</div>
+                  </template>
                   <InventoryLineEditableCell
+                    v-else
                     :active="isLineCellEditing(record.id, 'shipQty')"
                     :display="formatQtyWithUnit(record.shipQty, resolveOutboundStockUnit(record))"
                     :empty="record.shipQty == null || record.shipQty === ''"
@@ -376,32 +381,6 @@
                         @blur="endEdit"
                         @pressEnter="endEdit"
                         @change="() => onShipQtyCellChange(record)"
-                      />
-                    </template>
-                  </InventoryLineEditableCell>
-                </template>
-                <template v-else-if="column.key === 'weight'">
-                  <InventoryLineEditableCell
-                    :active="isLineCellEditing(record.id, 'weight')"
-                    :display="formatQty(record.weight)"
-                    :empty="record.weight == null || record.weight === ''"
-                    editable
-                    placeholder="填写重量"
-                    numeric
-                    @activate="startLineCellEdit(record.id, 'weight')"
-                    @end="endLineCellEdit"
-                  >
-                    <template #edit="{ endEdit }">
-                      <a-input-number
-                        v-model:value="record.weight"
-                        :min="0"
-                        :precision="3"
-                        size="small"
-                        style="width: 100%"
-                        autofocus
-                        @blur="endEdit"
-                        @pressEnter="endEdit"
-                        @change="onLineWeightChange"
                       />
                     </template>
                   </InventoryLineEditableCell>
@@ -428,8 +407,19 @@
                           >恢复自动</a
                         >
                       </div>
-                      <div v-if="manualBatchSummary(record)" class="batch-alloc-summary">
-                        {{ manualBatchSummary(record) }}
+                      <OutboundBatchAllocEditor
+                        v-if="manualBatchIds(record).length"
+                        hide-select
+                        class="line-batch-alloc"
+                        :allocations="getLineBatchAllocations(record)"
+                        :options="batchOptionsFor(record)"
+                        :unit-label="resolveOutboundStockUnit(record)"
+                        :line="record"
+                        tip="按批填写出库数量；含量不同确定/保存时按含量拆行"
+                        @update:allocations="(list) => onLineAllocationsChange(record, list)"
+                      />
+                      <div v-if="manualBatchAttrText(record)" class="batch-alloc-summary">
+                        批次属性：{{ manualBatchAttrText(record) }}
                       </div>
                     </template>
                     <div v-else class="batch-pick-auto">
@@ -576,9 +566,6 @@
               <template v-else-if="column.key === 'shipQty'">
                 {{ formatQty(lineSummary.shipQtyTotal) }}
               </template>
-              <template v-else-if="column.key === 'weight'">
-                {{ formatQty(lineSummary.weightTotal) }}
-              </template>
               <template v-else-if="column.key === 'totalPrice'">
                 {{ formatMoney(lineSummary.totalPrice) }}
               </template>
@@ -709,6 +696,7 @@ import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import OutboundLineEditModal from './OutboundLineEditModal.vue'
+import OutboundBatchAllocEditor from './OutboundBatchAllocEditor.vue'
 import OutboundBatchSearchModal from './OutboundBatchSearchModal.vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import OutboundWorkOrderList from './OutboundWorkOrderList.vue'
@@ -767,7 +755,10 @@ import {
   createBlankOutboundLine,
   enrichOutboundLine,
   canOutboundBatchPick,
+  formatOutboundBatchOptionLabel,
+  formatOutboundLineAttrText,
   formatOutboundLineContentText,
+  formatOutboundLocationNoText,
   isOutboundDualUnitLine,
   mergeOutboundLines,
   resolveOutboundStockUnit,
@@ -785,17 +776,19 @@ import {
   functionParamState,
 } from '@/store/functionParamStore'
 import {
-  allocateFromSelectedBatches,
   allocateOutboundBatches,
   applyBatchAllocationsToLine,
+  applyLineContentFromBatchIds,
+  applyManualPickWithContentSplit,
+  buildAllocationsFromBatchIds,
   formatBatchAllocationPreview,
   getLineBatchAllocations,
   getManualPickBatchIds,
   getOutboundAvailableBatchQty,
+  groupBatchIdsByContent,
   isLineManualBatchPick,
   isStockBatchNotExpired,
   sortBatchesSimpleFifo,
-  syncManualPickBatchesToLine,
   validateManualBatchAllocations,
 } from '@/utils/outboundBatchAllocate'
 import { useSpuVariantConfig } from '@/composables/useSpuVariantConfig'
@@ -1047,22 +1040,8 @@ function manualBatchIds(record) {
   return getManualPickBatchIds(record)
 }
 
-function manualBatchSummary(record) {
-  const unit = resolveOutboundStockUnit(record)
-  const ids = getManualPickBatchIds(record)
-  if (!ids.length) return ''
-  const demand = Number(record.shipQty) || 0
-  if (!(demand > 0)) {
-    return `已选 ${ids.length} 批，请填写出库数量（小批优先跨批扣减）`
-  }
-  const res = allocateFromSelectedBatches({
-    batchIds: ids,
-    demandQty: demand,
-    unit,
-    line: record,
-  })
-  if (!res.ok) return res.message
-  return formatBatchAllocationPreview(res.allocations, unit)
+function manualBatchAttrText(record) {
+  return formatOutboundLineAttrText(record) || ''
 }
 
 function autoAllocPreview(record) {
@@ -1160,6 +1139,11 @@ function lineWarehouseLabel(value) {
   return warehouseOptionLabel(value, warehouseOpts.value)
 }
 
+function locationNoDisplay(record) {
+  if (form.locationType === INBOUND_LOCATION_TYPE.TANK) return '—'
+  return formatOutboundLocationNoText(record, form.warehouse)
+}
+
 const {
   selectOpen: lineCellSelectOpen,
   isEditing: isLineCellEditing,
@@ -1203,7 +1187,7 @@ const {
   columnDrawerOpen,
   displayColumns: rawDisplayColumns,
   defaultColumnSettings,
-} = useTableColumnSettings('outbound-form-lines-v14', baseLineColumns, {
+} = useTableColumnSettings('outbound-form-lines-v15', baseLineColumns, {
   minScrollX: 1874,
   pinEdgeColumns: false,
   pinActionColumn: true,
@@ -1218,12 +1202,10 @@ const lineScrollX = computed(() => displayColumns.value.reduce((s, c) => s + (c.
 const lineSummary = computed(() => {
   const lines = form.lineItems.filter((l) => l.itemCode)
   const shipQtyTotal = lines.reduce((sum, line) => sum + (Number(line.shipQty) || 0), 0)
-  const weightTotal = lines.reduce((sum, line) => sum + (Number(line.weight) || 0), 0)
   const totalPrice = lines.reduce((sum, line) => sum + (Number(line.totalPrice) || 0), 0)
   return {
     lineCount: lines.length,
-    shipQtyTotal: Math.round(shipQtyTotal * 1000) / 1000,
-    weightTotal: Math.round(weightTotal * 1000) / 1000,
+    shipQtyTotal: Math.round(shipQtyTotal * 10000) / 10000,
     totalPrice: Math.round(totalPrice * 100) / 100,
   }
 })
@@ -1515,36 +1497,72 @@ function batchOptionsFor(record) {
       isStockBatchNotExpired(b, today),
     ),
   ).map((b) => {
-    const exp = b.expiryDate || b.attrs?.expiryDate
-    const expHint = exp ? ` 效期${exp}` : ''
-    return {
-      label: `${b.batchNo}（当前 ${formatQty(b.currentLength)}${unit}${expHint}）`,
-      value: b.id,
-    }
+    const label = formatOutboundBatchOptionLabel(b, unit)
+    return { label, value: b.id, title: label }
   })
 }
 
+function fillWarehouseFromPick(line) {
+  if (line.shipWarehouse || !getManualPickBatchIds(line).length) return
+  const batch = getBatchById(getManualPickBatchIds(line)[0])
+  if (batch?.warehouse) line.shipWarehouse = batch.warehouse
+}
+
 function onMultiPickBatches(record, batchIds) {
-  syncManualPickBatchesToLine(record, batchIds || [])
-  if (!record.shipWarehouse && getManualPickBatchIds(record).length) {
-    const batch = getBatchById(getManualPickBatchIds(record)[0])
-    if (batch?.warehouse) record.shipWarehouse = batch.warehouse
-  }
-  const demand = Number(record.shipQty) || 0
-  if (demand > 0 && getManualPickBatchIds(record).length) {
-    const check = allocateFromSelectedBatches({
-      batchIds: getManualPickBatchIds(record),
-      demandQty: demand,
-      unit: resolveOutboundStockUnit(record),
-      line: record,
-    })
-    if (!check.ok) {
-      message.warning(check.message)
-    }
+  const nextIds = batchIds || []
+  record.manualBatchPick = true
+  record.manualPickBatchIds = nextIds
+  const next = buildAllocationsFromBatchIds(record, nextIds, getLineBatchAllocations(record), {
+    defaultQtyMode: 'zero',
+  })
+  applyBatchAllocationsToLine(record, next, { syncShipQty: true })
+  applyLineContentFromBatchIds(record, nextIds)
+  fillWarehouseFromPick(record)
+  if (groupBatchIdsByContent(nextIds).length > 1) {
+    message.info('含量不同：请在分配表分别填写各批数量，保存时按含量拆行')
   }
   syncLineTotalFromUnit(record)
   refreshLine(record)
   syncTotalWeight()
+}
+
+function onLineAllocationsChange(record, list) {
+  const next = Array.isArray(list) ? list : []
+  record.manualBatchPick = true
+  record.manualPickBatchIds = next.map((a) => a.batchId).filter(Boolean)
+  applyBatchAllocationsToLine(record, next, { syncShipQty: true })
+  applyLineContentFromBatchIds(record, record.manualPickBatchIds)
+  record.weight = null
+  syncLineTotalFromUnit(record)
+  refreshLine(record)
+  syncTotalWeight()
+}
+
+/** 保存前：含量不同的自主拣选行按分配数量拆行 */
+function expandLineItemsByContent(lines) {
+  const out = []
+  let splitCount = 0
+  for (const line of lines) {
+    if (!(canOutboundBatchPick(line) && isLineManualBatchPick(line))) {
+      out.push(line)
+      continue
+    }
+    const ids = getManualPickBatchIds(line)
+    if (groupBatchIdsByContent(ids).length <= 1) {
+      out.push(line)
+      continue
+    }
+    const result = applyManualPickWithContentSplit(line, ids, {
+      cloneLine: (src) => cloneOutboundLine(src),
+    })
+    result.lines.forEach((row) => {
+      row.weight = null
+      syncLineTotalFromUnit(row)
+      out.push(enrichOutboundLine(row))
+    })
+    if (result.split) splitCount += result.lines.length
+  }
+  return { lines: out, splitCount }
 }
 
 function onShipQtyCellChange(line) {
@@ -1552,24 +1570,8 @@ function onShipQtyCellChange(line) {
   if (!Number.isFinite(qty) || qty < 0) {
     line.shipQty = 0
   }
-  if (isRecordManualPick(line)) {
-    const ids = getManualPickBatchIds(line)
-    if (ids.length && qty > 0) {
-      const check = allocateFromSelectedBatches({
-        batchIds: ids,
-        demandQty: qty,
-        unit: resolveOutboundStockUnit(line),
-        line,
-      })
-      if (!check.ok) {
-        message.warning(check.message)
-      } else {
-        syncManualPickBatchesToLine(line, ids)
-      }
-    } else if (ids.length && !(qty > 0)) {
-      // 数量改为 0：保留已选批次，清空扣减预览
-      syncManualPickBatchesToLine(line, ids)
-    }
+  if (isRecordManualPick(line) && getManualPickBatchIds(line).length) {
+    // 有分配表时数量由各批填写驱动
     syncLineTotalFromUnit(line)
     syncTotalWeight()
     return
@@ -1613,13 +1615,13 @@ function onHeaderWarehouseChange(newVal) {
   })
 }
 
-function calcLineWeightTotal() {
-  return form.lineItems.reduce((sum, line) => sum + (Number(line.weight) || 0), 0)
+function calcLineQtyTotal() {
+  return form.lineItems.reduce((sum, line) => sum + (Number(line.shipQty) || 0), 0)
 }
 
 function syncTotalWeight() {
   if (totalWeightManual.value) return
-  form.totalWeight = Math.round(calcLineWeightTotal() * 1000) / 1000
+  form.totalWeight = Math.round(calcLineQtyTotal() * 10000) / 10000
 }
 
 function onTotalWeightManual() {
@@ -1804,15 +1806,25 @@ function openLineEdit(record, mode) {
 }
 
 function onLineEditConfirm(updated) {
-  const enriched = enrichOutboundLine(updated)
+  const list = (Array.isArray(updated) ? updated : [updated]).map((row) => enrichOutboundLine(row))
   if (lineEditMode.value === 'copy') {
-    form.lineItems.push(cloneOutboundLine(enriched))
+    list.forEach((row) => form.lineItems.push(cloneOutboundLine(row)))
+    if (list.length > 1) {
+      message.info(`所选批次含量不同，已按含量拆成 ${list.length} 行`)
+    }
     onLineWeightChange()
     return
   }
   const idx = form.lineItems.findIndex((l) => l.id === lineEditSourceId.value)
   if (idx !== -1) {
-    form.lineItems[idx] = { ...form.lineItems[idx], ...enriched }
+    const keepId = form.lineItems[idx].id
+    const rows = list.map((row, i) =>
+      i === 0 ? { ...form.lineItems[idx], ...row, id: keepId } : row,
+    )
+    form.lineItems.splice(idx, 1, ...rows)
+    if (rows.length > 1) {
+      message.info(`所选批次含量不同，已按含量拆成 ${rows.length} 行`)
+    }
   }
   onLineWeightChange()
 }
@@ -1888,15 +1900,17 @@ function validateOutboundForm() {
 
   const invalidBatchLine = form.lineItems.find((line) => {
     if (!line.itemCode || !canOutboundBatchPick(line)) return false
+    if (isRecordManualPick(line)) {
+      const ids = getManualPickBatchIds(line)
+      if (!ids.length) return Number(line.shipQty) > 0
+      return !validateManualBatchAllocations(line).ok
+    }
     const qty = Number(line.shipQty)
     if (line.shipQty == null || line.shipQty === '' || !Number.isFinite(qty) || qty < 0) {
       return true
     }
-    // 允许出库数量为 0（草稿）；有数量时再校验批次/库存
+    // 允许出库数量为 0（草稿）；有数量时再校验库存
     if (!(qty > 0)) return false
-    if (isRecordManualPick(line)) {
-      return !validateManualBatchAllocations(line).ok
-    }
     const wh = line.shipWarehouse || form.warehouse
     if (!wh) return true
     const available = getOutboundAvailableBatchQty(wh, line.itemCode)
@@ -1906,11 +1920,10 @@ function validateOutboundForm() {
     return false
   })
   if (invalidBatchLine) {
-    const qty = Number(invalidBatchLine.shipQty)
     const manualMsg = validateManualBatchAllocations(invalidBatchLine).message
     message.warning(
-      isRecordManualPick(invalidBatchLine) && qty > 0
-        ? `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」${manualMsg || '请多选批次并分配数量'}`
+      isRecordManualPick(invalidBatchLine)
+        ? `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」${manualMsg || '请多选批次并在分配表填写数量'}`
         : `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」请填写出库数量（可为 0），且不超过可用库存（${issueRuleLabel.value}）`,
     )
     return false
@@ -1925,8 +1938,21 @@ function persistOutboundOrder() {
     : addOutboundOrder(buildPayload())
 }
 
+function prepareLinesBeforePersist() {
+  const { lines, splitCount } = expandLineItemsByContent(form.lineItems)
+  form.lineItems = lines
+  lines.forEach((row) => {
+    row.weight = null
+  })
+  syncTotalWeight()
+  if (splitCount > 0) {
+    message.info('含量不同的明细已按分配数量拆行')
+  }
+}
+
 function handleSave() {
   if (!validateOutboundForm()) return
+  prepareLinesBeforePersist()
   saving.value = true
   const res = persistOutboundOrder()
   saving.value = false
@@ -1947,6 +1973,7 @@ function handleSaveAndConfirm() {
     okText: '确定',
     cancelText: '取消',
     onOk: () => {
+      prepareLinesBeforePersist()
       saving.value = true
       const saved = persistOutboundOrder()
       if (!saved.ok) {
@@ -2242,6 +2269,11 @@ defineExpose({
   color: rgba(0, 0, 0, 0.45);
   line-height: 1.4;
   word-break: break-all;
+}
+
+.line-batch-alloc {
+  margin-top: 8px;
+  max-width: 100%;
 }
 
 .line-actions {

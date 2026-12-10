@@ -13,6 +13,7 @@ import {
 import { demoStockQty } from '@/utils/productionPlanWorkItem'
 import { resolveVariableLengthFields } from '@/utils/variableLengthMaterial'
 import { getLocationSelectOptions } from '@/store/warehouseLocationStore'
+import { INBOUND_LOCATION_TYPE, resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 function roundQty(val) {
   return Math.round((Number(val) || 0) * 1000) / 1000
@@ -90,6 +91,27 @@ export function normalizePieceSerialNos(value) {
     .split(/[、,，;；\s]+/)
     .map((s) => s.trim())
     .filter(Boolean)
+}
+
+/**
+ * 出库选批下拉/标签文案：批号 + 当前量 + 含量 + 批次属性 + 效期
+ * @param {object} batch
+ * @param {string} [unit]
+ */
+export function formatOutboundBatchOptionLabel(batch, unit = '') {
+  if (!batch) return '—'
+  const qtyText = Number.isFinite(Number(batch.currentLength))
+    ? String(Math.round(Number(batch.currentLength) * 10000) / 10000)
+    : '—'
+  const unitText = unit || ''
+  const contentRaw = batch.attrs?.content ?? batch.content
+  const contentText = formatContentPctText(contentRaw)
+  const contentHint = contentText !== '—' ? ` 含量${contentText}` : ''
+  const attrText = formatBatchQcAttrs(batch)
+  const attrHint = attrText ? ` ${attrText}` : ''
+  const exp = batch.expiryDate || batch.attrs?.expiryDate
+  const expHint = exp ? ` 效期${exp}` : ''
+  return `${batch.batchNo || '—'}（当前 ${qtyText}${unitText}${contentHint}${attrHint}${expHint}）`
 }
 
 /** 出库确认时实际扣减的批次文案（优先分配明细） */
@@ -246,10 +268,20 @@ export function resolveOutboundLocationNo(warehouse, itemCode) {
 }
 
 export function enrichOutboundLineLocation(line = {}) {
-  if (line.locationNo) return { locationNo: line.locationNo }
-  return {
-    locationNo: resolveOutboundLocationNo(line.shipWarehouse, line.itemCode),
+  // 储罐：出库位置即罐，不写货位号；其它：有货位才带出，勿回落演示/首个货位冒充
+  const wh = line.shipWarehouse || ''
+  if (wh && resolveInboundLocationType(wh) === INBOUND_LOCATION_TYPE.TANK) {
+    return { locationNo: '' }
   }
+  return { locationNo: line.locationNo || '' }
+}
+
+/** 明细货位号展示：无值 / 储罐 → — */
+export function formatOutboundLocationNoText(line = {}, headerWarehouse = '') {
+  const wh = line.shipWarehouse || headerWarehouse || ''
+  if (wh && resolveInboundLocationType(wh) === INBOUND_LOCATION_TYPE.TANK) return '—'
+  const loc = String(line.locationNo || '').trim()
+  return loc || '—'
 }
 
 export function enrichOutboundLineStock(line = {}) {

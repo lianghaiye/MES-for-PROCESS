@@ -110,7 +110,7 @@
                   </a-tag>
                 </template>
                 <template v-else-if="column.key === 'locationNo'">
-                  {{ line.locationNo || '—' }}
+                  {{ formatOutboundLocationNoText(line, order?.warehouse) }}
                 </template>
                 <template v-else-if="column.key === 'shipQty'">
                   {{ formatQtyWithUnit(line.shipQty, resolveOutboundStockUnit(line)) }}
@@ -714,6 +714,7 @@ import {
   enrichOutboundLine,
   formatOutboundIssuedBatchText,
   formatOutboundLineContentText,
+  formatOutboundLocationNoText,
   normalizePieceSerialNos,
   resolveOutboundStockUnit,
 } from '@/utils/outboundLineHelpers'

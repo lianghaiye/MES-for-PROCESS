@@ -383,9 +383,10 @@ import {
   deviceLabelById,
   equipmentState,
   formatDeviceLabel,
+  listCategorySelectOptions,
   listDevices,
 } from '@/store/equipmentStore'
-import { EQUIPMENT_CATEGORY_OPTIONS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import EquipmentSearchSelect from '@/views/product-process/components/EquipmentSearchSelect.vue'
 import {
   MAX_ROUTE_PARALLEL,
@@ -411,7 +412,10 @@ import {
   ROUTE_QC_OFF,
 } from '@/utils/processRouteGrid'
 
-const equipmentCategoryOpts = EQUIPMENT_CATEGORY_OPTIONS
+const equipmentCategoryOpts = computed(() => {
+  void equipmentState.categories
+  return listCategorySelectOptions()
+})
 
 const props = defineProps({
   grid: { type: Array, default: () => [] },

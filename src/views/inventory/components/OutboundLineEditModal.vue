@@ -2,7 +2,7 @@
   <a-modal
     :open="open"
     :title="mode === 'copy' ? '复制出库明细' : '编辑出库明细'"
-    width="820px"
+    width="960px"
     :mask-closable="false"
     destroy-on-close
     class="inventory-line-edit-modal"
@@ -112,7 +112,7 @@
           </a-form-item>
         </a-col>
         <a-col :span="8">
-          <a-form-item required>
+          <a-form-item :required="!manualPick">
             <template #label>
               <span class="field-label">
                 <UnorderedListOutlined />
@@ -123,24 +123,12 @@
               v-model:value="draft.shipQty"
               :min="0"
               :precision="4"
-              placeholder="请填写出库数量"
+              :disabled="manualPick"
+              :placeholder="manualPick ? '由分配表合计' : '请填写出库数量'"
               style="width: 100%"
               @change="onShipQtyFieldChange"
             />
-          </a-form-item>
-        </a-col>
-        <a-col :span="8">
-          <a-form-item>
-            <template #label>
-              <span class="field-label">出库重量(kg)</span>
-            </template>
-            <a-input-number
-              v-model:value="draft.weight"
-              :min="0"
-              :precision="3"
-              placeholder="请填写出库重量"
-              style="width: 100%"
-            />
+            <div v-if="manualPick" class="vl-tip">自主拣选时在下方分配表按批填写，此处为合计</div>
           </a-form-item>
         </a-col>
         <a-col :span="8">
@@ -195,7 +183,16 @@
                   >恢复自动</a
                 >
               </div>
-              <div v-if="manualAllocPreview" class="vl-tip">{{ manualAllocPreview }}</div>
+              <OutboundBatchAllocEditor
+                v-if="manualPickIds.length"
+                hide-select
+                :allocations="lineAllocations"
+                :options="batchOpts"
+                :unit-label="stockUnitLabel"
+                :line="draft"
+                tip="请按批填写出库数量；含量不同时确定后按含量拆行"
+                @update:allocations="onAllocationsChange"
+              />
             </template>
             <template v-else>
               <a-input :value="autoAllocPreviewText" disabled />
@@ -212,7 +209,7 @@
             <div class="vl-tip">
               {{ contentBasisLabel() }}：{{ contentText }}（只读，来自拣选批次）
             </div>
-            <div v-if="batchAttrText" class="vl-tip">{{ batchAttrText }}</div>
+            <div v-if="batchAttrText" class="vl-tip">批次属性：{{ batchAttrText }}</div>
           </a-form-item>
         </a-col>
       </a-row>
@@ -270,7 +267,9 @@ import {
 } from '@/utils/inboundBatchDisplay'
 import {
   canOutboundBatchPick,
+  cloneOutboundLine,
   enrichOutboundLine,
+  formatOutboundBatchOptionLabel,
   formatOutboundLineAttrText,
   formatOutboundLineContentText,
   isOutboundDualUnitLine,
@@ -292,19 +291,23 @@ import {
   functionParamState,
 } from '@/store/functionParamStore'
 import {
-  allocateFromSelectedBatches,
   allocateOutboundBatches,
   applyBatchAllocationsToLine,
+  applyLineContentFromBatchIds,
+  applyManualPickWithContentSplit,
+  buildAllocationsFromBatchIds,
   formatBatchAllocationPreview,
   getLineBatchAllocations,
   getManualPickBatchIds,
   getOutboundAvailableBatchQty,
+  groupBatchIdsByContent,
   isLineManualBatchPick,
   isStockBatchNotExpired,
   sortBatchesSimpleFifo,
-  syncManualPickBatchesToLine,
+  sumBatchAllocations,
   validateManualBatchAllocations,
 } from '@/utils/outboundBatchAllocate'
+import OutboundBatchAllocEditor from './OutboundBatchAllocEditor.vue'
 import OutboundBatchSearchModal from './OutboundBatchSearchModal.vue'
 
 function formatQty(val) {
@@ -378,22 +381,7 @@ const availableQty = computed(() => {
 
 const manualPickIds = computed(() => getManualPickBatchIds(draft.value || {}))
 
-const manualAllocPreview = computed(() => {
-  const line = draft.value
-  if (!line) return ''
-  const ids = getManualPickBatchIds(line)
-  if (!ids.length) return ''
-  const demand = Number(line.shipQty) || 0
-  if (!(demand > 0)) return `已选 ${ids.length} 批，请填写出库数量（小批优先跨批扣减）`
-  const res = allocateFromSelectedBatches({
-    batchIds: ids,
-    demandQty: demand,
-    unit: stockUnitLabel.value,
-    line,
-  })
-  if (!res.ok) return res.message
-  return formatBatchAllocationPreview(res.allocations, stockUnitLabel.value)
-})
+const lineAllocations = computed(() => getLineBatchAllocations(draft.value || {}))
 
 const autoAllocPreviewText = computed(() => {
   void stockBatchState.batches
@@ -479,12 +467,8 @@ const batchOpts = computed(() => {
       inStockOnly: true,
     }).filter((b) => isStockBatchNotExpired(b, today)),
   ).map((b) => {
-    const exp = b.expiryDate || b.attrs?.expiryDate
-    const expHint = exp ? ` 效期${exp}` : ''
-    return {
-      label: `${b.batchNo}（当前 ${formatQty(b.currentLength)}${unit}${expHint}）`,
-      value: b.id,
-    }
+    const label = formatOutboundBatchOptionLabel(b, unit)
+    return { label, value: b.id, title: label }
   })
 })
 
@@ -537,17 +521,32 @@ function restoreAutoBatchPick() {
 
 function onManualPickIdsChange(ids) {
   if (!draft.value) return
-  syncManualPickBatchesToLine(draft.value, ids || [])
-  const demand = Number(draft.value.shipQty) || 0
-  if (demand > 0 && getManualPickBatchIds(draft.value).length) {
-    const check = allocateFromSelectedBatches({
-      batchIds: getManualPickBatchIds(draft.value),
-      demandQty: demand,
-      unit: stockUnitLabel.value,
-      line: draft.value,
-    })
-    if (!check.ok) message.warning(check.message)
+  const nextIds = ids || []
+  draft.value.manualBatchPick = true
+  draft.value.manualPickBatchIds = nextIds
+  const next = buildAllocationsFromBatchIds(
+    draft.value,
+    nextIds,
+    getLineBatchAllocations(draft.value),
+    {
+      defaultQtyMode: 'zero',
+    },
+  )
+  applyBatchAllocationsToLine(draft.value, next, { syncShipQty: true })
+  applyLineContentFromBatchIds(draft.value, nextIds)
+  if (groupBatchIdsByContent(nextIds).length > 1) {
+    message.info('含量不同：请在分配表分别填写各批数量，确定后按含量拆行')
   }
+  syncLineTotalFromUnit(draft.value)
+}
+
+function onAllocationsChange(next) {
+  if (!draft.value) return
+  const list = Array.isArray(next) ? next : []
+  draft.value.manualBatchPick = true
+  draft.value.manualPickBatchIds = list.map((a) => a.batchId).filter(Boolean)
+  applyBatchAllocationsToLine(draft.value, list, { syncShipQty: true })
+  applyLineContentFromBatchIds(draft.value, draft.value.manualPickBatchIds)
   syncLineTotalFromUnit(draft.value)
 }
 
@@ -592,30 +591,16 @@ function onWarehouseChange() {
 
 function onShipQtyFieldChange() {
   if (!draft.value) return
+  if (manualPick.value) {
+    // 自主拣选：数量由分配表驱动
+    draft.value.shipQty = sumBatchAllocations(getLineBatchAllocations(draft.value)) || null
+    syncLineTotalFromUnit(draft.value)
+    return
+  }
   let qty = Number(draft.value.shipQty)
   if (!Number.isFinite(qty) || qty < 0) {
     draft.value.shipQty = 0
     qty = 0
-  }
-  if (manualPick.value) {
-    const ids = getManualPickBatchIds(draft.value)
-    if (ids.length && qty > 0) {
-      const check = allocateFromSelectedBatches({
-        batchIds: ids,
-        demandQty: qty,
-        unit: stockUnitLabel.value,
-        line: draft.value,
-      })
-      if (!check.ok) {
-        message.warning(check.message)
-      } else {
-        syncManualPickBatchesToLine(draft.value, ids)
-      }
-    } else if (ids.length) {
-      syncManualPickBatchesToLine(draft.value, ids)
-    }
-    syncLineTotalFromUnit(draft.value)
-    return
   }
   clearAutoBatchPickFields()
   const max =
@@ -646,6 +631,41 @@ function handleOk() {
     message.warning(locationType.value === 'tank' ? '请选择储罐' : '请选择仓库')
     return
   }
+  if (canOutboundBatchPick(draft.value) && manualPick.value) {
+    const pickIds = getManualPickBatchIds(draft.value)
+    if (!pickIds.length) {
+      message.warning('请至少选择一个批次')
+      return
+    }
+    const check = validateManualBatchAllocations(draft.value)
+    if (!check.ok) {
+      message.warning(check.message)
+      return
+    }
+    draft.value.manualBatchPick = true
+    applyBatchAllocationsToLine(draft.value, check.allocations, { syncShipQty: true })
+    draft.value.weight = null
+    if (groupBatchIdsByContent(pickIds).length > 1) {
+      const result = applyManualPickWithContentSplit(draft.value, pickIds, {
+        cloneLine: (src) => cloneOutboundLine(src),
+      })
+      result.lines.forEach((row) => {
+        row.weight = null
+        syncLineTotalFromUnit(row)
+      })
+      emit(
+        'confirm',
+        result.lines.map((row) => enrichOutboundLine({ ...row })),
+      )
+      emit('update:open', false)
+      return
+    }
+    syncLineTotalFromUnit(draft.value)
+    emit('confirm', enrichOutboundLine({ ...draft.value }))
+    emit('update:open', false)
+    return
+  }
+
   const qty = Number(draft.value.shipQty)
   if (
     draft.value.shipQty == null ||
@@ -656,24 +676,14 @@ function handleOk() {
     message.warning('请输入出库数量（可为 0）')
     return
   }
-  if (canOutboundBatchPick(draft.value) && manualPick.value) {
-    if (qty > 0) {
-      const check = validateManualBatchAllocations(draft.value)
-      if (!check.ok) {
-        message.warning(check.message)
-        return
-      }
-      draft.value.manualBatchPick = true
-      applyBatchAllocationsToLine(draft.value, check.allocations, { syncShipQty: false })
-    }
-    syncLineTotalFromUnit(draft.value)
-  } else if (qty > 0) {
+  if (qty > 0) {
     const available = getOutboundAvailableBatchQty(draft.value.shipWarehouse, draft.value.itemCode)
     if ((isOutboundDualUnitLine(draft.value) || available > 0) && qty > available) {
       message.warning(`出库数量不能超过可用库存 ${available}`)
       return
     }
   }
+  draft.value.weight = null
   emit('confirm', enrichOutboundLine({ ...draft.value }))
   emit('update:open', false)
 }

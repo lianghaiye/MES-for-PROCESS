@@ -13,6 +13,7 @@ import {
   isManualOutboundIssue,
   getDualUnitIssueStrategy,
 } from '@/store/functionParamStore'
+import { normalizeContentFraction } from '@/utils/batchContent'
 import { resolveNeedsBlankingSettle } from '@/utils/blankingSettleMaterial'
 
 /** 仓库批次失效日期：顶栏字段或 attrs.expiryDate（入库写入 attrs） */
@@ -535,8 +536,174 @@ export function syncManualPickBatchesToLine(line, batchIds = []) {
   return line
 }
 
-/** 多选批次 ID → 分配行（保留已有数量，新增默认取满余量） */
-export function buildAllocationsFromBatchIds(line, batchIds = [], prevAllocations = null) {
+/** 批次含量原始值（attrs 优先） */
+export function resolveBatchContentValue(batch) {
+  if (!batch) return null
+  return batch.attrs?.content ?? batch.content ?? null
+}
+
+/** 按含量分组用的稳定 key；无含量归为一组 */
+export function batchContentGroupKey(batch) {
+  const frac = normalizeContentFraction(resolveBatchContentValue(batch))
+  if (frac == null) return '__empty__'
+  return String(Math.round(frac * 1e8) / 1e8)
+}
+
+/**
+ * 所选批次按含量分组（顺序=首次出现顺序）
+ * @returns {Array<{ key: string, content: number|null, batchIds: string[] }>}
+ */
+export function groupBatchIdsByContent(batchIds = []) {
+  const order = []
+  const map = new Map()
+  ;(Array.isArray(batchIds) ? batchIds : []).filter(Boolean).forEach((id) => {
+    const batch = getBatchById(id)
+    const key = batchContentGroupKey(batch)
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        content: normalizeContentFraction(resolveBatchContentValue(batch)),
+        batchIds: [],
+      })
+      order.push(key)
+    }
+    map.get(key).batchIds.push(id)
+  })
+  return order.map((k) => map.get(k))
+}
+
+/** 行含量快照：跟所选批次（拆行后每组含量一致） */
+export function applyLineContentFromBatchIds(line, batchIds = []) {
+  if (!line) return line
+  const groups = groupBatchIdsByContent(batchIds)
+  if (!groups.length) return line
+  line.content = groups[0].content
+  return line
+}
+
+/**
+ * 自主拣选写入批次；含量不同时按含量拆成多行。
+ * @param {object} line 当前明细（会被就地改成第一组）
+ * @param {string[]} batchIds
+ * @param {{ cloneLine?: (src: object) => object }} [options] 拆行时须提供 cloneLine
+ * @returns {{ lines: object[], split: boolean, allocateWarning?: string }}
+ */
+export function applyManualPickWithContentSplit(line, batchIds = [], { cloneLine } = {}) {
+  const ids = Array.isArray(batchIds) ? batchIds.filter(Boolean) : []
+  if (!line) return { lines: [], split: false }
+  if (!ids.length) {
+    syncManualPickBatchesToLine(line, [])
+    return { lines: [line], split: false }
+  }
+
+  const groups = groupBatchIdsByContent(ids)
+  const applyExplicitOrSync = (target, batchIds) => {
+    const explicit = getLineBatchAllocations(target).filter(
+      (a) => batchIds.includes(a.batchId) && Number(a.qty) > 0,
+    )
+    target.manualBatchPick = true
+    target.manualPickBatchIds = batchIds
+    if (explicit.length) {
+      applyBatchAllocationsToLine(target, explicit, { syncShipQty: true })
+    } else {
+      syncManualPickBatchesToLine(target, batchIds)
+    }
+    applyLineContentFromBatchIds(target, batchIds)
+  }
+
+  if (groups.length <= 1) {
+    applyExplicitOrSync(line, ids)
+    return { lines: [line], split: false }
+  }
+
+  if (typeof cloneLine !== 'function') {
+    applyExplicitOrSync(line, ids)
+    return { lines: [line], split: false }
+  }
+
+  const allocMap = new Map()
+  let allocateWarning
+  const explicit = getLineBatchAllocations(line).filter(
+    (a) => ids.includes(a.batchId) && Number(a.qty) > 0,
+  )
+  if (explicit.length) {
+    explicit.forEach((a) => {
+      if (a?.batchId) allocMap.set(a.batchId, { ...a })
+    })
+  } else {
+    const demand = Number(line.shipQty) || 0
+    if (demand > 0) {
+      const check = allocateFromSelectedBatches({
+        batchIds: ids,
+        demandQty: demand,
+        unit: line.unit || '',
+        line,
+      })
+      if (check.ok) {
+        ;(check.allocations || []).forEach((a) => {
+          if (a?.batchId) allocMap.set(a.batchId, { ...a })
+        })
+      } else {
+        allocateWarning = check.message
+      }
+    }
+  }
+
+  const lines = groups.map((group, index) => {
+    const target = index === 0 ? line : cloneLine(line)
+    if (index > 0) {
+      target.weight = null
+      target.totalPrice = null
+    }
+
+    const groupIds = group.batchIds
+    if (allocMap.size) {
+      const preview = groupIds.map((id) => {
+        const hit = allocMap.get(id)
+        if (hit) return { ...hit }
+        const batch = getBatchById(id)
+        return {
+          batchId: id,
+          batchNo: batch?.batchNo || '',
+          qty: 0,
+          unit: batch?.unit || target.unit || '',
+          available: roundQty(Number(batch?.currentLength) || 0),
+        }
+      })
+      const qtySum = roundQty(preview.reduce((s, a) => s + (Number(a.qty) || 0), 0))
+      const positive = preview.filter((a) => Number(a.qty) > 0)
+      target.manualBatchPick = true
+      target.manualPickBatchIds = groupIds
+      if (positive.length) {
+        applyBatchAllocationsToLine(target, positive, { syncShipQty: false })
+        target.shipQty = qtySum
+        target.manualPickBatchIds = groupIds
+      } else {
+        // 本组未分到数量：仍挂批次预览，数量留给用户填
+        syncManualPickBatchesToLine(target, groupIds)
+        target.shipQty = null
+      }
+    } else {
+      if (index > 0) target.shipQty = null
+      syncManualPickBatchesToLine(target, groupIds)
+    }
+    applyLineContentFromBatchIds(target, groupIds)
+    return target
+  })
+
+  return { lines, split: true, allocateWarning }
+}
+
+/**
+ * 多选批次 ID → 分配行（保留已有数量）
+ * @param {'available'|'zero'} [options.defaultQtyMode] 新增行默认：取满余量 / 0（由用户按批填写）
+ */
+export function buildAllocationsFromBatchIds(
+  line,
+  batchIds = [],
+  prevAllocations = null,
+  { defaultQtyMode = 'available' } = {},
+) {
   const prev = new Map(
     (prevAllocations || getLineBatchAllocations(line)).map((a) => [a.batchId, a]),
   )
@@ -545,14 +712,19 @@ export function buildAllocationsFromBatchIds(line, batchIds = [], prevAllocation
     const batch = getBatchById(id)
     const avail = roundQty(Number(batch?.currentLength) || 0)
     const old = prev.get(id)
-    let qty = old != null ? roundQty(old.qty) : avail
-    if (!(qty > 0)) qty = avail
+    let qty
+    if (old != null) {
+      qty = roundQty(old.qty)
+      if (!(qty >= 0)) qty = defaultQtyMode === 'zero' ? 0 : avail
+    } else {
+      qty = defaultQtyMode === 'zero' ? 0 : avail
+    }
     if (avail > 0 && qty > avail) qty = avail
     const row = {
       batchId: id,
       batchNo: batch?.batchNo || old?.batchNo || '',
       qty,
-      unit: batch?.unit || line.unit || '',
+      unit: batch?.unit || line?.unit || '',
       available: avail,
     }
     if (old?.pieceIds?.length) {
@@ -564,7 +736,7 @@ export function buildAllocationsFromBatchIds(line, batchIds = [], prevAllocation
 }
 
 /**
- * 校验自主拣选：须有出库数量 + 所选批次；按小批优先跨批扣减后校验件码
+ * 校验自主拣选：优先用分配表已填的各批数量；否则按出库数量小批优先跨批扣减。再校验件码。
  * @returns {{ ok: boolean, message?: string, allocations?: Array, total?: number }}
  */
 export function validateManualBatchAllocations(line, { requireAllocations = true } = {}) {
@@ -573,20 +745,44 @@ export function validateManualBatchAllocations(line, { requireAllocations = true
     if (!requireAllocations) return { ok: true }
     return { ok: false, message: '请至少选择一个批次' }
   }
-  const demand = Number(line.shipQty) || 0
-  if (!(demand > 0)) {
-    return { ok: false, message: '请填写出库数量' }
+
+  const explicit = getLineBatchAllocations(line).filter(
+    (a) => ids.includes(a.batchId) && Number(a.qty) > 0,
+  )
+  let allocations
+  if (explicit.length) {
+    const missingQty = ids.filter((id) => !explicit.some((a) => a.batchId === id))
+    if (missingQty.length) {
+      return { ok: false, message: '请在分配表为每个所选批次填写出库数量' }
+    }
+    for (const a of explicit) {
+      const batch = getBatchById(a.batchId)
+      const avail = roundQty(Number(batch?.currentLength) || 0)
+      if (roundQty(a.qty) > avail + 0.0001) {
+        return {
+          ok: false,
+          message: `批次 ${a.batchNo || a.batchId} 出库数量不能超过余量 ${avail}`,
+        }
+      }
+    }
+    allocations = explicit.map((a) => ({ ...a }))
+  } else {
+    const demand = Number(line.shipQty) || 0
+    if (!(demand > 0)) {
+      return { ok: false, message: '请在分配表填写各批出库数量' }
+    }
+    const allocated = allocateFromSelectedBatches({
+      batchIds: ids,
+      demandQty: demand,
+      unit: line.unit || '',
+      line,
+    })
+    if (!allocated.ok) {
+      return allocated
+    }
+    allocations = allocated.allocations.map((a) => ({ ...a }))
   }
-  const allocated = allocateFromSelectedBatches({
-    batchIds: ids,
-    demandQty: demand,
-    unit: line.unit || '',
-    line,
-  })
-  if (!allocated.ok) {
-    return allocated
-  }
-  const allocations = allocated.allocations.map((a) => ({ ...a }))
+
   for (const a of allocations) {
     const batch = getBatchById(a.batchId)
     if (!batch) {

@@ -1364,16 +1364,105 @@ const routes = [
       { path: 'wms/warehouse', ...emptyChild('wms-warehouse', '仓储管理') },
       { path: 'qms/trace', ...emptyChild('qms-trace', '质量追溯') },
       {
+        path: 'equipment/overview',
+        name: 'equipment-overview',
+        component: () => import('@/views/equipment/EquipmentOverviewView.vue'),
+        meta: { title: '设备概览' },
+      },
+      {
+        path: 'equipment/categories',
+        name: 'equipment-categories',
+        component: () => import('@/views/equipment/EquipmentCategoryView.vue'),
+        meta: { title: '设备分类' },
+      },
+      {
+        path: 'equipment/categories/:id',
+        name: 'equipment-categories-detail',
+        component: () => import('@/views/equipment/EquipmentCategoryDetailView.vue'),
+        meta: { title: '设备分类详情', listPath: '/equipment/categories' },
+      },
+      {
         path: 'equipment/devices',
         name: 'equipment-devices',
         component: () => import('@/views/equipment/EquipmentDeviceView.vue'),
         meta: { title: '设备台账' },
       },
       {
+        path: 'equipment/devices/:id',
+        name: 'equipment-devices-detail',
+        component: () => import('@/views/equipment/EquipmentDeviceDetailView.vue'),
+        meta: { title: '设备详情', listPath: '/equipment/devices' },
+      },
+      {
+        path: 'equipment/spare-parts',
+        name: 'equipment-spare-parts',
+        component: () => import('@/views/equipment/spare-parts/EquipmentSparePartView.vue'),
+        meta: { title: '备件台账' },
+      },
+      {
+        path: 'equipment/spare-categories',
+        name: 'equipment-spare-categories',
+        component: () => import('@/views/equipment/spare-parts/EquipmentSpareCategoryView.vue'),
+        meta: { title: '备件分类' },
+      },
+      {
+        path: 'equipment/spare-categories/:id',
+        name: 'equipment-spare-categories-detail',
+        component: () =>
+          import('@/views/equipment/spare-parts/EquipmentSpareCategoryDetailView.vue'),
+        meta: { title: '备件分类详情', listPath: '/equipment/spare-categories' },
+      },
+      {
+        path: 'equipment/spare-parts/:id/edit',
+        name: 'equipment-spare-parts-edit',
+        component: () => import('@/views/equipment/spare-parts/EquipmentSparePartCreateView.vue'),
+        meta: { title: '编辑备件', listPath: '/equipment/spare-parts' },
+      },
+      {
+        path: 'equipment/spare-parts/:id',
+        name: 'equipment-spare-parts-detail',
+        component: () => import('@/views/equipment/spare-parts/EquipmentSparePartDetailView.vue'),
+        meta: { title: '备件详情', listPath: '/equipment/spare-parts' },
+      },
+      {
+        path: 'equipment/metric-library',
+        name: 'equipment-metric-library',
+        component: () => import('@/views/equipment/metric-library/EquipmentMetricLibraryView.vue'),
+        meta: { title: '设备指标库' },
+      },
+      {
+        path: 'equipment/plan-templates',
+        name: 'equipment-plan-templates',
+        component: () => import('@/views/equipment/plan-template/EquipmentPlanTemplateView.vue'),
+        meta: { title: '设备维保方案' },
+      },
+      {
+        path: 'equipment/patrol-routes',
+        name: 'equipment-patrol-routes',
+        component: () => import('@/views/equipment/patrol-route/EquipmentPatrolRouteView.vue'),
+        meta: { title: '巡检路线' },
+      },
+      {
+        path: 'equipment/patrol-routes/:id',
+        name: 'equipment-patrol-route-detail',
+        component: () =>
+          import('@/views/equipment/patrol-route/EquipmentPatrolRouteDetailView.vue'),
+        meta: { title: '巡检路线详情', listPath: '/equipment/patrol-routes' },
+      },
+      {
+        path: 'equipment/plan-templates/:id',
+        name: 'equipment-plan-template-detail',
+        component: () =>
+          import('@/views/equipment/plan-template/EquipmentPlanTemplateDetailView.vue'),
+        meta: { title: '维保方案详情', listPath: '/equipment/plan-templates' },
+      },
+      {
+        path: 'equipment/inspection-items',
+        redirect: '/equipment/metric-library',
+      },
+      {
         path: 'equipment/inspection-standards',
-        name: 'equipment-inspection-standards',
-        component: () => import('@/views/equipment/EquipmentInspectionStandardView.vue'),
-        meta: { title: '点检标准' },
+        redirect: { path: '/equipment/plan-templates', query: { bizScope: '点检' } },
       },
       {
         path: 'equipment/inspection-tasks',
@@ -1382,16 +1471,130 @@ const routes = [
         meta: { title: '点检任务' },
       },
       {
+        path: 'equipment/inspection-tasks/execute/:lineId',
+        name: 'equipment-inspection-execute',
+        component: () => import('@/views/equipment/CheckTaskExecuteView.vue'),
+        meta: {
+          title: '执行点检',
+          listPath: '/equipment/inspection-tasks',
+          bizLabel: '点检',
+        },
+      },
+      {
+        path: 'equipment/inspection-tasks/:id',
+        name: 'equipment-inspection-task-detail',
+        component: () => import('@/views/equipment/CheckOrderDetailView.vue'),
+        meta: {
+          title: '点检工单详情',
+          listPath: '/equipment/inspection-tasks',
+          bizLabel: '点检',
+        },
+      },
+      {
+        path: 'equipment/patrol-tasks',
+        name: 'equipment-patrol-tasks',
+        component: () => import('@/views/equipment/EquipmentPatrolTaskView.vue'),
+        meta: { title: '巡检任务' },
+      },
+      {
+        path: 'equipment/patrol-tasks/execute/:lineId',
+        name: 'equipment-patrol-execute',
+        component: () => import('@/views/equipment/CheckTaskExecuteView.vue'),
+        meta: {
+          title: '执行巡检',
+          listPath: '/equipment/patrol-tasks',
+          bizLabel: '巡检',
+        },
+      },
+      {
+        path: 'equipment/patrol-tasks/:id',
+        name: 'equipment-patrol-task-detail',
+        component: () => import('@/views/equipment/CheckOrderDetailView.vue'),
+        meta: {
+          title: '巡检工单详情',
+          listPath: '/equipment/patrol-tasks',
+          bizLabel: '巡检',
+        },
+      },
+      {
+        path: 'equipment/maintain-items',
+        redirect: '/equipment/metric-library',
+      },
+      {
+        path: 'equipment/maintain-plans',
+        redirect: { path: '/equipment/plan-templates', query: { bizScope: '保养' } },
+      },
+      {
         path: 'equipment/maintain-orders',
         name: 'equipment-maintain-orders',
         component: () => import('@/views/equipment/EquipmentMaintainView.vue'),
         meta: { title: '保养工单' },
       },
       {
+        path: 'equipment/maintain-orders/execute/:lineId',
+        name: 'equipment-maintain-execute',
+        component: () => import('@/views/equipment/MaintainOrderExecuteView.vue'),
+        meta: {
+          title: '执行保养',
+          listPath: '/equipment/maintain-orders',
+        },
+      },
+      {
+        path: 'equipment/maintain-orders/:id',
+        name: 'equipment-maintain-order-detail',
+        component: () => import('@/views/equipment/MaintainOrderDetailView.vue'),
+        meta: {
+          title: '保养工单详情',
+          listPath: '/equipment/maintain-orders',
+        },
+      },
+      {
         path: 'equipment/repair-orders',
         name: 'equipment-repair-orders',
         component: () => import('@/views/equipment/EquipmentRepairView.vue'),
         meta: { title: '维修工单' },
+      },
+      {
+        path: 'equipment/repair-orders/:id',
+        name: 'equipment-repair-order-detail',
+        component: () => import('@/views/equipment/RepairOrderDetailView.vue'),
+        meta: {
+          title: '维修工单详情',
+          listPath: '/equipment/repair-orders',
+        },
+      },
+      {
+        path: 'equipment/spare-requisition',
+        name: 'equipment-spare-requisition',
+        component: () =>
+          import('@/views/equipment/spare-requisition/SpareRequisitionManagementView.vue'),
+        meta: { title: '备件申领' },
+      },
+      {
+        path: 'equipment/spare-requisition/create',
+        name: 'equipment-spare-requisition-create',
+        component: () =>
+          import('@/views/equipment/spare-requisition/SpareRequisitionCreateView.vue'),
+        meta: { title: '申请备件', listPath: '/equipment/spare-requisition' },
+      },
+      {
+        path: 'equipment/spare-requisition/:id',
+        name: 'equipment-spare-requisition-detail',
+        component: () =>
+          import('@/views/equipment/spare-requisition/SpareRequisitionDetailView.vue'),
+        meta: { title: '备件申领详情', listPath: '/equipment/spare-requisition' },
+      },
+      {
+        path: 'equipment/schedules',
+        name: 'equipment-schedules',
+        component: () => import('@/views/equipment/EquipmentScheduleView.vue'),
+        meta: { title: '定时任务' },
+      },
+      {
+        path: 'equipment/miniapp',
+        name: 'equipment-miniapp',
+        component: () => import('@/views/equipment/EquipmentMiniappView.vue'),
+        meta: { title: '扫码演示' },
       },
       {
         path: 'report/overview',

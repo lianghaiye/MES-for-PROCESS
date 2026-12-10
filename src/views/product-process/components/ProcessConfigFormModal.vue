@@ -361,9 +361,10 @@ import {
   equipmentState,
   formatDeviceLabel,
   getDeviceById,
+  listCategorySelectOptions,
   listDevices,
 } from '@/store/equipmentStore'
-import { EQUIPMENT_CATEGORY_OPTIONS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import { getActiveCategoryOptions } from '@/store/processCategoryStore'
 import { positionOptions } from '@/store/employeeGroupStore'
 import { MOCK_POSITIONS } from '@/mock/processConfigSeed'
@@ -600,7 +601,10 @@ function removeParam(key) {
 }
 
 const categoryOpts = computed(() => getActiveCategoryOptions())
-const equipmentCategoryOpts = EQUIPMENT_CATEGORY_OPTIONS
+const equipmentCategoryOpts = computed(() => {
+  void equipmentState.categories
+  return listCategorySelectOptions()
+})
 const equipmentColumns = [
   { title: '序号', key: 'seq', width: 56, align: 'center' },
   { title: '设备分类', key: 'category', width: 140 },

@@ -1,10 +1,11 @@
 import { reactive, watch } from 'vue'
+import { createSparePartsStockSeed } from '@/mock/spareRequisitionSeed'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_inventory_stock'
 const SEED_VERSION_KEY = 'i_doms_inventory_stock_seed_v'
-/** v2：清空螺栓/轴承等离散演示台账，改由流程批次汇总回写 */
-const CURRENT_SEED_VERSION = '2'
+/** v3：合并备件仓 BJ* 期初库存（不整表清空流程批次库存） */
+const CURRENT_SEED_VERSION = '3'
 
 function stockKey(warehouse, itemCode) {
   return `${warehouse}::${itemCode}`
@@ -32,14 +33,36 @@ function persist() {
   safeSetItem(SEED_VERSION_KEY, CURRENT_SEED_VERSION)
 }
 
+function mergeSparePartsStock(records) {
+  const map = new Map((records || []).map((r) => [r.key, { ...r }]))
+  createSparePartsStockSeed().forEach((row) => {
+    const key = stockKey(row.warehouse, row.itemCode)
+    if (map.has(key)) return
+    map.set(key, {
+      id: `stk-spare-${row.itemCode}`,
+      key,
+      warehouse: row.warehouse,
+      itemCode: row.itemCode,
+      itemName: row.itemName,
+      itemType: row.itemType || '物料',
+      unit: row.unit || '个',
+      qty: Number(row.qty) || 0,
+    })
+  })
+  return [...map.values()]
+}
+
 function initStockRecords() {
-  if (shouldReseed()) return []
-  return loadFromStorage()
+  return mergeSparePartsStock(loadFromStorage())
 }
 
 export const stockState = reactive({
   records: initStockRecords(),
 })
+
+if (shouldReseed()) {
+  persist()
+}
 
 watch(
   () => stockState.records,

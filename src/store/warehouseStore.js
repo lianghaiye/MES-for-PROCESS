@@ -55,13 +55,39 @@ function ensureSemiFinishedWarehouse(list) {
   return rows
 }
 
+/** 备件申领默认仓：缺失则补录 */
+function ensureSparePartsWarehouse(list) {
+  const rows = Array.isArray(list) ? [...list] : []
+  if (rows.some((w) => w.name === '备件仓' || w.code === 'BJ001' || w.id === 'wh-spare')) {
+    return rows
+  }
+  rows.push({
+    id: 'wh-spare',
+    code: 'BJ001',
+    name: '备件仓',
+    categoryId: 'wcat-002',
+    categoryCode: '1',
+    categoryName: '线边仓',
+    managerName: 'admin1',
+    workCenter: '默认工厂',
+    enabled: true,
+    sortOrder: 6,
+    allowNegativeInventory: false,
+    address: '',
+    remark: '设备备件申领默认仓',
+    storedItems: [],
+    createdAt: '2026-12-10 00:00:00',
+  })
+  return rows
+}
+
 function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ warehouses: warehouseState.warehouses }))
   localStorage.setItem(SEED_VERSION_KEY, CURRENT_SEED_VERSION)
 }
 
 function normalizeWarehouseList(list) {
-  return ensureSemiFinishedWarehouse(list || []).map((w) => ({
+  return ensureSparePartsWarehouse(ensureSemiFinishedWarehouse(list || [])).map((w) => ({
     ...w,
     storedItems: Array.isArray(w.storedItems) ? [...w.storedItems] : [],
   }))

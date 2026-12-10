@@ -13,4 +13,13 @@ module.exports = {
     'no-debugger': process.env.NODE_ENV === 'production' ? 'warn' : 'off',
     'vue/multi-word-component-names': 'off',
   },
+  overrides: [
+    {
+      // 备件表单体：父组件传入可写 form 对象，子组件直接改字段
+      files: ['**/equipment/spare-parts/components/SparePartFormBody.vue'],
+      rules: {
+        'vue/no-mutating-props': 'off',
+      },
+    },
+  ],
 }

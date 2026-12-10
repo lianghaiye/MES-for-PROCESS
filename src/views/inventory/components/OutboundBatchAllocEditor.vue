@@ -1,6 +1,7 @@
 <template>
   <div class="batch-alloc-editor">
     <a-select
+      v-if="!hideSelect"
       :value="selectedIds"
       mode="multiple"
       allow-clear
@@ -25,18 +26,25 @@
       :expandable="expandableConfig"
     >
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'available'">
+        <template v-if="column.key === 'content'">
+          {{ batchContentText(record) }}
+        </template>
+        <template v-else-if="column.key === 'qcAttrs'">
+          {{ batchAttrText(record) }}
+        </template>
+        <template v-else-if="column.key === 'available'">
           {{ formatQty(record.available) }}{{ unitLabel }}
           <span v-if="isPieceRow(record)" class="piece-tag">件码</span>
         </template>
         <template v-else-if="column.key === 'qty'">
           <a-input-number
             :value="record.qty"
-            :min="0.001"
+            :min="0"
             :max="qtyMaxFor(record)"
             :precision="4"
             size="small"
             style="width: 100%"
+            placeholder="填写数量"
             :disabled="isPieceQtyLocked(record)"
             @update:value="(v) => onQtyChange(record.batchId, v)"
           />
@@ -80,6 +88,8 @@
 <script setup>
 import { computed } from 'vue'
 import { formatNumber } from '@/utils/numberFormat'
+import { formatContentPctText } from '@/utils/batchContent'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { getBatchById } from '@/store/stockBatchStore'
 import { isPieceManagedBatch, listStockPieces } from '@/store/stockPieceStore'
 import { buildAllocationsFromBatchIds, sumBatchAllocations } from '@/utils/outboundBatchAllocate'
@@ -89,6 +99,8 @@ const props = defineProps({
   options: { type: Array, default: () => [] },
   unitLabel: { type: String, default: '' },
   tip: { type: String, default: '' },
+  /** 外层已有选批控件时只展示分配表 */
+  hideSelect: { type: Boolean, default: false },
   /** 出库行：兼容旧 prop；拆件一律允许（按出库数量扣） */
   line: { type: Object, default: null },
 })
@@ -101,8 +113,19 @@ function formatQty(val) {
   return formatNumber(val, 4, { empty: '0' })
 }
 
+function batchContentText(record) {
+  const batch = getBatchById(record.batchId)
+  return formatContentPctText(batch?.attrs?.content ?? batch?.content)
+}
+
+function batchAttrText(record) {
+  return formatBatchQcAttrs(getBatchById(record.batchId)) || '—'
+}
+
 const columns = [
   { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 130, ellipsis: true },
+  { title: '有效含量', key: 'content', width: 90, align: 'right' },
+  { title: '批次属性', key: 'qcAttrs', width: 160, ellipsis: true },
   { title: '余量', key: 'available', width: 120 },
   { title: '出库数量', key: 'qty', width: 120 },
   { title: '', key: 'actions', width: 56, align: 'center' },
@@ -160,7 +183,9 @@ function piecesOf(batchId) {
 }
 
 function onSelectChange(ids) {
-  const next = buildAllocationsFromBatchIds({}, ids || [], props.allocations)
+  const next = buildAllocationsFromBatchIds({}, ids || [], props.allocations, {
+    defaultQtyMode: 'zero',
+  })
   emit('update:allocations', next)
 }
 
@@ -168,13 +193,13 @@ function onQtyChange(batchId, value) {
   const next = rows.value.map((a) => {
     if (a.batchId !== batchId) return { ...a }
     let qty = Number(value)
-    if (!Number.isFinite(qty) || qty <= 0) qty = null
+    if (!Number.isFinite(qty) || qty < 0) qty = 0
     const max = qtyMaxFor(a)
-    if (max != null && qty != null && qty > max) qty = max
+    if (max != null && qty > max) qty = max
     const keepPieces = allowPieceSplit.value && Array.isArray(a.pieceIds) && a.pieceIds.length === 1
     return {
       ...a,
-      qty: qty == null ? a.qty : qty,
+      qty,
       pieceIds: keepPieces ? a.pieceIds : undefined,
       pieceSerialNos: keepPieces ? a.pieceSerialNos : undefined,
       pieceSplit: keepPieces || undefined,

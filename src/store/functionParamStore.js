@@ -383,6 +383,7 @@ export const AUTO_APPROVE_TYPES = {
   MATERIAL_REQUISITION: 'materialRequisition',
   INVENTORY_DEDUCT: 'inventoryDeduct',
   SCRAP_ORDER: 'scrapOrder',
+  SPARE_REQUISITION: 'spareRequisition',
 }
 
 export const AUTO_APPROVE_OPTIONS = [
@@ -398,6 +399,7 @@ export const AUTO_APPROVE_OPTIONS = [
   { value: AUTO_APPROVE_TYPES.MATERIAL_REQUISITION, label: '领料申请' },
   { value: AUTO_APPROVE_TYPES.INVENTORY_DEDUCT, label: '库存扣减' },
   { value: AUTO_APPROVE_TYPES.SCRAP_ORDER, label: '报废单审批' },
+  { value: AUTO_APPROVE_TYPES.SPARE_REQUISITION, label: '备件申领' },
 ]
 
 export const AUTO_APPROVE_DESCRIPTION =
@@ -444,6 +446,7 @@ function createDefaultAutoApproveDocs() {
     [AUTO_APPROVE_TYPES.MATERIAL_REQUISITION]: false,
     [AUTO_APPROVE_TYPES.INVENTORY_DEDUCT]: false,
     [AUTO_APPROVE_TYPES.SCRAP_ORDER]: false,
+    [AUTO_APPROVE_TYPES.SPARE_REQUISITION]: false,
   }
 }
 
