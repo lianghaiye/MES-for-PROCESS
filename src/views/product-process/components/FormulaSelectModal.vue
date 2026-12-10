@@ -94,11 +94,7 @@
               {{ formatQty(record.baseBatchQty) }}
             </template>
             <template v-else-if="column.key === 'yield'">
-              {{
-                record.theoreticalYield != null && record.theoreticalYield !== ''
-                  ? record.theoreticalYield
-                  : '—'
-              }}
+              {{ formatYieldPercent(record.theoreticalYield) }}
             </template>
             <template v-else-if="column.key === 'version'">
               {{ record.version || '—' }}
@@ -180,6 +176,7 @@ import {
 } from '@/store/processFormulaStore'
 import { getProcessRouteById } from '@/store/processRouteStore'
 import { formatNumber } from '@/utils/numberFormat'
+import { formatYieldPercent } from '@/utils/processBatchMath'
 
 const props = defineProps({
   open: { type: Boolean, default: false },

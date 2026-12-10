@@ -63,13 +63,15 @@
           <a-col :span="6">
             <a-form-item label="理论得率" required>
               <a-input-number
-                v-model:value="form.theoreticalYield"
+                :value="percentValue(form.theoreticalYield)"
                 size="small"
                 :min="0"
-                :max="1"
-                :step="0.01"
+                :max="100"
+                :step="0.1"
+                :precision="2"
                 style="width: 100%"
-                @change="syncMainExpected"
+                addon-after="%"
+                @change="onYieldPercent"
               />
             </a-form-item>
           </a-col>
@@ -1211,6 +1213,11 @@ function percentValue(fraction) {
 function fractionFromPercent(percent) {
   if (percent === '' || percent == null) return null
   return Number((Number(percent) / 100).toFixed(4))
+}
+
+function onYieldPercent(percent) {
+  form.theoreticalYield = fractionFromPercent(percent)
+  syncMainExpected()
 }
 
 function onRatioPercent(record, percent) {

@@ -177,6 +177,7 @@ import {
   isRatioOnlyFormula,
   ratiosClosed,
   sumFeedRatios,
+  formatYieldPercent,
   theoreticalOutput,
 } from '@/utils/processBatchMath'
 import {
@@ -286,7 +287,7 @@ const basicFields = computed(() => {
     { key: 'materialType', label: '产品类型', value: text(card.materialType) },
     { key: 'spec', label: '规格', value: text(card.specModel) },
     { key: 'baseBatchQty', label: '基准批量', value: `${row.baseBatchQty} kg` },
-    { key: 'theoreticalYield', label: '理论得率', value: text(row.theoreticalYield) },
+    { key: 'theoreticalYield', label: '理论得率', value: formatYieldPercent(row.theoreticalYield) },
     {
       key: 'theoreticalOutput',
       label: '理论产出',

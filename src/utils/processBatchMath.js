@@ -131,6 +131,15 @@ export function theoreticalOutput(baseBatchQty, yieldRate) {
   return round3(base * y)
 }
 
+/** 理论得率存 0～1，界面按百分比展示。空值或无效返回 —。 */
+export function formatYieldPercent(value) {
+  if (value == null || value === '') return '—'
+  const rate = Number(value)
+  if (!Number.isFinite(rate)) return '—'
+  const percent = Math.round(rate * 10000) / 100
+  return `${percent}%`
+}
+
 /**
  * 按目标主产品产出反算目标投料量（投料 = 产出 ÷ 理论得率）。
  * 得率须 > 0；与 theoreticalOutput 互为近似逆运算（受 round3 影响）。

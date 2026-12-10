@@ -112,7 +112,9 @@
           <template v-else-if="column.key === 'itemCode'">{{ itemCode(record.itemId) }}</template>
           <template v-else-if="column.key === 'route'">{{ routeLabel(record.routeId) }}</template>
           <template v-else-if="column.key === 'base'">{{ record.baseBatchQty }} kg</template>
-          <template v-else-if="column.key === 'yield'">{{ record.theoreticalYield }}</template>
+          <template v-else-if="column.key === 'yield'">{{
+            formatYieldPercent(record.theoreticalYield)
+          }}</template>
           <template v-else-if="column.key === 'status'">
             <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
           </template>
@@ -235,6 +237,7 @@ import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { useTabs } from '@/composables/useTabs'
 import { buildExportFileName, exportRowsToExcel } from '@/utils/excelExport'
+import { formatYieldPercent } from '@/utils/processBatchMath'
 import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
 import {
   FORMULA_STATUS_LABEL,
@@ -512,7 +515,7 @@ const exportFields = [
   { title: '产品编码', getValue: (row) => itemCode(row.itemId) },
   { title: '工艺路线', getValue: (row) => routeLabel(row.routeId) },
   { title: '基准批量', getValue: (row) => row.baseBatchQty },
-  { title: '理论得率', getValue: (row) => row.theoreticalYield },
+  { title: '理论得率', getValue: (row) => formatYieldPercent(row.theoreticalYield) },
   { title: '版本', getValue: (row) => row.version },
   { title: '状态', getValue: (row) => statusLabel(row.status) },
   {
