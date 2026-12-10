@@ -716,6 +716,7 @@
     v-if="isActive"
     v-model:open="productPickerOpen"
     title="添加产品"
+    :multiple="true"
     picker-default-item-type="产品"
     @selected="onProductsSelected"
   />
@@ -724,6 +725,7 @@
     v-if="isActive"
     v-model:open="priceProductPickerOpen"
     title="添加协议价目产品"
+    :multiple="true"
     picker-default-item-type="产品"
     @selected="onPriceProductsSelected"
   />

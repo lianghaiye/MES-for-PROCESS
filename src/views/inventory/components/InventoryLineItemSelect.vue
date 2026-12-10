@@ -25,7 +25,7 @@
   <SelectBomMaterialModal
     v-model:open="pickerOpen"
     title="选择产品"
-    :multiple="false"
+    :multiple="true"
     hide-add-material
     :include-spu-templates="true"
     :spu-can-sell-only="false"
@@ -96,25 +96,30 @@ function onSelectChange(code) {
     return
   }
   const hit = allRows.value.find((r) => r.code === code)
-  if (hit) emit('select', hit)
+  if (hit) emit('select', [hit])
 }
 
 function openPicker() {
   pickerOpen.value = true
 }
 
-function onPicked(items) {
-  const payload = Array.isArray(items) ? items[0] : items
-  if (!payload) return
-  if (payload.pickType === 'spu' || payload.isSpuTemplate) {
-    emit('select', payload)
-    return
-  }
-  const hit =
+function resolvePickerItem(payload) {
+  if (!payload) return null
+  if (payload.pickType === 'spu' || payload.isSpuTemplate) return payload
+  return (
     allRows.value.find(
       (r) => r.itemType === payload.itemType && String(r.itemId) === String(payload.id),
-    ) || allRows.value.find((r) => r.code === payload.code)
-  emit('select', hit || payload)
+    ) ||
+    allRows.value.find((r) => r.code === payload.code) ||
+    payload
+  )
+}
+
+/** 弹窗多选：始终以数组回传，父级拆成多行明细 */
+function onPicked(items) {
+  const list = (Array.isArray(items) ? items : [items]).map(resolvePickerItem).filter(Boolean)
+  if (!list.length) return
+  emit('select', list)
 }
 </script>
 
@@ -122,16 +127,15 @@ function onPicked(items) {
 export default { name: 'InventoryLineItemSelect' }
 </script>
 
-<style lang="less" scoped>
+<style scoped>
 .search-more-row {
-  padding: 8px 12px;
-  text-align: center;
-  color: #307068;
+  padding: 6px 12px;
   cursor: pointer;
+  color: #307068;
   font-size: 13px;
+}
 
-  &:hover {
-    background: #f5f5f5;
-  }
+.search-more-row:hover {
+  background: #f5f5f5;
 }
 </style>

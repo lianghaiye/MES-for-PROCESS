@@ -292,6 +292,7 @@
     v-if="isActive"
     v-model:open="productPickerOpen"
     title="添加产品/物料"
+    :multiple="true"
     :include-spu-templates="true"
     @selected="onSalesProductsSelected"
   />

@@ -197,6 +197,7 @@
     <SelectBomMaterialModal
       v-model:open="pickerOpen"
       title="添加物料"
+      :multiple="true"
       hide-add-material
       hide-material-drawing
       picker-default-item-type="物料"

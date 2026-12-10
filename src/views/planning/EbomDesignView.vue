@@ -156,6 +156,7 @@
     />
     <SelectBomMaterialModal
       v-model:open="materialModalOpen"
+      :multiple="true"
       :include-spu-templates="true"
       :spu-can-sell-only="false"
       @selected="onMaterialSelected"
@@ -669,7 +670,7 @@ function onReorderLines({ fromIndex, toIndex, fromLineId, toLineId, parentTreeId
   flatNodes.value = result.flatNodes
 }
 
-function onMaterialChange({ lineId, material }) {
+function applyOneMaterialToLine(lineId, material) {
   const line = lineItems.value.find((l) => l.id === lineId)
   const parentId =
     line?.parentTreeId || selectedNodeId.value || getRootTreeId(flatNodes.value) || ROOT_ID
@@ -682,7 +683,7 @@ function onMaterialChange({ lineId, material }) {
   )
   if (!check.ok) {
     message.warning(check.message)
-    return
+    return null
   }
   const wasEmpty = !String(line?.materialCode || '').trim()
   if (!wasEmpty) {
@@ -701,7 +702,48 @@ function onMaterialChange({ lineId, material }) {
   }
   flatNodes.value = result.flatNodes
   lineItems.value = result.lineItems
-  if (isSpuPick) {
+  return { wasEmpty, isSpuPick, result }
+}
+
+function onMaterialChange(payload) {
+  const lineId = payload?.lineId
+  if (!lineId) return
+  const list = Array.isArray(payload?.materials)
+    ? payload.materials
+    : payload?.material
+      ? [payload.material]
+      : []
+  if (!list.length) return
+  const [first, ...rest] = list
+  const firstResult = applyOneMaterialToLine(lineId, first)
+  if (!firstResult) return
+  const parentId =
+    lineItems.value.find((l) => l.id === lineId)?.parentTreeId ||
+    selectedNodeId.value ||
+    getRootTreeId(flatNodes.value) ||
+    ROOT_ID
+  let extra = 0
+  rest.forEach((material) => {
+    const check = validateParentChildNotSame(
+      parentId,
+      material.code,
+      flatNodes.value,
+      lineItems.value,
+      parentForm,
+    )
+    if (!check.ok) {
+      message.warning(check.message)
+      return
+    }
+    const add = addChildMaterial(flatNodes.value, lineItems.value, parentId, material)
+    flatNodes.value = add.flatNodes
+    lineItems.value = add.lineItems
+    extra += 1
+  })
+  const { wasEmpty, isSpuPick, result } = firstResult
+  if (extra > 0) {
+    message.success(`已填入当前行，并新增 ${extra} 个子项`)
+  } else if (isSpuPick) {
     message.success('已添加产品族，请点击规格型号 / 材质 / 变体属性完成配置')
   } else if (wasEmpty && result.expanded && result.hasChildren) {
     message.success('已自动带入子件 BOM 下级')

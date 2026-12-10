@@ -26,7 +26,7 @@
   <SelectBomMaterialModal
     v-model:open="pickerOpen"
     :include-spu-templates="true"
-    :multiple="false"
+    :multiple="multiple"
     :spu-can-sell-only="false"
     @selected="onPicked"
   />
@@ -42,6 +42,8 @@ const props = defineProps({
   value: { type: String, default: '' },
   fallbackName: { type: String, default: '' },
   placeholder: { type: String, default: '搜索编码/名称' },
+  /** 行内「选择更多」是否允许多选；替代件等场景传 false */
+  multiple: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['select', 'clear', 'rename'])
@@ -70,7 +72,6 @@ const displayOptions = computed(() => {
     label: `[${m.code}] ${m.name}`,
     material: m,
   }))
-  // 当前已选物料若不在列表中，置顶保留，便于对照
   if (
     props.value &&
     !options.some((o) => o.value === props.value) &&
@@ -96,7 +97,6 @@ function onSearch(keyword) {
 
 function onDropdownVisibleChange(open) {
   if (open) {
-    // 展开时先展示默认列表（与原先 Select 一致）；输入框仍保留当前名称可编辑
     nextTick(() => {
       searchKeyword.value = ''
     })
@@ -109,7 +109,7 @@ function onSelectOption(code, option) {
   selecting.value = true
   const hit = option?.material || getBomPickableMaterials().find((m) => m.code === code) || null
   if (hit) {
-    emit('select', hit)
+    emit('select', [hit])
     nextTick(() => {
       nameDraft.value = hit.name || ''
       selecting.value = false
@@ -131,13 +131,24 @@ function openPicker() {
   pickerOpen.value = true
 }
 
+function resolvePicked(payload) {
+  if (!payload) return null
+  if (payload.pickType === 'spu' || payload.isSpuTemplate) return payload
+  return (
+    getBomPickableMaterials().find((m) => m.code === payload.code) ||
+    getBomPickableMaterials().find((m) => String(m.id) === String(payload.id || payload.itemId)) ||
+    payload
+  )
+}
+
+/** 弹窗确认：始终数组回传，父级首条填当前行、其余拆新行 */
 function onPicked(items) {
-  const item = Array.isArray(items) ? items[0] : items
-  if (!item) return
+  const list = (Array.isArray(items) ? items : [items]).map(resolvePicked).filter(Boolean)
+  if (!list.length) return
   selecting.value = true
-  emit('select', item)
+  emit('select', list)
   nextTick(() => {
-    nameDraft.value = item.name || ''
+    nameDraft.value = list[0].name || ''
     selecting.value = false
   })
 }

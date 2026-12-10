@@ -693,6 +693,7 @@
     v-if="isActive"
     v-model:open="pickerOpen"
     title="选择产品"
+    :multiple="true"
     hide-add-material
     :include-spu-templates="true"
     :spu-can-sell-only="false"
@@ -1410,10 +1411,10 @@ function addBlankLine() {
   form.lineItems.push(createBlankInboundLine(form.warehouse || ''))
 }
 
-function onLineItemSelect(record, item) {
+function applyOneInboundItemToLine(record, item) {
   if (item?.pickType === 'spu') {
     const spuId = item.spuId || item.id
-    if (!spuId) return
+    if (!spuId) return false
     const dup = form.lineItems.some(
       (line) =>
         line.id !== record.id &&
@@ -1424,7 +1425,7 @@ function onLineItemSelect(record, item) {
     )
     if (dup) {
       message.warning('该产品族已在明细中（待配置变体）')
-      return
+      return false
     }
     const draft = createInventorySpuLineDraft(item)
     Object.assign(
@@ -1438,15 +1439,25 @@ function onLineItemSelect(record, item) {
         }),
       ),
     )
-    return
+    return true
   }
-  if (!item?.code) return
+  if (!item?.code) return false
   const duplicate = form.lineItems.find((l) => l.id !== record.id && l.itemCode === item.code)
   if (duplicate) {
-    message.warning('该物品已在明细中')
-    return
+    message.warning(`物品「${item.code}」已在明细中`)
+    return false
   }
   Object.assign(record, applyPickerItemToInboundLine(record, item, form.warehouse || ''))
+  return true
+}
+
+/** 行内选品：支持多选，首条填当前行，其余拆成新明细 */
+function onLineItemSelect(record, itemOrItems) {
+  const list = (Array.isArray(itemOrItems) ? itemOrItems : [itemOrItems]).filter(Boolean)
+  if (!list.length) return
+  const [first, ...rest] = list
+  applyOneInboundItemToLine(record, first)
+  if (rest.length) onSalesProductsSelected(rest)
 }
 
 function onLineItemClear(record) {

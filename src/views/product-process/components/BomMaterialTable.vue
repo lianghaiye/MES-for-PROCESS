@@ -204,7 +204,8 @@
                 :value="record.materialCode"
                 :fallback-name="record.itemName"
                 placeholder="子项名称"
-                @select="(material) => emit('material-change', { lineId: record.id, material })"
+                :multiple="true"
+                @select="(materials) => emit('material-change', { lineId: record.id, materials })"
                 @rename="(name) => onItemNameRename(record, name)"
               />
             </template>
@@ -352,7 +353,8 @@
                 :value="record.substituteCode"
                 :fallback-name="record.substituteName"
                 placeholder="替代件名称（选填）"
-                @select="(material) => onSubstituteSelect(record, material)"
+                :multiple="false"
+                @select="(materials) => onSubstituteSelect(record, materials)"
                 @rename="(name) => onSubstituteRename(record, name)"
                 @clear="onSubstituteClear(record)"
               />
@@ -570,7 +572,8 @@ function formatSubstitute(record) {
   return text || '—'
 }
 
-function onSubstituteSelect(record, material) {
+function onSubstituteSelect(record, materialOrList) {
+  const material = Array.isArray(materialOrList) ? materialOrList[0] : materialOrList
   if (!material) return
   record.substituteCode = material.code || ''
   record.substituteName = material.name || ''

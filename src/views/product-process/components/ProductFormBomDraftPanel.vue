@@ -28,6 +28,7 @@
 
     <SelectBomMaterialModal
       v-model:open="materialModalOpen"
+      :multiple="true"
       :include-spu-templates="true"
       :spu-can-sell-only="false"
       @selected="onMaterialSelected"
@@ -132,16 +133,37 @@ function onAddSubItem(parentTreeId) {
   materialModalOpen.value = true
 }
 
-/** 行内选料：直接套用；无 material 时打开弹窗 */
+/** 行内选料：首条填当前行，其余拆成新子项；无 materials 时打开弹窗 */
 function onMaterialChange(payload) {
   if (props.readonly) return
   const lineId = payload?.lineId
-  const material = payload?.material
   if (!lineId) return
-  if (material) {
-    const result = applyMaterialToLine(flatNodes.value, lineItems.value, lineId, material)
-    flatNodes.value = result.flatNodes
-    lineItems.value = result.lineItems
+  const list = Array.isArray(payload?.materials)
+    ? payload.materials
+    : payload?.material
+      ? [payload.material]
+      : []
+  if (list.length) {
+    const [first, ...rest] = list
+    let nodes = flatNodes.value
+    let lines = lineItems.value
+    const applied = applyMaterialToLine(nodes, lines, lineId, first)
+    nodes = applied.flatNodes
+    lines = applied.lineItems
+    const parentId =
+      lines.find((l) => l.id === lineId)?.parentTreeId ||
+      selectedNodeId.value ||
+      getRootTreeId(nodes) ||
+      ROOT_ID
+    rest.forEach((material) => {
+      const empty = createEmptySubLine(parentId)
+      lines = [...lines, empty]
+      const result = applyMaterialToLine(nodes, lines, empty.id, material)
+      nodes = result.flatNodes
+      lines = result.lineItems
+    })
+    flatNodes.value = nodes
+    lineItems.value = lines
     return
   }
   const line = lineItems.value.find((l) => l.id === lineId)

@@ -723,6 +723,7 @@
     <SelectBomMaterialModal
       v-model:open="productPickerOpen"
       title="添加产品/物料"
+      :multiple="true"
       picker-default-item-type="产品"
       :include-spu-templates="true"
       @selected="onSalesProductsSelected"

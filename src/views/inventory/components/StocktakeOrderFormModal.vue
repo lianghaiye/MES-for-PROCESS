@@ -156,6 +156,7 @@
   <SelectBomMaterialModal
     v-model:open="masterPickerOpen"
     title="从主数据添加"
+    :multiple="true"
     hide-add-material
     :include-spu-templates="false"
     @selected="onMasterConfirm"
