@@ -145,7 +145,7 @@
           </a-form-item>
         </a-col>
         <a-col v-if="showFlatPriceTierSelect" :span="8">
-          <a-form-item label="价档" required>
+          <a-form-item label="价档/含量" required>
             <a-select
               v-model:value="draft.priceTierId"
               size="small"
@@ -153,6 +153,19 @@
               placeholder="请选择价档"
               :disabled="contractPriceLocked"
               @change="onPriceTierChange"
+            />
+          </a-form-item>
+        </a-col>
+        <a-col v-if="manualPricing" :span="8">
+          <a-form-item label="价档/含量">
+            <a-input-number
+              v-model:value="draft.declaredContent"
+              size="small"
+              :min="0"
+              :max="100"
+              :precision="4"
+              placeholder="可选含量%，不参与计价"
+              style="width: 100%"
             />
           </a-form-item>
         </a-col>
@@ -207,9 +220,9 @@
         </a-col>
         <a-col v-if="contentPricing" :span="24">
           <div class="field-hint">
-            订单金额按基准{{ contentBasisLabel('含量') }}估算。发货时用批次实测{{
+            订单金额按基准{{ contentBasisLabel('含量') }}估算。选批、实测{{
               contentBasisLabel('含量')
-            }}计算结算单价，一车多批按过磅净重分别计价。加减价按不含税。
+            }}与过磅在出库单填写，确认后返写发货单并给出建议结算价；发货单价可事后手改，已手改的不被出库覆盖。加减价按不含税。
           </div>
         </a-col>
         <a-col :span="8">
@@ -392,6 +405,7 @@ import {
   hasMultiFlatPriceTiers,
   isContentPricing,
   isFlatPricing,
+  isManualPricing,
   normalizeSalesPricingMode,
   toContentPercent,
 } from '@/utils/salesContentPricing'
@@ -510,6 +524,7 @@ const lineDiscountReadOnly = computed(
 
 const pricingModeOptions = SALES_PRICING_MODE_OPTIONS
 const contentPricing = computed(() => isContentPricing(draft))
+const manualPricing = computed(() => isManualPricing(draft))
 const showFlatPriceTierSelect = computed(
   () =>
     isFlatPricing(draft) &&
@@ -679,6 +694,7 @@ function createDraft(line = {}) {
     contentStep: line.contentStep ?? null,
     priceStepUp: line.priceStepUp ?? null,
     priceStepDown: line.priceStepDown ?? null,
+    declaredContent: line.declaredContent ?? null,
     taxRate: line.taxRate ?? 13,
     drawingNo: line.drawingNo || '',
     techParams: line.techParams || '',
@@ -822,6 +838,7 @@ function onPricingModeChange(mode) {
     draft.priceTierId = ''
     draft.priceTierName = ''
     draft.salesFlatPriceTiers = []
+    draft.declaredContent = null
     return
   }
   draft.baseContent = null
@@ -834,6 +851,7 @@ function onPricingModeChange(mode) {
     draft.salesFlatPriceTiers = []
     return
   }
+  draft.declaredContent = null
   if (!contractPriceLocked.value) {
     applyFlatPriceTierToLine(draft, lineMaster.value, { force: true })
     if (Number(draft.listUnitPriceExTax) > 0) {
@@ -988,6 +1006,7 @@ function handleSave() {
     contentStep: contentPricing.value ? Number(draft.contentStep) || null : null,
     priceStepUp: contentPricing.value ? Number(draft.priceStepUp) || 0 : null,
     priceStepDown: contentPricing.value ? Number(draft.priceStepDown) || 0 : null,
+    declaredContent: manualPricing.value ? toContentPercent(draft.declaredContent) : null,
     taxRate: Number(draft.taxRate) || 0,
     drawingNo: draft.drawingNo || '',
     techParams: draft.techParams || '',

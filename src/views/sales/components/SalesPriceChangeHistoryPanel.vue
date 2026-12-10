@@ -65,9 +65,25 @@
               <span>{{ line.productName || '—' }}</span>
               <a-tag v-if="line.cancelled" color="default" class="cancelled-tag">已取消</a-tag>
             </template>
+            <template v-else-if="column.key === 'variantAttr'">
+              {{ line.variantSummary || '—' }}
+            </template>
+            <template v-else-if="column.key === 'packSpec'">
+              <span
+                :class="{
+                  'cell-changed':
+                    String(line.newPackSpecId || '') !== String(line.oldPackSpecId || ''),
+                }"
+              >
+                {{ line.newPackSpecText || line.newPackSpecName || line.packSpecText || '散装' }}
+              </span>
+            </template>
+            <template v-else-if="column.key === 'oldQty'">
+              {{ formatQtyWithUnit(line.oldQty, line.oldUnit || line.unit) }}
+            </template>
             <template v-else-if="column.key === 'newQty'">
               <span :class="{ 'cell-changed': numChanged(line.newQty, line.oldQty) }">{{
-                line.newQty ?? '—'
+                formatQtyWithUnit(line.newQty, line.unit)
               }}</span>
             </template>
             <template v-else-if="column.key === 'newTaxRate'">
@@ -129,6 +145,7 @@ export default { name: 'SalesPriceChangeHistoryPanel' }
 <script setup>
 import { computed } from 'vue'
 import { listPriceChangesByOrderId, salesPriceChangeState } from '@/store/salesPriceChangeStore'
+import { formatNumber } from '@/utils/numberFormat'
 import {
   formatCustomerChangeHint,
   formatPriceChangeAbsMoney,
@@ -183,9 +200,22 @@ const lineColumns = [
   { title: '产品名称', key: 'productName', dataIndex: 'productName', width: 160, ellipsis: true },
   { title: '产品编号', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 88, ellipsis: true },
-  { title: '原数量', dataIndex: 'oldQty', width: 72, align: 'right' },
-  { title: '新数量', key: 'newQty', dataIndex: 'newQty', width: 72, align: 'right' },
+  {
+    title: '变体属性',
+    key: 'variantAttr',
+    dataIndex: 'variantSummary',
+    width: 140,
+    ellipsis: true,
+  },
+  {
+    title: '包装规格',
+    key: 'packSpec',
+    dataIndex: 'newPackSpecText',
+    width: 160,
+    ellipsis: true,
+  },
+  { title: '原数量', key: 'oldQty', dataIndex: 'oldQty', width: 110, align: 'right' },
+  { title: '新数量', key: 'newQty', dataIndex: 'newQty', width: 110, align: 'right' },
   { title: '原交货日期', dataIndex: 'oldDeliveryDate', width: 110 },
   { title: '新交货日期', dataIndex: 'newDeliveryDate', width: 110 },
   { title: '原税率(%)', dataIndex: 'oldTaxRate', width: 88, align: 'right' },
@@ -208,6 +238,15 @@ function headerDiffs(record) {
 
 function numChanged(a, b) {
   return Math.abs((Number(a) || 0) - (Number(b) || 0)) > 1e-9
+}
+
+function formatQtyWithUnit(qty, unit) {
+  if (qty == null || qty === '') return '—'
+  const n = Number(qty)
+  const qtyText = Number.isFinite(n) ? formatNumber(n, 4, { empty: '—' }) : String(qty)
+  if (qtyText === '—') return '—'
+  const u = String(unit || '').trim()
+  return u ? `${qtyText} ${u}` : qtyText
 }
 
 function customerDisplay(record) {

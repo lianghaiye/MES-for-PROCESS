@@ -76,6 +76,8 @@ function createLineItem(partial = {}) {
     contentStep: null,
     priceStepUp: null,
     priceStepDown: null,
+    /** 手工定价可选含量（%），不参与计价 */
+    declaredContent: null,
     /** 一口价手选档（产品多档时） */
     priceTierId: '',
     priceTierName: '',

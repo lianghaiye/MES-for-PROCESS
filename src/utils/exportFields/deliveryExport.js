@@ -1,10 +1,18 @@
 import { formatOutboundQtyInt, formatShipWeight, formatAmountExTax } from '@/utils/deliveryOrder'
+import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
 import { cell } from './exportFieldHelpers'
+
+function outboundOrderNoOf(row) {
+  if (row?.outboundOrderNo) return cell(row, 'outboundOrderNo')
+  const ob = findLinkedSalesOutbound(row)
+  return ob?.docNo || ob?.outboundNo || ''
+}
 
 export const deliveryExportFields = [
   { key: 'deliveryStatus', title: '发货状态', getValue: (row) => cell(row, 'deliveryStatus') },
   { key: 'deliveryCode', title: '发货单号', getValue: (row) => cell(row, 'deliveryCode') },
   { key: 'sourceOrderNo', title: '源单号', getValue: (row) => cell(row, 'sourceOrderNo') },
+  { key: 'outboundOrderNo', title: '出库单号', getValue: (row) => outboundOrderNoOf(row) },
   { key: 'customerName', title: '客户', getValue: (row) => cell(row, 'customerName') },
   {
     key: 'applyShipQty',

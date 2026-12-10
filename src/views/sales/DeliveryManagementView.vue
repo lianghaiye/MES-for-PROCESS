@@ -187,8 +187,8 @@
           共计 {{ filteredList.length }} 条发货单。
         </span>
         <span v-else>
-          当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项（对应
-          {{ selectedDeliveryIds.length }} 张发货单）
+          当前表格已选择 <strong>{{ selectedDeliveryIds.length }}</strong> 张发货单（含
+          {{ selectedRowKeys.length }} 条明细）
           <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
           共计 {{ filteredLineRows.length }} 条明细，发货数量合计：{{
             formatOutboundQtyInt(lineSummary.shipQty)
@@ -218,6 +218,16 @@
           </template>
           <template v-else-if="column.key === 'deliveryCode'">
             <a class="link-code" @click="openDetail(record)">{{ record.deliveryCode }}</a>
+          </template>
+          <template v-else-if="column.key === 'outboundOrderNo'">
+            <a
+              v-if="resolveOutboundOrderId(record)"
+              class="link-code"
+              @click="openOutboundDetail(record)"
+            >
+              {{ resolveOutboundOrderNo(record) }}
+            </a>
+            <span v-else>{{ resolveOutboundOrderNo(record) || '—' }}</span>
           </template>
           <template v-else-if="column.key === 'applyShipQty'">
             {{ formatOutboundQtyInt(record.applyShipQty) }}
@@ -324,12 +334,27 @@
             </a-tag>
           </template>
           <template v-else-if="column.key === 'lineShipStatus'">
-            <a-tag :color="deliveryStatusColor(record.lineShipStatus)">
-              {{ record.lineShipStatus || '—' }}
-            </a-tag>
+            <a-space :size="4" wrap>
+              <a-tag :color="deliveryStatusColor(record.lineShipStatus)">
+                {{ record.lineShipStatus || '未发货' }}
+              </a-tag>
+              <a-tag :color="salesOutboundStatusColor(record.lineOutboundStatus)">
+                {{ record.lineOutboundStatus || '未出库' }}
+              </a-tag>
+            </a-space>
           </template>
           <template v-else-if="column.key === 'deliveryCode'">
             <a class="link-code" @click="openDetailFromLine(record)">{{ record.deliveryCode }}</a>
+          </template>
+          <template v-else-if="column.key === 'outboundOrderNo'">
+            <a
+              v-if="resolveOutboundOrderId(record)"
+              class="link-code"
+              @click="openOutboundDetail(record)"
+            >
+              {{ resolveOutboundOrderNo(record) }}
+            </a>
+            <span v-else>{{ resolveOutboundOrderNo(record) || '—' }}</span>
           </template>
           <template v-else-if="column.key === 'pricingMode'">
             <a-tag
@@ -343,6 +368,12 @@
             >
               {{ pricingModeLabel(record) }}
             </a-tag>
+          </template>
+          <template v-else-if="column.key === 'priceTier'">
+            {{ record.priceTierName || '—' }}
+          </template>
+          <template v-else-if="column.key === 'packSpec'">
+            {{ record.packSpecText || record.packSpecName || '散装' }}
           </template>
           <template v-else-if="column.key === 'orderQty'">
             {{ formatDeliveryShipQtyWithUnit(record.orderQty, record.unit) }}
@@ -465,11 +496,11 @@
 
     <ExportExcelModal
       v-model:open="exportModalOpen"
-      v-model:settings="exportFieldSettings"
-      :default-settings="defaultExportFieldSettings"
-      :filtered-count="filteredList.length"
-      :selected-count="selectedDeliveryIds.length"
-      @export="doExport"
+      v-model:settings="activeExportFieldSettings"
+      :default-settings="activeDefaultExportFieldSettings"
+      :filtered-count="activeExportFilteredCount"
+      :selected-count="activeExportSelectedCount"
+      @export="doActiveExport"
     />
 
     <DeliveryOrderPrintModal v-model:open="printModalOpen" :delivery-orders="printOrders" />
@@ -504,7 +535,8 @@ import {
   canDeleteDeliveryOrder,
   canUploadReturnReceipt,
 } from '@/store/deliveryOrderStore'
-import { hasLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { findLinkedSalesOutbound, hasLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { outboundState } from '@/store/outboundStore'
 import {
   filterDeliveryOrders,
   deliveryStatusColor,
@@ -523,6 +555,7 @@ import {
   formatDeliveryLineMoney,
 } from '@/utils/deliveryOrderLineList'
 import { SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import { salesOutboundStatusColor } from '@/utils/salesOrderLineList'
 import DeliveryStatsPanel from './components/DeliveryStatsPanel.vue'
 import DeliveryOrderPrintModal from './components/DeliveryOrderPrintModal.vue'
 import DeliveryReturnReceiptModal from './components/DeliveryReturnReceiptModal.vue'
@@ -532,6 +565,7 @@ import ExportExcelModal from '@/components/ExportExcelModal.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { useListExport } from '@/composables/useListExport'
 import { deliveryExportFields } from '@/utils/exportFields/deliveryExport'
+import { deliveryLineExportFields } from '@/utils/exportFields/deliveryLineExport'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { findCreatePageByListPath } from '@/config/createPages'
 
@@ -604,6 +638,13 @@ const baseColumns = [
   { title: '发货状态', key: 'deliveryStatus', width: 96, fixed: 'left' },
   { title: '发货单号', key: 'deliveryCode', dataIndex: 'deliveryCode', width: 140, fixed: 'left' },
   { title: '源单号', dataIndex: 'sourceOrderNo', width: 140, ellipsis: true },
+  {
+    title: '出库单号',
+    key: 'outboundOrderNo',
+    dataIndex: 'outboundOrderNo',
+    width: 140,
+    ellipsis: true,
+  },
   { title: '客户', dataIndex: 'customerName', width: 140, ellipsis: true },
   { title: '申请发货数量', key: 'applyShipQty', width: 110, align: 'right' },
   { title: '实际出库数量', key: 'actualOutboundQty', width: 110, align: 'right' },
@@ -631,13 +672,22 @@ const lineBaseColumns = [
   { title: '发货状态', key: 'deliveryStatus', width: 96, fixed: 'left' },
   { title: '发货单号', key: 'deliveryCode', dataIndex: 'deliveryCode', width: 140, fixed: 'left' },
   { title: '源单号', key: 'sourceOrderNo', dataIndex: 'sourceOrderNo', width: 140, ellipsis: true },
+  {
+    title: '出库单号',
+    key: 'outboundOrderNo',
+    dataIndex: 'outboundOrderNo',
+    width: 140,
+    ellipsis: true,
+  },
   { title: '客户', key: 'customerName', dataIndex: 'customerName', width: 140, ellipsis: true },
+  { title: '行发货状态', key: 'lineShipStatus', width: 168 },
   { title: '产品名称', key: 'productName', dataIndex: 'productName', width: 140, ellipsis: true },
-  { title: '行发货状态', key: 'lineShipStatus', width: 100 },
   { title: '产品编码', key: 'productCode', dataIndex: 'productCode', width: 120, ellipsis: true },
-  { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 100, ellipsis: true },
+  { title: '规格', key: 'specModel', dataIndex: 'specModel', width: 100, ellipsis: true },
   { title: '变体属性', key: 'variantAttr', dataIndex: 'variantAttr', width: 140, ellipsis: true },
   { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
+  { title: '价档', key: 'priceTier', dataIndex: 'priceTierName', width: 120, ellipsis: true },
+  { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
   { title: '本次发货数量', key: 'shipQty', width: 120, align: 'right' },
   { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
@@ -683,7 +733,7 @@ const {
   displayColumns: lineDisplayColumns,
   tableScrollX: lineTableScrollX,
   defaultColumnSettings: defaultLineColumnSettings,
-} = useTableColumnSettings('delivery-list-line-v1', lineBaseColumns, {
+} = useTableColumnSettings('delivery-list-line-v2', lineBaseColumns, {
   minScrollX: 3200,
   defaultHiddenKeys: [
     'variantAttr',
@@ -712,13 +762,7 @@ const activeColumnDrawerOpen = computed({
   },
 })
 
-const {
-  exportModalOpen,
-  openExportModal,
-  exportFieldSettings,
-  defaultExportFieldSettings,
-  doExport,
-} = useListExport({
+const orderExport = useListExport({
   storageKey: 'delivery-list',
   fieldDefinitions: deliveryExportFields,
   getFilteredRows: () => filteredList.value,
@@ -726,6 +770,63 @@ const {
     deliveryOrderState.orders.filter((o) => selectedDeliveryIds.value.includes(o.id)),
   fileNamePrefix: '发货管理',
 })
+
+const lineExport = useListExport({
+  storageKey: 'delivery-line-list',
+  fieldDefinitions: deliveryLineExportFields,
+  getFilteredRows: () => filteredLineRows.value,
+  getSelectedRows: () =>
+    filteredLineRows.value.filter((row) => selectedDeliveryIds.value.includes(row.deliveryId)),
+  fileNamePrefix: '发货明细',
+})
+
+const exportModalOpen = computed({
+  get: () =>
+    listViewMode.value === 'order'
+      ? orderExport.exportModalOpen.value
+      : lineExport.exportModalOpen.value,
+  set: (open) => {
+    if (listViewMode.value === 'order') orderExport.exportModalOpen.value = open
+    else lineExport.exportModalOpen.value = open
+  },
+})
+
+const activeExportFieldSettings = computed({
+  get: () =>
+    listViewMode.value === 'order'
+      ? orderExport.exportFieldSettings.value
+      : lineExport.exportFieldSettings.value,
+  set: (settings) => {
+    if (listViewMode.value === 'order') orderExport.exportFieldSettings.value = settings
+    else lineExport.exportFieldSettings.value = settings
+  },
+})
+
+const activeDefaultExportFieldSettings = computed(() =>
+  listViewMode.value === 'order'
+    ? orderExport.defaultExportFieldSettings
+    : lineExport.defaultExportFieldSettings,
+)
+
+const activeExportFilteredCount = computed(() =>
+  listViewMode.value === 'order' ? filteredList.value.length : filteredLineRows.value.length,
+)
+
+const activeExportSelectedCount = computed(() => {
+  if (listViewMode.value === 'order') return selectedDeliveryIds.value.length
+  return filteredLineRows.value.filter((row) => selectedDeliveryIds.value.includes(row.deliveryId))
+    .length
+})
+
+function openExportModal() {
+  if (listViewMode.value === 'order') orderExport.openExportModal()
+  else lineExport.openExportModal()
+}
+
+function doActiveExport(payload) {
+  if (listViewMode.value === 'order') return orderExport.doExport(payload)
+  return lineExport.doExport(payload)
+}
 
 function normalizeAppliedFilters() {
   const f = { ...appliedFilters.value }
@@ -746,6 +847,7 @@ function normalizeAppliedFilters() {
 
 const filteredList = computed(() => {
   void deliveryOrderState.orders
+  void outboundState.orders
   return filterDeliveryOrders(deliveryOrderState.orders, normalizeAppliedFilters())
 })
 
@@ -756,6 +858,7 @@ const pagedList = computed(() => {
 
 const allLineRows = computed(() => {
   void deliveryOrderState.orders
+  void outboundState.orders
   return flattenDeliveryOrderLines(deliveryOrderState.orders)
 })
 
@@ -814,12 +917,50 @@ const canGenerateOutbound = computed(() => {
   return row?.deliveryStatus === '待发货' && !hasLinkedSalesOutbound(row)
 })
 
-const rowSelection = computed(() => ({
-  selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys) => {
-    selectedRowKeys.value = keys
-  },
-}))
+function lineIdsOfDelivery(deliveryId) {
+  if (!deliveryId) return []
+  return filteredLineRows.value.filter((r) => r.deliveryId === deliveryId).map((r) => r.id)
+}
+
+const rowSelection = computed(() => {
+  if (listViewMode.value === 'order') {
+    return {
+      selectedRowKeys: selectedRowKeys.value,
+      onChange: (keys) => {
+        selectedRowKeys.value = keys
+      },
+    }
+  }
+  return {
+    selectedRowKeys: selectedRowKeys.value,
+    onSelect: (record, selected) => {
+      const ids = lineIdsOfDelivery(record?.deliveryId)
+      if (!ids.length) return
+      if (selected) {
+        selectedRowKeys.value = [...new Set([...selectedRowKeys.value, ...ids])]
+      } else {
+        const drop = new Set(ids)
+        selectedRowKeys.value = selectedRowKeys.value.filter((k) => !drop.has(k))
+      }
+    },
+    onSelectAll: (selected) => {
+      const pageIds = pagedLineRows.value.map((r) => r.id)
+      if (selected) {
+        selectedRowKeys.value = [...new Set([...selectedRowKeys.value, ...pageIds])]
+      } else {
+        const drop = new Set(pageIds)
+        selectedRowKeys.value = selectedRowKeys.value.filter((k) => !drop.has(k))
+      }
+    },
+    renderCell: (_checked, _record, index, originNode) => ({
+      children: originNode,
+      props: {
+        rowSpan: pageLineOrderRowSpans.value[index] ?? 1,
+        style: { verticalAlign: 'middle' },
+      },
+    }),
+  }
+})
 
 onMounted(() => {
   syncFromSalesOrders()
@@ -955,6 +1096,38 @@ function openDetailFromLine(record) {
   const order = resolveDeliveryFromLine(record)
   if (!order) return
   openDetail(order)
+}
+
+function resolveOutboundMeta(record) {
+  if (record?.outboundOrderNo || record?.outboundOrderId) {
+    return {
+      id: record.outboundOrderId || '',
+      docNo: record.outboundOrderNo || '',
+    }
+  }
+  const order = record?.deliveryId ? resolveDeliveryFromLine(record) : record
+  const ob = findLinkedSalesOutbound(order || record)
+  return {
+    id: ob?.id || '',
+    docNo: ob?.docNo || ob?.outboundNo || '',
+  }
+}
+
+function resolveOutboundOrderNo(record) {
+  return resolveOutboundMeta(record).docNo
+}
+
+function resolveOutboundOrderId(record) {
+  return resolveOutboundMeta(record).id
+}
+
+function openOutboundDetail(record) {
+  const id = resolveOutboundOrderId(record)
+  if (!id) return
+  const no = resolveOutboundOrderNo(record)
+  const path = `/inventory/outbound/${id}`
+  openTab(path, no ? `出库单 ${no}` : '出库单详情')
+  router.push({ name: 'inventory-outbound-detail', params: { id } })
 }
 
 function onPrintMenuClick({ key }) {

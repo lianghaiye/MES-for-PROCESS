@@ -229,8 +229,8 @@
           }}元。
         </span>
         <span v-else>
-          当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项（对应
-          {{ selectedOrderIds.length }} 张订单）
+          当前表格已选择 <strong>{{ selectedOrderIds.length }}</strong> 张订单（含
+          {{ selectedRowKeys.length }} 条明细）
           <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
           共计 {{ filteredLineRows.length }} 条明细，销售数量合计：{{
             formatQty(lineSummary.salesQty)
@@ -464,25 +464,28 @@
             <a-tag v-if="record.cancelled" color="default" style="margin-left: 4px">已取消</a-tag>
           </template>
           <template v-else-if="column.key === 'pricingMode'">
-            <div class="pricing-mode-cell">
-              <a-tag
-                :color="
-                  record.pricingMode === 'content'
-                    ? 'purple'
-                    : record.pricingMode === 'manual'
-                      ? 'blue'
-                      : 'default'
-                "
-              >
-                {{ pricingModeLabel(record) }}
-              </a-tag>
-              <span v-if="record.priceTierName" class="price-tier-name">{{
-                record.priceTierName
-              }}</span>
-            </div>
+            <a-tag
+              :color="
+                record.pricingMode === 'content'
+                  ? 'purple'
+                  : record.pricingMode === 'manual'
+                    ? 'blue'
+                    : 'default'
+              "
+            >
+              {{ pricingModeLabel(record) }}
+            </a-tag>
+          </template>
+          <template v-else-if="column.key === 'priceTierContent'">
+            <span :title="priceTierOrContentText(record) || undefined">{{
+              priceTierOrContentText(record) || '—'
+            }}</span>
           </template>
           <template v-else-if="column.key === 'salesQty'">
             {{ formatQtyWithUnit(record.salesQty, record.unit) }}
+          </template>
+          <template v-else-if="column.key === 'packSpec'">
+            {{ record.packSpecText || record.packSpecName || '散装' }}
           </template>
           <template v-else-if="column.key === 'shippedQty'">
             {{ formatSalesShipQtyPair(record.outboundQty, record.appliedQty) }}
@@ -797,7 +800,11 @@ import {
   SALES_LINE_ORDER_MERGE_KEYS,
   SALES_SHIP_QTY_TOOLTIP,
 } from '@/utils/salesOrderLineList'
-import { SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import {
+  SALES_PRICING_MODE_OPTIONS,
+  PRICE_TIER_CONTENT_COLUMN_TITLE,
+  formatPriceTierOrContentCell,
+} from '@/utils/salesContentPricing'
 import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
 
 const route = useRoute()
@@ -1023,13 +1030,21 @@ const lineBaseColumns = [
     width: 140,
     ellipsis: true,
   },
-  { title: '计价方式', key: 'pricingMode', width: 180 },
+  { title: '计价方式', key: 'pricingMode', width: 120 },
+  { title: PRICE_TIER_CONTENT_COLUMN_TITLE, key: 'priceTierContent', width: 220, ellipsis: true },
   {
     title: '销售数量',
     key: 'salesQty',
     dataIndex: 'salesQty',
     width: 110,
     align: 'right',
+  },
+  {
+    title: '包装规格',
+    key: 'packSpec',
+    dataIndex: 'packSpecText',
+    width: 140,
+    ellipsis: true,
   },
   {
     title: '发货数量',
@@ -1149,7 +1164,7 @@ const {
   displayColumns: rawLineDisplayColumns,
   tableScrollX: rawLineTableScrollX,
   defaultColumnSettings: defaultLineColumnSettings,
-} = useTableColumnSettings('sales-order-list-line-v6', lineBaseColumns, {
+} = useTableColumnSettings('sales-order-list-line-v8', lineBaseColumns, {
   minScrollX: 3900,
   defaultHiddenKeys: [
     'variantAttr',
@@ -1291,6 +1306,11 @@ function pricingModeLabel(record) {
   return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
 }
 
+function priceTierOrContentText(record) {
+  const text = formatPriceTierOrContentCell(record)
+  return text && text !== '—' ? text : ''
+}
+
 function resolveDisplayStatus(order) {
   void salesPriceChangeState.orders
   return resolveSalesOrderDisplayStatus(order)
@@ -1345,12 +1365,50 @@ function inventoryStatusColor(status) {
   return 'success'
 }
 
-const rowSelection = computed(() => ({
-  selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys) => {
-    selectedRowKeys.value = keys
-  },
-}))
+function lineIdsOfOrder(orderId) {
+  if (!orderId) return []
+  return filteredLineRows.value.filter((r) => r.orderId === orderId).map((r) => r.id)
+}
+
+const rowSelection = computed(() => {
+  if (listViewMode.value === 'order') {
+    return {
+      selectedRowKeys: selectedRowKeys.value,
+      onChange: (keys) => {
+        selectedRowKeys.value = keys
+      },
+    }
+  }
+  return {
+    selectedRowKeys: selectedRowKeys.value,
+    onSelect: (record, selected) => {
+      const ids = lineIdsOfOrder(record?.orderId)
+      if (!ids.length) return
+      if (selected) {
+        selectedRowKeys.value = [...new Set([...selectedRowKeys.value, ...ids])]
+      } else {
+        const drop = new Set(ids)
+        selectedRowKeys.value = selectedRowKeys.value.filter((k) => !drop.has(k))
+      }
+    },
+    onSelectAll: (selected) => {
+      const pageIds = pagedLineRows.value.map((r) => r.id)
+      if (selected) {
+        selectedRowKeys.value = [...new Set([...selectedRowKeys.value, ...pageIds])]
+      } else {
+        const drop = new Set(pageIds)
+        selectedRowKeys.value = selectedRowKeys.value.filter((k) => !drop.has(k))
+      }
+    },
+    renderCell: (_checked, _record, index, originNode) => ({
+      children: originNode,
+      props: {
+        rowSpan: pageLineOrderRowSpans.value[index] ?? 1,
+        style: { verticalAlign: 'middle' },
+      },
+    }),
+  }
+})
 
 function formatMoney(val) {
   if (val == null || val === '') return '—'
@@ -1820,19 +1878,6 @@ function confirmDelete(record) {
   display: flex;
   justify-content: flex-end;
   margin-top: 12px;
-}
-
-.pricing-mode-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.price-tier-name {
-  font-size: 12px;
-  line-height: 18px;
-  color: #4e5969;
 }
 </style>
 

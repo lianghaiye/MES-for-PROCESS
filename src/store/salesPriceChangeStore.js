@@ -312,6 +312,16 @@ function applyApprovedPrices(change) {
     if (row.newTaxRate != null && row.newTaxRate !== '') {
       line.taxRate = Number(row.newTaxRate) || 0
     }
+    if (row.newPackSpecId !== undefined || row.newPackSpecText !== undefined) {
+      line.packSpecId = row.newPackSpecId || ''
+      line.packSpecName = row.newPackSpecName || ''
+      line.packSpecText = row.newPackSpecText || row.newPackSpecName || '散装'
+      if (row.packConvertText !== undefined) line.packConvertText = row.packConvertText
+      if (row.packContentQty !== undefined) line.packContentQty = row.packContentQty
+      if (row.inventoryQty !== undefined) line.inventoryQty = row.inventoryQty
+      if (row.inventoryUnit) line.inventoryUnit = row.inventoryUnit
+      if (row.unit) line.unit = row.unit
+    }
     line.cancelled = Boolean(row.cancelled)
     if (row.newPricingMode != null && row.newPricingMode !== '') {
       line.pricingMode = row.newPricingMode

@@ -56,6 +56,7 @@ import {
   releaseOrderAllocations,
 } from '@/store/salesStockAllocationStore'
 import {
+  STOCK_FULFILLMENT_MODE,
   buildLineStockFulfillmentPlan,
   listStockOnlyShortfalls,
   normalizeStockFulfillmentMode,
@@ -412,14 +413,21 @@ export function approveSalesOrder(id, opinion = '') {
         line.bomName = line.bomName || ''
         line.bomVersion = line.bomVersion || ''
       }
-      const processFulfillment = buildLineStockFulfillmentPlan(processLines, {
-        forceFullPlanLineIds: new Set(),
-        getAllocatedQty: (line) => getLineAllocatedQty(order.id, line.id),
-      })
+      // 流程型：固定按有货现货 / 无货入池，不走离散「强制按单 / 仅现货」
+      const processFulfillment = buildLineStockFulfillmentPlan(
+        processLines.map((line) => ({
+          ...line,
+          stockFulfillmentMode: STOCK_FULFILLMENT_MODE.PREFER_STOCK,
+        })),
+        {
+          forceFullPlanLineIds: new Set(),
+          getAllocatedQty: (line) => getLineAllocatedQty(order.id, line.id),
+        },
+      )
       const processShortfalls = listStockOnlyShortfalls(processFulfillment)
       if (processShortfalls.length) {
         stockHints.push(
-          `「仅现货」自由备货不足仍已通过：${processShortfalls
+          `自由备货不足仍已通过：${processShortfalls
             .map((r) => `「${r.productName || r.productCode}」缺 ${r.shortfall}`)
             .join('；')}`,
         )

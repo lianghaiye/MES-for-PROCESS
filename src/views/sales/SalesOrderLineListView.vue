@@ -150,7 +150,8 @@
     <a-alert type="info" show-icon class="summary-bar" :banner="false">
       <template #message>
         <span>
-          当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项
+          当前表格已选择 <strong>{{ selectedOrderCount }}</strong> 张订单（含
+          {{ selectedRowKeys.length }} 条明细）
           <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
           共计 {{ filteredRows.length }} 条明细，销售数量合计：{{
             formatQty(summary.salesQty)
@@ -633,11 +634,48 @@ const summary = computed(() => {
   }
 })
 
+const selectedOrderCount = computed(() => {
+  const seen = new Set()
+  for (const key of selectedRowKeys.value) {
+    const row = filteredRows.value.find((r) => r.id === key)
+    if (row?.orderId) seen.add(row.orderId)
+  }
+  return seen.size
+})
+
+function lineIdsOfOrder(orderId) {
+  if (!orderId) return []
+  return filteredRows.value.filter((r) => r.orderId === orderId).map((r) => r.id)
+}
+
 const rowSelection = computed(() => ({
   selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys) => {
-    selectedRowKeys.value = keys
+  onSelect: (record, selected) => {
+    const ids = lineIdsOfOrder(record?.orderId)
+    if (!ids.length) return
+    if (selected) {
+      selectedRowKeys.value = [...new Set([...selectedRowKeys.value, ...ids])]
+    } else {
+      const drop = new Set(ids)
+      selectedRowKeys.value = selectedRowKeys.value.filter((k) => !drop.has(k))
+    }
   },
+  onSelectAll: (selected) => {
+    const pageIds = pagedRows.value.map((r) => r.id)
+    if (selected) {
+      selectedRowKeys.value = [...new Set([...selectedRowKeys.value, ...pageIds])]
+    } else {
+      const drop = new Set(pageIds)
+      selectedRowKeys.value = selectedRowKeys.value.filter((k) => !drop.has(k))
+    }
+  },
+  renderCell: (_checked, _record, index, originNode) => ({
+    children: originNode,
+    props: {
+      rowSpan: pageOrderRowSpans.value[index] ?? 1,
+      style: { verticalAlign: 'middle' },
+    },
+  }),
 }))
 
 const { exportModalOpen, exportFieldSettings, defaultExportFieldSettings, doExport } =

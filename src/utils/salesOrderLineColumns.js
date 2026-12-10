@@ -37,10 +37,16 @@ export const salesOrderDetailLineColumns = [
     width: 160,
     ellipsis: true,
   },
-  { key: 'stockTakeQty', title: '现货占用', dataIndex: 'stockTakeQty', width: 88, align: 'right' },
+  {
+    key: 'stockTakeQty',
+    title: '本单占用量',
+    dataIndex: 'stockTakeQty',
+    width: 100,
+    align: 'right',
+  },
   {
     key: 'planProduceQty',
-    title: '排产数量',
+    title: '计划入池量',
     dataIndex: 'planProduceQty',
     width: 88,
     align: 'right',

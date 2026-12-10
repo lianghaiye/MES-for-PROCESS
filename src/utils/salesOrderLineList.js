@@ -229,6 +229,11 @@ export function flattenSalesOrderLines(orders = []) {
         techParams: line.techParams || '',
         matchingRequirements: line.matchingRequirements || '',
         salesQty,
+        packSpecId: line.packSpecId || '',
+        packSpecName: line.packSpecName || '',
+        packSpecText: line.packSpecText || line.packSpecName || '散装',
+        inventoryQty: line.inventoryQty,
+        inventoryUnit: line.inventoryUnit || '',
         shippedQty: outboundQty,
         outboundQty,
         appliedQty,
@@ -258,6 +263,11 @@ export function flattenSalesOrderLines(orders = []) {
         pricingMode: line.pricingMode || 'flat',
         priceTierId: line.priceTierId || '',
         priceTierName: line.priceTierName || '',
+        declaredContent: line.declaredContent ?? null,
+        baseContent: line.baseContent ?? null,
+        contentStep: line.contentStep ?? null,
+        priceStepUp: line.priceStepUp ?? null,
+        priceStepDown: line.priceStepDown ?? null,
         cancelled: Boolean(line.cancelled),
       })
     })

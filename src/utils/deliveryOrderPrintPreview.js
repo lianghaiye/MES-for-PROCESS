@@ -50,7 +50,13 @@ export function buildDeliveryOrderPrintPayload(row, options = {}) {
       unit: formatPrintFieldValue(enriched.unit),
       shipQty: formatPrintQty(enriched.shipQty),
       shipWarehouse: formatPrintFieldValue(enriched.shipWarehouse || row.outboundWarehouse),
-      packagingForm: formatPrintFieldValue(enriched.packagingForm),
+      priceTier: formatPrintFieldValue(enriched.priceTierName),
+      packSpecText: formatPrintFieldValue(
+        enriched.packSpecText || enriched.packSpecName || enriched.packagingForm || '散装',
+      ),
+      packagingForm: formatPrintFieldValue(
+        enriched.packSpecText || enriched.packSpecName || enriched.packagingForm || '散装',
+      ),
       unitPriceExTax: formatPrintMoney(enriched.unitPriceExTax),
       amountExTax: formatPrintMoney(enriched.deliveryAmountExTax),
       amountInTax: formatPrintMoney(enriched.deliveryAmountInTax),

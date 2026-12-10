@@ -81,6 +81,12 @@
                       {{ pricingModeLabel(line) }}
                     </a-tag>
                   </template>
+                  <template v-else-if="column.key === 'priceTier'">
+                    {{ line.priceTierName || '—' }}
+                  </template>
+                  <template v-else-if="column.key === 'packSpec'">
+                    {{ line.packSpecText || line.packSpecName || '散装' }}
+                  </template>
                   <template v-else-if="column.key === 'orderQty'">
                     {{ formatOrderQtyWithUnit(line) }}
                   </template>
@@ -325,6 +331,8 @@ const lineColumns = [
   { title: '规格型号', dataIndex: 'specModel', width: 100, ellipsis: true },
   { title: '变体属性', dataIndex: 'variantAttr', width: 140, ellipsis: true },
   { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
+  { title: '价档', key: 'priceTier', dataIndex: 'priceTierName', width: 120, ellipsis: true },
+  { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
   { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
   { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },

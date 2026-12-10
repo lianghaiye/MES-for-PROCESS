@@ -1,5 +1,19 @@
-import { calcLineShipStatus } from '@/utils/deliveryLine'
+import {
+  calcDeliveryLineOutboundStatus,
+  calcLineShipStatus,
+  resolveDeliveryPackSpecText,
+} from '@/utils/deliveryLine'
 import { formatOutboundQtyInt } from '@/utils/deliveryOrder'
+import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+
+function resolveLinkedOutboundMeta(order) {
+  const ob = findLinkedSalesOutbound(order)
+  if (!ob) return { outboundOrderId: '', outboundOrderNo: '' }
+  return {
+    outboundOrderId: ob.id || '',
+    outboundOrderNo: ob.docNo || ob.outboundNo || '',
+  }
+}
 
 /**
  * 将发货单展平为明细行（头字段冗余到行）
@@ -36,6 +50,7 @@ export function flattenDeliveryOrderLines(orders = []) {
 }
 
 function buildHeaderOnlyRow(order, lineIndex) {
+  const outbound = resolveLinkedOutboundMeta(order)
   return {
     id: `${order.id}__empty`,
     lineId: '',
@@ -44,6 +59,8 @@ function buildHeaderOnlyRow(order, lineIndex) {
     deliveryCode: order.deliveryCode || '',
     deliveryStatus: order.deliveryStatus || '待发货',
     sourceOrderNo: order.sourceOrderNo || order.salesOrderNo || '',
+    outboundOrderId: outbound.outboundOrderId,
+    outboundOrderNo: outbound.outboundOrderNo,
     salesOrderId: order.salesOrderId || '',
     customerName: order.customerName || '',
     salesperson: order.salesperson || '',
@@ -72,6 +89,10 @@ function buildHeaderOnlyRow(order, lineIndex) {
     material: '',
     variantAttr: '',
     pricingMode: 'flat',
+    priceTierId: '',
+    priceTierName: '',
+    packSpecText: '—',
+    packSpecName: '',
     unit: '',
     orderQty: null,
     shipQty: null,
@@ -81,6 +102,12 @@ function buildHeaderOnlyRow(order, lineIndex) {
     deliveryAmountInTax: null,
     shipWarehouse: order.outboundWarehouse || '',
     lineShipStatus: order.deliveryStatus || '待发货',
+    lineOutboundStatus:
+      order.deliveryStatus === '已发货' || order.deliveryStatus === '已收货'
+        ? '已出库'
+        : order.deliveryStatus === '待出库'
+          ? '待出库'
+          : '未出库',
     lineRemark: '',
     emptyLine: true,
   }
@@ -90,9 +117,12 @@ function buildLineRow(order, line, lineIndex) {
   const shipQty = Number(line.shipQty) || 0
   const orderQty = Number(line.orderQty ?? line.salesQty ?? line.qty) || 0
   const confirmed = Number(line.confirmedOutboundQty ?? line.actualShipQty) || 0
-  const applied = Number(line.appliedShipQty ?? line.shipQty) || shipQty
-  const lineShipStatus =
-    line.lineShipStatus || calcLineShipStatus(confirmed, orderQty, applied) || order.deliveryStatus
+  // 本发货行占用：优先已占用字段，否则用本次发货数量（申请即占用）
+  const applied = Math.max(Number(line.appliedShipQty) || 0, shipQty, Number(line.shipQty) || 0)
+  // 列表展示一律按数量重算，避免申请时写入的「未发货」快照挡住
+  const lineShipStatus = calcLineShipStatus(confirmed, orderQty, applied)
+  const lineOutboundStatus = calcDeliveryLineOutboundStatus(confirmed, shipQty)
+  const outbound = resolveLinkedOutboundMeta(order)
   return {
     id: `${order.id}__${line.id || lineIndex}`,
     lineId: line.id || '',
@@ -101,6 +131,8 @@ function buildLineRow(order, line, lineIndex) {
     deliveryCode: order.deliveryCode || '',
     deliveryStatus: order.deliveryStatus || '待发货',
     sourceOrderNo: order.sourceOrderNo || order.salesOrderNo || '',
+    outboundOrderId: outbound.outboundOrderId,
+    outboundOrderNo: outbound.outboundOrderNo,
     salesOrderId: order.salesOrderId || '',
     customerName: order.customerName || '',
     salesperson: order.salesperson || '',
@@ -129,6 +161,10 @@ function buildLineRow(order, line, lineIndex) {
     material: line.material || '',
     variantAttr: line.variantAttr || line.variantSummary || '',
     pricingMode: line.pricingMode || 'flat',
+    priceTierId: line.priceTierId || '',
+    priceTierName: line.priceTierName || '',
+    packSpecText: resolveDeliveryPackSpecText(line),
+    packSpecName: line.packSpecName || '',
     unit: line.unit || '',
     orderQty,
     shipQty,
@@ -138,6 +174,7 @@ function buildLineRow(order, line, lineIndex) {
     deliveryAmountInTax: line.deliveryAmountInTax,
     shipWarehouse: line.shipWarehouse || order.outboundWarehouse || '',
     lineShipStatus,
+    lineOutboundStatus,
     lineRemark: line.lineRemark || line.remark || '',
     emptyLine: false,
   }
@@ -207,6 +244,7 @@ export const DELIVERY_LINE_ORDER_MERGE_KEYS = [
   'deliveryStatus',
   'deliveryCode',
   'sourceOrderNo',
+  'outboundOrderNo',
   'customerName',
   'salesperson',
   'shipmentMethod',

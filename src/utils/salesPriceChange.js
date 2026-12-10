@@ -213,6 +213,7 @@ export function isPriceChangeLineChanged(row) {
   if (String(row.newDeliveryDate || '') !== String(row.oldDeliveryDate || '')) return true
   if (String(row.newPriceTierId || '') !== String(row.oldPriceTierId || '')) return true
   if (String(row.newPricingMode || '') !== String(row.oldPricingMode || '')) return true
+  if (String(row.newPackSpecId || '') !== String(row.oldPackSpecId || '')) return true
   const checks = [
     [row.newUnitPriceExTax, row.oldUnitPriceExTax],
     [row.newUnitPriceInTax, row.oldUnitPriceInTax],
@@ -254,7 +255,19 @@ export function buildPriceChangeDraftLines(order, options = {}) {
         productCode: line.productCode || '',
         productName: line.productName || '',
         specModel: line.specModel || '',
+        variantSummary: line.variantSummary || '',
         material: line.material || '',
+        oldPackSpecId: line.packSpecId || '',
+        oldPackSpecName: line.packSpecName || '',
+        oldPackSpecText: line.packSpecText || line.packSpecName || '散装',
+        newPackSpecId: line.packSpecId || '',
+        newPackSpecName: line.packSpecName || '',
+        newPackSpecText: line.packSpecText || line.packSpecName || '散装',
+        packConvertText: line.packConvertText || '',
+        packContentQty: line.packContentQty ?? null,
+        inventoryQty: line.inventoryQty ?? null,
+        inventoryUnit: line.inventoryUnit || '',
+        oldUnit: line.unit || '',
         unit: line.unit || '',
         oldPricingMode: pricingMode,
         newPricingMode: pricingMode,
@@ -392,6 +405,20 @@ export function normalizePriceChangeLine(row, taxModeExcluding = true) {
   if (next.newPriceTierId == null) next.newPriceTierId = next.oldPriceTierId || ''
   if (next.oldPriceTierName == null) next.oldPriceTierName = ''
   if (next.newPriceTierName == null) next.newPriceTierName = next.oldPriceTierName || ''
+  if (next.oldPackSpecId == null) next.oldPackSpecId = next.packSpecId || ''
+  if (next.newPackSpecId == null) next.newPackSpecId = next.oldPackSpecId || ''
+  if (next.oldPackSpecName == null) next.oldPackSpecName = next.packSpecName || ''
+  if (next.newPackSpecName == null) next.newPackSpecName = next.oldPackSpecName || ''
+  if (next.oldPackSpecText == null) {
+    next.oldPackSpecText = next.packSpecText || next.oldPackSpecName || '散装'
+  }
+  if (next.newPackSpecText == null) {
+    next.newPackSpecText =
+      next.packSpecText || next.newPackSpecName || next.oldPackSpecText || '散装'
+  }
+  if (next.oldUnit == null) next.oldUnit = next.unit || ''
+  if (next.unit == null) next.unit = next.oldUnit || ''
+  if (next.variantSummary == null) next.variantSummary = ''
   if (!Array.isArray(next.salesFlatPriceTiers)) next.salesFlatPriceTiers = []
   if (next.baseContent === undefined) next.baseContent = null
   if (next.contentStep === undefined) next.contentStep = null

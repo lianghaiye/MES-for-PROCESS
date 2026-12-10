@@ -302,6 +302,29 @@
               <template v-else-if="column.key === 'oldLineDiscountRate'">
                 {{ formatPriceChangeDiscount(record.oldLineDiscountRate) }}
               </template>
+              <template v-else-if="column.key === 'variantAttr'">
+                {{ record.variantSummary || '—' }}
+              </template>
+              <template v-else-if="column.key === 'packSpec'">
+                <a-select
+                  v-if="!isReview && !record.cancelled"
+                  :value="packSpecSelectValue(record)"
+                  size="small"
+                  style="width: 100%"
+                  :options="packSpecOptions(record)"
+                  :class="{ 'cell-changed': packSpecChanged(record) }"
+                  @change="(val) => onPackSpecChange(record, val)"
+                />
+                <span v-else :class="{ 'cell-changed': packSpecChanged(record) }">{{
+                  record.newPackSpecText || record.newPackSpecName || '散装'
+                }}</span>
+              </template>
+              <template v-else-if="column.key === 'oldQty'">
+                {{ formatQtyWithUnit(record.oldQty, record.oldUnit || record.unit) }}
+              </template>
+              <template v-else-if="column.key === 'appliedShipQty'">
+                {{ formatQtyWithUnit(record.appliedShipQty, record.oldUnit || record.unit) }}
+              </template>
               <template v-else-if="column.key === 'newQty'">
                 <a-input-number
                   v-if="!isReview && !record.cancelled"
@@ -313,10 +336,11 @@
                   class="line-editor"
                   :class="{ 'cell-changed': qtyChanged(record) }"
                   style="width: 100%"
-                  @change="() => onPriceChange(record, 'unitPrice')"
+                  :addon-after="record.unit || undefined"
+                  @change="() => onPackAwareQtyChange(record)"
                 />
                 <span v-else :class="{ 'cell-changed': qtyChanged(record) }">{{
-                  record.newQty ?? '—'
+                  formatQtyWithUnit(record.newQty, record.unit)
                 }}</span>
               </template>
               <template v-else-if="column.key === 'newDeliveryDate'">
@@ -572,6 +596,13 @@ import {
   normalizeFlatPriceTiers,
   normalizeSalesPricingMode,
 } from '@/utils/salesContentPricing'
+import {
+  PACK_SPEC_NONE_LABEL,
+  PACK_SPEC_NONE_VALUE,
+  applyPackSpecToSalesLine,
+  buildPackSpecSelectOptions,
+} from '@/utils/packSpec'
+import { formatNumber } from '@/utils/numberFormat'
 import { getCustomerOptions } from '@/store/customerStore'
 import {
   contractTypeOptions,
@@ -745,6 +776,72 @@ function qtyChanged(row) {
   return numChanged(row?.newQty, row?.oldQty)
 }
 
+function packSpecChanged(row) {
+  return String(row?.newPackSpecId || '') !== String(row?.oldPackSpecId || '')
+}
+
+function formatQtyWithUnit(qty, unit) {
+  if (qty == null || qty === '') return '—'
+  const n = Number(qty)
+  const qtyText = Number.isFinite(n) ? formatNumber(n, 4, { empty: '—' }) : String(qty)
+  if (qtyText === '—') return '—'
+  const u = String(unit || '').trim()
+  return u ? `${qtyText} ${u}` : qtyText
+}
+
+function packSpecSelectValue(record) {
+  return record?.newPackSpecId ? record.newPackSpecId : PACK_SPEC_NONE_VALUE
+}
+
+function packSpecOptions(record) {
+  const master = resolvePriceChangeLineMaster(record)
+  const inventoryUnit = master?.inventoryUnit || record?.inventoryUnit || 'kg'
+  return buildPackSpecSelectOptions(master, inventoryUnit)
+}
+
+function onPackSpecChange(record, val) {
+  if (record.cancelled) return
+  const master = resolvePriceChangeLineMaster(record)
+  const packId = !val || val === PACK_SPEC_NONE_VALUE ? '' : val
+  const draft = {
+    packSpecId: packId,
+    salesQty: record.newQty,
+    qty: record.newQty,
+    inventoryUnit: record.inventoryUnit || master?.inventoryUnit || 'kg',
+    unit: record.unit || '',
+  }
+  applyPackSpecToSalesLine(draft, master || { inventoryUnit: draft.inventoryUnit }, packId, {
+    updatePrice: false,
+  })
+  record.newPackSpecId = draft.packSpecId
+  record.newPackSpecName = draft.packSpecName || PACK_SPEC_NONE_LABEL
+  record.newPackSpecText = draft.packSpecText || PACK_SPEC_NONE_LABEL
+  record.packConvertText = draft.packConvertText || ''
+  record.packContentQty = draft.packContentQty
+  record.inventoryQty = draft.inventoryQty
+  record.inventoryUnit = draft.inventoryUnit
+  record.unit = draft.unit
+  onPriceChange(record, 'unitPrice')
+}
+
+function onPackAwareQtyChange(record) {
+  const master = resolvePriceChangeLineMaster(record)
+  const packId = record.newPackSpecId || ''
+  const draft = {
+    packSpecId: packId,
+    salesQty: record.newQty,
+    qty: record.newQty,
+    inventoryUnit: record.inventoryUnit || master?.inventoryUnit || 'kg',
+    unit: record.unit || '',
+    packContentQty: record.packContentQty,
+  }
+  applyPackSpecToSalesLine(draft, master || { inventoryUnit: draft.inventoryUnit }, packId, {
+    updatePrice: false,
+  })
+  record.inventoryQty = draft.inventoryQty
+  onPriceChange(record, 'unitPrice')
+}
+
 function taxChanged(row) {
   return numChanged(row?.newTaxRate, row?.oldTaxRate)
 }
@@ -893,16 +990,35 @@ const allColumns = [
   },
   { title: '产品编号', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 88, ellipsis: true },
-  { title: '原数量', dataIndex: 'oldQty', width: 72, align: 'right' },
-  { title: '新数量', key: 'newQty', width: 100, align: 'right' },
-  { title: '已占用发货', dataIndex: 'appliedShipQty', width: 96, align: 'right' },
+  {
+    title: '变体属性',
+    key: 'variantAttr',
+    dataIndex: 'variantSummary',
+    width: 140,
+    ellipsis: true,
+  },
+  {
+    title: '包装规格',
+    key: 'packSpec',
+    dataIndex: 'newPackSpecText',
+    width: 180,
+    ellipsis: true,
+  },
+  { title: '原数量', key: 'oldQty', dataIndex: 'oldQty', width: 110, align: 'right' },
+  { title: '新数量', key: 'newQty', width: 140, align: 'right' },
+  {
+    title: '已占用发货',
+    key: 'appliedShipQty',
+    dataIndex: 'appliedShipQty',
+    width: 120,
+    align: 'right',
+  },
   { title: '原交货日期', dataIndex: 'oldDeliveryDate', width: 110 },
   { title: '新交货日期', key: 'newDeliveryDate', width: 140 },
   { title: '原税率(%)', dataIndex: 'oldTaxRate', width: 88, align: 'right' },
   { title: '新税率(%)', key: 'newTaxRate', width: 100, align: 'right' },
   { title: '计价方式', key: 'newPricingMode', width: 140 },
-  { title: '价档', key: 'newPriceTier', width: 160 },
+  { title: '价档/含量', key: 'newPriceTier', width: 160 },
   { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 122, align: 'right' },
   { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 110, align: 'right' },
   { title: '原总额（不含税）', key: 'oldAmountExTax', width: 122, align: 'right' },

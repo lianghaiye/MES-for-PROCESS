@@ -180,6 +180,12 @@
               {{ pricingModeLabel(record) }}
             </a-tag>
           </template>
+          <template v-else-if="column.key === 'priceTier'">
+            {{ record.priceTierName || '—' }}
+          </template>
+          <template v-else-if="column.key === 'packSpec'">
+            {{ record.packSpecText || record.packSpecName || '散装' }}
+          </template>
           <template v-else-if="column.key === 'orderQty'">
             {{ formatOrderQtyWithUnit(record) }}
           </template>
@@ -200,11 +206,6 @@
               @change="onLineCalc(record)"
             />
           </template>
-          <template v-else-if="column.key === 'barcodeBatchNo'">
-            <span class="barcode-cell" :title="record.barcodeBatchNo || ''">
-              {{ record.barcodeBatchNo || '—' }}
-            </span>
-          </template>
           <template v-else-if="column.key === 'deliveryAmountExTax'">
             {{ formatDeliveryPrice(record.deliveryAmountExTax) }}
           </template>
@@ -215,14 +216,7 @@
             <a-input v-model:value="record.lineRemark" size="small" placeholder="请输入" />
           </template>
           <template v-else-if="column.key === 'action'">
-            <a-button
-              v-if="isContentPricing(record)"
-              type="link"
-              size="small"
-              @click="openContentSettle(record)"
-            >
-              {{ contentBasisSettleLabel() }}
-            </a-button>
+            <a-button type="link" size="small" @click="openLineEdit(record)">编辑</a-button>
             <a-button type="link" size="small" danger @click="form.lineItems.splice(index, 1)">
               删除
             </a-button>
@@ -235,7 +229,7 @@
     <DeliveryLineEditModal
       v-model:open="lineEditOpen"
       :line="lineEditTarget"
-      @saved="onContentSettleSaved"
+      @saved="onLineEditSaved"
     />
 
     <template #footer>
@@ -263,12 +257,7 @@ import {
   formatShipProgress,
   lineShipStatusColor,
 } from '@/utils/deliveryLine'
-import {
-  contentSettlementReady,
-  isContentPricing,
-  SALES_PRICING_MODE_OPTIONS,
-} from '@/utils/salesContentPricing'
-import { contentBasisSettleLabel } from '@/utils/qcBatchWriteback'
+import { isContentPricing, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
 import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import { isSalesOutboundByOrder } from '@/store/functionParamStore'
 import {
@@ -295,11 +284,12 @@ const lineColumns = [
   { title: '规格型号', dataIndex: 'specModel', width: 100, ellipsis: true },
   { title: '变体属性', dataIndex: 'specAttr', width: 88 },
   { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
+  { title: '价档', key: 'priceTier', dataIndex: 'priceTierName', width: 120, ellipsis: true },
+  { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
   { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
   { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
   { title: '本次发货数量', key: 'shipQty', width: 140, align: 'right' },
-  { title: '条码号/批次号', key: 'barcodeBatchNo', width: 160, ellipsis: true },
   { title: '发货总额（不含税）', key: 'deliveryAmountExTax', width: 148, align: 'right' },
   { title: '发货总额（含税）', key: 'deliveryAmountInTax', width: 124, align: 'right' },
   { title: '备注', key: 'lineRemark', width: 120 },
@@ -378,18 +368,19 @@ function onLineCalc(record) {
   refreshLineBatchPreview(record)
 }
 
-function openContentSettle(record) {
+function openLineEdit(record) {
   lineEditTarget.value = record
   lineEditOpen.value = true
 }
 
-function onContentSettleSaved(updated) {
+function onLineEditSaved(updated) {
   const idx = form.lineItems.findIndex((line) => line.id === updated.id)
   if (idx === -1) return
   Object.assign(form.lineItems[idx], updated)
   recalcDeliveryLine(form.lineItems[idx])
 }
 
+/** 申请发货不因缺货拦截；有货时仅软预览批次，真正卡库存在出库确认 */
 function refreshLineBatchPreview(line) {
   const so = props.salesOrder
   const shipQty = Number(line.shipQty) || 0
@@ -417,12 +408,13 @@ function refreshLineBatchPreview(line) {
   if (!res.ok) {
     line.batchAllocations = []
     line.barcodeBatchNo = ''
-    return res
+    line.manualBatchPick = false
+    return { ok: true }
   }
   line.batchAllocations = res.allocations
   line.barcodeBatchNo = formatAllocationsBarcode(res.allocations)
   line.manualBatchPick = true
-  return res
+  return { ok: true }
 }
 
 function displayCell(record, column) {
@@ -459,15 +451,7 @@ function validateDeliveryLines() {
       )
       return false
     }
-    if (isContentPricing(line) && !contentSettlementReady(line)) {
-      message.warning(`「${line.productName}」请填写${contentBasisSettleLabel()}`)
-      return false
-    }
-    const pre = refreshLineBatchPreview(line)
-    if (!pre.ok) {
-      message.error(`「${line.productName}」${pre.message}`)
-      return false
-    }
+    refreshLineBatchPreview(line)
   }
   return true
 }

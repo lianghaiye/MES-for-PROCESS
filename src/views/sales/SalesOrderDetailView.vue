@@ -234,17 +234,15 @@
                 <span class="reason-text">
                   含按{{ contentBasisLabel('含量') }}计价的行。订单金额按基准{{
                     contentBasisLabel('含量')
-                  }}估算，结算单价在发货时按批次{{ contentBasisLabel('含量') }}计算。
+                  }}估算；选批与实测{{
+                    contentBasisLabel('含量')
+                  }}在出库填写并返写发货，建议结算价可手改。
                 </span>
               </div>
               <div v-if="order.orderDiscountReason" class="discount-reason-row">
                 <span class="reason-label">优惠原因</span>
                 <span class="reason-text">{{ order.orderDiscountReason }}</span>
               </div>
-            </DetailSectionCard>
-
-            <DetailSectionCard v-if="showLiveStockRemind" title="库存提醒">
-              <SalesOrderStockRemindPanel :order="order" />
             </DetailSectionCard>
 
             <DetailSectionCard title="销售明细">
@@ -346,6 +344,10 @@
                   </template>
                 </template>
               </a-table>
+            </DetailSectionCard>
+
+            <DetailSectionCard v-if="showLiveStockRemind" title="库存提醒">
+              <SalesOrderStockRemindPanel :order="order" />
             </DetailSectionCard>
           </template>
 

@@ -60,6 +60,18 @@ export function lineShipStatusColor(status) {
   return map[status] || 'default'
 }
 
+/**
+ * 发货明细行出库状态（相对本发货行申请量，对齐销售订单「出库状态」口径）
+ * 无已出且有申请→待出库；已出未满→部分出库；出满→已出库；无申请→未出库
+ */
+export function calcDeliveryLineOutboundStatus(confirmedOutboundQty, shipQty) {
+  const confirmed = Number(confirmedOutboundQty) || 0
+  const ship = Number(shipQty) || 0
+  if (confirmed <= 1e-9) return ship > 1e-9 ? '待出库' : '未出库'
+  if (ship > 0 && confirmed + 1e-9 >= ship) return '已出库'
+  return '部分出库'
+}
+
 /** @deprecated 使用 formatDeliveryDecimal */
 export function formatDeliveryQtyInt(val) {
   return formatNumber(val, 4, { empty: '-' })
@@ -126,6 +138,13 @@ function resolveDeliveryLineUnitPrices(line, order) {
   }
 }
 
+/** 发货行包装规格展示：优先包装规格文本，其次名称，默认散装 */
+export function resolveDeliveryPackSpecText(line) {
+  const text = String(line?.packSpecText || line?.packSpecName || '').trim()
+  if (text) return text
+  return '散装'
+}
+
 function buildDeliveryLineBase(line, order) {
   const orderQty = roundDeliveryDecimal(Number(line.salesQty ?? line.qty ?? 0), 4)
   const confirmedOutboundQty = roundDeliveryDecimal(calcSalesLineShippedQty(order, line), 4)
@@ -157,15 +176,22 @@ function buildDeliveryLineBase(line, order) {
     unitPriceExTax,
     unitPriceInTax,
     pricingMode: line.pricingMode || 'flat',
+    priceTierId: line.priceTierId || '',
+    priceTierName: line.priceTierName || '',
     baseContent: line.baseContent ?? null,
     contentStep: line.contentStep ?? null,
     priceStepUp: line.priceStepUp ?? null,
     priceStepDown: line.priceStepDown ?? null,
+    declaredContent: line.declaredContent ?? null,
     taxRate: line.taxRate ?? 0,
     baseUnitPriceExTax: unitPriceExTax,
     baseUnitPriceInTax: unitPriceInTax,
     settlementLots: Array.isArray(line.settlementLots) ? line.settlementLots : [],
     settlementText: line.settlementText || '',
+    priceManuallyEdited: Boolean(line.priceManuallyEdited),
+    batchAllocations: Array.isArray(line.batchAllocations)
+      ? line.batchAllocations.map((a) => ({ ...a }))
+      : [],
     drawingNo: line.drawingNo || '',
     shipQty,
     shipWeight,
@@ -175,6 +201,10 @@ function buildDeliveryLineBase(line, order) {
     deliveryAmountInTax: calcDeliveryAmount(shipQty, unitPriceInTax),
     deliveryMode: normalizeDeliveryMode(line, order),
     packagingForm: line.packagingForm || '',
+    packSpecId: line.packSpecId || '',
+    packSpecName: line.packSpecName || '',
+    packSpecText: resolveDeliveryPackSpecText(line),
+    inventoryQty: line.inventoryQty ?? null,
     lineRemark: line.lineRemark || '',
     shipWarehouse: line.shipWarehouse || '',
     stockQty: line.stockQty ?? null,
@@ -233,19 +263,23 @@ export function recalcDeliveryLine(line) {
       line.settlementLots = settled.rows
       line.settlementText = settled.text
       line.shipWeight = settled.weighSum
-      // 流程行业：过磅合计即本次发货数量（库存/销售单位一致时）
+      // 出库返写后：过磅合计回写发货数量
       line.shipQty = settled.weighSum
-      line.unitPriceExTax = settled.unitEx
-      line.unitPriceInTax = settled.unitIn
-      line.deliveryUnitPriceExTax = settled.unitEx
-      line.deliveryUnitPriceInTax = settled.unitIn
-      line.deliveryAmountExTax = settled.amountEx
-      line.deliveryAmountInTax = settled.amountIn
+      if (!line.priceManuallyEdited) {
+        line.unitPriceExTax = settled.unitEx
+        line.unitPriceInTax = settled.unitIn
+      }
+      line.deliveryUnitPriceExTax = line.unitPriceExTax
+      line.deliveryUnitPriceInTax = line.unitPriceInTax
+      line.deliveryAmountExTax = calcDeliveryAmount(line.shipQty, line.unitPriceExTax)
+      line.deliveryAmountInTax = calcDeliveryAmount(line.shipQty, line.unitPriceInTax)
       return
     }
-    line.unitPriceExTax = roundDeliveryDecimal(line.baseUnitPriceExTax, 4)
-    line.unitPriceInTax = roundDeliveryDecimal(line.baseUnitPriceInTax, 4)
-    line.settlementText = ''
+    // 尚未出库返写：数量手填；未手改价时用基准价估算
+    if (!line.priceManuallyEdited) {
+      line.unitPriceExTax = roundDeliveryDecimal(line.baseUnitPriceExTax, 4)
+      line.unitPriceInTax = roundDeliveryDecimal(line.baseUnitPriceInTax, 4)
+    }
   }
   line.shipWeight = roundDeliveryDecimal(line.shipWeight, 4)
   line.unitPriceExTax = roundDeliveryDecimal(line.unitPriceExTax, 4)
@@ -327,9 +361,18 @@ export function enrichDeliveryLineForDisplay(line, salesOrder, header = {}) {
     }
     fillBlank(row, 'deliveryMode', salesLine.deliveryMode)
     fillBlank(row, 'packagingForm', salesLine.packagingForm)
+    fillBlank(row, 'packSpecId', salesLine.packSpecId)
+    fillBlank(row, 'packSpecName', salesLine.packSpecName)
+    fillBlank(row, 'packSpecText', resolveDeliveryPackSpecText(salesLine))
+    fillBlank(row, 'pricingMode', salesLine.pricingMode)
+    fillBlank(row, 'priceTierId', salesLine.priceTierId)
+    fillBlank(row, 'priceTierName', salesLine.priceTierName)
+    fillBlank(row, 'inventoryQty', salesLine.inventoryQty)
+    fillBlank(row, 'inventoryUnit', salesLine.inventoryUnit)
     fillBlank(row, 'variantSummary', salesLine.variantSummary)
     fillBlank(row, 'orderQty', salesLine.salesQty ?? salesLine.qty)
   }
+  row.packSpecText = resolveDeliveryPackSpecText(row)
   if (product) {
     fillBlank(row, 'productCode', product.code)
     fillBlank(row, 'productName', product.name)

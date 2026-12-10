@@ -58,7 +58,8 @@
                     <th>发货总额（不含税）</th>
                     <th>发货总额（含税）</th>
                     <th>出库仓库</th>
-                    <th>包装形式</th>
+                    <th>价档</th>
+                    <th>包装规格</th>
                     <th>备注</th>
                   </tr>
                 </thead>
@@ -75,7 +76,8 @@
                     <td class="cell-num">{{ row.amountExTax }}</td>
                     <td class="cell-num">{{ row.amountInTax }}</td>
                     <td>{{ row.shipWarehouse }}</td>
-                    <td>{{ row.packagingForm }}</td>
+                    <td>{{ row.priceTier }}</td>
+                    <td>{{ row.packSpecText || row.packagingForm }}</td>
                     <td>{{ row.remark }}</td>
                   </tr>
                 </tbody>

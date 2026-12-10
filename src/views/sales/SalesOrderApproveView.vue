@@ -17,91 +17,84 @@
           </div>
         </div>
 
-        <div class="section-card content-section">
-          <div class="subsection">
-            <div class="section-title">基本信息</div>
-            <SalesOrderBasicInfoSection :order="record" />
-          </div>
+        <div class="section-card">
+          <div class="section-title">基本信息</div>
+          <SalesOrderBasicInfoSection :order="record" />
+        </div>
 
-          <a-divider />
-
-          <div class="subsection">
-            <div class="section-title">销售明细</div>
-            <a-table
-              :columns="lineColumns"
-              :data-source="record.lineItems || []"
-              row-key="id"
-              size="small"
-              bordered
-              :pagination="false"
-              :scroll="{ x: lineTableScrollX }"
-              :locale="{ emptyText: '暂无销售明细' }"
-            >
-              <template #bodyCell="{ column, record: line, index }">
-                <template v-if="column.key === 'index'">{{ index + 1 }}</template>
-                <template v-else-if="column.key === 'salesQty'">
-                  {{ formatQty(line.salesQty ?? line.qty) }}
-                </template>
-                <template v-else-if="column.key === 'businessType'">
-                  {{ line.businessType || '—' }}
-                </template>
-                <template v-else-if="column.key === 'pricingRule'">
-                  {{ formatPricingRule(line) }}
-                </template>
-                <template v-else-if="column.key === 'inventoryQty'">
-                  {{ formatInventoryQtyCell(line) }}
-                </template>
-                <template v-else-if="column.key === 'packSpec'">
-                  {{ line.packSpecText || line.packSpecName || '散装' }}
-                </template>
-                <template v-else-if="column.key === 'stockTakeQty'">
-                  {{ previewTakeQty(line) }}
-                </template>
-                <template v-else-if="column.key === 'planProduceQty'">
-                  {{ previewPlanQty(line) }}
-                </template>
-                <template v-else-if="column.key === 'needIndustrialLabel'">
-                  {{ line.needIndustrialLabel ? '是' : '否' }}
-                </template>
-                <template v-else-if="moneyKeys.has(column.key)">
-                  {{ formatMoney(line[column.dataIndex]) }}
-                </template>
-                <template v-else-if="column.key === 'lineDiscountRate'">
-                  {{
-                    line.lineDiscountRate == null
-                      ? '—'
-                      : `${(Number(line.lineDiscountRate) * 100).toFixed(0)}%`
-                  }}
-                </template>
-                <template v-else>
-                  {{ displayCell(line, column) }}
-                </template>
+        <div class="section-card">
+          <div class="section-title">销售明细</div>
+          <a-table
+            :columns="lineColumns"
+            :data-source="record.lineItems || []"
+            row-key="id"
+            size="small"
+            bordered
+            :pagination="false"
+            :scroll="{ x: lineTableScrollX }"
+            :locale="{ emptyText: '暂无销售明细' }"
+          >
+            <template #bodyCell="{ column, record: line, index }">
+              <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+              <template v-else-if="column.key === 'salesQty'">
+                {{ formatQty(line.salesQty ?? line.qty) }}
               </template>
-            </a-table>
-            <div class="summary-row">
-              <span class="summary-label">总计</span>
-              <span class="summary-item">数量：{{ formatQty(summary.totalQty) }}</span>
-              <span class="summary-item"
-                >预计占用现货：{{ formatQty(fulfillmentSummary.stockTake) }}</span
-              >
-              <span class="summary-item"
-                >预计进需求池：{{ formatQty(fulfillmentSummary.planQty) }}</span
-              >
-              <span class="summary-item">不含税：{{ formatMoney(summary.amountExTax) }}</span>
-              <span class="summary-item">含税：{{ formatMoney(summary.amountInTax) }}</span>
-            </div>
+              <template v-else-if="column.key === 'businessType'">
+                {{ line.businessType || '—' }}
+              </template>
+              <template v-else-if="column.key === 'pricingRule'">
+                {{ formatPricingRule(line) }}
+              </template>
+              <template v-else-if="column.key === 'inventoryQty'">
+                {{ formatInventoryQtyCell(line) }}
+              </template>
+              <template v-else-if="column.key === 'packSpec'">
+                {{ line.packSpecText || line.packSpecName || '散装' }}
+              </template>
+              <template v-else-if="column.key === 'stockTakeQty'">
+                {{ previewTakeQty(line) }}
+              </template>
+              <template v-else-if="column.key === 'planProduceQty'">
+                {{ previewPlanQty(line) }}
+              </template>
+              <template v-else-if="column.key === 'needIndustrialLabel'">
+                {{ line.needIndustrialLabel ? '是' : '否' }}
+              </template>
+              <template v-else-if="moneyKeys.has(column.key)">
+                {{ formatMoney(line[column.dataIndex]) }}
+              </template>
+              <template v-else-if="column.key === 'lineDiscountRate'">
+                {{
+                  line.lineDiscountRate == null
+                    ? '—'
+                    : `${(Number(line.lineDiscountRate) * 100).toFixed(0)}%`
+                }}
+              </template>
+              <template v-else>
+                {{ displayCell(line, column) }}
+              </template>
+            </template>
+          </a-table>
+          <div class="summary-row">
+            <span class="summary-label">总计</span>
+            <span class="summary-item">数量：{{ formatQty(summary.totalQty) }}</span>
+            <span class="summary-item"
+              >本单占用量：{{ formatQty(fulfillmentSummary.stockTake) }}</span
+            >
+            <span class="summary-item"
+              >计划入池量：{{ formatQty(fulfillmentSummary.planQty) }}</span
+            >
+            <span class="summary-item">不含税：{{ formatMoney(summary.amountExTax) }}</span>
+            <span class="summary-item">含税：{{ formatMoney(summary.amountInTax) }}</span>
           </div>
+        </div>
 
-          <a-divider />
-
-          <div class="subsection">
-            <div class="section-title">库存提醒</div>
-            <p class="stock-remind-tip">
-              审核通过后：现货做软占用；有生效配方的流程型自制缺口进入销售需求池，由计划合并排产（不按一单自动建生产计划）。可在销售单「参与排产」或「计划排产
-              → 销售需求池」合并。
-            </p>
-            <SalesOrderStockRemindPanel :order="record" />
-          </div>
+        <div class="section-card">
+          <div class="section-title">库存提醒</div>
+          <p class="stock-remind-tip">
+            按「有货现货、无货入池」预估：本单占用量审核后占用自由备货；计划入池量为缺口，有生效配方的流程型自制进入销售需求池，由计划合并排产（不按一单建生产计划）。
+          </p>
+          <SalesOrderStockRemindPanel :order="record" />
         </div>
 
         <div v-if="canApprove" class="section-card">
@@ -179,6 +172,7 @@ import { salesOrderStatusColor, salesDeliveryStatusColor } from '@/utils/salesOr
 import SalesOrderBasicInfoSection from './components/SalesOrderBasicInfoSection.vue'
 import SalesOrderStockRemindPanel from './components/SalesOrderStockRemindPanel.vue'
 import {
+  STOCK_FULFILLMENT_MODE,
   buildLineStockFulfillmentPlan,
   listStockOnlyShortfalls,
 } from '@/utils/salesStockFulfillment'
@@ -269,7 +263,12 @@ const designLineIds = computed(() => {
 const fulfillmentPreviewRows = computed(() => {
   void salesStockAllocationState.allocations
   void productInfoState.products
-  return buildLineStockFulfillmentPlan(selfMadeLinesForPreview.value, {
+  // 流程口径：审核拆分固定按有货现货 / 无货入池（与库存提醒一致）
+  const lines = selfMadeLinesForPreview.value.map((line) => ({
+    ...line,
+    stockFulfillmentMode: STOCK_FULFILLMENT_MODE.PREFER_STOCK,
+  }))
+  return buildLineStockFulfillmentPlan(lines, {
     forceFullPlanLineIds: designLineIds.value,
     getAllocatedQty: (line) =>
       record.value?.id ? getLineAllocatedQty(record.value.id, line.id) : 0,
@@ -334,11 +333,11 @@ function buildApproveConfirmContent() {
   const shortfalls = listStockOnlyShortfalls(rows)
 
   const lines = [
-    '通过后按折合库存数量对现货与缺口拆分：',
-    `用自由备货发货：${stockItemCnt}项，共${formatQty(stockTake)}。`,
+    '通过后按「有货现货、无货入池」拆分（折合库存数量）：',
+    `现货占用：${stockItemCnt} 项，共 ${formatQty(stockTake)}（审核后占用自由备货）。`,
     planItemCnt > 0
-      ? `流程型缺口 ${planItemCnt} 项、合计 ${formatQty(planQty)} 已进入需求池，由计划合并排产（不按一单建生产计划）。`
-      : '无排产缺口进入需求池。',
+      ? `计划入池：${planItemCnt} 项，合计 ${formatQty(planQty)}，进入销售需求池由计划合并排产（不按一单建生产计划）。`
+      : '计划入池：无缺口，无需进入需求池。',
   ]
   if (shortfalls.length) {
     lines.push(
@@ -432,11 +431,7 @@ function handleReject() {
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  margin-bottom: 8px;
-}
-
-.subsection + .subsection {
-  margin-top: 4px;
+  margin-bottom: 16px;
 }
 
 .summary-row {
@@ -472,7 +467,8 @@ function handleReject() {
 }
 
 .appr-timeline {
-  margin: 8px 0 0 8px;
+  margin: 4px 0 0 4px;
+  padding-top: 4px;
 }
 
 .history-item {

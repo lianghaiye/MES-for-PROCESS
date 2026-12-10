@@ -443,12 +443,9 @@
                     :formatter="inputNumberFormatter"
                     :parser="inputNumberParser"
                     style="width: 100%"
+                    :addon-after="record.unit || undefined"
                     @change="onLineFieldChange(record)"
                   />
-                </template>
-
-                <template v-else-if="column.key === 'unit'">
-                  <span class="readonly-cell">{{ record.unit || '—' }}</span>
                 </template>
 
                 <template v-else-if="column.key === 'packSpec'">
@@ -529,22 +526,13 @@
                 </template>
 
                 <template v-else-if="column.key === 'pricingRule'">
-                  <div class="pricing-cell">
-                    <a-select
-                      :value="record.pricingMode || 'flat'"
-                      size="small"
-                      style="width: 100%"
-                      :options="pricingModeOptions"
-                      @change="(mode) => onLinePricingModeChange(record, mode)"
-                    />
-                    <a
-                      v-if="isContentPricing(record)"
-                      class="pricing-rule-link"
-                      @click.prevent="openLineEdit(record)"
-                    >
-                      {{ formatPricingRule(record) }}
-                    </a>
-                  </div>
+                  <a-select
+                    :value="record.pricingMode || 'flat'"
+                    size="small"
+                    style="width: 100%"
+                    :options="pricingModeOptions"
+                    @change="(mode) => onLinePricingModeChange(record, mode)"
+                  />
                 </template>
 
                 <template v-else-if="column.key === 'priceTier'">
@@ -557,6 +545,25 @@
                     :options="flatPriceTierOptions(record)"
                     :disabled="isContractPriceLocked(record)"
                     @change="(tierId) => onLinePriceTierChange(record, tierId)"
+                  />
+                  <a
+                    v-else-if="isContentPricing(record)"
+                    class="pricing-rule-link"
+                    title="点击编辑含量规则"
+                    @click.prevent="openLineEdit(record)"
+                  >
+                    {{ formatPricingRule(record) }}
+                  </a>
+                  <a-input-number
+                    v-else-if="isManualPricing(record)"
+                    v-model:value="record.declaredContent"
+                    size="small"
+                    :min="0"
+                    :max="100"
+                    :precision="4"
+                    placeholder="可选含量%"
+                    style="width: 100%"
+                    @change="onLineFieldChange(record)"
                   />
                   <span v-else class="muted-dash">—</span>
                 </template>
@@ -665,7 +672,9 @@
             <DownOutlined :class="{ rotated: stockRemindCollapsed }" class="collapse-icon" />
           </div>
           <div v-show="!stockRemindCollapsed" class="stock-remind-body">
-            <p class="stock-remind-tip">按当前现存量与他单软占用计算，便于下单前判断是否缺货。</p>
+            <p class="stock-remind-tip">
+              按「有货现货、无货入池」预估本单占用量与计划入池量；审核通过后才会真正占用自由备货，缺口进入销售需求池。
+            </p>
             <SalesOrderStockRemindPanel :order="stockRemindOrder" />
           </div>
         </div>
@@ -678,7 +687,7 @@
           :destroy-on-close="false"
         >
           <p class="stock-remind-tip">
-            按当前现存量与他单软占用计算，便于下单前判断是否缺货。
+            按「有货现货、无货入池」预估本单占用量与计划入池量；审核通过后才会真正占用自由备货，缺口进入销售需求池。
             <template v-if="stockRemindFocusLine">
               当前聚焦：{{ stockRemindFocusLine.productName || stockRemindFocusLine.productCode }}
             </template>
@@ -939,7 +948,9 @@ import {
   hasMultiFlatPriceTiers,
   isContentPricing,
   isFlatPricing,
+  isManualPricing,
   normalizeSalesPricingMode,
+  PRICE_TIER_CONTENT_COLUMN_TITLE,
   readProductSalesPricingDefaults,
   validateSalesLinesFlatPriceTiers,
 } from '@/utils/salesContentPricing'
@@ -1108,13 +1119,12 @@ const columnDefs = [
     width: 160,
     ellipsis: true,
   },
-  { key: 'salesQty', title: '销售数量', width: 90 },
-  { key: 'unit', title: '单位', width: 70 },
+  { key: 'salesQty', title: '销售数量', width: 140 },
   { key: 'packSpec', title: '包装规格', width: 200 },
   { key: 'inventoryQty', title: '折合库存数量', width: 160 },
   { key: 'deliveryDate', title: '交货日期', width: 120 },
-  { key: 'pricingRule', title: '计价方式', width: 160 },
-  { key: 'priceTier', title: '价档', width: 180 },
+  { key: 'pricingRule', title: '计价方式', width: 140 },
+  { key: 'priceTier', title: PRICE_TIER_CONTENT_COLUMN_TITLE, width: 200 },
   { key: 'unitPriceExTax', title: '单价（不含税）', width: 120 },
   { key: 'unitPriceInTax', title: '单价（含税）', width: 110 },
   { key: 'taxRate', title: '税率(%)', width: 80 },
@@ -2267,6 +2277,7 @@ function onLinePricingModeChange(record, mode) {
     record.priceTierId = ''
     record.priceTierName = ''
     record.salesFlatPriceTiers = []
+    record.declaredContent = null
     return
   }
   record.baseContent = null
@@ -2279,6 +2290,7 @@ function onLinePricingModeChange(record, mode) {
     record.salesFlatPriceTiers = []
     return
   }
+  record.declaredContent = null
   if (!isContractPriceLocked(record)) {
     applyFlatPriceTierToLine(record, lineMaster(record), { force: true })
     if (Number(record.listUnitPriceExTax) > 0) {

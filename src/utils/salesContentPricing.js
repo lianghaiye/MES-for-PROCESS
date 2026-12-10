@@ -326,6 +326,29 @@ export function formatPricingRule(line) {
   return `${baseText}，${stepText} ${upText}、${downText}（不含税）`
 }
 
+/** 订单明细「价档/含量」列标题 */
+export const PRICE_TIER_CONTENT_COLUMN_TITLE = '价档/含量'
+
+/** 手工定价可选含量展示（百分数）；空为 — */
+export function formatDeclaredContent(line) {
+  const pct = toContentPercent(line?.declaredContent)
+  return pct == null ? '—' : `${pct}%`
+}
+
+/**
+ * 订单/列表「价档/含量」列展示：
+ * - 含量计价 → 规则只读文案
+ * - 一口价 → 价档名
+ * - 手工 → 可选含量
+ */
+export function formatPriceTierOrContentCell(line) {
+  if (!line) return '—'
+  if (isContentPricing(line)) return formatPricingRule(line)
+  if (isManualPricing(line)) return formatDeclaredContent(line)
+  const tierName = String(line.priceTierName || '').trim()
+  return tierName || '—'
+}
+
 /**
  * 结算不含税单价 = 基准单价 + 档数 × 每档加减。
  * 高出按 priceStepUp，低出按 priceStepDown，两者都填正数。

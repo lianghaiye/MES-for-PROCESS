@@ -447,7 +447,31 @@
                   <span v-else class="cell-disabled">—</span>
                 </template>
                 <template v-else-if="column.key === 'content'">
-                  {{ lineContentText(record) }}
+                  <InventoryLineEditableCell
+                    v-if="isSalesOutbound && needsOutboundContentEdit(record)"
+                    :active="isLineCellEditing(record.id, 'content')"
+                    :display="lineContentText(record)"
+                    :empty="record.content == null || record.content === ''"
+                    numeric
+                    @activate="startLineCellEdit(record.id, 'content')"
+                    @end="endLineCellEdit"
+                  >
+                    <template #edit="{ endEdit }">
+                      <a-input-number
+                        :value="lineContentPercent(record)"
+                        :min="0"
+                        :max="100"
+                        :precision="4"
+                        size="small"
+                        style="width: 100%"
+                        addon-after="%"
+                        @update:value="(v) => onOutboundContentPercentEdit(record, v)"
+                        @pressEnter="endEdit"
+                        @blur="endEdit"
+                      />
+                    </template>
+                  </InventoryLineEditableCell>
+                  <template v-else>{{ lineContentText(record) }}</template>
                 </template>
                 <template v-else-if="column.key === 'barcodeType'">
                   {{ record.barcodeType || '—' }}
@@ -750,6 +774,7 @@ import {
 } from '@/utils/outboundLineHelpers'
 import { createOutboundLine } from '@/mock/outboundOrders'
 import { getBatchById, listBatches, stockBatchState } from '@/store/stockBatchStore'
+import { toContentPercent } from '@/utils/salesContentPricing'
 import {
   getOutboundIssueRule,
   isSalesOutboundByOrder,
@@ -1113,6 +1138,21 @@ function lineContentText(record) {
     return formatOutboundLineContentText(record, res.allocations)
   }
   return formatOutboundLineContentText(record)
+}
+
+/** 销售出库：含量可手改（选批后可覆盖），供发货返写 */
+function needsOutboundContentEdit(record) {
+  return Boolean(isSalesOutbound.value && record)
+}
+
+function lineContentPercent(record) {
+  return toContentPercent(record?.content)
+}
+
+function onOutboundContentPercentEdit(record, value) {
+  if (!record) return
+  const pct = toContentPercent(value)
+  record.content = pct == null ? null : pct / 100
 }
 
 function lineWarehouseLabel(value) {

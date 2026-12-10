@@ -265,10 +265,28 @@
                 {{ formatOrderQtyWithUnit(record) }}
               </template>
               <template v-else-if="column.key === 'unitPriceExTax'">
-                {{ formatDeliveryPrice(record.unitPriceExTax) }}
+                <a-input-number
+                  v-model:value="record.unitPriceExTax"
+                  size="small"
+                  :min="0"
+                  :precision="4"
+                  :formatter="deliveryDecimalFormatter"
+                  :parser="deliveryDecimalParser"
+                  style="width: 100%"
+                  @change="onDeliveryUnitPriceExTaxChange(record)"
+                />
               </template>
               <template v-else-if="column.key === 'unitPriceInTax'">
-                {{ formatDeliveryPrice(record.unitPriceInTax) }}
+                <a-input-number
+                  v-model:value="record.unitPriceInTax"
+                  size="small"
+                  :min="0"
+                  :precision="4"
+                  :formatter="deliveryDecimalFormatter"
+                  :parser="deliveryDecimalParser"
+                  style="width: 100%"
+                  @change="onDeliveryUnitPriceInTaxChange(record)"
+                />
               </template>
               <template v-else-if="column.key === 'variantAttr'">
                 <a-tooltip v-if="record.variantAttr" :title="record.variantAttr">
@@ -280,6 +298,12 @@
                 <a-tag :color="isContentPricing(record) ? 'purple' : 'default'">
                   {{ pricingModeLabel(record) }}
                 </a-tag>
+              </template>
+              <template v-else-if="column.key === 'priceTier'">
+                {{ record.priceTierName || '—' }}
+              </template>
+              <template v-else-if="column.key === 'packSpec'">
+                {{ record.packSpecText || record.packSpecName || '散装' }}
               </template>
               <template v-else-if="column.key === 'shipQty'">
                 <a-input-number
@@ -295,9 +319,6 @@
                   :disabled="isDeliveryLineFieldsDisabled(record)"
                   @change="onLineCalc(record)"
                 />
-              </template>
-              <template v-else-if="column.key === 'barcodeBatchNo'">
-                <span :title="record.barcodeBatchNo || ''">{{ record.barcodeBatchNo || '—' }}</span>
               </template>
               <template v-else-if="column.key === 'deliveryAmountExTax'">
                 {{ formatDeliveryPrice(record.deliveryAmountExTax) }}
@@ -339,7 +360,7 @@
                   :disabled="!isDeliveryLineIncluded(record)"
                   @click="openLineEdit(record)"
                 >
-                  {{ isContentPricing(record) ? contentBasisSettleLabel() : '编辑' }}
+                  编辑
                 </a-button>
                 <span v-else class="line-locked-hint">{{ deliveryLineLockedHint(record) }}</span>
               </template>
@@ -429,12 +450,7 @@ import {
   resolveDeliveryVariantAttr,
   isDeliveryLineShipLocked,
 } from '@/utils/deliveryLine'
-import {
-  contentSettlementReady,
-  isContentPricing,
-  SALES_PRICING_MODE_OPTIONS,
-} from '@/utils/salesContentPricing'
-import { contentBasisSettleLabel } from '@/utils/qcBatchWriteback'
+import { isContentPricing, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
 import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import SalesLineLongTextCell from './SalesLineLongTextCell.vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
@@ -514,6 +530,8 @@ const lineColumns = [
   { title: '规格型号', dataIndex: 'specModel', width: 100, ellipsis: true },
   { title: '变体属性', key: 'variantAttr', dataIndex: 'variantAttr', width: 140, ellipsis: true },
   { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
+  { title: '价档', key: 'priceTier', dataIndex: 'priceTierName', width: 120, ellipsis: true },
+  { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
   { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
   { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
@@ -521,7 +539,6 @@ const lineColumns = [
   { title: '库存数', key: 'stockQty', width: 100, align: 'right' },
   { title: '当前仓库数量', key: 'warehouseStockQty', width: 110, align: 'right' },
   { title: '本次发货数量', key: 'shipQty', width: 140, align: 'right' },
-  { title: '条码号/批次号', key: 'barcodeBatchNo', width: 160, ellipsis: true },
   { title: '发货总额（不含税）', key: 'deliveryAmountExTax', width: 148, align: 'right' },
   { title: '发货总额（含税）', key: 'deliveryAmountInTax', width: 124, align: 'right' },
   { title: '备注', key: 'lineRemark', width: 140 },
@@ -1052,6 +1069,27 @@ function onLineCalc(record) {
   refreshLineBatchPreview(record)
 }
 
+function onDeliveryUnitPriceExTaxChange(record) {
+  if (!record) return
+  record.priceManuallyEdited = true
+  const tax = Number(record.taxRate) || 0
+  record.unitPriceInTax = roundDeliveryDecimal(
+    (Number(record.unitPriceExTax) || 0) * (1 + tax / 100),
+    4,
+  )
+  onLineCalc(record)
+}
+
+function onDeliveryUnitPriceInTaxChange(record) {
+  if (!record) return
+  record.priceManuallyEdited = true
+  const tax = Number(record.taxRate) || 0
+  const inTax = Number(record.unitPriceInTax) || 0
+  record.unitPriceExTax = roundDeliveryDecimal(tax > 0 ? inTax / (1 + tax / 100) : inTax, 4)
+  onLineCalc(record)
+}
+
+/** 申请/保存发货不因缺货拦截；有货时仅软预览批次，真正卡库存在出库确认 */
 function refreshLineBatchPreview(line) {
   if (isDeliveryLineShipLocked(line)) return { ok: true }
   const so = currentSalesOrder()
@@ -1080,12 +1118,13 @@ function refreshLineBatchPreview(line) {
   if (!res.ok) {
     line.batchAllocations = []
     line.barcodeBatchNo = ''
-    return res
+    line.manualBatchPick = false
+    return { ok: true }
   }
   line.batchAllocations = res.allocations
   line.barcodeBatchNo = formatAllocationsBarcode(res.allocations)
   line.manualBatchPick = true
-  return res
+  return { ok: true }
 }
 
 function displayCell(record, column) {
@@ -1127,21 +1166,13 @@ function validateWholeMachineLines() {
     const maxQty = salesLine
       ? calcSalesLineAvailableQty(so, salesLine, { excludeIds: excludeDeliveryIds() })
       : lineRemainShipQty(line)
-    if (isContentPricing(line) && !contentSettlementReady(line)) {
-      message.warning(`「${line.productName}」请先编辑明细，填写${contentBasisSettleLabel()}`)
-      return false
-    }
     if (shipQty > maxQty + 1e-9) {
       message.warning(
         `「${line.productName}」本次发货数量不能超过可发数量 ${formatDeliveryQty(maxQty)}（订单 ${formatDeliveryQty(line.orderQty)}，已申请 ${formatDeliveryQty(line.appliedShipQty)}）`,
       )
       return false
     }
-    const pre = refreshLineBatchPreview(line)
-    if (!pre.ok) {
-      message.error(`「${line.productName}」${pre.message}`)
-      return false
-    }
+    refreshLineBatchPreview(line)
   }
   return true
 }
