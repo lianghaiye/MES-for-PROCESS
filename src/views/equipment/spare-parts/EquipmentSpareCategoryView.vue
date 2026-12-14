@@ -54,6 +54,9 @@
           <template v-else-if="column.key === 'code'">
             <a class="link-code" @click.prevent="openDetail(record)">{{ record.code || '—' }}</a>
           </template>
+          <template v-else-if="column.key === 'name'">
+            <a class="link-code" @click.prevent="openDetail(record)">{{ record.name || '—' }}</a>
+          </template>
           <template v-else-if="column.key === 'level'">
             {{ record.level === 1 ? '一级分类' : '二级分类' }}
           </template>
@@ -143,7 +146,7 @@ const defaultParentId = ref('')
 const columns = [
   { title: '序号', key: 'index', width: 56, align: 'center' },
   { title: '分类编码', dataIndex: 'code', width: 120 },
-  { title: '分类名称', dataIndex: 'name', width: 160 },
+  { title: '分类名称', key: 'name', dataIndex: 'name', width: 160 },
   { title: '层级', key: 'level', width: 100 },
   { title: '上级', key: 'parent', width: 140 },
   { title: '备件数', key: 'partCount', width: 90, align: 'center' },

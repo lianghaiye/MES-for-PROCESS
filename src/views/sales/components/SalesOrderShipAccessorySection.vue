@@ -87,7 +87,7 @@
               style="width: 100px"
               @change="() => onShipQtyChange(record)"
             />
-            <span v-else>{{ formatQty(record.shipQty) }}</span>
+            <span v-else>{{ formatQtyWithUnit(record.shipQty, record.unit) }}</span>
           </template>
           <template v-else-if="column.key === 'supplyForm'">
             <a-select
@@ -113,11 +113,11 @@
             <span v-else>{{ fulfillmentLabel(record.stockFulfillmentMode) }}</span>
           </template>
           <template v-else-if="column.key === 'availableStock'">
-            {{ formatQty(record.availableStock ?? record.warehouseStockQty) }}
+            {{ formatQtyWithUnit(record.availableStock ?? record.warehouseStockQty, record.unit) }}
           </template>
           <template v-else-if="column.key === 'gapQty'">
             <span :class="{ 'gap-warn': Number(record.gapQty) > 0 }">
-              {{ formatQty(record.gapQty) }}
+              {{ formatQtyWithUnit(record.gapQty, record.unit) }}
             </span>
           </template>
           <template v-else-if="column.key === 'action'">
@@ -508,6 +508,13 @@ const displayLineColumns = computed(() =>
 
 function formatQty(val) {
   return formatNumber(val, 4, { empty: '—' })
+}
+
+function formatQtyWithUnit(val, unit) {
+  const q = formatQty(val)
+  const u = String(unit || '').trim()
+  if (q === '—') return q
+  return u ? `${q} ${u}` : q
 }
 
 function ensureList() {

@@ -161,9 +161,16 @@ function processLine(productKey, partial = {}) {
     id: partial.id,
     salesLineId: partial.salesLineId || partial.id,
     shipQty,
+    applyShipQty: partial.applyShipQty != null ? Number(partial.applyShipQty) : shipQty,
+    actualShipQty:
+      partial.actualShipQty != null && partial.actualShipQty !== ''
+        ? Number(partial.actualShipQty)
+        : undefined,
     orderQty,
     unitPriceExTax: unitPrice,
     unitPriceInTax: priceIn,
+    baseUnitPriceExTax: Number(partial.baseUnitPriceExTax ?? unitPrice) || 0,
+    baseUnitPriceInTax: Number(partial.baseUnitPriceInTax ?? priceIn) || 0,
     deliveryUnitPriceExTax: unitPrice,
     deliveryUnitPriceInTax: priceIn,
     deliveryAmountExTax: amountEx,
@@ -516,44 +523,8 @@ export function buildDeliveryOrderSeed() {
       soLicarbon,
     ),
 
-    // —— 待发货 · 物流 · 树脂液 + 回收稀料（按含量计价）——
-    app(
-      {
-        id: 'do-proc-pending-content-1',
-        deliveryCode: 'SH-PROC-CONTENT-001',
-        createdAt: d(0, '14:20'),
-        deliveryDate: future(4),
-        shipmentMethod: '物流',
-        logisticsNo: 'YTPROC20261214001',
-        outboundWarehouse: '半成品仓',
-        deliveryAddress: '广州市黄埔区精细化工园 12 栋库房',
-        freightAmount: 460,
-        remark: '流程演示：醇酸树脂液 + 回收稀料按含量计价 · 待发货',
-        lineItems: [
-          processLine('alkyd', {
-            id: 'dl-proc-content-1a',
-            salesLineId: 'line-proc-content-alkyd',
-            shipQty: 200,
-            orderQty: 200,
-            packagingForm: '散装',
-            shipWarehouse: '树脂液罐',
-            lineRemark: '按固体分含量计价 · 现货',
-          }),
-          processLine('thinner', {
-            id: 'dl-proc-content-1b',
-            salesLineId: 'line-proc-content-thinner',
-            shipQty: 80,
-            orderQty: 80,
-            packagingForm: '散装',
-            shipWarehouse: '回收稀料罐',
-            lineRemark: '按溶剂有效含量计价 · 现货',
-          }),
-        ],
-      },
-      soContent,
-    ),
-
-    // —— 已发货 · 物流 · 树脂液 + 回收稀料（按含量拆批出库，关联已出库销售出库单）——
+    // —— 已发货 · 物流 · 树脂液 + 回收稀料（按含量拆批部分出库，可再申请剩余）——
+    // 刻意不保留占满订单的待发货单，便于演示「可发量 = 订单 − 已出库」
     app(
       {
         id: 'do-proc-shipped-content-1',
@@ -566,7 +537,8 @@ export function buildDeliveryOrderSeed() {
         deliveryAddress: '广州市黄埔区精细化工园 12 栋库房',
         freightAmount: 180,
         deliveryStatus: '已发货',
-        remark: '流程演示：醇酸树脂液 + 回收稀料按含量拆批出库 · 已出库',
+        actualOutboundQty: 20,
+        remark: '流程演示：醇酸树脂液 + 回收稀料按含量拆批部分出库（各 10kg）· 可再发剩余',
         operationLogs: [
           {
             id: 'dol-proc-content-done-1',
@@ -588,21 +560,25 @@ export function buildDeliveryOrderSeed() {
             id: 'dl-proc-content-done-1a',
             salesLineId: 'line-proc-content-alkyd',
             shipQty: 10,
+            applyShipQty: 10,
+            actualShipQty: 10,
             orderQty: 200,
             packagingForm: '散装',
             shipWarehouse: '树脂液罐',
             lineRemark: '按固体分含量拆批 · 已出库 10kg',
-            lineShipStatus: '全部发货',
+            lineShipStatus: '部分发货',
           }),
           processLine('thinner', {
             id: 'dl-proc-content-done-1b',
             salesLineId: 'line-proc-content-thinner',
             shipQty: 10,
+            applyShipQty: 10,
+            actualShipQty: 10,
             orderQty: 80,
             packagingForm: '散装',
             shipWarehouse: '回收稀料罐',
             lineRemark: '按溶剂含量拆批 · 已出库 10kg',
-            lineShipStatus: '全部发货',
+            lineShipStatus: '部分发货',
           }),
         ],
       },

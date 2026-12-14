@@ -2,7 +2,12 @@ import { createOutboundLine } from '@/mock/outboundOrders'
 import { getOwnActiveBomForItem } from '@/store/productBomStore'
 import { materialInfoState } from '@/store/materialInfoStore'
 import { getStockQty, stockState } from '@/store/stockStore'
-import { getBatchById, listBatches, sumDedicatedQty } from '@/store/stockBatchStore'
+import {
+  getBatchById,
+  listBatches,
+  stockBatchState,
+  sumDedicatedQty,
+} from '@/store/stockBatchStore'
 import { formatContentPctText } from '@/utils/batchContent'
 import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { getLineBatchAllocations } from '@/utils/outboundBatchAllocate'
@@ -98,7 +103,7 @@ export function normalizePieceSerialNos(value) {
  * @param {object} batch
  * @param {string} [unit]
  */
-export function formatOutboundBatchOptionLabel(batch, unit = '') {
+export function formatOutboundBatchOptionLabel(batch, unit = '', opts = {}) {
   if (!batch) return '—'
   const qtyText = Number.isFinite(Number(batch.currentLength))
     ? String(Math.round(Number(batch.currentLength) * 10000) / 10000)
@@ -111,7 +116,9 @@ export function formatOutboundBatchOptionLabel(batch, unit = '') {
   const attrHint = attrText ? ` ${attrText}` : ''
   const exp = batch.expiryDate || batch.attrs?.expiryDate
   const expHint = exp ? ` 效期${exp}` : ''
-  return `${batch.batchNo || '—'}（当前 ${qtyText}${unitText}${contentHint}${attrHint}${expHint}）`
+  const wh = String(batch.warehouse || '').trim()
+  const whHint = opts.showWarehouse && wh ? ` ${wh}` : ''
+  return `${batch.batchNo || '—'}（当前 ${qtyText}${unitText}${contentHint}${attrHint}${expHint}${whHint}）`
 }
 
 /** 出库确认时实际扣减的批次文案（优先分配明细） */
@@ -227,20 +234,28 @@ export function syncLineCostUnitFromAmount(line) {
 
 export function getTotalStockQty(itemCode) {
   if (!itemCode) return 0
+  void stockBatchState.batches
+  // 优先按在库批次汇总（含储罐），与「当前可用」口径一致，避免演示占位数误导
+  const batchTotal = listBatches({ itemCode, inStockOnly: true }).reduce(
+    (s, b) => s + (Number(b.currentLength) || 0),
+    0,
+  )
+  if (batchTotal > 0) return roundQty(batchTotal)
   void stockState.records
   const total = stockState.records
     .filter((r) => r.itemCode === itemCode)
     .reduce((sum, r) => sum + (Number(r.qty) || 0), 0)
-  if (total > 0) return roundQty(total)
-  return roundQty(demoStockQty(10, String(itemCode).length))
+  return roundQty(total)
 }
 
 export function getWarehouseStockQty(warehouse, itemCode) {
   if (!warehouse || !itemCode) return 0
+  const batchQty = getBatchStockQty(warehouse, itemCode)
+  if (batchQty > 0) return batchQty
   void stockState.records
   const qty = getStockQty(warehouse, itemCode)
   if (qty > 0) return roundQty(qty)
-  // 出库拣批依赖真实批次账；无库存时不再回落演示占位数量，避免「有库存却选不到批次」
+  // 出库拣批依赖真实批次账；无库存时不再回落演示占位数量
   return 0
 }
 
@@ -253,6 +268,40 @@ export function getBatchStockQty(warehouse, itemCode) {
       0,
     ),
   )
+}
+
+/**
+ * 出库行优先带有库存的存放点：当前仓有货则保留；否则取该物料在库批次最多的仓库/储罐。
+ */
+export function resolvePreferredStockWarehouse(itemCode, preferredWarehouse = '') {
+  if (!itemCode) return preferredWarehouse || ''
+  void stockBatchState.batches
+  const batches = listBatches({ itemCode, inStockOnly: true })
+  if (!batches.length) return preferredWarehouse || ''
+
+  const qtyAt = (warehouse) =>
+    batches
+      .filter((b) => String(b.warehouse || '') === String(warehouse || ''))
+      .reduce((s, b) => s + (Number(b.currentLength) || 0), 0)
+
+  const preferred = String(preferredWarehouse || '').trim()
+  if (preferred && qtyAt(preferred) > 0) return preferred
+
+  const byWh = new Map()
+  for (const b of batches) {
+    const wh = String(b.warehouse || '').trim()
+    if (!wh) continue
+    byWh.set(wh, (byWh.get(wh) || 0) + (Number(b.currentLength) || 0))
+  }
+  let best = preferred
+  let bestQty = 0
+  for (const [wh, qty] of byWh.entries()) {
+    if (qty > bestQty) {
+      best = wh
+      bestQty = qty
+    }
+  }
+  return best || preferred
 }
 
 /** 优先用已维护货位；否则回落演示货位号 */
@@ -358,6 +407,7 @@ export function enrichOutboundLine(line = {}) {
 }
 
 export function buildOutboundLineFromPickerItem(item, defaultWarehouse = '') {
+  const shipWarehouse = resolvePreferredStockWarehouse(item.code, defaultWarehouse || '')
   const line = createOutboundLine({
     itemId: item.itemId,
     itemCode: item.code,
@@ -371,7 +421,7 @@ export function buildOutboundLineFromPickerItem(item, defaultWarehouse = '') {
     packagingForm: item.packagingForm || '',
     unitPrice: item.unitPrice ?? null,
     shipQty: 1,
-    shipWarehouse: defaultWarehouse || '',
+    shipWarehouse,
     sourceDocNo: '',
     isSpuLine: item.isSpuLine === true,
     spuId: item.spuId || '',

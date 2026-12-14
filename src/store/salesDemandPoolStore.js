@@ -542,8 +542,14 @@ export function listFeedPlansForSalesOrder(salesOrderId) {
       (link) => link.salesOrderId === salesOrderId || demandIds.has(link.demandId),
     )
     if (!hit.length) continue
+    const demandUnit =
+      hit.map((link) => getSalesDemand(link.demandId)?.unit).find(Boolean) ||
+      plan.unit ||
+      plan.inventoryUnit ||
+      ''
     plans.push({
       ...plan,
+      unit: demandUnit,
       linkedQty: roundNumber(
         hit.reduce((s, link) => s + (Number(link.qty) || 0), 0),
         3,

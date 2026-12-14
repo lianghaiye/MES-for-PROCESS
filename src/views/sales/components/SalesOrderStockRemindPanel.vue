@@ -55,7 +55,7 @@
           {{ record.specModel || '—' }}
         </template>
         <template v-else-if="numericKeys.has(column.key)">
-          {{ formatQty(record[column.key]) }}
+          {{ formatQtyWithUnit(record[column.key], resolveRowUnit(record)) }}
         </template>
       </template>
     </a-table>
@@ -80,6 +80,7 @@ import {
   buildLineStockFulfillmentPlan,
 } from '@/utils/salesStockFulfillment'
 import { salesLineInventoryNeed } from '@/utils/packSpec'
+import { formatQtyWithUnit } from '@/utils/numberFormat'
 
 const MTS_WIP_COLUMN_TIP =
   '当前仅展示自由备货相关数量，即计划策略为「按库存MTS」的在途/在制（待下发/执行中）。不含按销售订单排产的在制。'
@@ -101,19 +102,17 @@ const columns = [
   { title: '编码', dataIndex: 'itemCode', width: 110 },
   { title: '名称', dataIndex: 'productName', ellipsis: true, width: 140 },
   { title: '规格', key: 'specModel', dataIndex: 'specModel', ellipsis: true, width: 100 },
-  { title: '现存总量', key: 'onHand', dataIndex: 'onHand', width: 88, align: 'right' },
-  { title: '需求量', key: 'need', dataIndex: 'need', width: 80, align: 'right' },
-  { title: '可用量', key: 'availableQty', dataIndex: 'availableQty', width: 80, align: 'right' },
+  { title: '现存总量', key: 'onHand', dataIndex: 'onHand', width: 110, align: 'right' },
+  { title: '需求量', key: 'need', dataIndex: 'need', width: 100, align: 'right' },
+  { title: '可用量', key: 'availableQty', dataIndex: 'availableQty', width: 100, align: 'right' },
   { title: '在途/在制', key: 'mtsWip', width: 120, align: 'right' },
-  { title: '本单占用量', key: 'stockTake', dataIndex: 'stockTake', width: 110, align: 'right' },
-  { title: '计划入池量', key: 'planPoolQty', dataIndex: 'planPoolQty', width: 110, align: 'right' },
+  { title: '本单占用量', key: 'stockTake', dataIndex: 'stockTake', width: 120, align: 'right' },
+  { title: '计划入池量', key: 'planPoolQty', dataIndex: 'planPoolQty', width: 120, align: 'right' },
   { title: '库存状态', key: 'status', width: 100 },
 ]
 
-function formatQty(val) {
-  const n = Number(val)
-  if (!Number.isFinite(n)) return '—'
-  return String(n)
+function resolveRowUnit(record) {
+  return String(record?.inventoryUnit || record?.unit || '').trim()
 }
 
 function resolveProcessStatus(stockTake, planPoolQty, need) {
@@ -163,6 +162,8 @@ const rows = computed(() => {
       source: '销售明细',
       productName: line.productName || '',
       specModel: line.specModel || '',
+      unit: line.inventoryUnit || line.unit || '',
+      inventoryUnit: line.inventoryUnit || line.unit || '',
       availableQty,
       stockTake,
       planPoolQty,
@@ -217,6 +218,8 @@ const rows = computed(() => {
             source: '随货配件',
             productName: row.materialName || '',
             specModel: row.specModel || '',
+            unit: row.unit || row.inventoryUnit || '',
+            inventoryUnit: row.inventoryUnit || row.unit || '',
             need,
             availableQty: Math.max(0, (Number(r.onHand) || 0) - (Number(r.otherQty) || 0)),
             stockTake,

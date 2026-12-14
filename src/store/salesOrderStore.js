@@ -77,8 +77,8 @@ import { salesLineInventoryNeed } from '@/utils/packSpec'
 
 const STORAGE_KEY = 'i_doms_sales_orders'
 /** v13：回款登记联动演示（合同→订单、订单→发货） */
-/** v16：SO-PROC-CONTENT-001 增补含量拆批已出库发货 SH-PROC-CONTENT-DONE-001 */
-const DATA_VERSION = 16
+/** v17：SO-PROC-CONTENT-001 仅保留部分出库发货，可再申请剩余可发量 */
+const DATA_VERSION = 17
 let orderSeq = 20
 let deliverySeq = 113
 
@@ -118,7 +118,8 @@ function loadFromStorage() {
           parsed.version === 12 ||
           parsed.version === 13 ||
           parsed.version === 14 ||
-          parsed.version === 15)
+          parsed.version === 15 ||
+          parsed.version === 16)
       ) {
         return migrateSalesOrderStatuses(parsed.orders)
       }

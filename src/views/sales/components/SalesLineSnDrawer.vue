@@ -149,12 +149,11 @@ function goLabelManagement(lbl) {
 function openSalesOrder() {
   const row = props.lineRow
   if (!row?.orderId) return
-  const path = `/sales/orders/${row.orderId}?tab=industrial-label`
+  const path = `/sales/orders/${row.orderId}`
   openTab(path, `销售订单 ${row.orderNo || ''}`)
   router.push({
     name: 'sales-orders-detail',
     params: { id: row.orderId },
-    query: { tab: 'industrial-label' },
   })
   handleClose()
 }

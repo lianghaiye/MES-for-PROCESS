@@ -93,10 +93,22 @@
                     {{ formatOrderQtyWithUnit(line) }}
                   </template>
                   <template v-else-if="column.key === 'unitPriceExTax'">
-                    {{ formatDeliveryPrice(line.unitPriceExTax) }}
+                    {{
+                      formatDeliveryPrice(
+                        isContentPricing(line)
+                          ? (line.baseUnitPriceExTax ?? line.unitPriceExTax)
+                          : line.unitPriceExTax,
+                      )
+                    }}
                   </template>
                   <template v-else-if="column.key === 'unitPriceInTax'">
-                    {{ formatDeliveryPrice(line.unitPriceInTax) }}
+                    {{
+                      formatDeliveryPrice(
+                        isContentPricing(line)
+                          ? (line.baseUnitPriceInTax ?? line.unitPriceInTax)
+                          : line.unitPriceInTax,
+                      )
+                    }}
                   </template>
                   <template v-else-if="column.key === 'shipQty'">
                     {{
@@ -152,6 +164,9 @@
                   <template v-else-if="column.key === 'unitPriceExTax'">
                     {{ formatDeliveryPrice(row.unitPriceExTax) }}
                   </template>
+                  <template v-else-if="column.key === 'unitPriceInTax'">
+                    {{ formatDeliveryPrice(row.unitPriceInTax) }}
+                  </template>
                   <template v-else-if="column.key === 'amountExTax'">
                     {{ formatDeliveryPrice(row.amountExTax) }}
                   </template>
@@ -205,6 +220,9 @@
                     {{
                       formatAttachmentShipProgress(line.shippedQty, line.appliedQty, line.planQty)
                     }}
+                  </template>
+                  <template v-else-if="column.key === 'shipQty'">
+                    {{ formatQtyWithUnit(line.shipQty, line.unit) }}
                   </template>
                   <template v-else-if="column.key === 'selected'">
                     {{ line.selected === false ? '否' : '是' }}
@@ -298,11 +316,11 @@
                   </template>
                   <template v-else-if="column.key === 'applyQty'">
                     <span v-if="(row.applyQtyRowSpan ?? 1) > 0">
-                      {{ formatOutboundQtyInt(row.applyQty) }}
+                      {{ formatQtyWithUnit(row.applyQty, row.unit || row.inventoryUnit) }}
                     </span>
                   </template>
                   <template v-else-if="column.key === 'actualQty'">
-                    {{ formatOutboundQtyInt(row.actualQty) }}
+                    {{ formatQtyWithUnit(row.actualQty, row.unit || row.inventoryUnit) }}
                   </template>
                   <template v-else-if="column.key === 'content'">
                     {{ row.contentText || '—' }}
@@ -350,7 +368,7 @@ import { getSalesOrderById, salesOrderState } from '@/store/salesOrderStore'
 import { productInfoState } from '@/store/productInfoStore'
 import { outboundState } from '@/store/outboundStore'
 import { businessRuleState } from '@/store/businessRuleStore'
-import { deliveryStatusColor, formatOutboundQtyInt } from '@/utils/deliveryOrder'
+import { deliveryStatusColor } from '@/utils/deliveryOrder'
 import {
   enrichDeliveryLineForDisplay,
   formatDeliveryQty,
@@ -433,9 +451,10 @@ const contentSettlementColumns = [
   { title: '产品编码', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '批次号', dataIndex: 'batchNo', width: 140, ellipsis: true },
   { title: '含量', key: 'content', width: 88, align: 'right' },
-  { title: '过磅数量', key: 'weighQty', width: 110, align: 'right' },
+  { title: '出库数量', key: 'weighQty', width: 110, align: 'right' },
   { title: '结算数量', key: 'settleQty', width: 110, align: 'right' },
   { title: '结算单价（不含税）', key: 'unitPriceExTax', width: 140, align: 'right' },
+  { title: '结算单价（含税）', key: 'unitPriceInTax', width: 130, align: 'right' },
   { title: '结算金额（不含税）', key: 'amountExTax', width: 140, align: 'right' },
   { title: '结算金额（含税）', key: 'amountInTax', width: 130, align: 'right' },
 ]
@@ -515,6 +534,7 @@ const contentSettlementRows = computed(() => {
         settleQty: lot.settleQty,
         unit: line.unit || '',
         unitPriceExTax: lot.unitPriceExTax,
+        unitPriceInTax: lot.unitPriceInTax,
         amountExTax: lot.amountExTax,
         amountInTax: lot.amountInTax,
       })
@@ -609,7 +629,10 @@ function factoryQcStatusColor(status) {
 
 function formatFactoryQcQty(row) {
   const qty = calcFactoryQcInspectQty(row)
-  return qty || qty === 0 ? qty : '—'
+  if (qty == null || qty === '') return '—'
+  const lines = row?.lineItems || row?.items || []
+  const unit = String(lines[0]?.unit || lines[0]?.inventoryUnit || row?.unit || '').trim()
+  return formatQtyWithUnit(qty, unit)
 }
 
 function loadRecord() {

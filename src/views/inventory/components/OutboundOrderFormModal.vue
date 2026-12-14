@@ -340,10 +340,10 @@
                         allow-clear
                         size="small"
                         show-search
-                        :placeholder="form.locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+                        placeholder="请选择仓库/储罐"
                         style="width: 100%"
                         :open="lineCellSelectOpen"
-                        :options="warehouseOpts"
+                        :options="lineWarehouseOpts"
                         @dropdownVisibleChange="onLineCellSelectOpenChange"
                         @change="
                           () => {
@@ -940,6 +940,21 @@ const warehouseOpts = computed(() => {
   return getInboundLocationSelectOptions(form.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
 })
 
+/** 明细出库位置：仓库+储罐都可选（流程物料多在储罐，仅「仓库」类型下会永远 0 库存） */
+const lineWarehouseOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  const wh = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE)
+  const tanks = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK)
+  const seen = new Set()
+  return [...wh, ...tanks].filter((o) => {
+    const key = String(o.value || '')
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+})
+
 /** 切换位置类型后：当前选中位置若不在新类型下拉里则清空并同步明细 */
 function onLocationTypeChange() {
   const allowed = new Set(warehouseOpts.value.map((o) => o.value))
@@ -1144,7 +1159,7 @@ function onOutboundContentPercentEdit(record, value) {
 }
 
 function lineWarehouseLabel(value) {
-  return warehouseOptionLabel(value, warehouseOpts.value)
+  return warehouseOptionLabel(value, lineWarehouseOpts.value)
 }
 
 function locationNoDisplay(record) {
@@ -1520,17 +1535,18 @@ function onLineWarehouseChange(line) {
 
 function batchOptionsFor(record) {
   void stockBatchState.batches
-  const warehouse = record.shipWarehouse || ''
+  const warehouse = String(record.shipWarehouse || '').trim()
   const unit = resolveOutboundStockUnit(record)
-  if (!record.itemCode || !warehouse) return []
+  if (!record.itemCode) return []
   const today = dayjs().format('YYYY-MM-DD')
-  // 手选列表：排除过期，按 FEFO 排序便于对照自动建议
-  return sortBatchesSimpleFifo(
-    listBatches({ warehouse, itemCode: record.itemCode, inStockOnly: true }).filter((b) =>
-      isStockBatchNotExpired(b, today),
-    ),
-  ).map((b) => {
-    const label = formatOutboundBatchOptionLabel(b, unit)
+  // 未选出库位置时按物料查全部仓库批次，避免「有库存但选不到批」；选批后会回填仓库
+  const batches = listBatches({
+    warehouse: warehouse || undefined,
+    itemCode: record.itemCode,
+    inStockOnly: true,
+  }).filter((b) => isStockBatchNotExpired(b, today))
+  return sortBatchesSimpleFifo(batches).map((b) => {
+    const label = formatOutboundBatchOptionLabel(b, unit, { showWarehouse: !warehouse })
     return { label, value: b.id, title: label }
   })
 }

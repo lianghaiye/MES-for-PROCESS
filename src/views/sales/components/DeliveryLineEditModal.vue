@@ -96,15 +96,36 @@
             <template #label>
               <span class="field-label">
                 <HomeOutlined />
+                出库位置
+              </span>
+            </template>
+            <a-select
+              v-model:value="draft.shipLocationType"
+              placeholder="请选择出库位置"
+              :options="inboundLocationTypeOptions"
+              @change="onLocationTypeChange"
+            />
+          </a-form-item>
+        </a-col>
+        <a-col :span="8">
+          <a-form-item>
+            <template #label>
+              <span class="field-label">
+                <HomeOutlined />
                 出库仓库
               </span>
             </template>
             <a-select
               v-model:value="draft.shipWarehouse"
               allow-clear
-              placeholder="请选择出库仓库"
+              show-search
+              :placeholder="
+                draft.shipLocationType === INBOUND_LOCATION_TYPE.TANK
+                  ? '请选择出库储罐'
+                  : '请选择出库仓库'
+              "
               :options="warehouseOpts"
-              @change="refreshPreviewStock"
+              @change="onWarehouseChange"
             />
           </a-form-item>
         </a-col>
@@ -175,7 +196,14 @@ import {
   refreshDeliveryLineStock,
   resolveDeliveryVariantAttr,
 } from '@/utils/deliveryLine'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import { materialBatchState } from '@/store/materialBatchStore'
+import {
+  getInboundLocationSelectOptions,
+  inboundLocationTypeOptions,
+  INBOUND_LOCATION_TYPE,
+  resolveInboundLocationType,
+} from '@/utils/inboundBatchDisplay'
 import {
   formatPriceTierOrContentCell,
   formatPricingRule,
@@ -199,8 +227,24 @@ const draft = reactive(createDraft())
 
 const warehouseOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  void materialBatchState.tanks
+  return getInboundLocationSelectOptions(draft.shipLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
 })
+
+function onLocationTypeChange() {
+  const allowed = new Set(warehouseOpts.value.map((o) => o.value))
+  if (draft.shipWarehouse && !allowed.has(draft.shipWarehouse)) {
+    draft.shipWarehouse = undefined
+  }
+  refreshPreviewStock()
+}
+
+function onWarehouseChange() {
+  if (draft.shipWarehouse) {
+    draft.shipLocationType = resolveInboundLocationType(draft.shipWarehouse)
+  }
+  refreshPreviewStock()
+}
 
 const lockedProductLabel = computed(() => {
   if (draft.productCode && draft.productName) return `[${draft.productCode}] ${draft.productName}`
@@ -299,6 +343,10 @@ function createDraft(line = {}) {
     packSpecName: line.packSpecName || '',
     packSpecText: line.packSpecText || line.packSpecName || '散装',
     lineRemark: line.lineRemark || '',
+    shipLocationType:
+      line.shipLocationType ||
+      resolveInboundLocationType(line.shipWarehouse) ||
+      INBOUND_LOCATION_TYPE.WAREHOUSE,
     shipWarehouse: line.shipWarehouse || '',
     stockQty: line.stockQty ?? null,
     warehouseStockQty: line.warehouseStockQty ?? null,
@@ -369,6 +417,10 @@ function handleSave() {
     packSpecName: draft.packSpecName || '',
     packSpecText: draft.packSpecText || draft.packSpecName || '散装',
     lineRemark: draft.lineRemark || '',
+    shipLocationType:
+      draft.shipLocationType ||
+      resolveInboundLocationType(draft.shipWarehouse) ||
+      INBOUND_LOCATION_TYPE.WAREHOUSE,
     shipWarehouse: draft.shipWarehouse || '',
     stockQty: draft.stockQty,
     warehouseStockQty: draft.warehouseStockQty,

@@ -142,12 +142,27 @@
             </a-form-item>
           </a-col>
           <a-col :span="6">
+            <a-form-item label="出库位置">
+              <a-select
+                v-model:value="form.locationType"
+                size="small"
+                placeholder="请选择 出库位置"
+                :options="inboundLocationTypeOptions"
+                @change="onHeaderLocationTypeChange"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="6">
             <a-form-item label="出库仓库">
               <a-select
                 v-model:value="form.outboundWarehouse"
                 allow-clear
                 size="small"
-                placeholder="请选择 出库仓库"
+                :placeholder="
+                  form.locationType === INBOUND_LOCATION_TYPE.TANK
+                    ? '请选择 出库储罐'
+                    : '请选择 出库仓库'
+                "
                 :options="warehouseOpts"
                 @change="onHeaderWarehouseChange"
               />
@@ -310,14 +325,30 @@
               <template v-else-if="column.key === 'deliveryAmountInTax'">
                 {{ formatDeliveryPrice(record.deliveryAmountInTax) }}
               </template>
+              <template v-else-if="column.key === 'shipLocationType'">
+                <a-select
+                  v-model:value="record.shipLocationType"
+                  size="small"
+                  placeholder="请选择"
+                  style="width: 100%"
+                  :options="inboundLocationTypeOptions"
+                  :disabled="isDeliveryLineFieldsDisabled(record)"
+                  @change="() => onLineLocationTypeChange(record)"
+                />
+              </template>
               <template v-else-if="column.key === 'shipWarehouse'">
                 <a-select
                   v-model:value="record.shipWarehouse"
                   allow-clear
                   size="small"
-                  placeholder="请选择"
+                  show-search
+                  :placeholder="
+                    record.shipLocationType === INBOUND_LOCATION_TYPE.TANK
+                      ? '请选择储罐'
+                      : '请选择仓库'
+                  "
                   style="width: 100%"
-                  :options="warehouseOpts"
+                  :options="lineWarehouseOpts(record)"
                   :disabled="isDeliveryLineFieldsDisabled(record)"
                   @change="() => onLineWarehouseChange(record)"
                 />
@@ -416,7 +447,15 @@ import {
   addDeliveryApplication,
 } from '@/store/salesOrderStore'
 import { getCustomerByName } from '@/store/customerStore'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import { materialBatchState } from '@/store/materialBatchStore'
+import {
+  getInboundLocationSelectOptions,
+  inboundLocationTypeOptions,
+  INBOUND_LOCATION_TYPE,
+  resolveInboundLocationType,
+} from '@/utils/inboundBatchDisplay'
+import { resolvePreferredStockWarehouse } from '@/utils/outboundLineHelpers'
 import { createDeliveryOrder, updateDeliveryOrder } from '@/store/deliveryOrderStore'
 import { getPendingPriceChangeDeliveryBlock } from '@/store/salesPriceChangeStore'
 import {
@@ -529,7 +568,8 @@ const lineColumns = [
   },
   { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
-  { title: '出库仓库', key: 'shipWarehouse', width: 120 },
+  { title: '出库位置', key: 'shipLocationType', width: 100 },
+  { title: '出库仓库', key: 'shipWarehouse', width: 140 },
   { title: '库存数', key: 'stockQty', width: 100, align: 'right' },
   { title: '当前仓库数量', key: 'warehouseStockQty', width: 110, align: 'right' },
   { title: '本次发货数量', key: 'shipQty', width: 140, align: 'right' },
@@ -555,6 +595,7 @@ const form = reactive({
   deliveryDate: null,
   deliveryAddress: '',
   applyOutbound: true,
+  locationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   outboundWarehouse: undefined,
   driverName: '',
   driverPhone: '',
@@ -650,8 +691,34 @@ const customerOpts = customerOptions.map((c) => ({ label: c.label, value: c.valu
 const shipmentMethodOpts = shipmentMethodOptions.map((v) => ({ label: v, value: v }))
 const warehouseOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  void materialBatchState.tanks
+  return getInboundLocationSelectOptions(form.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
 })
+
+function lineWarehouseOpts(record) {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  const type = record?.shipLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE
+  return getInboundLocationSelectOptions(type)
+}
+
+function ensureLineLocationFields(line, preferredWarehouse = '') {
+  if (!line) return line
+  const code = line.productCode || line.itemCode || ''
+  if (!line.shipWarehouse) {
+    line.shipWarehouse =
+      resolvePreferredStockWarehouse(code, preferredWarehouse || form.outboundWarehouse || '') ||
+      preferredWarehouse ||
+      form.outboundWarehouse ||
+      ''
+  }
+  line.shipLocationType =
+    line.shipLocationType ||
+    resolveInboundLocationType(line.shipWarehouse) ||
+    form.locationType ||
+    INBOUND_LOCATION_TYPE.WAREHOUSE
+  return line
+}
 
 function normalizeShipmentMethod(value) {
   const map = {
@@ -741,6 +808,7 @@ function resetForm() {
   form.deliveryDate = null
   form.deliveryAddress = ''
   form.applyOutbound = true
+  form.locationType = INBOUND_LOCATION_TYPE.WAREHOUSE
   form.outboundWarehouse = undefined
   form.driverName = ''
   form.driverPhone = ''
@@ -753,14 +821,24 @@ function resetForm() {
 }
 
 function applyDefaultWarehouseToLines(lines) {
-  const warehouse = form.outboundWarehouse || ''
   ;(lines || []).forEach((line) => {
-    if (!line.shipWarehouse) line.shipWarehouse = warehouse
+    ensureLineLocationFields(line)
     refreshDeliveryLineStock(line)
   })
 }
 
+function onHeaderLocationTypeChange() {
+  const allowed = new Set(warehouseOpts.value.map((o) => o.value))
+  if (form.outboundWarehouse && !allowed.has(form.outboundWarehouse)) {
+    form.outboundWarehouse = undefined
+    prevHeaderWarehouse.value = undefined
+  }
+}
+
 function onHeaderWarehouseChange(newVal) {
+  if (newVal) {
+    form.locationType = resolveInboundLocationType(newVal)
+  }
   const oldVal = prevHeaderWarehouse.value
   const changed = newVal !== oldVal
   prevHeaderWarehouse.value = newVal
@@ -775,13 +853,26 @@ function onHeaderWarehouseChange(newVal) {
     onOk: () => {
       form.lineItems.forEach((line) => {
         line.shipWarehouse = newVal
+        line.shipLocationType = form.locationType
         refreshDeliveryLineStock(line)
       })
     },
   })
 }
 
+function onLineLocationTypeChange(line) {
+  if (!line) return
+  const allowed = new Set(lineWarehouseOpts(line).map((o) => o.value))
+  if (line.shipWarehouse && !allowed.has(line.shipWarehouse)) {
+    line.shipWarehouse = undefined
+  }
+  refreshDeliveryLineStock(line)
+}
+
 function onLineWarehouseChange(line) {
+  if (line?.shipWarehouse) {
+    line.shipLocationType = resolveInboundLocationType(line.shipWarehouse)
+  }
   refreshDeliveryLineStock(line)
 }
 
@@ -805,6 +896,10 @@ function loadFromRecord(record) {
   form.deliveryAddress = record.deliveryAddress || ''
   form.applyOutbound = Boolean(record.applyOutbound)
   form.outboundWarehouse = record.outboundWarehouse || undefined
+  form.locationType =
+    record.locationType ||
+    resolveInboundLocationType(form.outboundWarehouse) ||
+    INBOUND_LOCATION_TYPE.WAREHOUSE
   prevHeaderWarehouse.value = form.outboundWarehouse
   form.driverName = record.driverName || ''
   form.driverPhone = record.driverPhone || ''
@@ -823,7 +918,7 @@ function loadFromRecord(record) {
     if (Number.isFinite(keptShipQty)) enriched.shipQty = keptShipQty
     enriched.shipWeight = roundDeliveryDecimal(enriched.shipWeight ?? enriched.itemWeightKg ?? 0, 4)
     enriched.unitPriceInTax = roundDeliveryDecimal(enriched.unitPriceInTax ?? 0, 4)
-    if (!enriched.shipWarehouse) enriched.shipWarehouse = form.outboundWarehouse || ''
+    ensureLineLocationFields(enriched)
     enriched.variantAttr = resolveDeliveryVariantAttr(enriched)
     recalcDeliveryLine(enriched)
     refreshDeliveryLineStock(enriched)
@@ -838,7 +933,7 @@ function loadFromRecord(record) {
     if (!(Number(line.shipQty) > 0) && Number(line.shipSets) > 0)
       line.shipQty = Number(line.shipSets)
     line.unitPriceInTax = roundDeliveryDecimal(line.unitPriceInTax ?? 0, 4)
-    if (!line.shipWarehouse) line.shipWarehouse = form.outboundWarehouse || ''
+    ensureLineLocationFields(line)
     line.variantAttr = resolveDeliveryVariantAttr(line)
     if (soForEnrich) {
       syncDeliveryLineOccupyMetrics(line, soForEnrich, null, { excludeIds })
@@ -867,7 +962,7 @@ function restoreExcludedSalesLines() {
     const id = mapped.salesLineId || mapped.id
     if (!id || wholeIds.has(id)) return
     mapped.selected = false
-    if (!mapped.shipWarehouse) mapped.shipWarehouse = form.outboundWarehouse || ''
+    ensureLineLocationFields(mapped)
     refreshDeliveryLineStock(mapped)
     form.lineItems.push(mapped)
   })
@@ -1266,6 +1361,7 @@ function handleOk() {
     contactPhone: form.contactPhone,
     deliveryAddress: form.deliveryAddress,
     applyOutbound: form.applyOutbound,
+    locationType: form.locationType,
     outboundWarehouse: form.outboundWarehouse,
     driverName: form.driverName,
     driverPhone: form.driverPhone,

@@ -33,6 +33,7 @@
               <a-tab-pane key="basic" tab="基本信息" />
               <a-tab-pane key="maintain" :tab="`保养记录 (${maintainRows.length})`" />
               <a-tab-pane key="repair" :tab="`维修记录 (${repairRows.length})`" />
+              <a-tab-pane key="logs" :tab="`操作日志 (${operationLogCount})`" />
             </a-tabs>
           </div>
         </div>
@@ -42,8 +43,12 @@
             <DetailSectionCard title="基本信息">
               <DetailInfoGrid :meta-items="metaItems" :fields="basicFields" flush />
             </DetailSectionCard>
-            <EquipmentOperationLogCard :record="record" />
           </template>
+          <EquipmentOperationLogCard
+            v-else-if="activeTab === 'logs'"
+            :record="record"
+            title="操作日志"
+          />
 
           <DetailSectionCard v-else-if="activeTab === 'maintain'" title="保养记录">
             <a-table
@@ -165,6 +170,7 @@ import { itemLabel } from '@/store/processFormulaStore'
 import { formatWorkCenterLabel } from '@/store/workCenterStore'
 import DeviceQrModal from './components/DeviceQrModal.vue'
 import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vue'
+import { ensureEquipmentTemplateOperationLogs } from '@/utils/equipmentTemplateOperationLog'
 
 const LIST_PATH = '/equipment/devices'
 const route = useRoute()
@@ -175,6 +181,7 @@ const loading = ref(false)
 const record = ref(null)
 const qrOpen = ref(false)
 const activeTab = ref('basic')
+const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(record.value).length)
 
 const maintainColumns = [
   { title: '序号', key: 'index', width: 64, align: 'center' },

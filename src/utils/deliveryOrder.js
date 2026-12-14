@@ -117,6 +117,24 @@ export function formatOutboundQtyInt(val) {
   return String(Math.round(n))
 }
 
+/** 发货单/申请行明细的统一库存单位（多单位混发时取首个非空） */
+export function resolveDeliveryQtyUnit(application) {
+  if (!application) return ''
+  const rows = [...(application.lineItems || []), ...(application.scatterShipments || [])]
+  for (const line of rows) {
+    const unit = String(line?.inventoryUnit || line?.unit || '').trim()
+    if (unit) return unit
+  }
+  return String(application.unit || application.inventoryUnit || '').trim()
+}
+
+/** 出库/申请数量 + 单位 */
+export function formatOutboundQtyWithUnit(val, unit) {
+  const qty = formatOutboundQtyInt(val)
+  const u = String(unit || '').trim()
+  return u ? `${qty} ${u}` : qty
+}
+
 /** 发货重量：有小数显示有效小数位（最多4位），无小数只显示整数 */
 export function formatShipWeight(val) {
   return formatNumber(val, 4, { empty: '0' })

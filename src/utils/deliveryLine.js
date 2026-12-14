@@ -265,10 +265,13 @@ export function recalcDeliveryLine(line) {
       line.shipWeight = settled.weighSum
       // 实发/过磅写入 actualShipQty；本次发货数量(shipQty)保持申请量
       line.actualShipQty = settled.weighSum
+      // 本次发货单价保持申请/基准价，不写结算加权均价（分批价见含量结算明细）
       if (!line.priceManuallyEdited) {
-        line.unitPriceExTax = settled.unitEx
-        line.unitPriceInTax = settled.unitIn
+        line.unitPriceExTax = roundDeliveryDecimal(line.baseUnitPriceExTax, 4)
+        line.unitPriceInTax = roundDeliveryDecimal(line.baseUnitPriceInTax, 4)
       }
+      line.settlementUnitPriceExTax = settled.unitEx
+      line.settlementUnitPriceInTax = settled.unitIn
       line.deliveryUnitPriceExTax = line.unitPriceExTax
       line.deliveryUnitPriceInTax = line.unitPriceInTax
       line.deliveryAmountExTax = settled.amountEx
@@ -372,8 +375,16 @@ export function enrichDeliveryLineForDisplay(line, salesOrder, header = {}) {
     fillBlank(row, 'priceStepUp', salesLine.priceStepUp)
     fillBlank(row, 'priceStepDown', salesLine.priceStepDown)
     fillBlank(row, 'declaredContent', salesLine.declaredContent)
-    fillBlank(row, 'baseUnitPriceExTax', salesLine.baseUnitPriceExTax)
-    fillBlank(row, 'baseUnitPriceInTax', salesLine.baseUnitPriceInTax)
+    // 含量计价：基准单价始终对齐销售行，避免出库结算均价误写入 base 后「本次发货单价」对不上
+    if (isContentPricing(row) || isContentPricing(salesLine)) {
+      const salesEx = salesLine.baseUnitPriceExTax ?? salesLine.unitPriceExTax
+      const salesIn = salesLine.baseUnitPriceInTax ?? salesLine.unitPriceInTax
+      if (salesEx != null && salesEx !== '') row.baseUnitPriceExTax = salesEx
+      if (salesIn != null && salesIn !== '') row.baseUnitPriceInTax = salesIn
+    } else {
+      fillBlank(row, 'baseUnitPriceExTax', salesLine.baseUnitPriceExTax ?? salesLine.unitPriceExTax)
+      fillBlank(row, 'baseUnitPriceInTax', salesLine.baseUnitPriceInTax ?? salesLine.unitPriceInTax)
+    }
     fillBlank(row, 'inventoryQty', salesLine.inventoryQty)
     fillBlank(row, 'inventoryUnit', salesLine.inventoryUnit)
     fillBlank(row, 'variantSummary', salesLine.variantSummary)

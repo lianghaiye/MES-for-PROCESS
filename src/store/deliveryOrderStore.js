@@ -26,8 +26,8 @@ import { sumSelectedShipQty } from '@/utils/shipEbom'
 import { persistJson } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_delivery_orders'
-/** v12：SH-PROC-CONTENT-DONE-001 树脂液/回收稀料按含量拆批已出库 */
-const DATA_VERSION = 12
+/** v13：去掉占满订单的 SH-PROC-CONTENT-001，仅保留部分出库 DONE 以便再发 */
+const DATA_VERSION = 13
 
 function migrateOrders(orders) {
   return (orders || []).map((o) => {

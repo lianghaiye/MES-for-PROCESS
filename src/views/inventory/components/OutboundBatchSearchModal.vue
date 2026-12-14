@@ -194,9 +194,11 @@ const columns = [
 
 const allRows = computed(() => {
   void stockBatchState.batches
-  if (!props.warehouse || !props.itemCode) return []
+  if (!props.itemCode) return []
+  const warehouse = String(props.warehouse || '').trim()
+  // 未选仓时按物料查全部仓库在库批；选批后由出库行回填仓库
   return listBatches({
-    warehouse: props.warehouse,
+    warehouse: warehouse || undefined,
     itemCode: props.itemCode,
     inStockOnly: true,
   })

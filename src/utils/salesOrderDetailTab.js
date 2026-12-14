@@ -6,17 +6,20 @@ export const SALES_ORDER_DETAIL_TABS = [
   'inbound',
   'purchase',
   'production',
+  'demand-plan',
   'outsourcing',
   'attachments',
   'ship-accessories',
-  'ebom-info',
   'price-change',
-  'industrial-label',
+  'payment',
+  'invoice',
   'approval',
 ]
 
 const LEGACY_TAB_MAP = {
-  'bom-version': 'ebom-info',
+  'bom-version': 'overview',
+  'ebom-info': 'overview',
+  'industrial-label': 'overview',
   delivery: 'shipping',
   outbound: 'shipping',
 }

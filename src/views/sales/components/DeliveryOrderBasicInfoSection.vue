@@ -40,7 +40,11 @@ export default { name: 'DeliveryOrderBasicInfoSection' }
 
 <script setup>
 import { computed } from 'vue'
-import { formatOutboundQtyInt, formatShipWeight, formatAmountExTax } from '@/utils/deliveryOrder'
+import {
+  formatAmountExTax,
+  formatOutboundQtyWithUnit,
+  resolveDeliveryQtyUnit,
+} from '@/utils/deliveryOrder'
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -76,17 +80,12 @@ const fields = computed(() => {
     {
       key: 'applyShipQty',
       label: '申请发货数量',
-      format: () => formatOutboundQtyInt(o.applyShipQty),
+      format: () => formatOutboundQtyWithUnit(o.applyShipQty, resolveDeliveryQtyUnit(o)),
     },
     {
       key: 'actualOutboundQty',
       label: '实际出库数量',
-      format: () => formatOutboundQtyInt(o.actualOutboundQty),
-    },
-    {
-      key: 'shipWeight',
-      label: '发货重量',
-      format: () => formatShipWeight(o.shipWeight),
+      format: () => formatOutboundQtyWithUnit(o.actualOutboundQty, resolveDeliveryQtyUnit(o)),
     },
     {
       key: 'totalAmountInTax',

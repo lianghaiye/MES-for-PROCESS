@@ -223,6 +223,7 @@ function normalizeLines(lines = [], defaultWarehouse = SPARE_DEFAULT_WAREHOUSE) 
         itemName,
         itemType: '物料',
         specModel: line.specModel || part?.spec || '',
+        material: line.material || part?.material || '',
         shipQty,
         unit: line.unit || part?.unit || '个',
         shipWarehouse,
@@ -247,6 +248,7 @@ function createOutboundForSpareReq(record) {
     itemName: line.itemName,
     itemType: '物料',
     specModel: line.specModel || '',
+    material: line.material || '',
     shipQty: line.shipQty,
     unit: line.unit || '个',
     shipWarehouse:

@@ -98,7 +98,7 @@
               v-model:value="draft.shipWarehouse"
               allow-clear
               show-search
-              :placeholder="locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+              placeholder="请选择仓库/储罐"
               :options="warehouseOpts"
               @change="onWarehouseChange"
             />
@@ -345,13 +345,23 @@ const locationType = ref(INBOUND_LOCATION_TYPE.WAREHOUSE)
 const warehouseOpts = computed(() => {
   void warehouseState.warehouses
   void materialBatchState.tanks
-  return getInboundLocationSelectOptions(locationType.value)
+  // 明细可选仓库+储罐，避免流程物料在储罐却只能选仓库导致仓存恒为 0
+  const wh = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE)
+  const tanks = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK)
+  const seen = new Set()
+  return [...wh, ...tanks].filter((o) => {
+    const key = String(o.value || '')
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 })
 
-/** 切换位置类型后清空不匹配的出库位置 */
+/** 切换位置类型：若已选位置与类型不一致则清空，避免仓存仍按旧位置算 */
 function onLocationTypeChange() {
-  const allowed = new Set(warehouseOpts.value.map((o) => o.value))
-  if (draft.value?.shipWarehouse && !allowed.has(draft.value.shipWarehouse)) {
+  if (!draft.value?.shipWarehouse) return
+  const whType = resolveInboundLocationType(draft.value.shipWarehouse)
+  if (whType !== locationType.value) {
     draft.value.shipWarehouse = undefined
     onWarehouseChange()
   }
@@ -494,18 +504,19 @@ const batchAttrText = computed(() => {
 const batchOpts = computed(() => {
   void stockBatchState.batches
   const line = draft.value
-  if (!line?.itemCode || !line.shipWarehouse) return []
+  if (!line?.itemCode) return []
+  const warehouse = String(line.shipWarehouse || '').trim()
   const unit = stockUnitLabel.value
   const now = new Date()
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   return sortBatchesSimpleFifo(
     listBatches({
-      warehouse: line.shipWarehouse,
+      warehouse: warehouse || undefined,
       itemCode: line.itemCode,
       inStockOnly: true,
     }).filter((b) => isStockBatchNotExpired(b, today)),
   ).map((b) => {
-    const label = formatOutboundBatchOptionLabel(b, unit)
+    const label = formatOutboundBatchOptionLabel(b, unit, { showWarehouse: !warehouse })
     return { label, value: b.id, title: label }
   })
 })
@@ -637,6 +648,9 @@ function clearBatchPick() {
 }
 
 function onWarehouseChange() {
+  if (draft.value?.shipWarehouse) {
+    locationType.value = resolveInboundLocationType(draft.value.shipWarehouse)
+  }
   clearBatchPick()
   refreshPreviewStock()
 }

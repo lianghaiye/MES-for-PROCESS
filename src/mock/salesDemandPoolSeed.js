@@ -427,42 +427,6 @@ export function buildProcessDemandDemoSalesOrders() {
       ],
       deliveryApplications: [
         {
-          id: 'do-proc-pending-content-1',
-          deliveryCode: 'SH-PROC-CONTENT-001',
-          createdAt: dayjs().format('YYYY-MM-DD 14:20'),
-          deliveryDate: dayjs().add(4, 'day').format('YYYY-MM-DD'),
-          shipmentMethod: '物流',
-          logisticsNo: 'YTPROC20261214001',
-          outboundWarehouse: '半成品仓',
-          status: '已提交',
-          remark: '树脂液 + 回收稀料 · 待发货',
-          totalShipQty: 280,
-          freightAmount: 460,
-          lineItems: [
-            {
-              id: 'dl-proc-content-1a',
-              salesLineId: 'line-proc-content-alkyd',
-              productName: '醇酸树脂液',
-              productCode: 'SF-ALKYD',
-              unit: 'kg',
-              shipQty: 200,
-              orderQty: 200,
-              pricingMode: 'content',
-            },
-            {
-              id: 'dl-proc-content-1b',
-              salesLineId: 'line-proc-content-thinner',
-              productName: '回收稀料',
-              productCode: 'BP-THINNER',
-              unit: 'kg',
-              shipQty: 80,
-              orderQty: 80,
-              pricingMode: 'content',
-            },
-          ],
-          scatterShipments: [],
-        },
-        {
           id: 'do-proc-shipped-content-1',
           deliveryCode: 'SH-PROC-CONTENT-DONE-001',
           createdAt: dayjs().subtract(1, 'day').format('YYYY-MM-DD 10:30'),
@@ -471,8 +435,9 @@ export function buildProcessDemandDemoSalesOrders() {
           logisticsNo: 'YTPROC20261214088',
           outboundWarehouse: '半成品仓',
           status: '已发货',
-          remark: '树脂液 + 回收稀料 · 按含量拆批已出库（各 10kg）',
+          remark: '树脂液 + 回收稀料 · 按含量拆批部分出库（各 10kg），可再发剩余',
           totalShipQty: 20,
+          actualShipQty: 20,
           freightAmount: 180,
           lineItems: [
             {
@@ -482,9 +447,11 @@ export function buildProcessDemandDemoSalesOrders() {
               productCode: 'SF-ALKYD',
               unit: 'kg',
               shipQty: 10,
+              applyShipQty: 10,
+              actualShipQty: 10,
               orderQty: 200,
               pricingMode: 'content',
-              lineShipStatus: '全部发货',
+              lineShipStatus: '部分发货',
             },
             {
               id: 'dl-proc-content-done-1b',
@@ -493,9 +460,11 @@ export function buildProcessDemandDemoSalesOrders() {
               productCode: 'BP-THINNER',
               unit: 'kg',
               shipQty: 10,
+              applyShipQty: 10,
+              actualShipQty: 10,
               orderQty: 80,
               pricingMode: 'content',
-              lineShipStatus: '全部发货',
+              lineShipStatus: '部分发货',
             },
           ],
           scatterShipments: [],
@@ -690,7 +659,15 @@ export function ensureProcessDemandDemoSalesOrders(orders = []) {
   buildProcessDemandDemoSalesOrders().forEach((demo) => {
     const idx = list.findIndex((row) => row.id === demo.id || row.orderNo === demo.orderNo)
     if (idx === -1) list.unshift(demo)
-    else list[idx] = { ...list[idx], ...demo, lineItems: demo.lineItems }
+    else {
+      // 发货申请以演示种子为准，避免旧版「占满可发量」的待发货单残留导致无法再发
+      list[idx] = {
+        ...list[idx],
+        ...demo,
+        lineItems: demo.lineItems,
+        deliveryApplications: demo.deliveryApplications,
+      }
+    }
   })
   return list
 }

@@ -97,20 +97,9 @@
                 key="ship-accessories"
                 :tab="`随货配件 (${shipAccessoryCount})`"
               />
-              <a-tab-pane key="ebom-info">
-                <template #tab>
-                  <span>EBOM信息</span>
-                  <a-badge
-                    v-if="bomChangedCount"
-                    :count="bomChangedCount"
-                    :number-style="{ backgroundColor: '#fa8c16', marginLeft: '6px' }"
-                  />
-                </template>
-              </a-tab-pane>
               <a-tab-pane key="price-change" :tab="`订单变更 (${priceChangeCount})`" />
               <a-tab-pane key="payment" :tab="`回款信息 (${paymentPlanCount})`" />
               <a-tab-pane key="invoice" :tab="`开票信息 (${invoiceLedgerCount})`" />
-              <a-tab-pane key="industrial-label" :tab="`工业标识 (${industrialLabelSnCount})`" />
               <a-tab-pane key="approval" tab="审批信息" />
             </a-tabs>
           </div>
@@ -302,25 +291,6 @@
                     </a-tooltip>
                     <span v-else>—</span>
                   </template>
-                  <template v-else-if="column.key === 'needIndustrialLabel'">
-                    {{ line.needIndustrialLabel ? '是' : '否' }}
-                  </template>
-                  <template v-else-if="column.key === 'industrialLabelStatus'">
-                    <a-tag
-                      v-if="line.industrialLabelStatus && line.industrialLabelStatus !== '—'"
-                      :color="industrialLabelStatusColor(line.industrialLabelStatus)"
-                    >
-                      {{ line.industrialLabelStatus }}
-                    </a-tag>
-                    <span v-else>—</span>
-                  </template>
-                  <template v-else-if="column.key === 'industrialLabelSuccessCount'">
-                    {{
-                      line.needIndustrialLabel
-                        ? formatQty(line.industrialLabelSuccessCount || 0)
-                        : '—'
-                    }}
-                  </template>
                   <template v-else-if="column.key === 'inventoryQty'">
                     {{ formatInventoryQtyCell(line) }}
                   </template>
@@ -333,7 +303,7 @@
                     {{
                       line[column.dataIndex] == null || line[column.dataIndex] === ''
                         ? '—'
-                        : formatQty(line[column.dataIndex])
+                        : formatLineQtyWithUnit(line, line[column.dataIndex])
                     }}
                   </template>
                   <template v-else-if="column.key === 'planIncludeStatus'">
@@ -348,8 +318,11 @@
                   <template v-else-if="column.key === 'lineDiscountRate'">
                     {{ formatDiscountRatePercent(line.lineDiscountRate) }}
                   </template>
-                  <template v-else-if="column.key === 'salesQty' || column.key === 'taxRate'">
-                    {{ formatQty(line[column.dataIndex]) }}
+                  <template v-else-if="column.key === 'salesQty'">
+                    {{ formatLineQtyWithUnit(line, line.salesQty) }}
+                  </template>
+                  <template v-else-if="column.key === 'taxRate'">
+                    {{ formatQty(line.taxRate) }}
                   </template>
                   <template v-else-if="isMoneyColumn(column.key)">
                     {{ formatMoneyCell(line, column) }}
@@ -369,61 +342,6 @@
           <template v-else-if="activeTab === 'ship-accessories'">
             <DetailSectionCard title="随货配件">
               <SalesOrderShipAccessorySection v-if="order" :order="order" :readonly="true" />
-            </DetailSectionCard>
-          </template>
-
-          <template v-else-if="activeTab === 'ebom-info'">
-            <DetailSectionCard title="EBOM 信息">
-              <div class="section-hint">
-                展示各明细行现行
-                EBOM（始终为最新版本）；「初始版本」为订单审核通过时生成的快照版本。
-              </div>
-              <a-table
-                :columns="ebomColumns"
-                :data-source="salesOrderEbomRows"
-                row-key="id"
-                size="small"
-                bordered
-                :pagination="false"
-                :scroll="{ x: ebomTableScrollX }"
-                :locale="{ emptyText: '暂无销售明细' }"
-              >
-                <template #bodyCell="{ column, record: row }">
-                  <template v-if="column.key === 'index'">{{ row.index }}</template>
-                  <template v-else-if="column.key === 'ebomStatus'">
-                    <a-tag :color="row.ebomStatusColor">{{ row.ebomStatus }}</a-tag>
-                  </template>
-                  <template v-else-if="column.key === 'bomName'">
-                    <span>{{ row.bomName || '—' }}</span>
-                  </template>
-                  <template v-else-if="column.key === 'boundVersion'">
-                    <span>{{ row.boundVersion }}</span>
-                  </template>
-                  <template v-else>
-                    {{ row[column.dataIndex] ?? '—' }}
-                  </template>
-                </template>
-              </a-table>
-            </DetailSectionCard>
-
-            <DetailSectionCard v-if="bomChangedLines.length" title="EBOM 版本变更">
-              <div v-for="line in bomChangedLines" :key="line.id" class="bom-product-block">
-                <div class="bom-line-head">
-                  <span class="bom-product-name">{{ line.productName }}</span>
-                  <span class="bom-product-code">{{ line.productCode }}</span>
-                  <a-tag color="orange">初始版本 {{ line.bomVersion || '—' }}</a-tag>
-                  <a-tag v-if="lineActiveVersion(line)" color="blue">
-                    现行版本 {{ lineActiveVersion(line) }}
-                  </a-tag>
-                </div>
-                <BomVersionInfoSection
-                  :product-id="line.productId"
-                  :bom-id="line.bomId"
-                  :bound-version="line.bomVersion"
-                  :compare-quantity="Number(line.salesQty ?? line.qty) || 1"
-                />
-                <SalesOrderEbomDiffSection :line="line" />
-              </div>
             </DetailSectionCard>
           </template>
 
@@ -459,13 +377,12 @@
                     </a-tag>
                   </template>
                   <template v-else-if="column.key === 'applyShipQty'">
-                    {{ formatOutboundQtyInt(row.applyShipQty) }}
+                    {{ formatOutboundQtyWithUnit(row.applyShipQty, resolveDeliveryQtyUnit(row)) }}
                   </template>
                   <template v-else-if="column.key === 'actualOutboundQty'">
-                    {{ formatOutboundQtyInt(row.actualOutboundQty) }}
-                  </template>
-                  <template v-else-if="column.key === 'shipWeight'">
-                    {{ formatShipWeight(row.shipWeight) }}
+                    {{
+                      formatOutboundQtyWithUnit(row.actualOutboundQty, resolveDeliveryQtyUnit(row))
+                    }}
                   </template>
                   <template v-else-if="column.key === 'totalAmountExTax'">
                     {{ formatAmountExTax(row.totalAmountExTax) }}
@@ -500,10 +417,10 @@
                     <span v-else>—</span>
                   </template>
                   <template v-else-if="column.key === 'applyQty'">
-                    {{ formatQty(row.applyQty) }}
+                    {{ formatQtyWithUnit(row.applyQty, row.unit || row.inventoryUnit) }}
                   </template>
                   <template v-else-if="column.key === 'actualQty'">
-                    {{ formatQty(row.actualQty) }}
+                    {{ formatQtyWithUnit(row.actualQty, row.unit || row.inventoryUnit) }}
                   </template>
                   <template v-else-if="column.key === 'barcodeBatchNo'">
                     <span :title="row.barcodeBatchNo || ''">{{ row.barcodeBatchNo || '—' }}</span>
@@ -542,10 +459,10 @@
                     </a>
                   </template>
                   <template v-else-if="column.key === 'applyQty'">
-                    {{ formatQty(row.applyQty) }}
+                    {{ formatQtyWithUnit(row.applyQty, row.unit || row.inventoryUnit) }}
                   </template>
                   <template v-else-if="column.key === 'actualQty'">
-                    {{ formatQty(row.actualQty) }}
+                    {{ formatQtyWithUnit(row.actualQty, row.unit || row.inventoryUnit) }}
                   </template>
                   <template v-else-if="column.key === 'barcodeBatchNo'">
                     <span :title="row.barcodeBatchNo || ''">{{ row.barcodeBatchNo || '—' }}</span>
@@ -578,13 +495,13 @@
                     </a-tag>
                   </template>
                   <template v-else-if="column.key === 'qty'">
-                    {{ formatQty(row.qty) }}
+                    {{ formatQtyWithUnit(row.qty, row.unit) }}
                   </template>
                   <template v-else-if="column.key === 'allocatedQty'">
-                    {{ formatQty(row.allocatedQty) }}
+                    {{ formatQtyWithUnit(row.allocatedQty, row.unit) }}
                   </template>
                   <template v-else-if="column.key === 'remainingQty'">
-                    {{ formatQty(row.remainingQty) }}
+                    {{ formatQtyWithUnit(row.remainingQty, row.unit) }}
                   </template>
                   <template v-else>
                     {{ row[column.dataIndex] ?? '—' }}
@@ -611,10 +528,10 @@
                     }}</a>
                   </template>
                   <template v-else-if="column.key === 'linkedQty'">
-                    {{ formatQty(row.linkedQty) }}
+                    {{ formatQtyWithUnit(row.linkedQty, row.unit || row.inventoryUnit) }}
                   </template>
                   <template v-else-if="column.key === 'targetQty'">
-                    {{ formatQty(row.targetQty) }}
+                    {{ formatQtyWithUnit(row.targetQty, row.unit || row.inventoryUnit) }}
                   </template>
                   <template v-else>
                     {{ row[column.dataIndex] ?? '—' }}
@@ -652,7 +569,7 @@
                     {{ purchaseReqPlanItemCount(row) }}
                   </template>
                   <template v-else-if="column.key === 'plannedQty'">
-                    {{ formatPurchaseQty(row.plannedQty) }}
+                    {{ formatPurchaseQty(row.plannedQty, row) }}
                   </template>
                   <template v-else-if="column.key === 'source'">
                     {{ formatProcurementSource(row) }}
@@ -700,7 +617,7 @@
                     {{ purchaseOrderItemCount(row) }}
                   </template>
                   <template v-else-if="column.key === 'purchaseQty'">
-                    {{ formatPurchaseQty(purchaseOrderQty(row)) }}
+                    {{ formatPurchaseQty(purchaseOrderQty(row), row) }}
                   </template>
                   <template v-else-if="column.key === 'source'">
                     {{ formatProcurementSource(row) }}
@@ -914,122 +831,6 @@
             </DetailSectionCard>
           </template>
 
-          <template v-else-if="activeTab === 'industrial-label'">
-            <DetailSectionCard title="工业标识申请摘要">
-              <a-table
-                :columns="industrialLabelLineColumns"
-                :data-source="industrialLabelRows"
-                row-key="id"
-                size="small"
-                bordered
-                :pagination="false"
-                :scroll="{ x: 720 }"
-                :locale="{ emptyText: '本单暂无工业标识申请' }"
-              >
-                <template #bodyCell="{ column, record: row }">
-                  <template v-if="column.key === 'need'">
-                    {{ row.needIndustrialLabel ? '是' : '否' }}
-                  </template>
-                  <template v-else-if="column.key === 'status'">
-                    <a-tag
-                      v-if="row.status && row.status !== '—'"
-                      :color="industrialLabelStatusColor(row.status)"
-                    >
-                      {{ row.status }}
-                    </a-tag>
-                    <span v-else>—</span>
-                  </template>
-                  <template v-else-if="column.key === 'action'">
-                    <a-space v-if="canOperateIndustrialLabel">
-                      <a
-                        v-if="row.canRetry"
-                        class="link-code"
-                        @click.prevent="handleRetryIndustrialLabel(row)"
-                      >
-                        重试
-                      </a>
-                      <a
-                        v-if="row.canSupplement"
-                        class="link-code"
-                        @click.prevent="openSupplementIndustrialLabel(row)"
-                      >
-                        补申请
-                      </a>
-                    </a-space>
-                    <span v-else>—</span>
-                  </template>
-                  <template v-else>
-                    {{ row[column.dataIndex] ?? '—' }}
-                  </template>
-                </template>
-              </a-table>
-            </DetailSectionCard>
-
-            <DetailSectionCard title="SN / 二维码明细">
-              <template #actions>
-                <a-button
-                  size="small"
-                  :disabled="!industrialLabelSnRows.length"
-                  @click="exportIndustrialLabelSns"
-                >
-                  导出
-                </a-button>
-              </template>
-              <a-table
-                :columns="industrialLabelSnColumns"
-                :data-source="industrialLabelSnRows"
-                row-key="id"
-                size="small"
-                bordered
-                :pagination="false"
-                :scroll="{ x: 1100 }"
-                :locale="{ emptyText: '暂无已申请的工业标识 SN' }"
-              >
-                <template #bodyCell="{ column, record: row }">
-                  <template v-if="column.key === 'labelCode'">
-                    <a class="link-code" @click.prevent="openIndustrialLabelQr(row)">
-                      {{ row.labelCode }}
-                    </a>
-                  </template>
-                  <template v-else-if="column.key === 'status'">
-                    <a-tag :color="row.status === '有效' ? 'success' : 'default'">
-                      {{ row.status || '—' }}
-                    </a-tag>
-                  </template>
-                  <template v-else-if="column.key === 'qrStatus'">
-                    <a-tag :color="row.qrStatus === '已绑定' ? 'blue' : 'orange'">
-                      {{ row.qrStatus || '—' }}
-                    </a-tag>
-                  </template>
-                  <template v-else-if="column.key === 'engraveStatus'">
-                    <a-tag :color="row.engraveStatus === '已刻录' ? 'success' : 'orange'">
-                      {{ row.engraveStatus || '待刻录' }}
-                    </a-tag>
-                  </template>
-                  <template v-else-if="column.key === 'qrPreview'">
-                    <div class="il-qr-thumb" @click="openIndustrialLabelQr(row)">
-                      <IndustrialLabelQrMock :size="48" />
-                    </div>
-                  </template>
-                  <template v-else-if="column.key === 'action'">
-                    <a-space :size="8">
-                      <a
-                        v-if="canEditIndustrialSn(row)"
-                        class="link-code"
-                        @click.prevent="openEditIndustrialSn(row)"
-                        >修改SN</a
-                      >
-                      <a class="link-code" @click.prevent="goLabelDetail(row)">标识管理</a>
-                    </a-space>
-                  </template>
-                  <template v-else>
-                    {{ row[column.dataIndex] ?? '—' }}
-                  </template>
-                </template>
-              </a-table>
-            </DetailSectionCard>
-          </template>
-
           <template v-else-if="activeTab === 'payment'">
             <a-alert
               v-if="linkedContractNo"
@@ -1233,111 +1034,6 @@
       :plan-rows="orderPaymentPlan"
       @saved="onOrderPaymentMaintained"
     />
-    <a-modal
-      v-model:open="supplementLabelOpen"
-      title="工业标识补申请"
-      ok-text="确认申请"
-      cancel-text="取消"
-      @ok="confirmSupplementIndustrialLabel"
-    >
-      <p v-if="supplementLabelLine" style="margin-bottom: 12px">
-        {{ supplementLabelLine.productName }}（{{ supplementLabelLine.productCode }}）
-      </p>
-      <a-form layout="vertical">
-        <a-form-item label="申请数量">
-          <a-input-number
-            v-model:value="supplementLabelQty"
-            :min="1"
-            :max="supplementLabelMax"
-            style="width: 100%"
-          />
-        </a-form-item>
-        <div style="color: rgba(0, 0, 0, 0.45); font-size: 12px">
-          默认 = 申请数量 − 已成功数；批次号使用销售单号。
-        </div>
-      </a-form>
-    </a-modal>
-
-    <a-modal
-      v-model:open="editSnOpen"
-      title="修改 SN 码"
-      ok-text="保存"
-      cancel-text="取消"
-      @ok="confirmEditIndustrialSn"
-    >
-      <p style="margin-bottom: 12px; color: rgba(0, 0, 0, 0.65)">
-        原 SN：{{ editSnRow?.labelCode || '—' }}
-      </p>
-      <a-form layout="vertical">
-        <a-form-item label="新 SN 码" required>
-          <a-input
-            v-model:value="editSnCode"
-            allow-clear
-            placeholder="请输入新的 SN 码"
-            :maxlength="64"
-          />
-        </a-form-item>
-        <div style="color: rgba(0, 0, 0, 0.45); font-size: 12px">
-          修改后将做全局唯一校验；已装牌或已出库的 SN 不可修改。
-        </div>
-      </a-form>
-    </a-modal>
-
-    <a-modal
-      v-model:open="industrialQrOpen"
-      title="工业标识二维码"
-      :footer="null"
-      width="420px"
-      destroy-on-close
-    >
-      <div v-if="industrialQrLabel" class="il-qr-modal">
-        <div class="il-qr-modal-preview">
-          <IndustrialLabelQrMock :size="180" />
-        </div>
-        <div class="il-qr-modal-meta">
-          <div class="il-qr-code">{{ industrialQrLabel.labelCode }}</div>
-          <div class="il-qr-row">
-            <span class="il-qr-k">产品</span>
-            <span>{{ industrialQrLabel.productName || '—' }}</span>
-          </div>
-          <div class="il-qr-row">
-            <span class="il-qr-k">批次号</span>
-            <span>{{ industrialQrLabel.batchNo || '—' }}</span>
-          </div>
-          <div class="il-qr-row">
-            <span class="il-qr-k">申请单号</span>
-            <span>{{ industrialQrLabel.requestOrderNo || '—' }}</span>
-          </div>
-          <div class="il-qr-row">
-            <span class="il-qr-k">二维码状态</span>
-            <a-tag
-              :color="industrialQrLabel.qrStatus === '已绑定' ? 'blue' : 'orange'"
-              size="small"
-            >
-              {{ industrialQrLabel.qrStatus || '—' }}
-            </a-tag>
-          </div>
-          <div class="il-qr-row">
-            <span class="il-qr-k">刻录状态</span>
-            <a-tag
-              :color="
-                industrialQrLabel.engraveStatus === '已刻录' || industrialQrLabel.nameplateMountedAt
-                  ? 'success'
-                  : 'orange'
-              "
-              size="small"
-            >
-              {{
-                industrialQrLabel.engraveStatus === '已刻录' || industrialQrLabel.nameplateMountedAt
-                  ? '已刻录'
-                  : '待刻录'
-              }}
-            </a-tag>
-          </div>
-          <div class="il-qr-hint">演示二维码 · 内容为 SN 码（非真实注册平台）</div>
-        </div>
-      </div>
-    </a-modal>
   </div>
 </template>
 
@@ -1347,7 +1043,7 @@ export default { name: 'SalesOrderDetailView' }
 
 <script setup>
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
-import { formatQty } from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
 import {
   DEMAND_STATUS_COLOR,
   DEMAND_STATUS_LABEL,
@@ -1438,8 +1134,8 @@ import { formatInventoryQtyCell } from '@/utils/packSpec'
 import {
   deliveryStatusColor,
   formatAmountExTax,
-  formatOutboundQtyInt,
-  formatShipWeight,
+  formatOutboundQtyWithUnit,
+  resolveDeliveryQtyUnit,
 } from '@/utils/deliveryOrder'
 import {
   flattenOutboundOrdersToIssueLines,
@@ -1453,34 +1149,19 @@ import {
 } from '@/utils/purchaseOrderInboundLines'
 import { getInboundOrdersBySalesOrder, inboundOrderState } from '@/store/inboundOrderStore'
 import { resolveLineBusinessType } from '@/utils/salesOrderBusiness'
-import { getActiveBomForItem } from '@/store/productBomStore'
-import BomVersionInfoSection from '@/components/BomVersionInfoSection.vue'
 import SalesOrderBasicInfoSection from './components/SalesOrderBasicInfoSection.vue'
 import SalesOrderPrintModal from './components/SalesOrderPrintModal.vue'
-import SalesOrderEbomDiffSection from './components/SalesOrderEbomDiffSection.vue'
 import SalesOrderShipAccessorySection from './components/SalesOrderShipAccessorySection.vue'
 import SalesApprovalInfoPanel from './components/SalesApprovalInfoPanel.vue'
 import {
   summarizeLineShipAccessories,
   summarizeUnassignedShipAccessories,
 } from '@/utils/salesOrderShipAccessories'
-import IndustrialLabelQrMock from './components/IndustrialLabelQrMock.vue'
 import { salesOrderDetailLineColumns } from '@/utils/salesOrderLineColumns'
 import {
   formatPriceTierOrContentCell,
   SALES_PRICING_MODE_OPTIONS,
 } from '@/utils/salesContentPricing'
-import { getUser } from '@/utils/auth'
-import {
-  industrialLabelState,
-  listLabelsBySalesOrder,
-  retryLabelRequestForSalesLine,
-  supplementLabelRequest,
-  applyLabelSummaryToSalesLines,
-  salesLineIndustrialLabelNeedQty,
-  labelHasBlockingLifecycle,
-  updateLabelCode,
-} from '@/store/industrialLabelStore'
 import {
   formatDiscountRatePercent,
   calcOrderAmounts,
@@ -1489,13 +1170,11 @@ import {
   filterColumnsBySalesOrderDiscount,
 } from '@/utils/salesOrderPricing'
 import { QuestionCircleOutlined } from '@ant-design/icons-vue'
-import { buildSalesOrderEbomRows } from '@/utils/salesOrderBomRows'
 import {
   normalizeSalesOrderDetailTab,
   persistSalesOrderDetailTab,
   readSalesOrderDetailTab,
 } from '@/utils/salesOrderDetailTab'
-import { buildExportFileName, exportRowsToExcel } from '@/utils/excelExport'
 
 const route = useRoute()
 const router = useRouter()
@@ -1506,15 +1185,6 @@ const order = ref(null)
 const priceChangeOpen = ref(false)
 const priceChangeOrder = ref(null)
 const printModalOpen = ref(false)
-const supplementLabelOpen = ref(false)
-const supplementLabelLine = ref(null)
-const supplementLabelQty = ref(1)
-const supplementLabelMax = ref(99)
-const industrialQrOpen = ref(false)
-const editSnOpen = ref(false)
-const editSnRow = ref(null)
-const editSnCode = ref('')
-const industrialQrLabel = ref(null)
 
 const pendingPriceChange = computed(() => {
   void salesPriceChangeState.orders
@@ -1846,41 +1516,6 @@ const feedPlanLinkColumns = [
   { title: '目标投料', key: 'targetQty', width: 110, align: 'right' },
 ]
 
-const bomChangedLines = computed(() =>
-  (order.value?.lineItems || []).filter((line) => line.productId && lineBomVersionHint(line)),
-)
-
-const bomChangedCount = computed(() => bomChangedLines.value.length)
-
-const salesOrderEbomRows = computed(() => buildSalesOrderEbomRows(order.value?.lineItems || []))
-
-const ebomColumns = [
-  { key: 'index', title: '序号', width: 56, align: 'center', fixed: 'left' },
-  { key: 'ebomStatus', title: 'EBOM状态', width: 100, fixed: 'left' },
-  {
-    key: 'bomName',
-    title: 'EBOM名称',
-    dataIndex: 'bomName',
-    width: 160,
-    ellipsis: true,
-    fixed: 'left',
-  },
-  { key: 'bomNo', title: 'EBOM编码', dataIndex: 'bomNo', width: 130, ellipsis: true },
-  { key: 'itemName', title: '产品名称', dataIndex: 'itemName', width: 140, ellipsis: true },
-  { key: 'initialVersion', title: '初始版本', dataIndex: 'initialVersion', width: 96 },
-  { key: 'boundVersion', title: '订单绑定版本', dataIndex: 'boundVersion', width: 120 },
-  { key: 'specModel', title: '规格型号', dataIndex: 'specModel', width: 110, ellipsis: true },
-  { key: 'material', title: '材质', dataIndex: 'material', width: 88, ellipsis: true },
-  { key: 'drawingNo', title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
-  { key: 'levelCount', title: '层级数', dataIndex: 'levelCount', width: 72, align: 'center' },
-  { key: 'materialCount', title: '物料数', dataIndex: 'materialCount', width: 72, align: 'center' },
-  { key: 'snapshotAt', title: '快照时间', dataIndex: 'snapshotAt', width: 150 },
-]
-
-const ebomTableScrollX = computed(() =>
-  ebomColumns.reduce((sum, col) => sum + (col.width || 100), 0),
-)
-
 const salesDiscountEnabled = computed(() => {
   void functionParamState.params.enableSalesOrderDiscount
   return isSalesOrderDiscountEnabled()
@@ -1899,245 +1534,6 @@ const lineColumns = computed(() => {
 const lineTableScrollX = computed(() =>
   lineColumns.value.reduce((sum, col) => sum + (col.width || 100), 0),
 )
-
-const industrialLabelLineColumns = [
-  { key: 'productName', title: '产品名称', dataIndex: 'productName', width: 140, ellipsis: true },
-  { key: 'productCode', title: '产品编码', dataIndex: 'productCode', width: 120, ellipsis: true },
-  { key: 'need', title: '勾选', width: 64, align: 'center' },
-  { key: 'needQty', title: '申请数量', dataIndex: 'needQty', width: 88, align: 'right' },
-  { key: 'status', title: '申请状态', width: 100 },
-  { key: 'success', title: '成功数', dataIndex: 'success', width: 80, align: 'right' },
-  { key: 'fail', title: '失败数', dataIndex: 'fail', width: 80, align: 'right' },
-  { key: 'action', title: '操作', width: 120, fixed: 'right' },
-]
-
-const industrialLabelSnColumns = [
-  { key: 'labelCode', title: 'SN 码', width: 200, fixed: 'left' },
-  { key: 'qrPreview', title: '二维码', width: 72, align: 'center' },
-  { key: 'productName', title: '产品名称', dataIndex: 'productName', width: 140, ellipsis: true },
-  { key: 'productCode', title: '产品编码', dataIndex: 'productCode', width: 120, ellipsis: true },
-  { key: 'specModel', title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { key: 'material', title: '材质', dataIndex: 'material', width: 80, ellipsis: true },
-  { key: 'requestOrderNo', title: '申请单号', dataIndex: 'requestOrderNo', width: 150 },
-  { key: 'status', title: '标识状态', width: 88 },
-  { key: 'qrStatus', title: '二维码状态', width: 100 },
-  { key: 'engraveStatus', title: '刻录状态', width: 100 },
-  { key: 'regTime', title: '注册时间', dataIndex: 'regTime', width: 160 },
-  { key: 'action', title: '操作', width: 160, fixed: 'right' },
-]
-
-const canOperateIndustrialLabel = computed(() => {
-  const st = order.value?.progressStatus
-  return st === '进行中' || st === '待发货' || st === '部分发货'
-})
-
-const industrialLabelRows = computed(() => {
-  void industrialLabelState.labels
-  void industrialLabelState.requests
-  const o = order.value
-  if (!o) return []
-  const all = listLabelsBySalesOrder(o.orderNo).filter((l) => l.status !== '作废')
-  return (o.lineItems || [])
-    .filter((line) => line.needIndustrialLabel)
-    .map((line) => {
-      const labels = all.filter((l) => l.salesLineId === line.id)
-      const needQty = salesLineIndustrialLabelNeedQty(line)
-      const success = labels.length
-      const fail = Number(line.industrialLabelFailCount) || 0
-      let status = line.industrialLabelStatus || '—'
-      if (line.needIndustrialLabel) {
-        if (needQty <= 0) status = '—'
-        else if (success >= needQty) status = '成功'
-        else if (success > 0) status = '部分成功'
-        else if (fail > 0) status = '失败'
-        else status = '待申请'
-      }
-      const canSupplement = status === '失败' || status === '部分成功'
-      return {
-        id: line.id,
-        line,
-        productName: line.productName,
-        productCode: line.productCode,
-        needIndustrialLabel: Boolean(line.needIndustrialLabel),
-        needQty,
-        status,
-        success,
-        fail,
-        labels,
-        canRetry: Boolean(line.needIndustrialLabel) && needQty > success && fail > 0,
-        canSupplement,
-      }
-    })
-})
-
-const industrialLabelSnRows = computed(() => {
-  void industrialLabelState.labels
-  const o = order.value
-  if (!o?.orderNo) return []
-  const lineMap = Object.fromEntries((o.lineItems || []).map((l) => [l.id, l]))
-  return listLabelsBySalesOrder(o.orderNo).map((lbl) => {
-    const line = lineMap[lbl.salesLineId] || {}
-    const engraved = Boolean(lbl.nameplateMountedAt || lbl.engraveStatus === '已刻录')
-    return {
-      ...lbl,
-      salesOrderNo: o.orderNo,
-      customerName: o.customerName || '',
-      specModel: lbl.specModel || line.specModel || '',
-      material: lbl.material || line.material || '',
-      productName: lbl.productName || line.productName || '',
-      productCode: lbl.productCode || line.productCode || '',
-      engraveStatus: engraved ? '已刻录' : '待刻录',
-    }
-  })
-})
-
-const industrialLabelSnCount = computed(() => industrialLabelSnRows.value.length)
-
-const industrialLabelSnExportFields = [
-  { title: '销售单号', getValue: (row) => row.salesOrderNo || '' },
-  { title: '客户名称', getValue: (row) => row.customerName || '' },
-  { title: 'SN 码', getValue: (row) => row.labelCode || '' },
-  { title: '产品名称', getValue: (row) => row.productName || '' },
-  { title: '产品编码', getValue: (row) => row.productCode || '' },
-  { title: '规格型号', getValue: (row) => row.specModel || '' },
-  { title: '材质', getValue: (row) => row.material || '' },
-  { title: '申请单号', getValue: (row) => row.requestOrderNo || '' },
-  { title: '标识状态', getValue: (row) => row.status || '' },
-  { title: '二维码状态', getValue: (row) => row.qrStatus || '' },
-  { title: '刻录状态', getValue: (row) => row.engraveStatus || '待刻录' },
-  { title: '注册时间', getValue: (row) => row.regTime || '' },
-]
-
-function exportIndustrialLabelSns() {
-  const rows = industrialLabelSnRows.value
-  if (!rows.length) {
-    message.warning('暂无可导出的 SN')
-    return
-  }
-  const orderNo = order.value?.orderNo || '销售订单'
-  exportRowsToExcel({
-    rows,
-    fields: industrialLabelSnExportFields,
-    fileName: buildExportFileName(`工业标识SN_${orderNo}`),
-    sheetName: 'SN明细',
-  })
-  message.success(`已导出 ${rows.length} 条 SN，可发给车间刻铭牌`)
-}
-
-function industrialLabelStatusColor(status) {
-  if (status === '成功') return 'success'
-  if (status === '部分成功') return 'warning'
-  if (status === '失败') return 'error'
-  if (status === '待申请') return 'processing'
-  return 'default'
-}
-
-function openIndustrialLabelQr(lbl) {
-  industrialQrLabel.value = lbl
-  industrialQrOpen.value = true
-}
-
-function goLabelDetail(lbl) {
-  const path = '/industrial-id/label-management'
-  openTab(path, '标识管理')
-  router.push({
-    path,
-    query: { labelCode: lbl.labelCode, batchNo: lbl.batchNo || '' },
-  })
-}
-
-function canEditIndustrialSn(row) {
-  if (!canOperateIndustrialLabel.value) return false
-  if (!row || row.status === '作废') return false
-  return !labelHasBlockingLifecycle(row)
-}
-
-function openEditIndustrialSn(row) {
-  editSnRow.value = row
-  editSnCode.value = row?.labelCode || ''
-  editSnOpen.value = true
-}
-
-function confirmEditIndustrialSn() {
-  if (!editSnRow.value) {
-    editSnOpen.value = false
-    return
-  }
-  const user = getUser()
-  const res = updateLabelCode(editSnRow.value.id, editSnCode.value, {
-    operator: user?.displayName || user?.name || '当前用户',
-  })
-  if (!res.ok) {
-    message.warning(res.message)
-    return Promise.reject()
-  }
-  message.success(res.message)
-  editSnOpen.value = false
-}
-
-function handleRetryIndustrialLabel(row) {
-  if (!order.value || !row?.line) return
-  const res = retryLabelRequestForSalesLine(order.value, row.line)
-  applyLabelSummaryToSalesLines(order.value, [
-    {
-      salesLineId: row.line.id,
-      successCount: res.labels?.length || 0,
-      failCount: res.ok ? 0 : 1,
-    },
-  ])
-  if (res.ok) message.success(res.message)
-  else message.warning(res.message)
-  reloadOrder()
-}
-
-function openSupplementIndustrialLabel(row) {
-  if (!order.value || !row?.line) return
-  const needQty = salesLineIndustrialLabelNeedQty(row.line)
-  const active = listLabelsBySalesOrder(order.value.orderNo).filter(
-    (l) => l.salesLineId === row.line.id && l.status !== '作废',
-  )
-  const gap = Math.max(1, needQty - active.length)
-  const salesQty = Math.floor(Number(row.line.salesQty ?? row.line.qty) || 0)
-  supplementLabelLine.value = row.line
-  supplementLabelMax.value = Math.max(gap, salesQty || gap)
-  supplementLabelQty.value = gap
-  supplementLabelOpen.value = true
-}
-
-function confirmSupplementIndustrialLabel() {
-  if (!order.value || !supplementLabelLine.value) {
-    supplementLabelOpen.value = false
-    return
-  }
-  const res = supplementLabelRequest(
-    order.value,
-    supplementLabelLine.value,
-    supplementLabelQty.value,
-  )
-  applyLabelSummaryToSalesLines(order.value, [
-    {
-      salesLineId: supplementLabelLine.value.id,
-      successCount: res.request?.successCount || 0,
-      failCount: res.request?.failCount || 0,
-    },
-  ])
-  if (res.request?.orderNo) {
-    supplementLabelLine.value.industrialLabelRequestNo = res.request.orderNo
-  }
-  supplementLabelOpen.value = false
-  if (res.ok) message.success(res.message)
-  else message.warning(res.message)
-  reloadOrder()
-}
-
-function lineBomVersionHint(line) {
-  const active = getActiveBomForItem('product', line.productId)
-  return Boolean(active?.version && line.bomVersion && active.version !== line.bomVersion)
-}
-
-function lineActiveVersion(line) {
-  return getActiveBomForItem('product', line.productId)?.version || ''
-}
 
 const moneyColumnKeys = new Set([
   'lineDiscountAmount',
@@ -2164,9 +1560,8 @@ function formatMoneyCell(line, column) {
 const deliveryColumns = [
   { title: '发货状态', key: 'deliveryStatus', width: 96, fixed: 'left' },
   { title: '发货单号', key: 'deliveryCode', width: 140, fixed: 'left' },
-  { title: '申请发货数量', key: 'applyShipQty', width: 110, align: 'right' },
-  { title: '实际出库数量', key: 'actualOutboundQty', width: 110, align: 'right' },
-  { title: '发货重量', key: 'shipWeight', width: 96, align: 'right' },
+  { title: '申请发货数量', key: 'applyShipQty', width: 130, align: 'right' },
+  { title: '实际出库数量', key: 'actualOutboundQty', width: 130, align: 'right' },
   { title: '发货总金额（不含税）', key: 'totalAmountExTax', width: 140, align: 'right' },
   { title: '交货方式', dataIndex: 'shipmentMethod', width: 88 },
   { title: '物流单号', dataIndex: 'logisticsNo', width: 130, ellipsis: true },
@@ -2243,8 +1638,22 @@ function purchaseOrderQty(row) {
   return (row.lineItems || []).reduce((s, l) => s + (Number(l.purchaseQty) || 0), 0)
 }
 
-function formatPurchaseQty(val) {
-  return formatQty(val)
+function formatLineQtyWithUnit(line, val) {
+  return formatQtyWithUnit(val, line?.inventoryUnit || line?.unit)
+}
+
+function formatPurchaseQty(val, row) {
+  const unit = resolveAggregateUnit(row?.lineItems)
+  return formatQtyWithUnit(val, unit)
+}
+
+function resolveAggregateUnit(lines = []) {
+  const units = [
+    ...new Set(
+      (lines || []).map((l) => String(l?.inventoryUnit || l?.unit || '').trim()).filter(Boolean),
+    ),
+  ]
+  return units.length === 1 ? units[0] : ''
 }
 
 function formatProcurementSource(row) {
@@ -2951,37 +2360,6 @@ function goWorkOrderDetail(row) {
   cursor: pointer;
 }
 
-.bom-line-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.bom-product-block {
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px dashed #f0f0f0;
-
-  &:last-child {
-    margin-bottom: 0;
-    padding-bottom: 0;
-    border-bottom: none;
-  }
-}
-
-.bom-product-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: #262626;
-}
-
-.bom-product-code {
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.45);
-}
-
 .sub-table {
   margin-bottom: 12px;
 }
@@ -3041,60 +2419,6 @@ function goWorkOrderDetail(row) {
   margin-top: 6px;
   color: rgba(0, 0, 0, 0.65);
   font-size: 13px;
-}
-
-.il-qr-thumb {
-  display: inline-flex;
-  cursor: pointer;
-  line-height: 0;
-}
-
-.il-qr-modal {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 0 4px;
-}
-
-.il-qr-modal-preview {
-  padding: 12px;
-  background: #fafafa;
-  border: 1px solid #f0f0f0;
-  border-radius: 8px;
-}
-
-.il-qr-modal-meta {
-  width: 100%;
-}
-
-.il-qr-code {
-  margin-bottom: 12px;
-  font-size: 15px;
-  font-weight: 600;
-  color: rgba(0, 0, 0, 0.88);
-  word-break: break-all;
-  text-align: center;
-}
-
-.il-qr-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 13px;
-  color: rgba(0, 0, 0, 0.88);
-}
-
-.il-qr-k {
-  flex: 0 0 72px;
-  color: rgba(0, 0, 0, 0.45);
-}
-
-.il-qr-hint {
-  margin-top: 8px;
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.45);
-  text-align: center;
 }
 
 .cancelled-tag {

@@ -27,46 +27,59 @@
               <a-button size="small" @click="handleBack">返回列表</a-button>
             </a-space>
           </div>
+          <div class="detail-tabs-wrap">
+            <a-tabs
+              v-model:active-key="activeTab"
+              class="detail-tabs detail-tabs-pill detail-tabs-pill--nav-only"
+            >
+              <a-tab-pane key="basic" tab="基本信息" />
+              <a-tab-pane key="logs" :tab="`操作日志 (${operationLogCount})`" />
+            </a-tabs>
+          </div>
         </div>
 
         <div class="tab-body">
-          <DetailSectionCard title="基本信息">
-            <DetailInfoGrid :meta-items="metaItems" :fields="basicFields" flush />
-          </DetailSectionCard>
+          <template v-if="activeTab === 'basic'">
+            <DetailSectionCard title="基本信息">
+              <DetailInfoGrid :meta-items="metaItems" :fields="basicFields" flush />
+            </DetailSectionCard>
 
-          <DetailSectionCard title="采购">
-            <DetailInfoGrid :fields="purchaseFields" flush />
-            <a-table
-              class="detail-sub-table"
-              :columns="supplierColumns"
-              :data-source="purchaseSuppliers"
-              row-key="id"
-              size="small"
-              bordered
-              :pagination="false"
-              :locale="{ emptyText: '暂无供应商' }"
-            >
-              <template #bodyCell="{ column, record: row }">
-                <template v-if="column.key === 'unitPriceInclTax'">
-                  {{
-                    displayMoney(calcPurchasePriceInclTax(row.unitPriceExTax, record.inputTaxRate))
-                  }}
+            <DetailSectionCard title="采购">
+              <DetailInfoGrid :fields="purchaseFields" flush />
+              <a-table
+                class="detail-sub-table"
+                :columns="supplierColumns"
+                :data-source="purchaseSuppliers"
+                row-key="id"
+                size="small"
+                bordered
+                :pagination="false"
+                :locale="{ emptyText: '暂无供应商' }"
+              >
+                <template #bodyCell="{ column, record: row }">
+                  <template v-if="column.key === 'unitPriceInclTax'">
+                    {{
+                      displayMoney(
+                        calcPurchasePriceInclTax(row.unitPriceExTax, record.inputTaxRate),
+                      )
+                    }}
+                  </template>
+                  <template v-else>
+                    {{ display(row[column.dataIndex] ?? row[column.key]) }}
+                  </template>
                 </template>
-                <template v-else>
-                  {{ display(row[column.dataIndex] ?? row[column.key]) }}
-                </template>
-              </template>
-            </a-table>
-          </DetailSectionCard>
+              </a-table>
+            </DetailSectionCard>
 
-          <DetailSectionCard title="库存信息">
-            <DetailInfoGrid :fields="stockFields" flush />
-          </DetailSectionCard>
+            <DetailSectionCard title="库存信息">
+              <DetailInfoGrid :fields="stockFields" flush />
+            </DetailSectionCard>
 
-          <DetailSectionCard title="预警信息">
-            <DetailInfoGrid :fields="alertFields" flush />
-          </DetailSectionCard>
-          <EquipmentOperationLogCard :record="record" />
+            <DetailSectionCard title="预警信息">
+              <DetailInfoGrid :fields="alertFields" flush />
+            </DetailSectionCard>
+          </template>
+          <EquipmentOperationLogCard v-else :record="record" title="操作日志" />
         </div>
       </template>
     </a-spin>
@@ -94,6 +107,7 @@ import {
 } from '@/store/equipmentSparePartStore'
 import { calcPurchasePriceInclTax } from '@/utils/purchaseSuppliers'
 import { listSpareConsumptionSummary } from '@/utils/spareConsumptionQuery'
+import { ensureEquipmentTemplateOperationLogs } from '@/utils/equipmentTemplateOperationLog'
 
 const LIST_PATH = '/equipment/spare-parts'
 const route = useRoute()
@@ -101,6 +115,8 @@ const router = useRouter()
 const { openTab, closeTab } = useTabs()
 
 const loading = ref(false)
+const activeTab = ref('basic')
+const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(record.value).length)
 const record = ref(null)
 
 const metaItems = computed(() => {

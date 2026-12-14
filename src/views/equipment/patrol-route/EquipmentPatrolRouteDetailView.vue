@@ -22,10 +22,24 @@
               <a-button size="small" @click="handleBack">返回列表</a-button>
             </a-space>
           </div>
+          <div class="detail-tabs-wrap">
+            <a-tabs
+              v-model:active-key="activeTab"
+              class="detail-tabs detail-tabs-pill detail-tabs-pill--nav-only"
+            >
+              <a-tab-pane key="basic" tab="基本信息" />
+              <a-tab-pane key="logs" :tab="`操作日志 (${operationLogCount})`" />
+            </a-tabs>
+          </div>
         </div>
 
         <div class="tab-body">
-          <EquipmentPatrolRouteDetailPanel :record="record" />
+          <EquipmentPatrolRouteDetailPanel
+            v-if="activeTab === 'basic'"
+            :record="record"
+            :show-logs="false"
+          />
+          <EquipmentOperationLogCard v-else :record="record" title="操作日志" />
         </div>
       </template>
     </a-spin>
@@ -46,6 +60,8 @@ import { openCreateTab } from '@/utils/openCreateTab'
 import { useTabs } from '@/composables/useTabs'
 import { getPatrolRouteById, setPatrolRouteEnabled } from '@/store/equipmentStore'
 import EquipmentPatrolRouteDetailPanel from './components/EquipmentPatrolRouteDetailPanel.vue'
+import EquipmentOperationLogCard from '@/views/equipment/components/EquipmentOperationLogCard.vue'
+import { ensureEquipmentTemplateOperationLogs } from '@/utils/equipmentTemplateOperationLog'
 
 const LIST_PATH = '/equipment/patrol-routes'
 const route = useRoute()
@@ -55,6 +71,8 @@ const createPage = findCreatePageByListPath(LIST_PATH)
 
 const loading = ref(false)
 const record = ref(null)
+const activeTab = ref('basic')
+const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(record.value).length)
 
 const pageTitle = computed(() => {
   const code = record.value?.code

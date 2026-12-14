@@ -64,7 +64,7 @@
       <div v-if="!stopList.length" class="empty-hint">暂无站点</div>
     </DetailSectionCard>
 
-    <DetailSectionCard :title="`操作日志 (${operationLogs.length})`">
+    <DetailSectionCard v-if="showLogs" :title="`操作日志 (${operationLogs.length})`">
       <a-table
         :columns="logColumns"
         :data-source="operationLogs"
@@ -92,6 +92,7 @@ import {
 
 const props = defineProps({
   record: { type: Object, default: null },
+  showLogs: { type: Boolean, default: true },
 })
 
 const stopList = computed(() => props.record?.stops || [])

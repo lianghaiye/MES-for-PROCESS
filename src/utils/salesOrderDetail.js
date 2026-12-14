@@ -17,6 +17,11 @@ export function enrichDeliveryApplicationRow(app = {}) {
       ...app,
       deliveryOrderId: linked.id,
       deliveryStatus: linked.deliveryStatus,
+      // 优先用发货单明细，便于申请/出库数量带单位
+      lineItems: linked.lineItems?.length ? linked.lineItems : app.lineItems,
+      scatterShipments: linked.scatterShipments?.length
+        ? linked.scatterShipments
+        : app.scatterShipments,
       applyShipQty: linked.applyShipQty ?? calcApplyShipQty(app),
       actualOutboundQty: linked.actualOutboundQty ?? 0,
       shipWeight: linked.shipWeight ?? calcShipWeight(app),
