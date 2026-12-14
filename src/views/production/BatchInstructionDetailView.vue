@@ -2839,6 +2839,8 @@
               v-if="createsOutputBatchDisposition(record.disposition)"
               v-model:value="record.destinationKind"
               size="small"
+              style="width: 100%"
+              :dropdown-match-select-width="false"
               :options="listOutputDestinationKindOptions(record.disposition)"
               placeholder="去向类型"
               :disabled="record.included === false"
@@ -2897,16 +2899,27 @@
                 />
               </template>
               <a-select
-                v-else-if="record.destinationKind === OUTPUT_DESTINATION_KIND.STOCK"
+                v-else-if="isStockDestinationKind(record.destinationKind)"
                 v-model:value="record.locationId"
                 size="small"
                 allow-clear
                 show-search
                 option-filter-prop="label"
+                style="width: 100%"
                 :placeholder="
-                  outputDestinationRequiresLocation(record.disposition) ? '必选库位' : '选择仓/罐'
+                  record.destinationKind === OUTPUT_DESTINATION_KIND.STOCK_TANK
+                    ? '选择储罐'
+                    : record.destinationKind === OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE
+                      ? '选择仓库'
+                      : outputDestinationRequiresLocation(record.disposition)
+                        ? '必选库位'
+                        : '选择仓/罐'
                 "
-                :options="listOutputLocationOptions(record.disposition)"
+                :options="
+                  listOutputLocationOptions(record.disposition, {
+                    destinationKind: record.destinationKind,
+                  })
+                "
                 :disabled="record.included === false"
                 :status="
                   outputDestinationRequiresLocation(record.disposition) &&
@@ -3604,6 +3617,7 @@ import {
   applyOutputDestinationKind,
   formatOutputDestinationText,
   initOutputDestinationDraft,
+  isStockDestinationKind,
   listOutputDestinationKindOptions,
   listOutputEquipmentOptions,
   listOutputLocationOptions,
@@ -4007,8 +4021,8 @@ const expectColumns = computed(() =>
     { title: '有效含量 (%)', key: 'content', width: 140 },
     { title: '门禁', key: 'outputGate', width: 110 },
     { title: '处理方式', key: 'disposition', width: 120 },
-    { title: '去向类型', key: 'destinationKind', width: 124 },
-    { title: '去向明细', key: 'destinationDetail', width: 200 },
+    { title: '去向类型', key: 'destinationKind', width: 168 },
+    { title: '去向明细', key: 'destinationDetail', width: 220 },
     // 表头自定义勾选「全选发起」见 #headerCell；minWidth 防止「产出化验」被挤没
     { title: '产出化验', key: 'inboundQc', width: 168, minWidth: 168 },
     { title: '可否开下游', key: 'downstreamPreview', width: 120 },
@@ -6239,7 +6253,7 @@ function onOutputDestinationKindChange(record) {
   if (!record) return
   record.destinationEquipTouched = false
   record.destinationTouched = false
-  if (record.destinationKind === OUTPUT_DESTINATION_KIND.STOCK) {
+  if (isStockDestinationKind(record.destinationKind)) {
     const dest = suggestDefaultOutputDestination({
       order: order.value,
       stepNo: record.stepNo || outputForm.stepNo,
