@@ -33,6 +33,20 @@ function ensureSemiFinishedCategory(list) {
   return rows
 }
 
+function ensureSpareCategory(list) {
+  const rows = Array.isArray(list) ? [...list] : []
+  if (rows.some((c) => c.id === 'wcat-005' || c.name === '备件仓')) return rows
+  rows.push({
+    id: 'wcat-005',
+    code: '5',
+    name: '备件仓',
+    creator: 'admin',
+    createdDept: '设备部',
+    createdAt: '2026-12-10 16:30:00',
+  })
+  return rows
+}
+
 function persist() {
   localStorage.setItem(
     STORAGE_KEY,
@@ -42,7 +56,9 @@ function persist() {
 }
 
 export const warehouseCategoryState = reactive({
-  categories: ensureSemiFinishedCategory(loadFromStorage() || createWarehouseCategorySeed()),
+  categories: ensureSpareCategory(
+    ensureSemiFinishedCategory(loadFromStorage() || createWarehouseCategorySeed()),
+  ),
 })
 
 watch(

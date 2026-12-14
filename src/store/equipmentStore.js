@@ -66,7 +66,10 @@ import {
   equipmentPlanMatchesDevice,
   planTemplateToLegacyStandard,
 } from '@/mock/equipmentPlanTemplate'
-import { appendEquipmentTemplateOperationLog } from '@/utils/equipmentTemplateOperationLog'
+import {
+  appendEquipmentTemplateOperationLog,
+  seedEquipmentCreateLog,
+} from '@/utils/equipmentTemplateOperationLog'
 
 const STORAGE_KEY = 'i_doms_equipment_v1'
 const SEED_VERSION_KEY = 'i_doms_equipment_seed_v'
@@ -126,9 +129,31 @@ function loadInitial() {
   if (shouldReseed()) return buildSeed()
   const stored = loadRaw()
   if (stored?.devices?.length) {
+    const devices = (stored.devices || []).map(normalizeDevice)
+    if (!devices.some((row) => row.id === 'eq-handoff-refined')) {
+      devices.push(
+        normalizeDevice({
+          id: 'eq-handoff-refined',
+          code: 'TK-AL-REFINED',
+          name: '精卤水槽',
+          category: '反应设备',
+          model: '中间罐',
+          location: '中间罐区',
+          status: EQUIPMENT_STATUS.IN_USE,
+          asStockLocation: true,
+          handoffTank: true,
+          handoffItemId: 'pi-al-refined-brine',
+          stockKeeperName: '酸浸班长',
+          nominalCapacity: 2000000,
+          workingCapacity: 1500000,
+          capacityUnit: 'kg',
+          remark: '酸浸与沉锂之间的交接罐，只放精卤水。取消中间罐后，生产计划不再出现这只罐。',
+        }),
+      )
+    }
     return {
       categories: (stored.categories || []).map(normalizeCategory),
-      devices: (stored.devices || []).map(normalizeDevice),
+      devices,
       inspectionItems: (stored.inspectionItems || []).map(normalizeInspectionItem),
       standards: (stored.standards || []).map(normalizeInspectionStandard),
       inspectionTasks: (stored.inspectionTasks || []).map(normalizeCheckOrder),
@@ -202,6 +227,16 @@ function persist() {
 
 watch(equipmentState, persist, { deep: true })
 persist()
+
+function logOp(record, action, remark, operator) {
+  if (!record) return null
+  if (action !== '创建') seedEquipmentCreateLog(record)
+  return appendEquipmentTemplateOperationLog(record, {
+    operator: operator || record.updater || record.creator || 'admin1',
+    action,
+    remark: remark || '',
+  })
+}
 
 let deviceSeq = equipmentState.devices.length + 1
 let standardSeq = equipmentState.standards.length + 1
@@ -614,6 +649,7 @@ export function addDevice(payload = {}, operator = 'admin1') {
   })
   equipmentState.devices.unshift(row)
   syncDeviceStockLocation(row)
+  logOp(row, '创建', '新建设备', operator)
   return { ok: true, device: row }
 }
 
@@ -635,6 +671,7 @@ export function updateDevice(id, payload = {}, operator = 'admin1') {
     updatedAt: nowText(),
   })
   syncDeviceStockLocation(row, previouslyAsStock)
+  logOp(row, '更新', '保存修改', operator)
   return { ok: true, device: row }
 }
 
@@ -796,6 +833,7 @@ function findOrCreateCheckOrderHeader({
     creator: operator || 'admin1',
   })
   equipmentState.inspectionTasks.unshift(header)
+  logOp(header, '创建', scheduleId ? '定时任务生成' : '新建工单', operator)
   return header
 }
 
@@ -1127,6 +1165,7 @@ export function updatePendingCheckOrder(id, payload = {}, operator = 'admin1') {
   order.updater = operator
   order.updatedAt = nowText()
   syncCheckOrderHeader(order)
+  logOp(order, '更新', '修改计划或派工', operator)
   return { ok: true, order }
 }
 
@@ -2051,6 +2090,12 @@ export function executeInspectionTask(id, payload = {}, operator = 'admin1') {
     }
   }
 
+  logOp(
+    order,
+    '执行',
+    `${line.deviceCode || line.deviceName || '设备'} ${line.sheetConclusion || ''}`.trim(),
+    operator,
+  )
   return {
     ok: true,
     task: {
@@ -2086,6 +2131,12 @@ export function voidCheckOrderLine(lineId, operator = 'admin1', remark = '作废
   line.disposition = 'voided'
   line.sheetConclusion = ''
   syncCheckOrderHeader(order)
+  logOp(
+    order,
+    '作废明细',
+    `${line.deviceCode || line.deviceName || ''} ${remark || '作废'}`.trim(),
+    operator,
+  )
   return { ok: true, line, order }
 }
 
@@ -2125,6 +2176,7 @@ export function voidCheckOrder(id, operator = 'admin1', remark = '整单作废')
   order.updater = operator
   order.updatedAt = at
   syncCheckOrderHeader(order)
+  logOp(order, '整单作废', remark || `作废 ${pending.length} 条明细`, operator)
   return { ok: true, order, voidedCount: pending.length }
 }
 
@@ -2151,6 +2203,12 @@ export function voidMaintainOrderLine(lineId, operator = 'admin1', remark = '作
   line.remark = remark || '作废'
   line.disposition = 'voided'
   syncMaintainOrderHeader(order)
+  logOp(
+    order,
+    '作废明细',
+    `${line.deviceCode || line.deviceName || ''} ${remark || '作废'}`.trim(),
+    operator,
+  )
   return { ok: true, line, order }
 }
 
@@ -2189,6 +2247,7 @@ export function voidMaintainOrder(id, operator = 'admin1', remark = '整单作�
   order.updater = operator
   order.updatedAt = at
   syncMaintainOrderHeader(order)
+  logOp(order, '整单作废', remark || `作废 ${pending.length} 条明细`, operator)
   return { ok: true, order, voidedCount: pending.length }
 }
 
@@ -2256,6 +2315,7 @@ function findOrCreateMaintainOrderHeader({
     creator: operator || 'admin1',
   })
   equipmentState.maintainOrders.unshift(header)
+  logOp(header, '创建', scheduleId ? '定时任务生成' : '新建工单', operator)
   return header
 }
 
@@ -2411,6 +2471,7 @@ export function updatePendingMaintainOrder(id, payload = {}, operator = 'admin1'
   order.updater = operator
   order.updatedAt = nowText()
   syncMaintainOrderHeader(order)
+  logOp(order, '更新', '修改计划或派工', operator)
   return { ok: true, order }
 }
 
@@ -2534,6 +2595,12 @@ export function executeMaintainOrder(id, payload = {}, operator = 'admin1') {
     line.disposition = ''
   }
   syncMaintainOrderHeader(order)
+  logOp(
+    order,
+    '执行',
+    `${line.deviceCode || line.deviceName || '设备'} ${line.status || ''}`.trim(),
+    operator,
+  )
   return {
     ok: true,
     order,
@@ -2696,14 +2763,17 @@ export function addRepairOrder(payload = {}, operator = 'admin1') {
     updatedAt: t,
   }
   equipmentState.repairOrders.unshift(row)
+  logOp(row, '创建', row.faultDesc || '新建报修', operator)
   // 报修后：在用/闲置/故障 → 维修中
   if (
     device.status === EQUIPMENT_STATUS.IN_USE ||
     device.status === EQUIPMENT_STATUS.IDLE ||
     device.status === EQUIPMENT_STATUS.FAULT
   ) {
+    const prevStatus = device.status
     device.status = EQUIPMENT_STATUS.REPAIRING
     device.updatedAt = t
+    logOp(device, '状态变更', `${prevStatus} → ${device.status}（报修 ${row.orderNo}）`, operator)
   }
   return { ok: true, order: row }
 }
@@ -2734,11 +2804,30 @@ export function updateRepairOrder(id, payload = {}, operator = 'admin1') {
   if (payload.spareParts != null) order.spareParts = payload.spareParts
   if (payload.remark != null) order.remark = payload.remark
   if (payload.finishedAt != null) order.finishedAt = payload.finishedAt
+  const prevStatus = order.status
   order.status = nextStatus
   order.updatedAt = nowText()
   order.updater = operator
+  if (nextStatus !== prevStatus) {
+    let action = '状态变更'
+    let remark = `${prevStatus} → ${nextStatus}`
+    if (nextStatus === REPAIR_STATUS.DOING) {
+      action = '派工'
+      remark = order.handler ? `维修人 ${order.handler}` : '开始维修'
+    } else if (nextStatus === REPAIR_STATUS.ACCEPT) {
+      action = '完工'
+      remark = order.result || '提交验收'
+    } else if (nextStatus === REPAIR_STATUS.CLOSED) {
+      action = '验收'
+      remark = '关闭工单'
+    }
+    logOp(order, action, remark, operator)
+  } else {
+    logOp(order, '更新', '保存修改', operator)
+  }
 
   const device = getDeviceById(order.deviceId)
+  const prevDeviceStatus = device?.status
   if (nextStatus === REPAIR_STATUS.CLOSED) {
     order.closedAt = nowText()
     if (device && device.status === EQUIPMENT_STATUS.REPAIRING) {
@@ -2752,6 +2841,14 @@ export function updateRepairOrder(id, payload = {}, operator = 'admin1') {
   ) {
     device.status = EQUIPMENT_STATUS.REPAIRING
     device.updatedAt = nowText()
+  }
+  if (device && prevDeviceStatus && device.status !== prevDeviceStatus) {
+    logOp(
+      device,
+      '状态变更',
+      `${prevDeviceStatus} → ${device.status}（${order.orderNo}）`,
+      operator,
+    )
   }
   return { ok: true, order }
 }
@@ -2877,6 +2974,7 @@ export function createRecheckFromRepair(repairId, operator = 'admin1') {
     creator: operator || 'admin1',
   })
   equipmentState.inspectionTasks.unshift(header)
+  logOp(header, '创建', `维修复检（来源 ${repair.orderNo}）`, operator)
   const added = addCheckOrderLine(header, device, std)
   if (added) {
     const line = header.lines[header.lines.length - 1]
@@ -2966,6 +3064,7 @@ export function addCategory(payload = {}, operator = 'admin1') {
   // 用户新增即使撞上系统名，也不得写成系统分类；系统名已在上方重名校验拦住
   row.isSystem = false
   equipmentState.categories.push(row)
+  logOp(row, '创建', '新建分类', operator)
   return { ok: true, category: row }
 }
 
@@ -2996,6 +3095,7 @@ export function updateCategory(id, payload = {}, operator = 'admin1') {
       if (p.category === oldName) p.category = name
     })
   }
+  logOp(row, '更新', '保存修改', operator)
   return { ok: true, category: row }
 }
 
@@ -3423,12 +3523,14 @@ export function addSchedule(payload = {}, operator = 'admin1') {
     updatedAt: t,
   })
   equipmentState.schedules.unshift(row)
+  logOp(row, '创建', '新建定时任务', operator)
   return { ok: true, schedule: row }
 }
 
 export function updateSchedule(id, payload = {}, operator = 'admin1') {
   const row = equipmentState.schedules.find((s) => s.id === id)
   if (!row) return { ok: false, message: '规则不存在' }
+  const prevEnabled = row.enabled
   const draft = normalizeSchedule({
     ...row,
     ...payload,
@@ -3463,6 +3565,12 @@ export function updateSchedule(id, payload = {}, operator = 'admin1') {
     updater: operator,
     updatedAt: nowText(),
   })
+  logOp(
+    row,
+    row.enabled !== prevEnabled ? (row.enabled ? '启用' : '停用') : '更新',
+    row.enabled !== prevEnabled ? row.name || '' : '保存修改',
+    operator,
+  )
   return { ok: true, schedule: row }
 }
 
@@ -3500,6 +3608,7 @@ export function runScheduleNow(id, operator = 'admin1') {
       status: '跳过',
     })
     if (equipmentState.scheduleLogs.length > 50) equipmentState.scheduleLogs.length = 50
+    logOp(row, '立即执行', planInfo.message || '非生产日跳过', operator)
     return { ok: true, created: 0, message: planInfo.message, skipped: true }
   }
 
@@ -3543,6 +3652,7 @@ export function runScheduleNow(id, operator = 'admin1') {
         status: '失败',
       })
       if (equipmentState.scheduleLogs.length > 50) equipmentState.scheduleLogs.length = 50
+      logOp(row, '立即执行', msg, operator)
       return { ok: false, created: 0, lineCreated: 0, message: msg }
     }
     const patrolOpts = {
@@ -3580,6 +3690,7 @@ export function runScheduleNow(id, operator = 'admin1') {
     status: skippedMsg ? '跳过' : planInfo.postponed ? '顺延' : '成功',
   })
   if (equipmentState.scheduleLogs.length > 50) equipmentState.scheduleLogs.length = 50
+  logOp(row, '立即执行', result, operator)
   return {
     ok: true,
     created,

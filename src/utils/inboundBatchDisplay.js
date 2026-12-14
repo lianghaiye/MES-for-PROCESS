@@ -161,10 +161,18 @@ export function getInboundLocationSelectOptions(locationType = INBOUND_LOCATION_
   return getWarehouseSelectOptions() || []
 }
 
-/** 根据已选位置名反推类型（编辑回填用） */
+/** 根据已选位置（罐名 / 罐 id / 编码）反推类型（编辑回填用） */
 export function resolveInboundLocationType(locationName) {
   const name = String(locationName || '').trim()
   if (!name) return INBOUND_LOCATION_TYPE.WAREHOUSE
-  const hit = listTanks().find((tank) => tank.kind === 'tank' && tank.name === name)
+  const hit = listTanks().find(
+    (tank) =>
+      tank.kind === 'tank' && (tank.name === name || tank.id === name || tank.code === name),
+  )
   return hit ? INBOUND_LOCATION_TYPE.TANK : INBOUND_LOCATION_TYPE.WAREHOUSE
+}
+
+/** 是否储罐位置标识（含误写入货位号列的罐 id） */
+export function isTankLocationRef(value) {
+  return resolveInboundLocationType(value) === INBOUND_LOCATION_TYPE.TANK
 }

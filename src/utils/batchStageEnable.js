@@ -1,9 +1,9 @@
 /**
- * 批令阶段「本次启用」与时序门禁（无 any/all）。
- * pathKind 来自配方挂接的工艺路线拓扑；仅支线可对本单关闭。
+ * 批令阶段「本单不做」与时序门禁（无 any/all）。
+ * 任何步骤都可对本单关闭。关闭后不确认、不挡完工。
+ * 时序只卡仍启用的主线/汇合点先后。
  */
 
-import { isSameBatchBranchSkipEnabled } from '@/store/functionParamStore'
 import { ROUTE_PATH_BRANCH, ROUTE_PATH_MAIN, ROUTE_PATH_SINK } from '@/utils/processRouteTopology'
 
 /** 阶段是否对本单启用（默认 true） */
@@ -12,10 +12,9 @@ export function isStepEnabledOnOrder(step) {
   return step.enabledOnOrder !== false
 }
 
-/** 是否允许在批令上切换「本次启用」（仅支线，且功能参数允许同批关支线） */
+/** 任何步骤都可对本单关闭或恢复。 */
 export function canToggleStepEnabled(step) {
-  if (!isSameBatchBranchSkipEnabled()) return false
-  return String(step?.pathKind || '') === ROUTE_PATH_BRANCH
+  return Boolean(step)
 }
 
 /** 归一 pathKind；未知按主线（不可关） */
@@ -99,12 +98,14 @@ export function enabledStepSequenceErrors(order, step) {
   return errors
 }
 
-/** 完工：仅要求仍启用的阶段都已确认 */
+/** 完工：至少还留着一步，且仍启用的阶段都已确认 */
 export function allEnabledStepsConfirmed(order) {
   const steps = order?.routeSnapshot || []
   if (!steps.length) return false
+  const enabled = steps.filter((step) => isStepEnabledOnOrder(step))
+  if (!enabled.length) return false
   const confirmed = new Set((order.confirmedSteps || []).map((n) => Number(n)))
-  return steps.filter((s) => isStepEnabledOnOrder(s)).every((s) => confirmed.has(Number(s.stepNo)))
+  return enabled.every((step) => confirmed.has(Number(step.stepNo)))
 }
 
 /**
@@ -116,7 +117,7 @@ export function applyStepEnabledOnOrder(order, stepNo, enabled) {
   const step = order.routeSnapshot.find((s) => Number(s.stepNo) === Number(stepNo))
   if (!step) return { ok: false, message: '阶段不存在' }
   if (!canToggleStepEnabled(step)) {
-    return { ok: false, message: '仅支线阶段可对本单关闭' }
+    return { ok: false, message: '阶段不存在' }
   }
   step.enabledOnOrder = Boolean(enabled)
   if (!step.enabledOnOrder && Array.isArray(order.confirmedSteps)) {

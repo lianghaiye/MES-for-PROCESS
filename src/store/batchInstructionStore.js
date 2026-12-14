@@ -14,6 +14,10 @@ import {
   parseQcTaskBatchWriteback,
 } from '@/utils/qcBatchWriteback'
 import {
+  validateOutputDestinationForConfirm,
+  validateOutputDestinationForPost,
+} from '@/utils/outputDestination'
+import {
   formulaState,
   getFormula,
   itemLabel,
@@ -26,13 +30,13 @@ import {
   createsOutputBatchDisposition,
   isPendingDecideDisposition,
   isStockOutputDisposition,
-  locationKindForDisposition,
   normalizeOutputAssayScopes,
   normalizeOutputDisposition,
 } from '@/store/processFormulaStore'
 import { getProcessById } from '@/store/processConfigStore'
 import { normalizeProcessGate, PROCESS_GATE_HARD } from '@/mock/processConfigSeed'
 import { getProcessRouteById } from '@/store/processRouteStore'
+import { getTankOpening } from '@/store/handoffTankStore'
 import { deviceLabelById } from '@/store/equipmentStore'
 import {
   getWorkCenterById,
@@ -80,7 +84,12 @@ import { getProductionLineById } from '@/store/productionLineStore'
 import { positionOptions } from '@/store/employeeGroupStore'
 import { EQUIPMENT_OCCUPY_STATUS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import { generateCodeByBusiness, peekCodesByBusiness } from '@/store/codingRuleStore'
-import { isSequentialBatchStepEnabled } from '@/store/functionParamStore'
+import {
+  batchStepConfirmRequiresFeed,
+  batchStepConfirmRequiresOutput,
+  isSequentialBatchStepEnabled,
+  isSpawnBranchOrderEnabled,
+} from '@/store/functionParamStore'
 import {
   allEnabledStepsConfirmed,
   annotateStepsWithRoutePathKind,
@@ -88,9 +97,13 @@ import {
   enabledStepSequenceErrors,
 } from '@/utils/batchStageEnable'
 import {
+  allocateDownstreamCharges,
   canSpawnBranchFromOutput,
   listDownstreamFormulaIds,
   normalizeDownstreamSpawn,
+  outputDownstreamAllocatedQty,
+  outputDownstreamRemainQty,
+  planDownstreamCharges,
   spawnBlockedReason,
   withDownstreamSpawnFromPlan,
 } from '@/utils/outputDownstreamSpawn'
@@ -161,13 +174,21 @@ function normalizeBatchOwners(row) {
   return row
 }
 
+/** 多配方不再有等料。已生成的后段指令去掉这个标记，等罐保留。 */
+function dropRouteMaterialWait(order) {
+  if (!order?.productionRouteId || order.tankHold || order.instructionRole === 'route') return order
+  const remark = order.remark === '等料，凑够交接量后可下发' ? '' : order.remark
+  if (!order.feedHold && remark === order.remark) return order
+  return { ...order, feedHold: false, remark }
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return null
-    return hydrateFeedSteps(parsed).map(normalizeBatchOwners)
+    return hydrateFeedSteps(parsed).map(normalizeBatchOwners).map(dropRouteMaterialWait)
   } catch {
     return null
   }
@@ -1386,6 +1407,13 @@ export function createTankChargeFromPlan({
   createdBy,
   batchNo: customBatchNo,
   remark,
+  parentOrderId,
+  feedHold = false,
+  tankHold = false,
+  holdItemId,
+  holdQty,
+  stageId,
+  campaignSeq,
 }) {
   const formula = getFormula(formulaId)
   if (!formula || formula.status !== 'active') throw new Error('请选择一张生效配方')
@@ -1437,11 +1465,261 @@ export function createTankChargeFromPlan({
     planEnd: planEnd || '',
     sourceLabel: sourceLabel || '',
     demandQty: qty,
+    parentOrderId: parentOrderId || '',
+    feedHold: Boolean(feedHold),
+    tankHold: Boolean(tankHold),
+    holdItemId: holdItemId || '',
+    holdQty: Number(holdQty) || 0,
+    stageId: stageId || '',
+    campaignSeq: Number(campaignSeq) || 0,
     createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
     createdBy: who,
   }
   appendOperationLog(order, '生成批次指令', sourceLabel || '', who)
   batchInstructionState.orders.unshift(order)
+  return order
+}
+
+function shellOrderBase(plan, sample) {
+  return {
+    status: 'pending_release',
+    seq: 1,
+    batchCount: 1,
+    qty: Number(sample?.qty) || Number(plan.anchorQty) || Number(plan.targetQty) || 0,
+    qtyConfirmed: true,
+    unit: sample?.unit || 'kg',
+    formulaVersion: sample?.formulaVersion || '',
+    itemId: sample?.itemId || plan.itemId || '',
+    theoreticalOutput: null,
+    theoreticalFeeds: [],
+    expectedOutputs: [],
+    equipmentRoute: sample?.equipmentRoute || null,
+    feeds: [],
+    paramActuals: [],
+    formActuals: [],
+    ebrEntries: [],
+    stepQcMap: {},
+    confirmedSteps: [],
+    outputs: [],
+    actualOutput: null,
+    yieldGap: null,
+    deviation: '',
+    reworkOfBatchId: '',
+    feedPlanId: plan.id,
+    productionLineId: plan.productionLineId || '',
+    workCenterId: sample?.workCenterId || plan.workCenterId || '',
+    owners: sample?.owners || plan.owners || [],
+    sourceLabel: sample?.sourceLabel || plan.planNo || '',
+    productionRouteId: plan.productionRouteId || '',
+    productionRouteName: plan.productionRouteName || '',
+    parentOrderId: '',
+    feedHold: false,
+    tankHold: false,
+    holdItemId: '',
+    holdQty: 0,
+    createdAt: sample?.createdAt || dayjs().format('YYYY-MM-DD HH:mm'),
+    createdBy: sample?.createdBy || '',
+  }
+}
+
+function entryStageIdOf(plan) {
+  const stages = plan?.stages || []
+  const incoming = new Set(
+    (plan?.links || []).filter((link) => link.drive !== false).map((link) => link.toStageId),
+  )
+  const entry = stages.find((row) => row.stageId && !incoming.has(row.stageId))
+  return entry?.stageId || stages[0]?.stageId || ''
+}
+
+function planCharges(planId) {
+  return listOrdersByFeedPlan(planId).filter(
+    (row) =>
+      row &&
+      row.stageId &&
+      row.status !== 'cancelled' &&
+      row.instructionRole !== 'route' &&
+      row.instructionRole !== 'formula',
+  )
+}
+
+function rootChargeOf(charge, byId) {
+  let current = charge
+  const seen = new Set()
+  while (current?.parentOrderId && !seen.has(current.id)) {
+    seen.add(current.id)
+    const parent = byId.get(current.parentOrderId)
+    if (!parent) break
+    current = parent
+  }
+  return current
+}
+
+/** 一次开批生成一张主指令。每张主指令下，路线上的每个配方一张子指令。 */
+export function attachRouteInstructionGroup(plan, chargesOverride) {
+  if (!plan?.productionRouteId) return []
+  const charges = Array.isArray(chargesOverride)
+    ? chargesOverride.filter((row) => row && row.stageId && row.status !== 'cancelled')
+    : plan.id
+      ? planCharges(plan.id)
+      : []
+  const entryStageId = entryStageIdOf(plan)
+  const byId = new Map(charges.map((row) => [row.id, row]))
+  const entryCharges = charges
+    .filter((row) => row.stageId === entryStageId && !row.extraCharge)
+    .sort((a, b) => (Number(a.campaignSeq) || 0) - (Number(b.campaignSeq) || 0))
+  const legacy = batchInstructionState.orders.find(
+    (row) => row.id === `bo-route-${plan.id}` && row.instructionRole === 'route',
+  )
+  const stageIndex = new Map((plan.stages || []).map((row, index) => [row.stageId, index]))
+  const mains = []
+  const mainByEntry = new Map()
+  entryCharges.forEach((entry, index) => {
+    const id = `bo-route-${entry.id}`
+    let main = batchInstructionState.orders.find((row) => row.id === id)
+    if (!main) {
+      main = {
+        ...shellOrderBase(plan, entry),
+        id,
+        batchNo: index === 0 && legacy?.batchNo ? legacy.batchNo : nextBatchNo(),
+        instructionRole: 'route',
+        formulaId: '',
+        formulaName: plan.productionRouteName || '生产路线',
+        routeSnapshot: [],
+        stageId: '',
+        rootChargeId: entry.id,
+        productionRouteId: plan.productionRouteId,
+        productionRouteName: plan.productionRouteName || '',
+        remark: '生产路线主指令',
+      }
+      appendOperationLog(main, '生成主指令', plan.productionRouteName || '', main.createdBy)
+      batchInstructionState.orders.unshift(main)
+    }
+    main.rootChargeId = entry.id
+    main.instructionRole = 'route'
+    mainByEntry.set(entry.id, main)
+    mains.push(main)
+  })
+  const fallback = mains[mains.length - 1]
+  charges.forEach((charge) => {
+    charge.instructionRole = 'charge'
+    charge.formulaSeq = stageIndex.has(charge.stageId)
+      ? stageIndex.get(charge.stageId)
+      : Number(charge.formulaSeq) || 0
+    charge.formulaInstructionId = ''
+    if (charge.stageId === entryStageId && !charge.parentOrderId) {
+      const stage = (plan.stages || []).find((row) => (row.stageId || row.id) === charge.stageId)
+      if (!String(stage?.receiveTankId || '').trim()) {
+        charge.feedHold = false
+        charge.tankHold = false
+      }
+    }
+    if (charge.extraCharge) {
+      const kept = mains.find((row) => row.id === charge.routeInstructionId)
+      charge.routeInstructionId = kept?.id || fallback?.id || ''
+      return
+    }
+    const root = rootChargeOf(charge, byId)
+    const main = (root && mainByEntry.get(root.id)) || fallback
+    if (!main) return
+    if (root && !mainByEntry.has(root.id)) charge.extraCharge = true
+    charge.routeInstructionId = main.id
+  })
+  const keep = new Set(mains.map((row) => row.id))
+  if (!plan.id) return mains
+  for (let index = batchInstructionState.orders.length - 1; index >= 0; index -= 1) {
+    const row = batchInstructionState.orders[index]
+    if (row.feedPlanId !== plan.id) continue
+    if (row.instructionRole === 'formula') batchInstructionState.orders.splice(index, 1)
+    else if (row.instructionRole === 'route' && !keep.has(row.id)) {
+      batchInstructionState.orders.splice(index, 1)
+    }
+  }
+  return mains
+}
+
+export function listMainCharges(mainId) {
+  return (batchInstructionState.orders || [])
+    .filter(
+      (row) =>
+        row.instructionRole === 'charge' &&
+        row.routeInstructionId === mainId &&
+        row.status !== 'cancelled',
+    )
+    .sort(
+      (a, b) =>
+        (Number(a.formulaSeq) || 0) - (Number(b.formulaSeq) || 0) ||
+        (Number(a.campaignSeq) || 0) - (Number(b.campaignSeq) || 0),
+    )
+}
+
+export function listRouteFormulaOrders(mainId) {
+  const seen = new Set()
+  return listMainCharges(mainId).filter((row) => {
+    if (!row.stageId || seen.has(row.stageId)) return false
+    seen.add(row.stageId)
+    return true
+  })
+}
+
+export function listFormulaChargeOrders(chargeId) {
+  const sample = getBatchOrder(chargeId)
+  if (!sample || sample.instructionRole !== 'charge') return []
+  return listMainCharges(sample.routeInstructionId).filter((row) => row.stageId === sample.stageId)
+}
+
+/** 路线锚点段（第一段）：槽次由计划「锚点开槽」决定，一张锚点槽一张主指令，不可在生产中再开。 */
+export function isRouteEntryStage(mainId, stageId) {
+  const main = getBatchOrder(mainId)
+  if (!main || main.instructionRole !== 'route') return false
+  const entry = main.rootChargeId ? getBatchOrder(main.rootChargeId) : null
+  const entryStageId = String(entry?.stageId || '').trim()
+  return Boolean(entryStageId && entryStageId === String(stageId || '').trim())
+}
+
+/** 在当前主指令的这一段上再开一槽，不新开主指令（不含路线第一段）。 */
+export function addExtraStageCharge(mainId, stageId) {
+  const main = getBatchOrder(mainId)
+  if (!main || main.instructionRole !== 'route') throw new Error('请在主指令上加槽')
+  if (isRouteEntryStage(mainId, stageId)) {
+    throw new Error(
+      '路线第一段为锚点开槽段，槽数由计划决定；需多加一槽请在计划中增加锚点开槽以生成新主指令',
+    )
+  }
+  const siblings = listMainCharges(mainId).filter((row) => row.stageId === stageId)
+  const sample = siblings[0]
+  if (!sample) throw new Error('这一段还没有子指令')
+  const seq = siblings.reduce((max, row) => Math.max(max, Number(row.campaignSeq) || 0), 0) + 1
+  const order = createTankChargeFromPlan({
+    formulaId: sample.formulaId,
+    feedPlanId: main.feedPlanId,
+    productionLineId: sample.productionLineId,
+    workCenterId: sample.workCenterId,
+    owners: sample.owners,
+    sourceLabel: sample.sourceLabel,
+    planStart: sample.planStart,
+    planEnd: sample.planEnd,
+    plannedQty: sample.qty,
+    seq,
+    batchCount: siblings.length + 1,
+    remark: '生产中多开的一槽',
+    parentOrderId: '',
+    feedHold: false,
+    stageId,
+    campaignSeq: seq,
+  })
+  order.extraCharge = true
+  order.instructionRole = 'charge'
+  order.routeInstructionId = main.id
+  order.formulaSeq = sample.formulaSeq
+  order.productionRouteId = main.productionRouteId
+  order.productionRouteName = main.productionRouteName
+  appendOperationLog(
+    main,
+    '再开一槽',
+    `${sample.formulaName || ''} ${order.batchNo}`,
+    order.createdBy,
+  )
+  syncRouteMainStatus(order)
   return order
 }
 
@@ -1463,10 +1741,17 @@ function stampOpenStepEntered(order, at) {
 export function releaseOrder(id) {
   const order = getBatchOrder(id)
   if (!order) throw new Error('批次指令不存在')
+  if (order.instructionRole === 'route' || order.instructionRole === 'formula') {
+    throw new Error('请打开槽次指令再下发')
+  }
   if (order.status !== 'pending_release') throw new Error('只有待下发指令可以下发')
+  if (order.feedHold && !(order.productionRouteId && !order.tankHold)) {
+    throw new Error('这张指令还在等料，交接物料凑够一槽后才会放开')
+  }
   order.status = 'running'
   appendOperationLog(order, '下发')
   stampOpenStepEntered(order)
+  syncRouteMainStatus(order)
   return order
 }
 
@@ -1655,6 +1940,15 @@ function applyReleaseStepAssignments(order, steps) {
   }
 }
 
+/** 多配方指定下发时，先记下后面配方的设备和岗位，这一段仍保持待下发。 */
+export function savePendingStepAssignments(id, steps) {
+  const order = getBatchOrder(id)
+  if (!order) throw new Error('批次指令不存在')
+  if (order.status !== 'pending_release') return order
+  applyReleaseStepAssignments(order, steps)
+  return order
+}
+
 /** 下发前按新的下达数量重算理论投料 / 预期产出（相对配方基准批量缩放）。 */
 function applyReleaseOrderQty(order, qty) {
   if (qty === undefined) return
@@ -1766,7 +2060,7 @@ export function updatePendingOrder(
   return order
 }
 
-/** 待下发且尚未投料、产出时可以删除。下游子令删除时同步解开主线产出上的 branch 关联（软合批多笔一并解开）。 */
+/** 待下发且尚未投料、产出时可以删除。下游子令删除时退回它占用的产出数量。 */
 export function deletePendingOrder(id) {
   const order = getBatchOrder(id)
   if (!order) throw new Error('批次指令不存在')
@@ -1778,22 +2072,44 @@ export function deletePendingOrder(id) {
     const parent = getBatchOrder(order.parentOrderId)
     const cleared = []
     ;(parent?.outputs || []).forEach((output) => {
-      if (output.branchOrderId === id || output.branchBatchNo === order.batchNo) {
-        output.branchOrderId = ''
-        output.branchBatchNo = ''
-        cleared.push(output.batchNo || output.id)
-      }
+      const allocations = Array.isArray(output.downstreamAllocations)
+        ? output.downstreamAllocations
+        : null
+      const legacyHit =
+        !allocations && (output.branchOrderId === id || output.branchBatchNo === order.batchNo)
+      const next = allocations
+        ? allocations.filter((row) => row.orderId !== id && row.batchNo !== order.batchNo)
+        : []
+      if (!legacyHit && (!allocations || next.length === allocations.length)) return
+      output.downstreamAllocations = next
+      const last = next[next.length - 1]
+      output.branchOrderId = last?.orderId || ''
+      output.branchBatchNo = last?.batchNo || ''
+      cleared.push(output.batchNo || output.id)
     })
     if (cleared.length) {
       appendOperationLog(
         parent,
         '删除下游指令',
-        `${order.batchNo} ← 解开产出 ${cleared.join('、')}`,
+        `${order.batchNo} ← 退回产出 ${cleared.join('、')}`,
       )
     }
   }
   const index = batchInstructionState.orders.findIndex((row) => row.id === id)
   if (index >= 0) batchInstructionState.orders.splice(index, 1)
+  if (order.routeInstructionId) {
+    const mainId = order.routeInstructionId
+    const left = batchInstructionState.orders.some(
+      (row) =>
+        row.routeInstructionId === mainId &&
+        row.instructionRole === 'charge' &&
+        row.status !== 'cancelled',
+    )
+    if (!left) {
+      const mainIndex = batchInstructionState.orders.findIndex((row) => row.id === mainId)
+      if (mainIndex >= 0) batchInstructionState.orders.splice(mainIndex, 1)
+    }
+  }
   return true
 }
 
@@ -1807,6 +2123,7 @@ export function cancelBatchOrder(id) {
   order.status = 'cancelled'
   order.cancelledAt = dayjs().format('YYYY-MM-DD HH:mm')
   appendOperationLog(order, '终止')
+  syncRouteMainStatus(order)
   return order
 }
 
@@ -1853,13 +2170,10 @@ function applyStepExecutionEquipment(order, step, equipmentId) {
   const candidates = resolveStepEquipmentCandidates(step)
   const selectedId = String(equipmentId || '').trim()
   const stepLabel = step.name || step.processName || `步骤${step.stepNo}`
-  if (!candidates.length) {
-    throw new Error(`${stepLabel} 未配置候选设备，请先在配方阶段或指定下发时维护`)
-  }
   if (!selectedId) {
     throw new Error(`请选择「${stepLabel}」的执行设备`)
   }
-  if (!candidates.includes(selectedId)) {
+  if (candidates.length && !candidates.includes(selectedId)) {
     throw new Error('执行设备须在本步候选设备内')
   }
   const device = getDeviceById(selectedId)
@@ -1867,7 +2181,7 @@ function applyStepExecutionEquipment(order, step, equipmentId) {
   if (device.status === EQUIPMENT_STATUS.SCRAPPED || device.status === EQUIPMENT_STATUS.REPAIRING) {
     throw new Error(`${device.name || '所选设备'} 当前${device.status}，不能作为执行设备`)
   }
-  if (!Array.isArray(step.equipmentIds) || !step.equipmentIds.length) {
+  if (candidates.length && (!Array.isArray(step.equipmentIds) || !step.equipmentIds.length)) {
     step.equipmentIds = [...candidates]
   }
   step.equipmentId = selectedId
@@ -1889,19 +2203,35 @@ export function stepSequenceConfirmErrors(order, step) {
   return enabledStepSequenceErrors(order, step)
 }
 
-/** 批令上开关支线阶段「本次启用」 */
+/** 多配方时序打开时，上一段配方确认完，本段才能投料、产出、确认。并行段只等自己的上游。 */
+export function routeUpstreamOperateErrors(order) {
+  if (!order?.productionRouteId || !order.parentOrderId || !isSequentialBatchStepEnabled()) {
+    return []
+  }
+  const parent = getBatchOrder(order.parentOrderId)
+  if (!parent || parent.status === 'cancelled') return []
+  if (parent.status === 'done' || allEnabledStepsConfirmed(parent)) return []
+  const name = parent.formulaName || parent.batchNo || '上一段'
+  return [`请先确认上一段「${name}」后再操作本段`]
+}
+
+/** 批令上关闭或恢复任意步骤。仅待下发、执行中可改。 */
 export function setBatchStepEnabled(orderId, stepNo, enabled) {
   const order = getBatchOrder(orderId)
   if (!order) throw new Error('指令不存在')
+  if (order.status !== 'pending_release' && order.status !== 'running') {
+    throw new Error('只有待下发或执行中可以关闭步骤')
+  }
   const result = applyStepEnabledOnOrder(order, stepNo, enabled)
   if (!result.ok) throw new Error(result.message || '无法切换')
   return order
 }
 
-/** 本步计划投料是否已过账（按步骤号 + 物料）。 */
+/** 本步计划投料是否已过账（受功能参数「确认本步投料产出门禁」控制）。 */
 export function stepFeedConfirmErrors(order, step) {
   const errors = []
   if (!order || !step) return errors
+  if (!batchStepConfirmRequiresFeed()) return errors
   const stepNo = Number(step.stepNo)
   const stepLabel = step.name || step.processName || `步骤${stepNo}`
   const plans = (order.theoreticalFeeds || []).filter((line) => Number(line.stepNo) === stepNo)
@@ -1913,6 +2243,37 @@ export function stepFeedConfirmErrors(order, step) {
     )
     if (!(actual > 0)) {
       errors.push(`${stepLabel} 的${itemLabel(line.itemId)}尚未投料，请先投料再确认`)
+    }
+  })
+  return errors
+}
+
+/** 本步计划产出是否已过账（受功能参数「确认本步投料产出门禁」控制）。 */
+export function stepOutputConfirmErrors(order, step) {
+  const errors = []
+  if (!order || !step) return errors
+  if (!batchStepConfirmRequiresOutput()) return errors
+  const stepNo = Number(step.stepNo)
+  const stepLabel = step.name || step.processName || `步骤${stepNo}`
+  const plans = (order.expectedOutputs || []).filter(
+    (line) => Number(line.stepNo) === stepNo && Number(line.qty) > 0,
+  )
+  plans.forEach((line) => {
+    const posted = round3(
+      (order.outputs || [])
+        .filter(
+          (output) =>
+            output.itemId === line.itemId &&
+            Number(output.stepNo) === stepNo &&
+            (!line.role || output.role === line.role),
+        )
+        .reduce((sum, output) => sum + Number(output.qty || 0), 0),
+    )
+    if (!(posted > 0)) {
+      const roleLabel = OUTPUT_ROLE_LABEL?.[line.role] || line.role || '产出'
+      errors.push(
+        `${stepLabel} 的${roleLabel} ${itemLabel(line.itemId)}尚未产出过账，请先产出再确认`,
+      )
     }
   })
   return errors
@@ -2052,6 +2413,8 @@ function actualsMatchLastRound(order, step, actuals) {
 export function saveStepParams(id, stepNo, actuals, options = {}) {
   const order = getBatchOrder(id)
   if (!order || order.status !== 'running') throw new Error('请先下发批次指令')
+  const upstreamErrors = routeUpstreamOperateErrors(order)
+  if (upstreamErrors.length) throw new Error(upstreamErrors[0])
   const step = (order.routeSnapshot || []).find((s) => s.stepNo === Number(stepNo))
   if (!step) throw new Error('步骤不存在')
   if ((order.confirmedSteps || []).includes(step.stepNo)) {
@@ -2077,6 +2440,8 @@ export function saveStepParams(id, stepNo, actuals, options = {}) {
 export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) {
   const order = getBatchOrder(id)
   if (!order || order.status !== 'running') throw new Error('请先下发批次指令')
+  const upstreamErrors = routeUpstreamOperateErrors(order)
+  if (upstreamErrors.length) throw new Error(upstreamErrors[0])
   const step = (order.routeSnapshot || []).find((s) => s.stepNo === Number(stepNo))
   if (!step) throw new Error('步骤不存在')
   assertHardGateAllowsConfirm(order, step)
@@ -2084,6 +2449,8 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
   if (sequenceErrors.length) throw new Error(sequenceErrors[0])
   const feedErrors = stepFeedConfirmErrors(order, step)
   if (feedErrors.length) throw new Error(feedErrors[0])
+  const outputErrors = stepOutputConfirmErrors(order, step)
+  if (outputErrors.length) throw new Error(outputErrors[0])
   applyStepExecutionEquipment(order, step, options.equipmentId)
   const paramErrors = stepParamConfirmErrors(step, actuals)
   if (paramErrors.length) throw new Error(paramErrors[0])
@@ -2231,6 +2598,11 @@ export function postFeed(
 ) {
   const order = getBatchOrder(id)
   if (!order || order.status !== 'running') throw new Error('执行中的指令才能投料')
+  if (order.feedHold && !(order.productionRouteId && !order.tankHold)) {
+    throw new Error('这张指令还在等料，不能投料')
+  }
+  const upstreamErrors = routeUpstreamOperateErrors(order)
+  if (upstreamErrors.length) throw new Error(upstreamErrors[0])
   const batch = getMaterialBatch(batchId)
   if (!batch) throw new Error('原料批次不存在')
   const line = (order.theoreticalFeeds || []).find((f) => f.itemId === batch.itemId)
@@ -2306,6 +2678,9 @@ export function postFeeds(id, lines = []) {
   ;(lines || []).forEach((row) => {
     if (!row || !(Number(row.qty) > 0)) return
     if (row.fifo && row.itemId) {
+      if (String(row.feedSource || '') === 'hold_feed') {
+        throw new Error(`${itemLabel(row.itemId)} 上游产出不支持按库位扣减，请指定原料批次`)
+      }
       const locationId = String(row.locationId || '').trim()
       if (!locationId) throw new Error(`${itemLabel(row.itemId)} 请选择来源库位（储罐/仓库）`)
       const allocs = planFeedFifoAllocations(row.itemId, row.qty, order, {
@@ -2480,9 +2855,111 @@ function applyFeedQcAttrs(order, task, stepNo) {
   })
 }
 
+/** 上游这一段罐里的交接料凑够一槽后，按槽次放开等料指令。多出来的张数不靠同序号的上游指令。 */
+function releaseHeldChildren(parent) {
+  if (!parent) return
+  if (parent.feedPlanId && parent.stageId) {
+    releaseHeldByTank(parent)
+    return
+  }
+  const children = batchInstructionState.orders.filter(
+    (row) => row.parentOrderId === parent.id && row.feedHold && row.status !== 'cancelled',
+  )
+  if (!children.length) return
+  const produced = {}
+  ;(parent.outputs || []).forEach((row) => {
+    produced[row.itemId] = (produced[row.itemId] || 0) + (Number(row.qty) || 0)
+  })
+  releaseHeldGroup(children, produced, (row) => row.parentOrderId === parent.id)
+}
+
+function releaseHeldByTank(parent) {
+  const planId = parent.feedPlanId
+  const orders = batchInstructionState.orders.filter(
+    (row) =>
+      row.feedPlanId === planId && row.stageId === parent.stageId && row.status !== 'cancelled',
+  )
+  const upstreamIds = new Set(orders.map((row) => row.id))
+  const produced = {}
+  orders.forEach((row) => {
+    ;(row.outputs || []).forEach((line) => {
+      produced[line.itemId] = (produced[line.itemId] || 0) + (Number(line.qty) || 0)
+    })
+  })
+  const waiting = batchInstructionState.orders.filter((row) => {
+    if (row.feedPlanId !== planId || !row.feedHold || row.status === 'cancelled') return false
+    if (!row.holdItemId || !(produced[row.holdItemId] > 0)) return false
+    if (!row.parentOrderId) return true
+    return upstreamIds.has(row.parentOrderId)
+  })
+  releaseHeldGroup(waiting, produced, (row) => row.feedPlanId === planId)
+}
+
+/** 跨计划的中间罐。结存 = 期初 + 各车间已登记产出。够一槽放开一张后段指令，仍由后段车间下发。 */
+export function releaseSharedTankHolds(itemIds) {
+  const fromOrders = batchInstructionState.orders
+    .filter((row) => row.tankHold && row.holdItemId && row.status !== 'cancelled')
+    .map((row) => row.holdItemId)
+  const ids = [...new Set((itemIds && itemIds.length ? itemIds : fromOrders).filter(Boolean))]
+  ids.forEach((itemId) => {
+    const waiting = batchInstructionState.orders.filter(
+      (row) =>
+        row.tankHold && row.feedHold && row.holdItemId === itemId && row.status !== 'cancelled',
+    )
+    if (!waiting.length) return
+    const posted = batchInstructionState.orders.reduce((sum, order) => {
+      if (!order || order.status === 'cancelled') return sum
+      const qty = (order.outputs || [])
+        .filter((line) => line.itemId === itemId)
+        .reduce((inner, line) => inner + (Number(line.qty) || 0), 0)
+      return sum + qty
+    }, 0)
+    const have = getTankOpening(itemId) + posted
+    releaseHeldGroup(
+      waiting,
+      { [itemId]: have },
+      (row) => row.tankHold && row.holdItemId === itemId,
+      '罐内交接料已够一槽',
+    )
+  })
+}
+
+function releaseHeldGroup(children, produced, sameGroup, remark = '交接物料已够一槽') {
+  if (!children.length) return
+  const groups = {}
+  children.forEach((row) => {
+    const key = `${row.stageId || ''}|${row.formulaId}|${row.holdItemId}`
+    groups[key] = groups[key] || []
+    groups[key].push(row)
+  })
+  Object.values(groups).forEach((rows) => {
+    rows.sort((a, b) => (a.campaignSeq || 0) - (b.campaignSeq || 0))
+    const itemId = rows[0].holdItemId
+    const have = produced[itemId] || 0
+    const released = batchInstructionState.orders.filter(
+      (row) =>
+        sameGroup(row) &&
+        !row.feedHold &&
+        row.formulaId === rows[0].formulaId &&
+        row.stageId === rows[0].stageId &&
+        row.holdItemId === itemId &&
+        row.status !== 'cancelled',
+    ).length
+    rows.forEach((row, index) => {
+      const need = (released + index + 1) * (Number(row.holdQty) || 0)
+      if (need > 0 && have + 1e-6 >= need) {
+        row.feedHold = false
+        appendOperationLog(row, '齐套放行', remark)
+      }
+    })
+  })
+}
+
 export function postOutput(id, { rows, locationId, deviation, stepNo }) {
   const order = getBatchOrder(id)
   if (!order || order.status !== 'running') throw new Error('执行中的指令才能产出入库')
+  const upstreamErrors = routeUpstreamOperateErrors(order)
+  if (upstreamErrors.length) throw new Error(upstreamErrors[0])
   const step = Number(stepNo)
   const expected = order.expectedOutputs || []
   const created = []
@@ -2521,34 +2998,15 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
         throw new Error(`${itemLabel(row.itemId)} 未开启「允许待合并入库」，不能待合并入库`)
       }
     }
-    if (makeBatch && !rowLocation) {
-      const tip =
-        disposition === 'tank'
-          ? '储罐'
-          : disposition === 'warehouse'
-            ? '仓库'
-            : disposition === 'staging'
-              ? '仓/罐'
-              : disposition === 'hold_feed'
-                ? '下游待投位置'
-                : disposition === 'hold_decide' || disposition === 'pending_decide'
-                  ? '留位待判位置'
-                  : '位置'
-      throw new Error(`${itemLabel(row.itemId)} 请选择${tip}`)
+    const destCheck = validateOutputDestinationForPost({
+      disposition,
+      locationId: rowLocation,
+      equipmentId: row.equipmentId,
+    })
+    if (!destCheck.ok) {
+      throw new Error(`${itemLabel(row.itemId)} ${destCheck.message}`)
     }
-    if (makeBatch) {
-      const tank = listTanks().find((item) => item.id === rowLocation)
-      if (!tank) throw new Error(`${itemLabel(row.itemId)} 去向位置不存在`)
-      const needKind = locationKindForDisposition(disposition)
-      const actualKind = tank.kind === 'tank' ? 'tank' : 'silo'
-      if (needKind && actualKind !== needKind) {
-        throw new Error(
-          disposition === 'tank'
-            ? `${itemLabel(row.itemId)} 入储罐请选择储罐`
-            : `${itemLabel(row.itemId)} 入仓库请选择仓库或料仓`,
-        )
-      }
-    }
+    const rowEquipment = String(row.equipmentId || '').trim()
     const roleCode = { main: 'FG', co: 'CO', by: 'BY', recycle: 'RC', waste: 'WS' }[role] || 'BY'
     const seq =
       (order.outputs || []).filter((o) => o.role === role).length +
@@ -2586,6 +3044,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
           itemId: row.itemId,
           qty,
           locationId: rowLocation,
+          equipmentId: rowEquipment,
           batchNo,
           status: batchStatus,
           disposition,
@@ -2603,6 +3062,8 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
           movementType,
           sourceId: order.id,
           previousBatchId: order.reworkOfBatchId || order.reextractOfBatchId || '',
+          holdStepNo:
+            row.holdStepNo != null && row.holdStepNo !== '' ? Number(row.holdStepNo) : null,
         })
       : null
     const spawn = normalizeDownstreamSpawn(plan || row)
@@ -2615,6 +3076,8 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
       batchId: batch?.id || '',
       batchNo: batch?.batchNo || '',
       locationId: rowLocation,
+      equipmentId: rowEquipment,
+      holdStepNo: row.holdStepNo != null && row.holdStepNo !== '' ? Number(row.holdStepNo) : null,
       stepNo: step > 0 ? step : plan?.stepNo || null,
       assayScopes,
       assayHardGate: hardGate,
@@ -2623,6 +3086,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
       ...spawn,
       branchOrderId: '',
       branchBatchNo: '',
+      downstreamAllocations: [],
       at: dayjs().format('YYYY-MM-DD HH:mm'),
     })
   })
@@ -2636,6 +3100,9 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
     })
   }
   order.outputs = [...(order.outputs || []), ...created]
+  created.forEach((row) => {
+    if (order.productionRouteId && row.disposition === 'hold_feed') attachRouteHoldFeed(order, row)
+  })
   // 软合批后不再按笔自动开下游（避免打散合批）；请到已登记明细 / 下游总览合并开
   const mainQty = round3(
     order.outputs.filter((r) => r.role === 'main').reduce((sum, r) => sum + Number(r.qty || 0), 0),
@@ -2684,6 +3151,8 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
     inbound ? `${dispositionText}，入库单 ${inbound.docNo}` : dispositionText,
   )
   tryAutoCompleteOrder(order.id)
+  releaseHeldChildren(order)
+  releaseSharedTankHolds(created.map((row) => row.itemId))
   return order
 }
 
@@ -2763,7 +3232,9 @@ export function deleteOutputPosting(orderId, outputId) {
   const idx = (order.outputs || []).findIndex((row) => String(row.id || '') === id)
   if (idx < 0) throw new Error('产出记录不存在')
   const output = order.outputs[idx]
-  if (output.branchOrderId || output.branchBatchNo) {
+  if (order.productionRouteId && normalizeOutputDisposition(output.disposition) === 'hold_feed') {
+    detachRouteHoldFeed(order, output)
+  } else if (isSpawnBranchOrderEnabled() && outputDownstreamAllocatedQty(output) > 0) {
     throw new Error(
       `已开下游指令 ${output.branchBatchNo || ''}，不能删除产出；请先处理下游单`.trim(),
     )
@@ -2799,6 +3270,139 @@ export function deleteOutputPosting(orderId, outputId) {
     `${itemLabel(output.itemId)} ${output.qty}${output.batchNo ? ` / ${output.batchNo}` : ''}`,
   )
   return order
+}
+
+/**
+ * 多配方产出的下游待投：同物料、任意执行中批令可扣（不绑生产计划）；化验硬门禁另卡。
+ * 单配方开下游的 await_hold_feed 无 productionRouteId 来源，仍只认预填源批。
+ */
+export function canConsumeRouteHoldBatch(batch, order) {
+  if (!batch?.id || batch.status !== 'await_hold_feed') return false
+  if (!order) return false
+  if (order.status === 'cancelled') return false
+  if (order.instructionRole === 'route' || order.instructionRole === 'formula') return false
+  const source = getBatchOrder(batch.sourceId)
+  return Boolean(source?.productionRouteId)
+}
+
+function listRouteHoldConsumers(order, itemId) {
+  const children = listRouteHoldChildren(order, itemId)
+  const stageIds = new Set(children.map((row) => row.stageId).filter(Boolean))
+  const rows = batchInstructionState.orders.filter((row) => {
+    if (row.status === 'cancelled') return false
+    if (row.instructionRole === 'route' || row.instructionRole === 'formula') return false
+    if (row.productionRouteId !== order.productionRouteId) return false
+    if (String(row.holdItemId || '') === String(itemId)) return true
+    return stageIds.has(row.stageId)
+  })
+  return rows.sort((a, b) => {
+    const aSamePlan = a.feedPlanId && a.feedPlanId === order.feedPlanId ? 0 : 1
+    const bSamePlan = b.feedPlanId && b.feedPlanId === order.feedPlanId ? 0 : 1
+    if (aSamePlan !== bSamePlan) return aSamePlan - bSamePlan
+    const aDirect = a.parentOrderId === order.id ? 0 : 1
+    const bDirect = b.parentOrderId === order.id ? 0 : 1
+    if (aDirect !== bDirect) return aDirect - bDirect
+    return (Number(a.campaignSeq) || 0) - (Number(b.campaignSeq) || 0)
+  })
+}
+
+export function listRouteHoldChildren(order, itemId) {
+  if (!order?.id || !order.productionRouteId || !itemId) return []
+  return batchInstructionState.orders
+    .filter((row) => {
+      if (row.parentOrderId !== order.id) return false
+      if (row.status === 'cancelled') return false
+      if (row.instructionRole === 'route' || row.instructionRole === 'formula') return false
+      return String(row.holdItemId || '') === String(itemId)
+    })
+    .sort((a, b) => (Number(a.campaignSeq) || 0) - (Number(b.campaignSeq) || 0))
+}
+
+function rememberPreferredBatch(child, { batchId, batchNo, itemId, qty }) {
+  if (!child || !batchId) return
+  if (!Array.isArray(child.branchSourceBatchIds)) child.branchSourceBatchIds = []
+  if (!child.branchSourceBatchIds.includes(batchId)) child.branchSourceBatchIds.push(batchId)
+  if (!child.branchSourceBatchId) child.branchSourceBatchId = batchId
+  if (!Array.isArray(child.theoreticalFeeds)) child.theoreticalFeeds = []
+  let line = child.theoreticalFeeds.find((row) => row.itemId === itemId)
+  if (!line) {
+    line = {
+      itemId,
+      qty: round3(qty),
+      feedSequence: 0,
+      convertByContent: false,
+      stepNo: 1,
+      preferredBatches: [],
+    }
+    child.theoreticalFeeds.unshift(line)
+  }
+  if (!Array.isArray(line.preferredBatches)) line.preferredBatches = []
+  const prev = line.preferredBatches.find((row) => row.batchId === batchId)
+  if (prev) prev.qty = round3(Number(prev.qty) + Number(qty))
+  else line.preferredBatches.push({ batchId, batchNo: batchNo || '', qty: round3(qty) })
+  const first = line.preferredBatches[0] || {}
+  line.preferredBatchId = first.batchId || ''
+  line.preferredBatchNo = first.batchNo || ''
+}
+
+/** 多配方下游待投：不新开指令。源批交给后段这一段，本段已有的槽次都能扣，后面再开的槽也能扣。 */
+function attachRouteHoldFeed(order, output) {
+  if (!order?.productionRouteId) return null
+  if (normalizeOutputDisposition(output?.disposition) !== 'hold_feed') return null
+  const consumers = listRouteHoldConsumers(order, output.itemId)
+  if (!consumers.length) return null
+  if (!Array.isArray(output.downstreamAllocations)) output.downstreamAllocations = []
+  consumers.forEach((child) => {
+    if (output.downstreamAllocations.some((row) => row.orderId === child.id)) return
+    rememberPreferredBatch(child, {
+      batchId: output.batchId,
+      batchNo: output.batchNo,
+      itemId: output.itemId,
+      qty: output.qty,
+    })
+    if (!output.downstreamAllocations.some((row) => row.orderId === child.id)) {
+      output.downstreamAllocations.push({
+        orderId: child.id,
+        batchNo: child.batchNo,
+        qty: 0,
+      })
+    }
+    appendOperationLog(
+      child,
+      '接到上游产出',
+      `${itemLabel(output.itemId)} ${output.batchNo || ''}，后段和其它配方都可扣`.trim(),
+    )
+  })
+  const first = consumers[0]
+  output.branchOrderId = first.id
+  output.branchBatchNo = first.batchNo
+  return consumers
+}
+
+function detachRouteHoldFeed(order, output) {
+  const batchId = output?.batchId
+  if (batchId) {
+    const usedBy = batchInstructionState.orders.find((row) =>
+      (row.feeds || []).some((feed) => feed.materialBatchId === batchId && Number(feed.qty) > 0),
+    )
+    if (usedBy) throw new Error(`后段 ${usedBy.batchNo} 已投这批料，不能删除产出`)
+    batchInstructionState.orders.forEach((child) => {
+      child.branchSourceBatchIds = (child.branchSourceBatchIds || []).filter((id) => id !== batchId)
+      if (child.branchSourceBatchId === batchId) {
+        child.branchSourceBatchId = child.branchSourceBatchIds[0] || ''
+      }
+      ;(child.theoreticalFeeds || []).forEach((line) => {
+        if (!Array.isArray(line.preferredBatches)) return
+        line.preferredBatches = line.preferredBatches.filter((row) => row.batchId !== batchId)
+        const first = line.preferredBatches[0]
+        line.preferredBatchId = first?.batchId || ''
+        line.preferredBatchNo = first?.batchNo || ''
+      })
+    })
+  }
+  output.downstreamAllocations = []
+  output.branchOrderId = ''
+  output.branchBatchNo = ''
 }
 
 /** 产出过账生成待确认的生产入库单（仓/罐都是入库，待仓管确认后再可用）。 */
@@ -2889,21 +3493,6 @@ export function completionErrors(order) {
     errors.push('还有步骤未确认')
   }
   if (!order.feeds.length) errors.push('实际投料尚未记账')
-  ;(order.theoreticalFeeds || []).forEach((line) => {
-    if (line.tolerance == null || line.tolerance === '') return
-    const tol = Number(line.tolerance)
-    if (!(tol >= 0) || !(Number(line.qty) > 0)) return
-    const actual = round3(
-      (order.feeds || [])
-        .filter((feed) => feed.itemId === line.itemId)
-        .reduce((sum, feed) => sum + Number(feed.qty), 0),
-    )
-    const low = round3(Number(line.qty) * (1 - tol))
-    const high = round3(Number(line.qty) * (1 + tol))
-    if (actual < low || actual > high) {
-      errors.push(`${itemLabel(line.itemId)} 实际投料 ${actual} kg 超出允差 ${low}~${high} kg`)
-    }
-  })
   const expected = order.expectedOutputs || []
   if (!expected.length) {
     if (!order.outputs?.length) errors.push('产出尚未入库')
@@ -2937,61 +3526,108 @@ function clearCompletionBlockers(order) {
 }
 
 /**
- * 全部步骤已确认时尝试自动关单。
- * 条件不齐则把原因写入 completionBlockers，供详情页展示。
+ * 检测子令完成条件，把不满足项写入 completionBlockers 供详情页头提示；
+ * **不再自动关单**——确认本步/投料/产出过账后子令保持 running，仍可继续投料、产出、处置；
+ * 需要手动点「完成子令」才真正 done。
  */
 export function tryAutoCompleteOrder(id, { log = false } = {}) {
   const order = getBatchOrder(id)
   if (!order) return { ok: false, attempted: false, completed: false, errors: [] }
   if (order.status === 'done') {
     clearCompletionBlockers(order)
+    syncRouteMainStatus(order)
     return { ok: true, attempted: false, completed: true, errors: [] }
   }
   if (order.status !== 'running') {
     clearCompletionBlockers(order)
     return { ok: false, attempted: false, completed: false, errors: [] }
   }
+  // 仅在所有阶段都确认后才校验完成条件；未确认完不写 blockers
   if (!allRouteStepsConfirmed(order)) {
     clearCompletionBlockers(order)
     return { ok: false, attempted: false, completed: false, errors: [] }
   }
   const errors = completionErrors(order)
-  if (!errors.length) {
-    releaseReactorHold(order)
-    order.status = 'done'
-    order.completedAt = dayjs().format('YYYY-MM-DD HH:mm')
-    clearCompletionBlockers(order)
-    appendOperationLog(order, '自动完成')
-    return { ok: true, attempted: true, completed: true, errors: [] }
-  }
   const prev = (order.completionBlockers || []).join('|')
   const next = errors.join('|')
-  order.completionBlockers = errors.slice()
-  order.autoCompletePending = true
-  order.completionBlockersAt = dayjs().format('YYYY-MM-DD HH:mm')
-  if (log && prev !== next) {
-    appendOperationLog(order, '自动完成未通过', errors.join('；'))
+  if (errors.length) {
+    order.completionBlockers = errors.slice()
+    order.autoCompletePending = true
+    order.completionBlockersAt = dayjs().format('YYYY-MM-DD HH:mm')
+    if (log && prev !== next) {
+      appendOperationLog(order, '完成条件未齐', errors.join('；'))
+    }
+  } else {
+    // 条件齐了，但不再自动关单；清空 blockers，等待手动完成
+    clearCompletionBlockers(order)
+    if (log && prev) {
+      appendOperationLog(order, '完成条件已齐', '可手动完成子令')
+    }
   }
+  // 同步主令聚合状态（主令自动关单条件：所有子令都确认本步 + 投料产出登记齐全）
+  syncRouteMainStatus(order)
   return { ok: false, attempted: true, completed: false, errors }
 }
 
+/** 手动完成不校验工序、投料、产出。自动完成仍走 completionErrors。 */
 export function completeOrder(id) {
   const order = getBatchOrder(id)
-  const errors = completionErrors(order)
-  if (errors.length) {
-    if (order?.status === 'running' && allRouteStepsConfirmed(order)) {
-      order.completionBlockers = errors.slice()
-      order.autoCompletePending = true
-      order.completionBlockersAt = dayjs().format('YYYY-MM-DD HH:mm')
-    }
-    throw new Error(errors.join('；'))
-  }
+  if (!order) throw new Error('指令不存在')
+  if (order.status === 'cancelled') throw new Error('已作废的指令不能完成')
+  if (order.status === 'done') return order
   releaseReactorHold(order)
   order.status = 'done'
   order.completedAt = dayjs().format('YYYY-MM-DD HH:mm')
   clearCompletionBlockers(order)
   appendOperationLog(order, '完成')
+  syncRouteMainStatus(order)
   return order
+}
+
+/**
+ * 多配方主令状态聚合：子令状态变化后同步主令 status 字段。
+ * - 所有子令都确认本步 + 都有投料/产出登记（completionErrors 通过）→ 主令 done（自动关单）
+ * - 任一子令 running 且未全部满足完成条件 → 主令 running
+ * - 全部子令 done（手动完成）→ 主令 done
+ * - 全部 cancelled → 主令 cancelled
+ * - 有 pending_release 且无 running → 主令 pending_release
+ * 主令自身无 routeSnapshot，不会被 tryAutoCompleteOrder 误判完成。
+ */
+export function syncRouteMainStatus(charge) {
+  const mainId = charge?.routeInstructionId
+  if (!mainId) return
+  const main = getBatchOrder(mainId)
+  if (!main || main.instructionRole !== 'route') return
+  const charges = listMainCharges(mainId)
+  if (!charges.length) return
+
+  const allReady = charges.every(
+    (c) => c.status === 'running' && allRouteStepsConfirmed(c) && completionErrors(c).length === 0,
+  )
+  const allDone = charges.every((c) => c.status === 'done')
+  const anyRunning = charges.some((c) => c.status === 'running')
+  const allCancelled = charges.every((c) => c.status === 'cancelled')
+  const anyPending = charges.some((c) => c.status === 'pending_release')
+
+  let next = main.status
+  if (allReady || allDone) {
+    next = 'done'
+  } else if (anyRunning) {
+    next = 'running'
+  } else if (allCancelled) {
+    next = 'cancelled'
+  } else if (anyPending) {
+    next = 'pending_release'
+  }
+
+  if (next === 'done' && main.status !== 'done') {
+    main.status = 'done'
+    main.completedAt = dayjs().format('YYYY-MM-DD HH:mm')
+    appendOperationLog(main, '主指令自动完成', '所有配方子令均已确认本步且投料产出登记齐全')
+  } else if (next !== 'done' && main.status !== next) {
+    main.status = next
+    if (next !== 'done') main.completedAt = ''
+  }
 }
 
 /**
@@ -3159,19 +3795,16 @@ export function confirmOutputDisposition(orderId, { outputId, batchId, dispositi
       throw new Error(`${itemLabel(output.itemId)} 未开启「允许待合并入库」，不能待合并入库`)
     }
   }
-  const loc = locationId || output.locationId || batch.locationId
-  if (!loc) throw new Error('请选择最终位置')
-  const tank = listTanks().find((item) => item.id === loc)
-  if (!tank) throw new Error('位置不存在')
-  const needKind = locationKindForDisposition(next)
-  const actualKind = tank.kind === 'tank' ? 'tank' : 'silo'
-  if (needKind && actualKind !== needKind) {
-    throw new Error(next === 'tank' ? '入库--储罐请选择储罐' : '入库--仓库请选择仓库或料仓')
-  }
+  const loc = locationId || output.locationId || batch.locationId || ''
+  const destCheck = validateOutputDestinationForConfirm({
+    disposition: next,
+    locationId: loc,
+  })
+  if (!destCheck.ok) throw new Error(destCheck.message)
   output.disposition = next
-  output.locationId = loc
+  output.locationId = loc || ''
   batch.disposition = next
-  batch.locationId = loc
+  batch.locationId = loc || ''
   batch.status = batchStatusForDisposition(next)
   batch.sourceType =
     next === 'warehouse' || next === 'tank' ? 'output' : next === 'scrap' ? 'scrap' : next
@@ -3189,6 +3822,7 @@ export function confirmOutputDisposition(orderId, { outputId, batchId, dispositi
       inbound ? `，入库单 ${inbound.docNo}` : ''
     }`,
   )
+  if (order.productionRouteId && next === 'hold_feed') attachRouteHoldFeed(order, output)
   tryAutoCompleteOrder(order.id)
   return { order, batch, inbound }
 }
@@ -3219,6 +3853,8 @@ export function listPendingDispositionOutputs() {
         role: output.role,
         disposition: output.disposition || batch.disposition,
         locationId: batch.locationId || output.locationId,
+        equipmentId: batch.equipmentId || output.equipmentId || '',
+        holdStepNo: output.holdStepNo ?? batch.holdStepNo ?? null,
         qty: batch.qty,
         unit: batch.unit,
         content: batch.content,
@@ -3369,18 +4005,21 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
  * 投料行挂 preferredBatches（多源批），现场投料可分批扣；兼容 preferredBatchId=首批。
  */
 /**
- * 软合批开下游。待判产出可传 decideDisposition + decideLocationId，先确认去向再开子令。
+ * 软合批开下游。按下游配方基准批量开槽：够几槽开几张，每张计划投料量等于基准批量。
+ * 不够一槽的数量留在原产出上，去向仍是下游待投，可与后面的产出再合。
  */
 export function createBranchOrderFromOutputs({
   parentOrderId,
   outputIds,
-  qty,
   formulaId,
   decideDisposition,
   decideLocationId,
 } = {}) {
   const parent = getBatchOrder(parentOrderId)
   if (!parent) throw new Error('主线批次指令不存在')
+  if (parent.productionRouteId) {
+    throw new Error('多配方已有后段指令。产出选下游待投即可交给后段，不再另开')
+  }
   const ids = [...new Set((Array.isArray(outputIds) ? outputIds : []).map(String).filter(Boolean))]
   if (!ids.length) throw new Error('请选择至少一笔产出')
   const decideNext = normalizeOutputDisposition(decideDisposition)
@@ -3437,124 +4076,141 @@ export function createBranchOrderFromOutputs({
   const formula = getFormula(pickId)
   if (!formula || formula.status !== 'active') throw new Error('下游配方不存在或未生效')
 
-  const sumQty = round3(outputs.reduce((sum, row) => sum + Number(row.qty || 0), 0))
-  const take = round3(qty != null && qty !== '' ? qty : sumQty)
-  if (!(take > 0)) throw new Error('下游批量须大于 0')
-  if (take > sumQty + 1e-9) throw new Error('下游批量不能超过所选产出合计')
-
-  const preferredBatches = outputs
-    .filter((row) => row.batchId)
-    .map((row) => ({
-      batchId: row.batchId,
-      batchNo: row.batchNo || '',
-      qty: round3(row.qty),
-    }))
-  const firstBatch = preferredBatches[0] || {}
-
-  const scaled = scaleFeedSnapshots(formula, take)
-  const attachPreferred = (line) => {
-    if (line.itemId !== itemId) return line
-    return {
-      ...line,
-      preferredBatchId: firstBatch.batchId || '',
-      preferredBatchNo: firstBatch.batchNo || '',
-      preferredBatches: preferredBatches.map((b) => ({ ...b })),
-    }
-  }
-  scaled.theoreticalFeeds = (scaled.theoreticalFeeds || []).map(attachPreferred)
-  if (!scaled.theoreticalFeeds.some((line) => line.itemId === itemId)) {
-    scaled.theoreticalFeeds.unshift({
-      itemId,
-      qty: take,
-      feedSequence: 0,
-      convertByContent: false,
-      preferredBatchId: firstBatch.batchId || '',
-      preferredBatchNo: firstBatch.batchNo || '',
-      preferredBatches: preferredBatches.map((b) => ({ ...b })),
-      stepNo: 1,
-    })
-  }
-
-  const batchNo = nextBatchNo()
+  const available = round3(outputs.reduce((sum, row) => sum + outputDownstreamRemainQty(row), 0))
+  const unit = parent.unit || 'kg'
+  const plan = planDownstreamCharges(available, formula.baseBatchQty, unit)
+  if (!plan.ok) throw new Error(plan.message)
+  const charges = allocateDownstreamCharges(outputs, plan.base, plan.slots)
   const parentOutputIds = outputs.map((row) => row.id)
-  const branchSourceBatchIds = preferredBatches.map((b) => b.batchId).filter(Boolean)
-  const sourceBatchNos = preferredBatches.map((b) => b.batchNo).filter(Boolean)
-  const child = {
-    id: `bo-br-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    batchNo,
-    status: 'pending_release',
-    seq: 1,
-    batchCount: 1,
-    qty: take,
-    qtyConfirmed: true,
-    unit: parent.unit || 'kg',
-    formulaId: formula.id,
-    formulaVersion: formula.version,
-    formulaName: formula.name,
-    itemId: formula.itemId,
-    theoreticalOutput: scaled.theoreticalOutput,
-    theoreticalFeeds: scaled.theoreticalFeeds,
-    expectedOutputs: scaled.expectedOutputs,
-    routeSnapshot: snapshotSteps(formula),
-    equipmentRoute: snapshotEquipmentRoute(formula),
-    feeds: [],
-    paramActuals: [],
-    formActuals: [],
-    ebrEntries: [],
-    stepQcMap: {},
-    confirmedSteps: [],
-    outputs: [],
-    actualOutput: null,
-    yieldGap: null,
-    deviation: '',
-    remark: '',
-    reworkOfBatchId: '',
-    reextractOfBatchId: '',
-    parentOrderId: parent.id,
-    parentOutputId: parentOutputIds[0] || '',
-    parentOutputIds,
-    branchSourceBatchId: branchSourceBatchIds[0] || '',
-    branchSourceBatchIds,
-    // 挂靠主令同一生产计划，便于计划详情汇总展示下游子令
-    feedPlanId: parent.feedPlanId || '',
-    productionLineId: parent.productionLineId || '',
-    workCenterId: parent.workCenterId || '',
-    executeBy: parent.productionLineId ? 'line' : 'formula',
-    sourceLabel: `下游 ← ${parent.batchNo}`,
-    demandQty: take,
-    createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
-    createdBy: currentOperator(),
-  }
-  appendOperationLog(
-    child,
-    '生成批次指令',
-    `下游合批来自 ${parent.batchNo} / ${sourceBatchNos.join('、') || '—'}（${outputs.length} 笔）`,
-  )
-  batchInstructionState.orders.unshift(child)
-
-  outputs.forEach((output) => {
-    output.branchOrderId = child.id
-    output.branchBatchNo = child.batchNo
+  const created = charges.map((slices, index) => {
+    const preferredBatches = []
+    slices.forEach((slice) => {
+      const prev = preferredBatches.find((row) => row.batchId === slice.batchId)
+      if (prev) prev.qty = round3(prev.qty + slice.qty)
+      else {
+        preferredBatches.push({
+          batchId: slice.batchId,
+          batchNo: slice.batchNo || '',
+          qty: slice.qty,
+        })
+      }
+    })
+    const firstBatch = preferredBatches[0] || {}
+    const scaled = scaleFeedSnapshots(formula, plan.base)
+    const attachPreferred = (line) => {
+      if (line.itemId !== itemId) return line
+      return {
+        ...line,
+        preferredBatchId: firstBatch.batchId || '',
+        preferredBatchNo: firstBatch.batchNo || '',
+        preferredBatches: preferredBatches.map((batch) => ({ ...batch })),
+      }
+    }
+    scaled.theoreticalFeeds = (scaled.theoreticalFeeds || []).map(attachPreferred)
+    if (!scaled.theoreticalFeeds.some((line) => line.itemId === itemId)) {
+      scaled.theoreticalFeeds.unshift({
+        itemId,
+        qty: plan.base,
+        feedSequence: 0,
+        convertByContent: false,
+        preferredBatchId: firstBatch.batchId || '',
+        preferredBatchNo: firstBatch.batchNo || '',
+        preferredBatches: preferredBatches.map((batch) => ({ ...batch })),
+        stepNo: 1,
+      })
+    }
+    const batchNo = nextBatchNo()
+    const sourceBatchNos = preferredBatches.map((batch) => batch.batchNo).filter(Boolean)
+    const child = {
+      id: `bo-br-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+      batchNo,
+      status: 'pending_release',
+      seq: index + 1,
+      batchCount: plan.slots,
+      qty: plan.base,
+      qtyConfirmed: true,
+      unit,
+      formulaId: formula.id,
+      formulaVersion: formula.version,
+      formulaName: formula.name,
+      itemId: formula.itemId,
+      theoreticalOutput: scaled.theoreticalOutput,
+      theoreticalFeeds: scaled.theoreticalFeeds,
+      expectedOutputs: scaled.expectedOutputs,
+      routeSnapshot: snapshotSteps(formula),
+      equipmentRoute: snapshotEquipmentRoute(formula),
+      feeds: [],
+      paramActuals: [],
+      formActuals: [],
+      ebrEntries: [],
+      stepQcMap: {},
+      confirmedSteps: [],
+      outputs: [],
+      actualOutput: null,
+      yieldGap: null,
+      deviation: '',
+      remark: '',
+      reworkOfBatchId: '',
+      reextractOfBatchId: '',
+      parentOrderId: parent.id,
+      parentOutputId: parentOutputIds[0] || '',
+      parentOutputIds,
+      branchSourceBatchId: firstBatch.batchId || '',
+      branchSourceBatchIds: preferredBatches.map((batch) => batch.batchId).filter(Boolean),
+      feedPlanId: parent.feedPlanId || '',
+      productionLineId: parent.productionLineId || '',
+      workCenterId: parent.workCenterId || '',
+      executeBy: parent.productionLineId ? 'line' : 'formula',
+      sourceLabel: `下游 ← ${parent.batchNo}`,
+      demandQty: plan.base,
+      createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
+      createdBy: currentOperator(),
+    }
+    appendOperationLog(
+      child,
+      '生成批次指令',
+      `按基准批量 ${plan.base} ${unit} 开第 ${index + 1}/${plan.slots} 槽，来自 ${parent.batchNo} / ${sourceBatchNos.join('、') || '—'}`,
+    )
+    batchInstructionState.orders.unshift(child)
+    slices.forEach((slice) => {
+      const output = outputs.find((row) => row.id === slice.outputId)
+      if (!output) return
+      if (!Array.isArray(output.downstreamAllocations)) output.downstreamAllocations = []
+      output.downstreamAllocations.push({
+        orderId: child.id,
+        batchNo: child.batchNo,
+        qty: slice.qty,
+      })
+      output.branchOrderId = child.id
+      output.branchBatchNo = child.batchNo
+    })
+    return child
   })
   appendOperationLog(
     parent,
     '开下游指令',
-    `${itemLabel(itemId)} ${outputs.length} 笔合批 → ${child.batchNo}（${formula.name}）`,
+    `${itemLabel(itemId)} 可开 ${available} ${unit}，按基准批量 ${plan.base} ${unit} 开 ${created.length} 张，剩余 ${plan.remainder} ${unit}`,
   )
-  return child
+  return {
+    orders: created,
+    slots: plan.slots,
+    base: plan.base,
+    available,
+    remainder: plan.remainder,
+    unit,
+  }
 }
 
 /** 单笔开下游：走软合批多笔接口 */
-export function createBranchOrderFromOutput({ parentOrderId, outputId, qty, formulaId } = {}) {
+export function createBranchOrderFromOutput({ parentOrderId, outputId, formulaId } = {}) {
   return createBranchOrderFromOutputs({
     parentOrderId,
     outputIds: outputId ? [outputId] : [],
-    qty,
     formulaId,
   })
 }
 
-/** 待开下游：已产出、配了下游、尚未开子令 */
+/** 待开下游：已产出、配了下游、还有可开数量。 */
 export function listPendingBranchSpawns() {
   const rows = []
   batchInstructionState.orders.forEach((order) => {
@@ -3566,7 +4222,8 @@ export function listPendingBranchSpawns() {
         outputId: out.id,
         itemId: out.itemId,
         itemName: itemLabel(out.itemId),
-        qty: out.qty,
+        qty: outputDownstreamRemainQty(out),
+        producedQty: out.qty,
         batchId: out.batchId,
         batchNo: out.batchNo,
         downstreamFormulaId: out.downstreamFormulaId,

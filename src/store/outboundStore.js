@@ -20,11 +20,7 @@ import { releaseAllocationOnShip } from '@/store/salesStockAllocationStore'
 import { salesOrderState } from '@/store/salesOrderStore'
 import { generateCodeByBusiness } from '@/store/codingRuleStore'
 import { issueBatchQty, getBatchById } from '@/store/stockBatchStore'
-import {
-  getOutboundIssueRule,
-  isSalesOutboundByOrder,
-  OUTBOUND_ISSUE_RULES,
-} from '@/store/functionParamStore'
+import { getOutboundIssueRule, OUTBOUND_ISSUE_RULES } from '@/store/functionParamStore'
 import {
   allocateOutboundBatches,
   getLineBatchAllocations,
@@ -35,7 +31,6 @@ import {
 } from '@/utils/outboundBatchAllocate'
 import { formatBatchAttrsText } from '@/utils/outboundLineColumns'
 import { transferOutboundToReceiveWarehouse } from '@/utils/outboundReceiveTransfer'
-import { preallocateDeliveryBatches } from '@/utils/salesOrderDedicatedStock'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 import {
   appendOutboundOperationLog,
@@ -704,61 +699,8 @@ function applyOutboundStockMovements(order, { lineIds } = {}) {
       continue
     }
 
-    // 销售出库：按单发货时禁止全仓 FIFO；无预锁批时按销售单履约方式再分配（本单按单 → 自由备货）
-    if (order.outboundType === '销售出库' && isSalesOutboundByOrder()) {
-      if (!(Number(line.shipQty) > 0)) {
-        return {
-          ok: false,
-          message: `「${line.itemName || line.itemCode}」请填写出库数量`,
-        }
-      }
-      const so =
-        salesOrderState.orders.find(
-          (o) =>
-            o.id === (order.salesOrderId || line.salesOrderId) ||
-            o.orderNo === (order.salesOrderNo || line.salesOrderNo),
-        ) || null
-      const salesLine =
-        (so?.lineItems || []).find((l) => l.id === line.salesLineId) ||
-        (so?.lineItems || []).find((l) => l.productCode === line.itemCode)
-      const dedicated = preallocateDeliveryBatches({
-        salesOrder: so,
-        salesLine,
-        itemCode: line.itemCode,
-        warehouse,
-        shipQty: line.shipQty,
-        stockFulfillmentMode: salesLine?.stockFulfillmentMode,
-      })
-      if (!dedicated.ok) {
-        return {
-          ok: false,
-          message: `「${line.itemName || line.itemCode}」${dedicated.message}`,
-        }
-      }
-      const demandQty = Number(line.demandMeters ?? line.shipQty) || 0
-      const issuedAllocations = []
-      for (const a of dedicated.allocations) {
-        const res = issueBatchQty(a.batchId, a.qty, meta)
-        if (!res.ok) return { ok: false, message: res.message }
-        issuedAllocations.push({
-          batchId: a.batchId,
-          batchNo: res.batch?.batchNo || a.batchNo,
-          qty: res.issuedLength,
-          unit: a.unit || line.unit || '',
-          pieceSerialNos: res.issuedSerialNos || [],
-          pieceSplit: Boolean(res.pieceSplit),
-          remnantSerialNos: res.remnantSerialNos || [],
-        })
-      }
-      line.manualBatchPick = true
-      writeIssuedBatchFields(line, issuedAllocations, {
-        rule: OUTBOUND_ISSUE_RULES.MANUAL,
-        demandQty,
-      })
-      continue
-    }
-
-    // 自动 FIFO：有批次库存则走批次（单/双单位均可）；无批次则留给汇总库存扣减
+    // 销售出库与其它类型：仓内在库批统一 FEFO（流程型已取消按单批扣减）
+    // 自动 FEFO：有批次库存则走批次（单/双单位均可）；无批次则留给汇总库存扣减
     if (batchAvail > 0) {
       if (!(Number(line.shipQty) > 0)) {
         return {

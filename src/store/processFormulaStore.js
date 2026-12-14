@@ -11,8 +11,11 @@ import {
 import { findProcessItem, PROCESS_ITEMS } from '@/store/materialBatchStore'
 import { materialInfoState } from '@/store/materialInfoStore'
 import { productInfoState } from '@/store/productInfoStore'
-import { getProcessById } from '@/store/processConfigStore'
+import { getProcessById, getProcessByName } from '@/store/processConfigStore'
+import { acidLeachFormulas } from '@/mock/acidLeachWorkshopSeed'
+import { precipitationFormulas } from '@/mock/precipitationWorkshopSeed'
 import { getProcessRouteById } from '@/store/processRouteStore'
+import { isSpawnBranchOrderEnabled } from '@/store/functionParamStore'
 import { collectRouteEquipmentIds } from '@/utils/processRouteGrid'
 import {
   deriveProcessGateFromAssaySchemes,
@@ -1038,6 +1041,8 @@ function seed() {
         },
       ],
     },
+    ...acidLeachFormulas(),
+    ...precipitationFormulas(),
   ]
 }
 
@@ -1168,6 +1173,40 @@ function ensureBranchFormulaById(list, formulaId) {
   list.push(normalizeStoredFormula(demo))
 }
 
+/** 酸浸演示：拉开几段一槽吃料量，方便在同一条路线上看到槽数对齐、变多、变少。 */
+const ACID_LEACH_HANDOFF_FEEDS = {
+  'formula-al-leach1': { 'pi-al-slurry': 420000 },
+  'formula-al-wash1': { 'pi-al-leach2-slag': 85000 },
+  'formula-al-wash2': { 'pi-al-wash1-slag': 70000 },
+  'formula-al-neut': { 'pi-al-crude-brine': 180000 },
+  'formula-al-yellow': { 'pi-al-yellow-slag': 11500 },
+}
+
+function migrateAcidLeachHandoffFeeds(list) {
+  const demos = new Map(seed().map((row) => [row.id, row]))
+  ;(list || []).forEach((row) => {
+    const feeds = ACID_LEACH_HANDOFF_FEEDS[row.id]
+    if (!feeds) return
+    ;(row.lines || []).forEach((line) => {
+      if (feeds[line.itemId] != null) line.feedQty = feeds[line.itemId]
+    })
+    const demo = demos.get(row.id)
+    if (demo?.log) row.log = demo.log
+  })
+}
+
+/** 酸浸车间配方的工序按名称绑定，不写死 proc-op 序号。 */
+function bindAcidLeachProcessIds(list) {
+  ;(list || []).forEach((row) => {
+    const id = String(row.id || '')
+    if (!id.startsWith('formula-al-') && !id.startsWith('formula-lp-')) return
+    ;(row.steps || []).forEach((step) => {
+      const proc = getProcessByName(step.processName || step.name)
+      if (proc) step.processId = proc.id
+    })
+  })
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -1182,6 +1221,8 @@ function load() {
     ensureBranchFormulaById(list, 'formula-acid-slag-wash')
     ensureBranchFormulaById(list, 'formula-acid-brine-treat')
     exclusiveActiveDefault(list)
+    bindAcidLeachProcessIds(list)
+    migrateAcidLeachHandoffFeeds(list)
     return list
   } catch {
     return null
@@ -1189,7 +1230,11 @@ function load() {
 }
 
 export const formulaState = reactive({
-  formulas: load() || seed().map(normalizeStoredFormula),
+  formulas: (() => {
+    const list = load() || seed().map(normalizeStoredFormula)
+    bindAcidLeachProcessIds(list)
+    return list
+  })(),
 })
 
 watch(
@@ -1550,11 +1595,15 @@ export function saveFormula(payload, id) {
       const step = steps.find((item) => Number(item.stepNo) === stepNo)
       const fromSchemes = assayScopesFromSchemes(step?.assaySchemes)
       const spawn = normalizeDownstreamSpawn(o)
-      if (spawn.downstreamSpawnEnabled && !spawn.downstreamFormulaIds.length) {
+      if (
+        isSpawnBranchOrderEnabled() &&
+        spawn.downstreamSpawnEnabled &&
+        !spawn.downstreamFormulaIds.length
+      ) {
         throw new Error('启用「生成下游指令」时请至少选择一个下游配方')
       }
       const selfId = id || payload.id
-      if (spawn.downstreamFormulaIds.some((fid) => fid === selfId)) {
+      if (isSpawnBranchOrderEnabled() && spawn.downstreamFormulaIds.some((fid) => fid === selfId)) {
         throw new Error('下游配方不能是本配方')
       }
       const assayScopes = fromSchemes.length

@@ -6,11 +6,20 @@ import { getUser } from '@/utils/auth'
 import {
   batchInstructionState,
   cancelBatchOrder,
+  attachRouteInstructionGroup,
   createTankChargeFromPlan,
   listOrdersByFeedPlan,
+  releaseSharedTankHolds,
 } from '@/store/batchInstructionStore'
 import { getMaterialBatch } from '@/store/materialBatchStore'
 import { getFormula } from '@/store/processFormulaStore'
+import { getProductionRoute } from '@/store/productionRouteStore'
+import { isSharedTankFeed, resolveStageTankHold } from '@/store/handoffTankStore'
+import {
+  carryRoutePeriods,
+  explodeProductionRoute,
+  topoRouteStages,
+} from '@/utils/productionRouteMath'
 import { normalizeOwnerNames, resolveWorkCenterOwners } from '@/store/workCenterStore'
 import {
   buildFeedPlanPeriod,
@@ -373,6 +382,181 @@ function normalizePlanRow(row) {
   return next
 }
 
+/** 把上级路线按这一档的锚点数量重算各段，并写回子计划。 */
+function inheritRouteFromParent(child, parent, typedQty) {
+  const route = getProductionRoute(parent?.productionRouteId)
+  const qty = Number(typedQty)
+  if (!route || !(qty > 0) || !parent?.anchorStageId) return false
+  const stages = explodeProductionRoute(
+    {
+      ...route,
+      stages: (route.stages || []).map((stage) => ({
+        ...stage,
+        formula: getFormula(stage.formulaId),
+      })),
+    },
+    parent.anchorStageId,
+    parent.anchorMode || 'forward',
+    qty,
+    { isTankFeed: isSharedTankFeed },
+  )
+  if (!stages.length || stages.some((row) => row.scale == null)) return false
+  const anchor = stages.find((row) => row.stageId === parent.anchorStageId) || stages[0]
+  const formula = getFormula(anchor.formulaId)
+  child.productionRouteId = route.id
+  child.productionRouteName = parent.productionRouteName || route.name || ''
+  child.anchorStageId = parent.anchorStageId
+  child.anchorMode = parent.anchorMode || 'forward'
+  child.anchorQty = round3(qty)
+  child.stages = stages
+  child.links = route.links || []
+  child.formulaId = anchor.formulaId || parent.formulaId
+  child.itemId = parent.itemId || formula?.itemId || child.itemId
+  child.targetQty = round3(anchor.targetFeed || qty)
+  child.theoreticalYield = Number(formula?.theoreticalYield)
+  child.theoreticalOutput =
+    anchor.targetOutput == null
+      ? theoreticalOutput(child.targetQty, child.theoreticalYield)
+      : round3(anchor.targetOutput)
+  return true
+}
+
+function routeWithFormulas(routeId) {
+  const route = getProductionRoute(routeId)
+  if (!route) return null
+  return {
+    ...route,
+    stages: (route.stages || []).map((stage) => ({
+      ...stage,
+      formula: getFormula(stage.formulaId),
+    })),
+  }
+}
+
+function planSortKey(plan) {
+  return `${plan.start || ''}|${plan.planNo || ''}`
+}
+
+/** 同一路线、同一工作中心、同一上级下，按期间把留罐结转到下一张计划。 */
+function carryPlanFamily(family, allPlans) {
+  const sorted = [...family].sort((a, b) => planSortKey(a).localeCompare(planSortKey(b)))
+  const route = routeWithFormulas(sorted[0]?.productionRouteId)
+  if (!route || !sorted.length) return false
+  const memberIds = new Set(sorted.map((plan) => plan.id))
+  const parent = sorted[0].parentId
+    ? (allPlans || []).find((row) => row.id === sorted[0].parentId)
+    : null
+  const previous = parent
+    ? null
+    : (allPlans || [])
+        .filter(
+          (row) =>
+            !memberIds.has(row.id) &&
+            !row.parentId &&
+            row.productionRouteId === sorted[0].productionRouteId &&
+            String(row.workCenterId || '') === String(sorted[0].workCenterId || '') &&
+            String(row.end || '') <= String(sorted[0].start || ''),
+        )
+        .sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')))[0]
+  const opening = {}
+  const sourceStages = parent?.stages || previous?.stages || []
+  sourceStages.forEach((stage) => {
+    opening[stage.stageId] = parent
+      ? Number(stage.openingQty) || 0
+      : Number(stage.remainderQty) || 0
+  })
+  const next = carryRoutePeriods(
+    route,
+    sorted.map((plan) => plan.stages || []),
+    opening,
+  )
+  let changed = false
+  sorted.forEach((plan, index) => {
+    const before = plan.stages || []
+    const after = next[index] || before
+    const dirty =
+      before.length !== after.length ||
+      before.some((row, rowIndex) => {
+        const nextRow = after[rowIndex]
+        return (
+          Number(row.openingQty) !== Number(nextRow?.openingQty) ||
+          Number(row.charges) !== Number(nextRow?.charges) ||
+          Number(row.remainderQty) !== Number(nextRow?.remainderQty)
+        )
+      })
+    if (dirty) {
+      plan.stages = after
+      changed = true
+    }
+  })
+  return changed
+}
+
+function applyOpeningOverrides(plan, overrides) {
+  if (!plan?.productionRouteId || !Array.isArray(overrides) || !overrides.length) return
+  const route = routeWithFormulas(plan.productionRouteId)
+  if (!route || !plan.stages?.length) return
+  const map = {}
+  overrides.forEach((item) => {
+    if (!item?.stageId || item.openingQty == null || item.openingQty === '') return
+    map[item.stageId] = Number(item.openingQty) || 0
+  })
+  if (!Object.keys(map).length) return
+  const [next] = carryRoutePeriods(route, [plan.stages], {}, map)
+  plan.stages = next
+}
+
+function planDepth(plan, plans, seen = new Set()) {
+  if (!plan?.parentId || seen.has(plan.id)) return 0
+  seen.add(plan.id)
+  const parent = plans.find((row) => row.id === plan.parentId)
+  return 1 + planDepth(parent, plans, seen)
+}
+
+function carryRouteFamilies(plans) {
+  const groups = new Map()
+  plans.forEach((plan) => {
+    if (!plan?.productionRouteId || !plan.stages?.length) return
+    const key = `${plan.parentId || ''}|${plan.productionRouteId}|${plan.workCenterId || ''}`
+    const list = groups.get(key) || []
+    list.push(plan)
+    groups.set(key, list)
+  })
+  let changed = false
+  ;[...groups.values()]
+    .sort((a, b) => planDepth(a[0], plans) - planDepth(b[0], plans))
+    .forEach((family) => {
+      if (carryPlanFamily(family, plans)) changed = true
+    })
+  return changed
+}
+
+/** 上级是生产路线、下级还是单配方时，按现有目标量份额把路线重算到下级。 */
+function backfillRouteChildren(plans) {
+  let changed = false
+  let pending = true
+  while (pending) {
+    pending = false
+    plans.forEach((parent) => {
+      if (!parent?.productionRouteId) return
+      const kids = plans.filter((row) => row.parentId === parent.id && !row.productionRouteId)
+      if (!kids.length) return
+      const totalTyped =
+        Number(parent.anchorQty) > 0 ? Number(parent.anchorQty) : Number(parent.targetQty)
+      const shares = allocateByWeights(
+        totalTyped,
+        kids.map((row) => Number(row.targetQty) || 0),
+      )
+      kids.forEach((child, index) => {
+        if (!inheritRouteFromParent(child, parent, shares[index])) return
+        changed = true
+        pending = true
+      })
+    })
+  }
+  return changed
+}
+
 function mergeSeedPlans(list) {
   const next = (Array.isArray(list) ? list : []).map(normalizePlanRow)
   seedPlans().forEach((demo) => {
@@ -406,6 +590,41 @@ function mergeSeedPlans(list) {
   return next
 }
 
+/** 清掉指定计划及其下级、以及挂在这些计划上的批次指令。只执行一次。 */
+function purgePlanOnce(list, planNo, flagKey) {
+  try {
+    if (localStorage.getItem(flagKey) === '1') return list
+  } catch {
+    return list
+  }
+  const root = list.find((row) => row.planNo === planNo)
+  const remove = new Set(root ? [root.id] : [])
+  let grew = true
+  while (grew) {
+    grew = false
+    list.forEach((row) => {
+      if (!row.parentId || remove.has(row.id) || !remove.has(row.parentId)) return
+      remove.add(row.id)
+      grew = true
+    })
+  }
+  if (remove.size) {
+    const orders = batchInstructionState.orders
+    for (let index = orders.length - 1; index >= 0; index -= 1) {
+      if (remove.has(orders[index].feedPlanId)) orders.splice(index, 1)
+    }
+  }
+  try {
+    localStorage.setItem(flagKey, '1')
+  } catch {
+    /* 标记写不进时，下次进入再删一次 */
+  }
+  if (!remove.size) return list
+  const next = list.filter((row) => !remove.has(row.id))
+  persistJson(STORAGE_KEY, next)
+  return next
+}
+
 function load() {
   let list = []
   try {
@@ -413,16 +632,20 @@ function load() {
     if (raw) {
       const parsed = JSON.parse(raw)
       list = ensurePlanNumbers(Array.isArray(parsed) ? parsed : []).map(normalizePlanRow)
+      const backfilled = backfillRouteChildren(list)
+      const carried = carryRouteFamilies(list)
+      if (backfilled || carried) persistJson(STORAGE_KEY, list)
     }
   } catch {
     list = []
   }
   const seedDone = localStorage.getItem(SEED_VERSION_KEY) === CURRENT_SEED_VERSION
   // 版本已到且库里有数据：直接用；空库（刷新丢数/清仓）即使版本到了也要再灌种子
-  if (seedDone && list.length) return list
+  if (seedDone && list.length)
+    return purgePlanOnce(list, 'PP20261211001', 'i_doms_purge_pp20261211001')
   const formulasReady =
     getFormula('formula-paint') && getFormula('formula-alkyd') && getFormula('formula-custom')
-  if (!formulasReady) return list
+  if (!formulasReady) return purgePlanOnce(list, 'PP20261211001', 'i_doms_purge_pp20261211001')
   const merged = mergeSeedPlans(list)
   if (persistJson(STORAGE_KEY, merged)) {
     try {
@@ -431,7 +654,7 @@ function load() {
       /* 版本写不进时，下次进入还会再补一次 */
     }
   }
-  return merged
+  return purgePlanOnce(merged, 'PP20261211001', 'i_doms_purge_pp20261211001')
 }
 
 function defaultAutoRelease() {
@@ -460,6 +683,10 @@ function loadAutoRelease() {
 export const feedPlanState = reactive({
   plans: load(),
   autoRelease: loadAutoRelease(),
+})
+
+feedPlanState.plans.forEach((plan) => {
+  if (plan.productionRouteId) attachRouteInstructionGroup(plan)
 })
 
 watch(
@@ -916,6 +1143,26 @@ function redistributeDescendantTargetQty(parentId, newTotal) {
   })
 }
 
+function reexplodeRouteDescendants(parent) {
+  const kids = childPlans(parent.id)
+  if (!parent?.productionRouteId || !kids.length) return
+  const totalTyped =
+    Number(parent.anchorQty) > 0 ? Number(parent.anchorQty) : Number(parent.targetQty)
+  const shares = allocateByWeights(
+    totalTyped,
+    kids.map((row) => Number(row.targetQty) || Number(row.anchorQty) || 0),
+  )
+  kids.forEach((child, index) => {
+    inheritRouteFromParent(child, parent, shares[index])
+    child.workCenterId = parent.workCenterId || ''
+    child.owners = normalizeOwnerNames(parent.owners)
+    child.source = parent.source
+    child.sourceRef = parent.sourceRef || ''
+  })
+  carryPlanFamily(childPlans(parent.id), feedPlanState.plans)
+  kids.forEach((child) => reexplodeRouteDescendants(child))
+}
+
 /** 把主计划的产品/配方/工作中心/来源同步到全部下级；目标量按比例重分（期间不覆盖）。 */
 function syncDescendantsIdentity(parent, { prevTargetQty } = {}) {
   if (!parent?.id) return
@@ -933,6 +1180,10 @@ function syncDescendantsIdentity(parent, { prevTargetQty } = {}) {
     child.theoreticalOutput = theoreticalOutput(child.targetQty, yieldRate)
     appendOperationLog(child, '随主计划同步', parent.planNo || parent.id)
   })
+  if (parent.productionRouteId) {
+    reexplodeRouteDescendants(parent)
+    return
+  }
   const nextTargetQty = Number(parent.targetQty) || 0
   const prev = prevTargetQty == null ? nextTargetQty : Number(prevTargetQty) || 0
   if (Math.abs(nextTargetQty - prev) > 1e-9) {
@@ -952,23 +1203,57 @@ export function saveFeedPlan(payload, id) {
 
   const period = buildFeedPlanPeriod(payload.periodType, payload.date, payload.range)
   if (!period) throw new Error('请选择期间')
+  let routeStages = []
+  let routeLinks = []
+  let routeMeta = null
+  if (payload.productionRouteId) {
+    const route = getProductionRoute(payload.productionRouteId)
+    if (!route || route.status !== 'active') throw new Error('请选择生效的生产路线')
+    const withFormula = {
+      ...route,
+      stages: route.stages.map((stage) => ({ ...stage, formula: getFormula(stage.formulaId) })),
+    }
+    routeStages = explodeProductionRoute(
+      withFormula,
+      payload.anchorStageId,
+      payload.anchorMode || 'forward',
+      payload.targetQty,
+      { isTankFeed: isSharedTankFeed },
+    )
+    if (!routeStages.length || routeStages.some((row) => row.scale == null)) {
+      throw new Error('锚点推不到全部段，请检查交接物料')
+    }
+    const anchor = routeStages.find((row) => row.stageId === payload.anchorStageId)
+    if (!anchor) throw new Error('请选择锚点段')
+    const typedQty = Number(payload.targetQty)
+    payload = {
+      ...payload,
+      formulaId: anchor.formulaId,
+      targetQty: anchor.targetFeed,
+      splitTo: FEED_PLAN_SPLIT.NONE,
+    }
+    routeLinks = route.links || []
+    routeMeta = { route, anchor, mode: payload.anchorMode || 'forward', typedQty }
+  }
   const formula = getFormula(payload.formulaId)
   if (!formula || formula.status !== 'active') throw new Error('请选择生效配方')
   const targetQty = Number(payload.targetQty)
   if (!(targetQty > 0)) throw new Error('目标投料量须大于 0')
   const workCenterId = String(payload.workCenterId || '').trim()
-  const duplicated = feedPlanState.plans.find(
-    (row) =>
-      row.id !== editId &&
-      row.formulaId === formula.id &&
-      row.periodKey === period.periodKey &&
-      String(row.workCenterId || '') === workCenterId,
-  )
+  const duplicated = feedPlanState.plans.find((row) => {
+    if (row.id === editId) return false
+    if (row.periodKey !== period.periodKey) return false
+    if (String(row.workCenterId || '') !== workCenterId) return false
+    if (routeMeta) return row.productionRouteId === routeMeta.route.id
+    return row.formulaId === formula.id && !row.productionRouteId
+  })
   if (duplicated) {
     throw new Error(
-      workCenterId
-        ? '这张配方在该工作中心、该期间已经有计划'
-        : '这张配方在该期间已经有未指定工作中心的计划',
+      routeMeta
+        ? '这条生产路线在该期间已经有计划'
+        : workCenterId
+          ? '这张配方在该工作中心、该期间已经有计划'
+          : '这张配方在该期间已经有未指定工作中心的计划',
     )
   }
   const source = payload.source || FEED_PLAN_SOURCE.MPS
@@ -1033,7 +1318,19 @@ export function saveFeedPlan(payload, id) {
       String(payload.planName || '').trim() ||
       defaultPlanName(payload.periodType, payload.date, payload.range),
     theoreticalYield: Number(formula.theoreticalYield),
-    theoreticalOutput: theoreticalOutput(targetQty, formula.theoreticalYield),
+    theoreticalOutput: routeMeta
+      ? routeMeta.anchor.targetOutput
+      : theoreticalOutput(targetQty, formula.theoreticalYield),
+    productionRouteId: routeMeta ? routeMeta.route.id : '',
+    productionRouteName: routeMeta ? routeMeta.route.name : '',
+    anchorStageId: routeMeta ? routeMeta.anchor.stageId : '',
+    anchorMode: routeMeta ? routeMeta.mode : '',
+    anchorQty: routeMeta ? routeMeta.typedQty : 0,
+    anchorInputMode: payload.anchorInputMode === 'charge' ? 'charge' : 'qty',
+    anchorChargeCount:
+      payload.anchorInputMode === 'charge' ? Math.round(Number(payload.anchorChargeCount) || 0) : 0,
+    stages: routeStages,
+    links: routeLinks,
   }
   assertParent(draft, draft.parentId)
 
@@ -1072,12 +1369,25 @@ export function saveFeedPlan(payload, id) {
     }
     appendOperationLog(row, '新增计划')
     feedPlanState.plans.unshift(row)
+    carryPlanFamily([row], feedPlanState.plans)
+    applyOpeningOverrides(row, payload.stageOpenings)
   } else {
     row = existing
     const prevTargetQty = Number(existing.targetQty) || 0
     Object.assign(row, draft)
     // 计划编号保持原值，不随表单改写
     appendOperationLog(row, '编辑计划')
+    carryPlanFamily(
+      feedPlanState.plans.filter(
+        (plan) =>
+          (plan.parentId || '') === (row.parentId || '') &&
+          plan.productionRouteId === row.productionRouteId &&
+          String(plan.workCenterId || '') === String(row.workCenterId || '') &&
+          String(plan.start || '') >= String(row.start || ''),
+      ),
+      feedPlanState.plans,
+    )
+    applyOpeningOverrides(row, payload.stageOpenings)
     if (!row.parentId && hasChildren) {
       syncDescendantsIdentity(row, { prevTargetQty })
     }
@@ -1141,15 +1451,21 @@ export function splitFeedPlan(planId, splitTo, { replace = false, skipRestDays =
     parent.planNo = nextRootPlanNo(dayjs(parent.createdAt || parent.start || undefined))
     parent.rootPlanNo = parent.planNo
   }
-  const qtys = distributeTargetQty(parent.targetQty, periods.length)
+  const routeParent = Boolean(parent.productionRouteId)
+  const shareSource = routeParent
+    ? Number(parent.anchorQty) > 0
+      ? Number(parent.anchorQty)
+      : Number(parent.targetQty)
+    : parent.targetQty
+  const qtys = distributeTargetQty(shareSource, periods.length)
   const created = []
   periods.forEach((period, index) => {
-    const dup = feedPlanState.plans.find(
-      (row) =>
-        row.formulaId === parent.formulaId &&
-        row.periodKey === period.periodKey &&
-        String(row.workCenterId || '') === String(parent.workCenterId || ''),
-    )
+    const dup = feedPlanState.plans.find((row) => {
+      if (row.periodKey !== period.periodKey) return false
+      if (String(row.workCenterId || '') !== String(parent.workCenterId || '')) return false
+      if (routeParent) return row.productionRouteId === parent.productionRouteId
+      return row.formulaId === parent.formulaId && !row.productionRouteId
+    })
     if (dup) return
     const row = {
       id: newPlanId(),
@@ -1178,10 +1494,14 @@ export function splitFeedPlan(planId, splitTo, { replace = false, skipRestDays =
       executedAt: '',
       executedBy: '',
     }
+    if (routeParent && !inheritRouteFromParent(row, parent, qtys[index])) {
+      throw new Error('锚点推不到全部段，请检查交接物料')
+    }
     appendOperationLog(row, '新增计划', '从上级拆出')
     feedPlanState.plans.push(row)
     created.push(row)
   })
+  carryPlanFamily(childPlans(planId), feedPlanState.plans)
   parent.splitTo = splitTo
   appendOperationLog(parent, '拆分子计划', `${created.length} 条`)
   return created
@@ -1235,7 +1555,12 @@ export function planFeedCoverage(planId) {
   const formula = plan ? getFormula(plan.formulaId) : null
   const linkedQty = round3(
     listOrdersByFeedPlan(planId)
-      .filter((row) => row.status !== 'cancelled')
+      .filter(
+        (row) =>
+          row.status !== 'cancelled' &&
+          row.instructionRole !== 'route' &&
+          row.instructionRole !== 'formula',
+      )
       .reduce((sum, row) => sum + (Number(row.qty) || 0), 0),
   )
   const target = round3(plan?.targetQty || 0)
@@ -1247,10 +1572,221 @@ export function planFeedCoverage(planId) {
   }
 }
 
+function activeOrdersOfPlan(planId) {
+  return listOrdersByFeedPlan(planId).filter(
+    (row) =>
+      row &&
+      row.status !== 'cancelled' &&
+      row.instructionRole !== 'route' &&
+      row.instructionRole !== 'formula',
+  )
+}
+
+/** 路线计划按锚点槽次累计后，各段这次该新开几张。已开的不重复开。 */
+export function routeIssuePlan(plan, issueCharges) {
+  const stages = topoRouteStages(plan?.stages || [], plan?.links || [])
+  const issued = {}
+  activeOrdersOfPlan(plan?.id).forEach((row) => {
+    if (!row.stageId || row.extraCharge) return
+    issued[row.stageId] = (issued[row.stageId] || 0) + 1
+  })
+  const anchor = stages.find((row) => row.stageId === plan?.anchorStageId) || stages[0]
+  const anchorTotal = Number(anchor?.charges) || 0
+  const anchorIssued = anchor ? issued[anchor.stageId] || 0 : 0
+  const anchorLeft = Math.max(0, anchorTotal - anchorIssued)
+  const requested =
+    issueCharges == null ? anchorLeft : Math.max(0, Math.round(Number(issueCharges) || 0))
+  const opening = Math.min(anchorLeft, requested)
+  return {
+    anchor,
+    anchorTotal,
+    anchorIssued,
+    anchorLeft,
+    requested,
+    rows: stages.map((stage) => {
+      const total = Number(stage.charges) || 0
+      const already = issued[stage.stageId] || 0
+      return { stage, total, already, thisTime: opening }
+    }),
+  }
+}
+
+/** 单配方：目标投料按基准批量切成整槽，已开的张数不算在剩余里。 */
+export function formulaChargeLeft(plan) {
+  const base = Number(getFormula(plan?.formulaId)?.baseBatchQty) || 0
+  const total = base > 0 ? Math.floor((Number(plan?.targetQty) || 0) / base + 1e-9) : 0
+  const issued = activeOrdersOfPlan(plan?.id).length
+  return { base, total, issued, left: Math.max(0, total - issued) }
+}
+
+/** 生成前按当前生产路线补齐分段。已有分段的期初、余量保留，新分段用路线上的交接。 */
+function refreshRouteSnapshot(plan) {
+  if (!plan?.id || !plan.productionRouteId) return false
+  const ready = routeWithFormulas(plan.productionRouteId)
+  if (!ready?.stages?.length || ready.stages.some((stage) => !stage.formula)) return false
+  const qty = Number(plan.anchorQty) || Number(plan.targetQty) || 0
+  if (!(qty > 0) || !plan.anchorStageId) return false
+  const exploded = explodeProductionRoute(
+    ready,
+    plan.anchorStageId,
+    plan.anchorMode || 'forward',
+    qty,
+  )
+  if (!exploded.length || exploded.some((row) => row.scale == null)) return false
+  const previous = new Map((plan.stages || []).map((row) => [row.stageId, row]))
+  plan.stages = exploded.map((row) => {
+    const old = previous.get(row.stageId)
+    if (!old) return row
+    return { ...row, openingQty: old.openingQty, remainderQty: old.remainderQty }
+  })
+  plan.links = (ready.links || []).map((link) => ({ ...link }))
+  plan.productionRouteName = ready.name || plan.productionRouteName
+  return true
+}
+
+/** 整段重算失败时，仍把当前路线里多出来的配方补进计划。 */
+function ensureCurrentRouteStages(plan) {
+  if (!plan?.id || !plan.productionRouteId) return
+  refreshRouteSnapshot(plan)
+  const live = listRouteGenerateStages(plan.productionRouteId)
+  const have = new Set((plan.stages || []).map((row) => row.stageId))
+  const missing = live.filter((row) => row.stageId && !have.has(row.stageId))
+  if (!missing.length) return
+  plan.stages = [...(plan.stages || []), ...missing]
+  const route = getProductionRoute(plan.productionRouteId)
+  if (route?.links) plan.links = route.links.map((link) => ({ ...link }))
+  if (route?.name) plan.productionRouteName = route.name
+}
+
+/** 不挂生产计划时，按当前路线直接开批。每批每个配方一张。 */
+function manualRouteIssue(plan, issueCharges) {
+  const stages = topoRouteStages(plan?.stages || [], plan?.links || [])
+  const requested = Math.max(0, Math.round(Number(issueCharges) || 0))
+  return {
+    anchor: stages[0],
+    anchorTotal: requested,
+    anchorIssued: 0,
+    anchorLeft: 200,
+    requested,
+    rows: stages.map((stage) => ({ stage, total: requested, already: 0, thisTime: requested })),
+  }
+}
+
+/** 按当前路线展开各段，供生成预览。数量按锚点一段的基准批量正推。 */
+export function listRouteGenerateStages(routeId) {
+  const ready = routeWithFormulas(routeId)
+  if (!ready?.stages?.length) return []
+  const anchor = ready.stages[0]
+  const base = Number(anchor?.formula?.baseBatchQty) || 1
+  return explodeProductionRoute(ready, anchor.id, 'forward', base)
+}
+
+/** 按生产路线生成各段指令。一批一张主指令，每个配方一张子指令，计划投料量是基准批量。 */
+function executeRoutePlan(plan, { actor, workCenterId, owners, issueCharges, remark } = {}) {
+  const who = actor || currentOperator()
+  const centerId = String(
+    workCenterId === undefined ? plan.workCenterId : workCenterId || '',
+  ).trim()
+  const ownerNames = normalizeOwnerNames(owners != null ? owners : plan.owners)
+  if (centerId) plan.workCenterId = centerId
+  plan.owners = ownerNames
+  if (plan.id) ensureCurrentRouteStages(plan)
+  const issue = plan.id ? routeIssuePlan(plan, issueCharges) : manualRouteIssue(plan, issueCharges)
+  if (issueCharges != null && issue.requested > issue.anchorLeft) {
+    throw new Error(`锚点段还可开 ${issue.anchorLeft} 槽`)
+  }
+  const created = []
+  const tankItems = []
+  const count = Math.min(issue.anchorLeft, issue.requested)
+  for (let index = 0; index < count; index += 1) {
+    const campaignSeq = issue.anchorIssued + index + 1
+    const createdInPass = {}
+    issue.rows.forEach(({ stage }) => {
+      const incoming = (plan.links || []).filter(
+        (link) => link.toStageId === stage.stageId && link.drive !== false,
+      )
+      const parentStageId = incoming[0]?.fromStageId || ''
+      const parent = parentStageId ? createdInPass[parentStageId] : null
+      const base = Number(stage.baseBatchQty) || 0
+      const tank = resolveStageTankHold(stage, plan.links)
+      if (tank?.itemId) tankItems.push(tank.itemId)
+      const holdQty = tank ? tank.holdQty : stage.handoffQty
+      const order = createTankChargeFromPlan({
+        formulaId: stage.formulaId,
+        feedPlanId: plan.id,
+        productionLineId: plan.productionLineId,
+        workCenterId: centerId,
+        owners: ownerNames,
+        sourceLabel: plan.id ? planSourceLabel(plan) : plan.productionRouteName || '生产路线',
+        planStart: plan.start,
+        planEnd: plan.end,
+        plannedQty: base,
+        seq: campaignSeq,
+        batchCount: issue.anchorTotal || count,
+        createdBy: who,
+        remark: tank ? '等罐，罐内凑够一槽后由本车间下发' : String(remark || '').trim(),
+        parentOrderId: parent?.id || '',
+        feedHold: Boolean(tank),
+        tankHold: Boolean(tank),
+        holdItemId: tank ? tank.itemId : stage.handoffItemId,
+        holdQty,
+        stageId: stage.stageId,
+        campaignSeq,
+      })
+      order.productionRouteId = plan.productionRouteId
+      order.productionRouteName = plan.productionRouteName
+      createdInPass[stage.stageId] = order
+      created.push(order)
+    })
+  }
+  if (!created.length) {
+    if (issueCharges == null) return []
+    throw new Error('可开批数都是 0，不满一批的量先不开指令')
+  }
+  if (tankItems.length) releaseSharedTankHolds(tankItems)
+  if (plan.id) {
+    attachRouteInstructionGroup(plan)
+    markPlanExecuted(plan)
+    appendOperationLog(plan, '生成批次指令', `${created.length} 张`, who)
+  } else {
+    attachRouteInstructionGroup(plan, created)
+  }
+  return created
+}
+
+/** 不选生产计划，按一条生产路线直接生成主指令。 */
+export function executeStandaloneRoute({
+  routeId,
+  issueCharges,
+  workCenterId,
+  owners,
+  remark,
+} = {}) {
+  const route = getProductionRoute(routeId)
+  if (!route || route.status !== 'active') throw new Error('请选择生效的生产路线')
+  const stages = listRouteGenerateStages(route.id)
+  if (!stages.length) throw new Error('这条路线还不能生成指令')
+  const count = Math.round(Number(issueCharges) || 0)
+  if (!(count > 0)) throw new Error('请填写本次开批数')
+  if (count > 200) throw new Error('一次最多开 200 批')
+  return executeRoutePlan(
+    {
+      id: '',
+      productionRouteId: route.id,
+      productionRouteName: route.name || '',
+      stages,
+      links: route.links || [],
+      workCenterId: '',
+      owners: [],
+    },
+    { issueCharges: count, workCenterId, owners, remark },
+  )
+}
+
 /** 在本档计划上按计划投料量生成批次指令。未传数量时按剩余目标和基准批量拆分。 */
 export function executeFeedPlan(
   planId,
-  { qtys, ceil = false, actor, workCenterId, owners, batchNos, remark } = {},
+  { qtys, ceil = false, actor, workCenterId, owners, batchNos, remark, issueCharges } = {},
 ) {
   const plan = getFeedPlan(planId)
   if (!plan) throw new Error('计划不存在')
@@ -1263,8 +1799,57 @@ export function executeFeedPlan(
   if (childPlans(planId).length) {
     throw new Error('已拆下级，请到周/日计划上生成，或使用批量生成')
   }
+  if (plan.productionRouteId && plan.stages?.length) {
+    return executeRoutePlan(plan, { actor, workCenterId, owners, issueCharges, remark })
+  }
   const formula = getFormula(plan.formulaId)
   if (!formula || formula.status !== 'active') throw new Error('请选择生效配方')
+  const charge = formulaChargeLeft(plan)
+  const byCharge = plan.anchorInputMode === 'charge'
+  if (byCharge && (issueCharges != null || !Array.isArray(qtys))) {
+    if (!(charge.base > 0)) throw new Error('配方没有基准批量，不能按槽次生成')
+    if (issueCharges == null && charge.left <= 0) return []
+    const count = issueCharges == null ? charge.left : Math.round(Number(issueCharges) || 0)
+    if (!(count > 0)) throw new Error('请填写本次开槽数')
+    if (count > charge.left) throw new Error(`还可开 ${charge.left} 槽`)
+    const who = actor || currentOperator()
+    const lockedWorkCenterId = String(plan.workCenterId || '').trim()
+    const centerId = lockedWorkCenterId
+      ? lockedWorkCenterId
+      : workCenterId === undefined
+        ? ''
+        : String(workCenterId || '').trim()
+    const ownerNames = normalizeOwnerNames(
+      owners != null
+        ? owners
+        : plan.owners?.length
+          ? plan.owners
+          : resolveWorkCenterOwners(centerId),
+    )
+    const seqBase = listOrdersByFeedPlan(plan.id).reduce(
+      (max, row) => Math.max(max, Number(row.seq) || 0),
+      0,
+    )
+    const orders = Array.from({ length: count }, (_, index) =>
+      createTankChargeFromPlan({
+        formulaId: plan.formulaId,
+        feedPlanId: plan.id,
+        workCenterId: centerId,
+        owners: ownerNames,
+        sourceLabel: planSourceLabel(plan),
+        planStart: plan.start,
+        planEnd: plan.end,
+        plannedQty: charge.base,
+        seq: seqBase + index + 1,
+        batchCount: count,
+        createdBy: who,
+        remark: String(remark || '').trim(),
+      }),
+    )
+    markPlanExecuted(plan)
+    appendOperationLog(plan, '生成批次指令', `${orders.length} 张`, who)
+    return orders
+  }
   const coverage = planFeedCoverage(planId)
   const rows = Array.isArray(qtys)
     ? qtys.map((qty) => round3(qty)).filter((qty) => qty > 0)
@@ -1440,6 +2025,13 @@ export function canGenerateFeedPlan(planId) {
   if (childPlans(planId).length) return false
   const status = resolveFeedPlanStatus(planId)
   if (status !== FEED_PLAN_STATUS.OPEN && status !== FEED_PLAN_STATUS.RUNNING) return false
+  if (plan.productionRouteId && Array.isArray(plan.stages) && plan.stages.length) {
+    return routeIssuePlan(plan, 0).anchorLeft > 0
+  }
+  if (plan.anchorInputMode === 'charge') {
+    const charge = formulaChargeLeft(plan)
+    if (charge.base > 0) return charge.left > 0
+  }
   return planFeedCoverage(planId).remaining > 0
 }
 

@@ -18,6 +18,20 @@ import { OUTBOUND_SOURCE } from '@/mock/outboundOptions'
 import { AUTO_APPROVE_TYPES, isAutoApproveEnabled } from '@/store/functionParamStore'
 import { getStockQty } from '@/store/stockStore'
 import { getEquipmentSparePartById } from '@/store/equipmentSparePartStore'
+import {
+  appendEquipmentTemplateOperationLog,
+  seedEquipmentCreateLog,
+} from '@/utils/equipmentTemplateOperationLog'
+
+function logOp(record, action, remark, operator) {
+  if (!record) return null
+  if (action !== '创建') seedEquipmentCreateLog(record)
+  return appendEquipmentTemplateOperationLog(record, {
+    operator: operator || record.updater || record.creator || record.applicant || 'admin1',
+    action,
+    remark: remark || '',
+  })
+}
 
 export { SPARE_REQ_AUDIT, SPARE_REQ_AUDIT_OPTIONS, SPARE_DEFAULT_WAREHOUSE }
 
@@ -352,6 +366,12 @@ export function submitSpareRequisition(payload = {}, operator = 'admin1') {
   }
 
   spareRequisitionState.items.unshift(record)
+  logOp(
+    record,
+    auditStatus === SPARE_REQ_AUDIT.APPROVED ? '提交并审批' : '提交',
+    record.reqNo || '',
+    operator,
+  )
   return { ok: true, record: enrich(record), order, orders }
 }
 
@@ -370,6 +390,7 @@ export function approveSpareRequisition(id, auditor = '管理员') {
   row.rejectReason = ''
   row.auditor = auditor
   row.auditedAt = formatNow()
+  logOp(row, '审核通过', row.outboundDocNo ? `生成出库 ${row.outboundDocNo}` : '审核通过', auditor)
   return { ok: true, record: enrich(row) }
 }
 
@@ -383,6 +404,7 @@ export function rejectSpareRequisition(id, reason = '', auditor = '管理员') {
   row.rejectReason = reason || ''
   row.auditor = auditor
   row.auditedAt = formatNow()
+  logOp(row, '驳回', reason || '驳回', auditor)
   return { ok: true, record: enrich(row) }
 }
 
@@ -411,5 +433,6 @@ export function syncSpareReqOnOutboundRefuse(order) {
     })
     .filter(Boolean)
   row.outboundStatus = statuses.length ? [...new Set(statuses)].join('/') : '已拒绝'
+  logOp(row, '出库拒绝', docNo || '出库单已拒绝', order.updater || order.operator || 'admin1')
   return enrich(row)
 }

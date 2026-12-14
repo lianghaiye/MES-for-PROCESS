@@ -1,5 +1,34 @@
 <template>
+  <FormCreateShell
+    v-if="pageMode"
+    page-mode
+    :title="pageTitle"
+    :list-path="listPath"
+    @cancel="goBack"
+  >
+    <template #footer>
+      <a-button @click="goBack">取消</a-button>
+      <a-button type="primary" :loading="saving" :disabled="loading" @click="handleSave">
+        保存
+      </a-button>
+    </template>
+    <a-skeleton v-if="loading" active :paragraph="{ rows: 8 }" />
+    <div v-else class="device-form-page">
+      <DeviceFormBody
+        ref="bodyRef"
+        :form="form"
+        :rules="rules"
+        :category-options="categoryOptions"
+        :work-center-options="workCenterOptions"
+        :show-capacity="showCapacity"
+        :vessel="vessel"
+        :holds-batch="holdsBatch"
+      />
+    </div>
+  </FormCreateShell>
+
   <a-modal
+    v-else
     :open="open"
     :title="record?.id ? '编辑设备' : '新增设备'"
     :confirm-loading="saving"
@@ -9,252 +38,70 @@
     @ok="handleSave"
     @cancel="emit('update:open', false)"
   >
-    <div class="modal-basic-card">
-      <div class="section-title">基本信息</div>
-      <a-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        layout="inline"
-        class="header-form horizontal-form"
-      >
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :span="8">
-            <a-form-item label="设备编码" name="code">
-              <a-input
-                v-model:value="form.code"
-                size="small"
-                allow-clear
-                placeholder="空则自动生成"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="设备名称" name="name">
-              <a-input
-                v-model:value="form.name"
-                size="small"
-                allow-clear
-                placeholder="请输入设备名称"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="设备类型" name="category">
-              <a-select
-                v-model:value="form.category"
-                size="small"
-                :options="categoryOptions"
-                placeholder="请选择"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="设备序列号" name="serialNo">
-              <a-input
-                v-model:value="form.serialNo"
-                size="small"
-                allow-clear
-                placeholder="选填，厂家序列号"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="规格型号" name="model">
-              <a-input v-model:value="form.model" size="small" allow-clear placeholder="选填" />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="所属工作中心" name="workCenterId">
-              <a-select
-                v-model:value="form.workCenterId"
-                size="small"
-                :options="workCenterOptions"
-                allow-clear
-                show-search
-                option-filter-prop="label"
-                placeholder="请选择工作中心"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="安装位置" name="location">
-              <a-input
-                v-model:value="form.location"
-                size="small"
-                allow-clear
-                placeholder="如：A区-01"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="设备状态" name="status">
-              <a-select
-                v-model:value="form.status"
-                size="small"
-                :options="EQUIPMENT_STATUS_OPTIONS"
-                placeholder="请选择"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="库存存放点" name="asStockLocation">
-              <a-checkbox v-model:checked="form.asStockLocation">作为库存存放点</a-checkbox>
-            </a-form-item>
-          </a-col>
-          <a-col v-if="form.asStockLocation" :span="24">
-            <p class="vessel-hint">
-              勾选后保存会同步生成或更新库存「储罐位置」（同码挂接），供产出/投料选去向；罐容取公称容积；库存责任人同步为位置仓管员。
-            </p>
-          </a-col>
-          <a-col v-if="form.asStockLocation" :span="8">
-            <a-form-item label="库存责任人" name="stockKeeperName">
-              <a-input
-                v-model:value="form.stockKeeperName"
-                size="small"
-                allow-clear
-                placeholder="同步到库存位置仓管员"
-              />
-            </a-form-item>
-          </a-col>
-          <template v-if="showCapacity">
-            <a-col :span="8">
-              <a-form-item label="公称容积" name="nominalCapacity">
-                <a-input-number
-                  v-model:value="form.nominalCapacity"
-                  size="small"
-                  :min="0.001"
-                  :precision="3"
-                  style="width: 100%"
-                  placeholder="设计容积"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="工作容积" name="workingCapacity" extra="留空则只按公称容积限制">
-                <a-input-number
-                  v-model:value="form.workingCapacity"
-                  size="small"
-                  :min="0.001"
-                  :precision="3"
-                  style="width: 100%"
-                  placeholder="运行上限，不超过公称容积"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="容积单位" name="capacityUnit">
-                <a-select
-                  v-model:value="form.capacityUnit"
-                  size="small"
-                  :options="CAPACITY_UNIT_OPTIONS"
-                  placeholder="请选择"
-                />
-              </a-form-item>
-            </a-col>
-            <template v-if="vessel">
-              <a-col :span="8">
-                <a-form-item label="占釜状态" name="occupyStatus">
-                  <a-select
-                    v-model:value="form.occupyStatus"
-                    size="small"
-                    :options="EQUIPMENT_OCCUPY_STATUS_OPTIONS"
-                    placeholder="请选择"
-                  />
-                </a-form-item>
-              </a-col>
-              <a-col v-if="holdsBatch" :span="8">
-                <a-form-item label="占用批次" name="occupiedBatchNo">
-                  <a-input
-                    v-model:value="form.occupiedBatchNo"
-                    size="small"
-                    allow-clear
-                    placeholder="当前占用的批次号，可空"
-                  />
-                </a-form-item>
-              </a-col>
-            </template>
-          </template>
-          <a-col :span="8">
-            <a-form-item label="责任人" name="responsible">
-              <a-input
-                v-model:value="form.responsible"
-                size="small"
-                allow-clear
-                placeholder="选填"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="生产厂家" name="manufacturer">
-              <a-input
-                v-model:value="form.manufacturer"
-                size="small"
-                allow-clear
-                placeholder="选填"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="投用日期" name="installDate">
-              <a-date-picker
-                v-model:value="installDateValue"
-                size="small"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-                allow-clear
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="24">
-            <a-form-item label="备注" name="remark" class="remark-item">
-              <a-textarea
-                v-model:value="form.remark"
-                :rows="2"
-                size="small"
-                allow-clear
-                placeholder="选填"
-              />
-            </a-form-item>
-          </a-col>
-        </a-row>
-      </a-form>
-    </div>
+    <DeviceFormBody
+      ref="bodyRef"
+      :form="form"
+      :rules="rules"
+      :category-options="categoryOptions"
+      :work-center-options="workCenterOptions"
+      :show-capacity="showCapacity"
+      :vessel="vessel"
+      :holds-batch="holdsBatch"
+    />
   </a-modal>
 </template>
 
+<script>
+export default { name: 'DeviceFormModal' }
+</script>
+
 <script setup>
 /**
- * 流程设备台账：分类主数据 + 工作中心 + 库存存放点/容积占釜 + 序列号
+ * 设备新增/编辑：支持弹窗与新标签页（page-mode，对齐新增备件）
  */
 import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
+import FormCreateShell from '@/components/FormCreateShell.vue'
+import { useFormCreatePage } from '@/composables/useFormCreatePage'
 import {
-  CAPACITY_UNIT_OPTIONS,
   EQUIPMENT_OCCUPY_STATUS,
-  EQUIPMENT_OCCUPY_STATUS_OPTIONS,
   EQUIPMENT_STATUS,
-  EQUIPMENT_STATUS_OPTIONS,
   isVesselCategory,
   needsCapacityFields,
   validateVesselCapacity,
 } from '@/mock/equipmentSeed'
-import { addDevice, listCategorySelectOptions, updateDevice } from '@/store/equipmentStore'
+import {
+  addDevice,
+  getDeviceById,
+  listCategorySelectOptions,
+  updateDevice,
+} from '@/store/equipmentStore'
 import {
   formatWorkCenterLabel,
   listEnabledWorkCenters,
   workCenterState,
 } from '@/store/workCenterStore'
+import DeviceFormBody from './DeviceFormBody.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
   record: { type: Object, default: null },
+  pageMode: { type: Boolean, default: false },
+  listPath: { type: String, default: '/equipment/devices' },
 })
 const emit = defineEmits(['update:open', 'saved'])
 
-const formRef = ref(null)
+const route = useRoute()
+const { goBack } = useFormCreatePage(() => props.listPath)
+
+const bodyRef = ref(null)
 const saving = ref(false)
+const loading = ref(false)
+const recordId = ref('')
 const form = reactive(emptyForm())
+
+const pageTitle = computed(() => (recordId.value ? '编辑设备' : '新增设备'))
 
 const categoryOptions = computed(() => {
   const rows = listCategorySelectOptions()
@@ -272,13 +119,6 @@ const workCenterOptions = computed(() => {
     rows.unshift({ value: currentId, label: formatWorkCenterLabel(currentId) })
   }
   return rows
-})
-
-const installDateValue = computed({
-  get: () => form.installDate || undefined,
-  set: (v) => {
-    form.installDate = v || ''
-  },
 })
 
 const vessel = computed(() => isVesselCategory(form.category))
@@ -309,6 +149,8 @@ function emptyForm() {
     category: '公用工程',
     serialNo: '',
     asStockLocation: false,
+    handoffTank: false,
+    handoffItemId: undefined,
     stockKeeperName: '',
     model: '',
     workCenterId: undefined,
@@ -336,26 +178,68 @@ function clearCapacityFields({ clearOccupy = true } = {}) {
   }
 }
 
+function fillForm(row = {}) {
+  Object.assign(form, emptyForm(), row || {})
+  if (!form.workCenterId) form.workCenterId = undefined
+  if (row?.id && !needsCapacityFields(form)) {
+    clearCapacityFields()
+  } else if (row?.id && !isVesselCategory(form.category)) {
+    form.occupyStatus = ''
+    form.occupiedBatchNo = ''
+  }
+}
+
+function isDeviceFormRoute(path = route.path) {
+  const p = String(path || '')
+  if (p === '/equipment/devices/new') return true
+  return /^\/equipment\/devices\/[^/]+\/edit$/.test(p)
+}
+
+function loadPage() {
+  if (!props.pageMode) return
+  if (!isDeviceFormRoute()) return
+  const id = String(route.params.id || route.query.id || '').trim()
+  recordId.value = id
+  if (!id) {
+    fillForm({})
+    loading.value = false
+    return
+  }
+  loading.value = true
+  const row = getDeviceById(id)
+  if (!row) {
+    message.error('设备不存在')
+    loading.value = false
+    goBack()
+    return
+  }
+  fillForm(row)
+  loading.value = false
+}
+
 watch(
   () => [props.open, props.record],
   ([open]) => {
-    if (!open) return
-    const r = props.record
-    Object.assign(form, emptyForm(), r ? { ...r } : {})
-    if (!form.workCenterId) form.workCenterId = undefined
-    if (r && !needsCapacityFields(form)) {
-      clearCapacityFields()
-    } else if (r && !isVesselCategory(form.category)) {
-      form.occupyStatus = ''
-      form.occupiedBatchNo = ''
-    }
+    if (props.pageMode || !open) return
+    recordId.value = props.record?.id || ''
+    fillForm(props.record || {})
   },
+)
+
+watch(
+  () => route.fullPath,
+  () => {
+    if (props.pageMode) loadPage()
+  },
+  { immediate: true },
 )
 
 watch(
   () => form.category,
   (category, prev) => {
-    if (!props.open || category === prev) return
+    if (category === prev) return
+    if (loading.value) return
+    if (!props.pageMode && !props.open) return
     if (isVesselCategory(category)) {
       if (!form.capacityUnit) form.capacityUnit = 'L'
       if (!form.occupyStatus) form.occupyStatus = EQUIPMENT_OCCUPY_STATUS.CLEAN
@@ -370,7 +254,9 @@ watch(
 watch(
   () => form.asStockLocation,
   (checked, prev) => {
-    if (!props.open || checked === prev) return
+    if (checked === prev) return
+    if (loading.value) return
+    if (!props.pageMode && !props.open) return
     if (checked) {
       if (!form.capacityUnit) form.capacityUnit = 'L'
       if (!form.stockKeeperName && form.responsible) form.stockKeeperName = form.responsible
@@ -382,11 +268,8 @@ watch(
 )
 
 async function handleSave() {
-  try {
-    await formRef.value?.validate()
-  } catch {
-    return
-  }
+  const ok = await bodyRef.value?.validate?.()
+  if (ok === false) return
   const capacityCheck = validateVesselCapacity(form)
   if (!capacityCheck.ok) {
     message.warning(capacityCheck.message)
@@ -400,7 +283,8 @@ async function handleSave() {
       inspPlanId: '',
       mainPlanId: '',
     }
-    const res = props.record?.id ? updateDevice(props.record.id, payload) : addDevice(payload)
+    const id = recordId.value || props.record?.id
+    const res = id ? updateDevice(id, payload) : addDevice(payload)
     if (!res.ok) {
       message.warning(res.message || '保存失败')
       return
@@ -409,6 +293,10 @@ async function handleSave() {
       message.success(`保存成功，已挂接库存位置 ${res.device.inventoryLocationId}`)
     } else {
       message.success('保存成功')
+    }
+    if (props.pageMode) {
+      goBack()
+      return
     }
     emit('update:open', false)
     emit('saved')
@@ -419,19 +307,9 @@ async function handleSave() {
 </script>
 
 <style scoped>
-.section-title {
-  margin-bottom: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #1f2329;
-}
-.vessel-hint {
-  margin: 0 0 4px;
-  padding: 8px 12px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #307068;
-  background: #e7f3f1;
-  border-radius: 6px;
+.device-form-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 </style>

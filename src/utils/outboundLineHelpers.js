@@ -135,6 +135,10 @@ export function formatOutboundIssuedBatchText(line = {}) {
  * @param {Array<{batchId?: string}>} [allocations] 预览用分配（自动扣批预览时可传入）
  */
 export function formatOutboundLineContentText(line = {}, allocations) {
+  // 行上手改含量优先（销售出库覆盖带出值）；未手改再跟批次
+  if (line.content != null && line.content !== '') {
+    return formatContentPctText(line.content)
+  }
   const list =
     Array.isArray(allocations) && allocations.length ? allocations : getLineBatchAllocations(line)
   const texts = []
@@ -152,7 +156,6 @@ export function formatOutboundLineContentText(line = {}, allocations) {
   if (line.batchAttrs?.content != null && line.batchAttrs?.content !== '') {
     return formatContentPctText(line.batchAttrs.content)
   }
-  if (line.content != null && line.content !== '') return formatContentPctText(line.content)
   return '—'
 }
 
@@ -270,18 +273,44 @@ export function resolveOutboundLocationNo(warehouse, itemCode) {
 export function enrichOutboundLineLocation(line = {}) {
   // 储罐：出库位置即罐，不写货位号；其它：有货位才带出，勿回落演示/首个货位冒充
   const wh = line.shipWarehouse || ''
-  if (wh && resolveInboundLocationType(wh) === INBOUND_LOCATION_TYPE.TANK) {
+  const loc = String(line.locationNo || '').trim()
+  if (
+    (wh && resolveInboundLocationType(wh) === INBOUND_LOCATION_TYPE.TANK) ||
+    (loc && resolveInboundLocationType(loc) === INBOUND_LOCATION_TYPE.TANK)
+  ) {
     return { locationNo: '' }
   }
-  return { locationNo: line.locationNo || '' }
+  return { locationNo: loc }
 }
 
-/** 明细货位号展示：无值 / 储罐 → — */
+/** 明细货位号展示：无值 / 储罐（含罐 id 误写入货位）→ — */
 export function formatOutboundLocationNoText(line = {}, headerWarehouse = '') {
   const wh = line.shipWarehouse || headerWarehouse || ''
   if (wh && resolveInboundLocationType(wh) === INBOUND_LOCATION_TYPE.TANK) return '—'
   const loc = String(line.locationNo || '').trim()
-  return loc || '—'
+  if (!loc) return '—'
+  // 批次/种子偶发把罐 id 写进货位号
+  if (resolveInboundLocationType(loc) === INBOUND_LOCATION_TYPE.TANK) return '—'
+  return loc
+}
+
+/** 自主已选批次余量合计；未选批返回 null */
+export function sumPickedOutboundBatchStockQty(line = {}) {
+  const ids = []
+  if (Array.isArray(line.manualPickBatchIds)) {
+    line.manualPickBatchIds.filter(Boolean).forEach((id) => {
+      if (!ids.includes(id)) ids.push(id)
+    })
+  }
+  getLineBatchAllocations(line).forEach((a) => {
+    if (a?.batchId && !ids.includes(a.batchId)) ids.push(a.batchId)
+  })
+  if (!ids.length) return null
+  const sum = ids.reduce((s, id) => {
+    const batch = getBatchById(id)
+    return s + (Number(batch?.currentLength) || 0)
+  }, 0)
+  return roundQty(sum)
 }
 
 export function enrichOutboundLineStock(line = {}) {
@@ -295,13 +324,25 @@ export function enrichOutboundLineStock(line = {}) {
   const softAllocatedQty = itemCode ? getSoftAllocatedQtyByItemCode(itemCode) : 0
   // 当前可用 = 总库存 − 按单库存 − 软占用
   const availableStockQty = roundQty(Math.max(0, stockQty - dedicatedQty - softAllocatedQty))
+  const warehouseStockQty = batchQty > 0 ? batchQty : realWh
+  // 自主已选批：两列都展示所选批余量合计（多批相加）
+  const pickedQty = line.manualBatchPick ? sumPickedOutboundBatchStockQty(line) : null
+  if (pickedQty != null) {
+    return {
+      stockQty,
+      dedicatedStockQty: dedicatedQty,
+      softAllocatedQty,
+      availableStockQty: pickedQty,
+      warehouseStockQty: pickedQty,
+    }
+  }
   return {
     stockQty,
     dedicatedStockQty: dedicatedQty,
     softAllocatedQty,
     availableStockQty,
     // 有批次账时以批次合计为准，避免汇总与批次不一致；无批次则为真实仓存（可为 0）
-    warehouseStockQty: batchQty > 0 ? batchQty : realWh,
+    warehouseStockQty,
   }
 }
 

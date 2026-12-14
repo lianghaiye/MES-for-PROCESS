@@ -2,7 +2,7 @@
   <a-modal
     :open="open"
     title="生成批次指令"
-    :width="960"
+    :width="isRouteMode ? 1200 : 960"
     :mask-closable="false"
     destroy-on-close
     @cancel="emit('update:open', false)"
@@ -21,36 +21,78 @@
               />
             </a-form-item>
           </a-col>
-          <a-col :span="8">
-            <a-form-item label="主产品" required>
-              <MasterItemSelect
-                v-model="itemId"
-                catalog="product"
-                modal-title="选择主产品"
-                placeholder="输入编码或名称"
+          <a-col :span="16">
+            <a-form-item label="生成方式">
+              <a-radio-group
+                v-model:value="arrangeMode"
+                size="small"
                 :disabled="Boolean(feedPlanId)"
-                @change="onProductChange"
+                @change="onArrangeModeChange"
+              >
+                <a-radio-button value="formula">单配方</a-radio-button>
+                <a-radio-button value="route">生产路线</a-radio-button>
+              </a-radio-group>
+            </a-form-item>
+          </a-col>
+          <a-col v-if="isRouteMode" :span="8">
+            <a-form-item label="生产路线" required>
+              <a-select
+                v-model:value="routeId"
+                size="small"
+                show-search
+                option-filter-prop="label"
+                placeholder="请选择生产路线"
+                :options="routeOptions"
+                :disabled="Boolean(feedPlanId)"
+                @change="refreshRoutePreview"
               />
             </a-form-item>
           </a-col>
-          <a-col :span="8">
-            <a-form-item label="配方" required>
-              <FeedPlanSearchSelect
-                v-model="formulaId"
-                title="选择配方"
-                placeholder="输入编号或名称"
-                :options="formulaOptions"
-                :item-id="itemId"
-                :disabled="Boolean(feedPlanId)"
-                @change="onFormulaChange"
+          <a-col v-if="isRouteMode" :span="8">
+            <a-form-item label="本次开批" required>
+              <a-input-number
+                v-model:value="issueCharges"
+                size="small"
+                :min="1"
+                :max="routeAnchorLeft"
+                :precision="0"
+                addon-after="批"
+                style="width: 100%"
               />
             </a-form-item>
           </a-col>
-          <a-col :span="8">
-            <a-form-item label="基准批量">
-              <a-input :value="baseText" size="small" disabled />
-            </a-form-item>
-          </a-col>
+          <template v-if="!isRouteMode">
+            <a-col :span="8">
+              <a-form-item label="主产品" required>
+                <MasterItemSelect
+                  v-model="itemId"
+                  catalog="product"
+                  modal-title="选择主产品"
+                  placeholder="输入编码或名称"
+                  :disabled="Boolean(feedPlanId)"
+                  @change="onProductChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="配方" required>
+                <FeedPlanSearchSelect
+                  v-model="formulaId"
+                  title="选择配方"
+                  placeholder="输入编号或名称"
+                  :options="formulaOptions"
+                  :item-id="itemId"
+                  :disabled="Boolean(feedPlanId)"
+                  @change="onFormulaChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="基准批量">
+                <a-input :value="baseText" size="small" disabled />
+              </a-form-item>
+            </a-col>
+          </template>
           <a-col :span="8">
             <a-form-item label="工作中心" required>
               <a-select
@@ -81,107 +123,109 @@
               />
             </a-form-item>
           </a-col>
-          <a-col v-if="feedPlanId" :span="8">
-            <a-form-item label="计划剩余">
-              <a-input :value="planRemainingText" size="small" disabled />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="selectedFormula" :span="24">
-            <div class="plan-metric-bar">
-              <div class="plan-metric-item">
-                <div class="plan-metric-label">主原料</div>
-                <div class="plan-metric-value">{{ selectedMaterials }}</div>
-              </div>
-              <div class="plan-metric-item">
-                <div class="plan-metric-label">理论得率</div>
-                <div class="plan-metric-value">{{ theoreticalYieldText }}</div>
-              </div>
-              <div class="plan-metric-item">
-                <div class="plan-metric-label">
-                  {{ splitMode === 'by_output' ? '反算投料' : '理论产出' }}
+          <template v-if="!isRouteMode">
+            <a-col v-if="feedPlanId" :span="8">
+              <a-form-item label="计划剩余">
+                <a-input :value="planRemainingText" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col v-if="selectedFormula" :span="24">
+              <div class="plan-metric-bar">
+                <div class="plan-metric-item">
+                  <div class="plan-metric-label">主原料</div>
+                  <div class="plan-metric-value">{{ selectedMaterials }}</div>
                 </div>
-                <div class="plan-metric-value accent">
-                  {{ splitMode === 'by_output' ? reverseFeedText : theoreticalOutputText }}
+                <div class="plan-metric-item">
+                  <div class="plan-metric-label">理论得率</div>
+                  <div class="plan-metric-value">{{ theoreticalYieldText }}</div>
+                </div>
+                <div class="plan-metric-item">
+                  <div class="plan-metric-label">
+                    {{ splitMode === 'by_output' ? '反算投料' : '理论产出' }}
+                  </div>
+                  <div class="plan-metric-value accent">
+                    {{ splitMode === 'by_output' ? reverseFeedText : theoreticalOutputText }}
+                  </div>
                 </div>
               </div>
-            </div>
-          </a-col>
-          <a-col :span="24">
-            <a-form-item label="拆分方式">
-              <a-radio-group v-model:value="splitMode" size="small" @change="onSplitModeChange">
-                <a-radio-button value="by_count">按张数</a-radio-button>
-                <a-radio-button value="by_qty">按投料量</a-radio-button>
-                <a-radio-button value="by_output">按目标产出</a-radio-button>
-              </a-radio-group>
-            </a-form-item>
-          </a-col>
-          <a-col v-if="splitMode === 'by_count'" :span="8">
-            <a-form-item label="张数" required>
-              <a-input-number
-                v-model:value="batchCount"
-                size="small"
-                :min="1"
-                :max="200"
-                style="width: 100%"
-                @change="refreshPreview"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-else-if="splitMode === 'by_qty'" :span="8">
-            <a-form-item label="本次投料量" required>
-              <a-input-number
-                v-model:value="demandQty"
-                size="small"
-                :min="0.001"
-                :step="0.001"
-                :formatter="inputNumberFormatter"
-                :parser="inputNumberParser"
-                :addon-after="feedUnit"
-                style="width: 100%"
-                @change="refreshPreview"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col v-else :span="8">
-            <a-form-item label="目标产出" required>
-              <a-input-number
-                v-model:value="targetOutputQty"
-                size="small"
-                :min="0.001"
-                :step="0.001"
-                :formatter="inputNumberFormatter"
-                :parser="inputNumberParser"
-                :addon-after="outputUnit"
-                style="width: 100%"
-                @change="refreshPreview"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="向上取整">
-              <a-switch v-model:checked="ceil" size="small" @change="refreshPreview" />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="splitMode === 'by_qty' || splitMode === 'by_output'" :span="8">
-            <a-form-item label="预计张数">
-              <a-input :value="String(preview.length || 0)" size="small" disabled />
-            </a-form-item>
-          </a-col>
-          <a-col v-if="splitMode === 'by_output'" :span="8">
-            <a-form-item label="理论产出合计">
-              <a-input :value="theoreticalOutputText" size="small" disabled />
-            </a-form-item>
-          </a-col>
-          <a-col :span="24">
-            <a-form-item label="来源单号">
-              <a-input
-                v-model:value="sourceLabel"
-                size="small"
-                allow-clear
-                placeholder="订单号 / 补货单号等，可空"
-              />
-            </a-form-item>
-          </a-col>
+            </a-col>
+            <a-col :span="24">
+              <a-form-item label="拆分方式">
+                <a-radio-group v-model:value="splitMode" size="small" @change="onSplitModeChange">
+                  <a-radio-button value="by_count">按张数</a-radio-button>
+                  <a-radio-button value="by_qty">按投料量</a-radio-button>
+                  <a-radio-button value="by_output">按目标产出</a-radio-button>
+                </a-radio-group>
+              </a-form-item>
+            </a-col>
+            <a-col v-if="splitMode === 'by_count'" :span="8">
+              <a-form-item label="张数" required>
+                <a-input-number
+                  v-model:value="batchCount"
+                  size="small"
+                  :min="1"
+                  :max="200"
+                  style="width: 100%"
+                  @change="refreshPreview"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col v-else-if="splitMode === 'by_qty'" :span="8">
+              <a-form-item label="本次投料量" required>
+                <a-input-number
+                  v-model:value="demandQty"
+                  size="small"
+                  :min="0.001"
+                  :step="0.001"
+                  :formatter="inputNumberFormatter"
+                  :parser="inputNumberParser"
+                  :addon-after="feedUnit"
+                  style="width: 100%"
+                  @change="refreshPreview"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col v-else :span="8">
+              <a-form-item label="目标产出" required>
+                <a-input-number
+                  v-model:value="targetOutputQty"
+                  size="small"
+                  :min="0.001"
+                  :step="0.001"
+                  :formatter="inputNumberFormatter"
+                  :parser="inputNumberParser"
+                  :addon-after="outputUnit"
+                  style="width: 100%"
+                  @change="refreshPreview"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="向上取整">
+                <a-switch v-model:checked="ceil" size="small" @change="refreshPreview" />
+              </a-form-item>
+            </a-col>
+            <a-col v-if="splitMode === 'by_qty' || splitMode === 'by_output'" :span="8">
+              <a-form-item label="预计张数">
+                <a-input :value="String(preview.length || 0)" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col v-if="splitMode === 'by_output'" :span="8">
+              <a-form-item label="理论产出合计">
+                <a-input :value="theoreticalOutputText" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col v-if="!isRouteMode" :span="24">
+              <a-form-item label="来源单号">
+                <a-input
+                  v-model:value="sourceLabel"
+                  size="small"
+                  allow-clear
+                  placeholder="订单号 / 补货单号等，可空"
+                />
+              </a-form-item>
+            </a-col>
+          </template>
           <a-col :span="24">
             <a-form-item label="备注" class="remark-item">
               <a-textarea
@@ -196,47 +240,67 @@
       </a-form>
     </div>
 
-    <div class="section-title lines-title">指令明细</div>
-    <a-table
-      size="small"
-      :columns="columns"
-      :data-source="displayLines"
-      :pagination="false"
-      row-key="key"
-      :scroll="{ y: 320 }"
-      :locale="{ emptyText: '请先选择主产品与配方，并填写数量' }"
-    >
-      <template #bodyCell="{ column, record, index }">
-        <template v-if="column.key === 'seq'">{{ preview.length - index }}</template>
-        <template v-else-if="column.key === 'batchNo'">
-          <a-input
-            v-model:value="record.batchNo"
-            size="small"
-            allow-clear
-            placeholder="按编码规则预填"
-          />
+    <template v-if="isRouteMode">
+      <div class="section-title lines-title">路线分段</div>
+      <a-table
+        size="small"
+        :columns="routeColumns"
+        :data-source="routeStageRows"
+        :pagination="false"
+        row-key="stageId"
+        :scroll="{ x: 860, y: 320 }"
+        :locale="{ emptyText: '请先选择生产路线' }"
+      />
+      <div class="split-hint">{{ routeHint }}</div>
+    </template>
+    <template v-else>
+      <div class="section-title lines-title">指令明细</div>
+      <a-table
+        size="small"
+        :columns="columns"
+        :data-source="displayLines"
+        :pagination="false"
+        row-key="key"
+        :scroll="{ y: 320 }"
+        :locale="{ emptyText: '请先选择主产品与配方，并填写数量' }"
+      >
+        <template #bodyCell="{ column, record, index }">
+          <template v-if="column.key === 'seq'">{{ preview.length - index }}</template>
+          <template v-else-if="column.key === 'batchNo'">
+            <a-input
+              v-model:value="record.batchNo"
+              size="small"
+              allow-clear
+              placeholder="按编码规则预填"
+            />
+          </template>
+          <template v-else-if="column.key === 'qty'">
+            <a-input-number
+              v-model:value="record.qty"
+              size="small"
+              :min="0.001"
+              :step="0.001"
+              :formatter="inputNumberFormatter"
+              :parser="inputNumberParser"
+              style="width: 100%"
+              @change="() => onQtyChange(record)"
+            />
+          </template>
+          <template v-else-if="column.key === 'note'">{{ noteOf(record.qty) }}</template>
         </template>
-        <template v-else-if="column.key === 'qty'">
-          <a-input-number
-            v-model:value="record.qty"
-            size="small"
-            :min="0.001"
-            :step="0.001"
-            :formatter="inputNumberFormatter"
-            :parser="inputNumberParser"
-            style="width: 100%"
-            @change="() => onQtyChange(record)"
-          />
-        </template>
-        <template v-else-if="column.key === 'note'">{{ noteOf(record.qty) }}</template>
-      </template>
-    </a-table>
-    <div class="split-hint">{{ hint }}</div>
+      </a-table>
+      <div class="split-hint">{{ hint }}</div>
+    </template>
 
     <template #footer>
       <a-button @click="emit('update:open', false)">取消</a-button>
-      <a-button type="primary" :loading="saving" :disabled="!preview.length" @click="submit">
-        生成 ({{ preview.length }})
+      <a-button
+        type="primary"
+        :loading="saving"
+        :disabled="isRouteMode ? !canSubmitRoute : !preview.length"
+        @click="submit"
+      >
+        生成 ({{ isRouteMode ? routeCreateCount : preview.length }})
       </a-button>
     </template>
   </a-modal>
@@ -251,14 +315,17 @@ import {
   splitPlanFeedQty,
   theoreticalOutput,
 } from '@/utils/processBatchMath'
-import { inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
+import { formatQty, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import { getFormula, itemLabel, itemUnit, listFormulas } from '@/store/processFormulaStore'
 import { createTankChargeFromPlan, previewNextBatchNos } from '@/store/batchInstructionStore'
 import {
   executeFeedPlan,
+  executeStandaloneRoute,
   getFeedPlan,
+  listRouteGenerateStages,
   mainRawMaterialIds,
   planFeedCoverage,
+  routeIssuePlan,
 } from '@/store/feedPlanStore'
 import {
   formatWorkCenterLabel,
@@ -270,6 +337,9 @@ import {
 import { personInChargeOptions } from '@/mock/workOrderOptions'
 import { personnelOptions } from '@/mock/personnel'
 import { FEED_PLAN_PERIOD_LABEL } from '@/utils/feedPlanPeriod'
+import { listProductionRoutes } from '@/store/productionRouteStore'
+import { resolveStageTankHold } from '@/store/handoffTankStore'
+import { getPlanArrangeMode, PLAN_ARRANGE_MODES } from '@/store/functionParamStore'
 import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
 import FeedPlanSearchSelect from '@/views/planning/components/FeedPlanSearchSelect.vue'
 import FeedPlanSelect from '@/views/planning/components/FeedPlanSelect.vue'
@@ -282,6 +352,9 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'created'])
 
 const feedPlanId = ref()
+const arrangeMode = ref('formula')
+const routeId = ref()
+const issueCharges = ref(1)
 const itemId = ref()
 const formulaId = ref()
 const demandQty = ref(100)
@@ -316,6 +389,76 @@ const formulaOptions = computed(() => {
 })
 const selectedFormula = computed(() => (formulaId.value ? getFormula(formulaId.value) : null))
 const selectedPlan = computed(() => (feedPlanId.value ? getFeedPlan(feedPlanId.value) : null))
+const isRouteMode = computed(() => arrangeMode.value === 'route')
+const routeOptions = computed(() =>
+  listProductionRoutes()
+    .filter((row) => row.status !== 'inactive')
+    .map((row) => ({
+      value: row.id,
+      label: `${row.code || ''} ${row.name || ''}`.trim(),
+    })),
+)
+const routeAnchorLeft = computed(() => {
+  const plan = selectedPlan.value
+  if (plan?.productionRouteId && plan.stages?.length) {
+    return routeIssuePlan(plan, 0).anchorLeft || 0
+  }
+  return 200
+})
+const routeStageRows = computed(() => {
+  if (!isRouteMode.value || !routeId.value) return []
+  const asked = Math.round(Number(issueCharges.value) || 0)
+  const thisTime = asked > 0 && asked <= routeAnchorLeft.value ? asked : 0
+  const issued = {}
+  const plan = selectedPlan.value
+  if (plan?.productionRouteId) {
+    routeIssuePlan(plan, 0).rows.forEach((row) => {
+      issued[row.stage.stageId] = row.already
+    })
+  }
+  return listRouteGenerateStages(routeId.value).map((stage) => {
+    const tank = resolveStageTankHold(stage, [])
+    const handoffItemId = tank?.itemId || stage.handoffItemId
+    return {
+      stageId: stage.stageId,
+      formulaLabel: [stage.formulaNo, stage.formulaName].filter(Boolean).join(' ') || '—',
+      baseText: stage.baseBatchQty > 0 ? `${formatQty(stage.baseBatchQty)} kg` : '—',
+      issued: issued[stage.stageId] || 0,
+      orderCount: thisTime,
+      handoffText: handoffItemId ? itemLabel(handoffItemId) : '—',
+      holdText: !thisTime ? '不开' : tank ? '等罐' : '可投',
+    }
+  })
+})
+const routeCreateCount = computed(() =>
+  routeStageRows.value.reduce((sum, row) => sum + (Number(row.orderCount) || 0), 0),
+)
+const canSubmitRoute = computed(
+  () =>
+    Boolean(routeId.value) &&
+    Boolean(String(workCenterId.value || '').trim()) &&
+    routeCreateCount.value > 0,
+)
+const routeColumns = [
+  { title: '配方', dataIndex: 'formulaLabel' },
+  { title: '基准批量', dataIndex: 'baseText', width: 120, align: 'right' },
+  { title: '已开', dataIndex: 'issued', width: 72, align: 'right' },
+  { title: '本次', dataIndex: 'orderCount', width: 72, align: 'right' },
+  { title: '交接', dataIndex: 'handoffText', width: 160, ellipsis: true },
+  { title: '下达', dataIndex: 'holdText', width: 72 },
+]
+const routeHint = computed(() => {
+  if (!routeId.value) return '请选择生产路线。'
+  const mains = Math.round(Number(issueCharges.value) || 0)
+  if (!(mains > 0) || mains > routeAnchorLeft.value) {
+    return feedPlanId.value
+      ? `这条计划的锚点段还可开 ${routeAnchorLeft.value} 批。`
+      : '请填写本次开批数。'
+  }
+  const stages = routeStageRows.value.length
+  const planTip = feedPlanId.value ? '将挂到所选生产计划。' : '未选生产计划时按这条路线直接生成。'
+  return `${planTip}本次开 ${mains} 批，生成 ${mains} 张主指令，每张含 ${stages} 张子指令。各段都开，不按预计批数少开。领用罐的入口段等罐。`
+})
 const workCenterLocked = computed(() =>
   Boolean(String(selectedPlan.value?.workCenterId || '').trim()),
 )
@@ -452,6 +595,9 @@ watch(
 
 function resetForm() {
   feedPlanId.value = undefined
+  arrangeMode.value = getPlanArrangeMode() === PLAN_ARRANGE_MODES.ROUTE ? 'route' : 'formula'
+  routeId.value = undefined
+  issueCharges.value = 1
   itemId.value = undefined
   formulaId.value = undefined
   demandQty.value = props.presetDemand || 100
@@ -502,6 +648,12 @@ function noteOf(qty) {
   return '超过基准批量'
 }
 
+function onArrangeModeChange() {
+  if (isRouteMode.value) preview.value = []
+}
+
+function refreshRoutePreview() {}
+
 function onPlanChange() {
   const plan = selectedPlan.value
   if (!plan) {
@@ -510,6 +662,16 @@ function onPlanChange() {
     refreshPreview()
     return
   }
+  if (plan.productionRouteId && plan.stages?.length) {
+    arrangeMode.value = 'route'
+    routeId.value = plan.productionRouteId
+    const left = routeIssuePlan(plan, 0).anchorLeft || 0
+    issueCharges.value = left > 0 ? 1 : 0
+    workCenterId.value = plan.workCenterId || undefined
+    owners.value = resolveOwnersForCenter(workCenterId.value, plan)
+    return
+  }
+  arrangeMode.value = 'formula'
   const formula = getFormula(plan.formulaId)
   itemId.value = plan.itemId || formula?.itemId
   formulaId.value = plan.formulaId
@@ -650,7 +812,57 @@ function refreshPreview() {
   preview.value = withPrefillBatchNos(rows)
 }
 
+function submitRoute() {
+  if (!routeId.value) {
+    message.warning('请选择生产路线')
+    return
+  }
+  if (!String(workCenterId.value || '').trim()) {
+    message.warning('请选择工作中心')
+    return
+  }
+  const asked = Math.round(Number(issueCharges.value) || 0)
+  if (!(asked > 0) || asked > routeAnchorLeft.value) {
+    message.warning(
+      feedPlanId.value ? `锚点段还可开 ${routeAnchorLeft.value} 批` : '请填写本次开批数',
+    )
+    return
+  }
+  if (!routeCreateCount.value) {
+    message.warning('这条路线还不能生成指令')
+    return
+  }
+  saving.value = true
+  try {
+    const created = feedPlanId.value
+      ? executeFeedPlan(feedPlanId.value, {
+          workCenterId: workCenterId.value || '',
+          owners: owners.value,
+          issueCharges: asked,
+          remark: String(remark.value || '').trim(),
+        })
+      : executeStandaloneRoute({
+          routeId: routeId.value,
+          issueCharges: asked,
+          workCenterId: workCenterId.value || '',
+          owners: owners.value,
+          remark: String(remark.value || '').trim(),
+        })
+    message.success(`已生成 ${asked} 张主指令，共 ${created.length} 张子指令`)
+    emit('created', created)
+    emit('update:open', false)
+  } catch (error) {
+    message.error(error.message || '生成失败')
+  } finally {
+    saving.value = false
+  }
+}
+
 function submit() {
+  if (isRouteMode.value) {
+    submitRoute()
+    return
+  }
   if (!itemId.value) {
     message.warning('请选择主产品')
     return

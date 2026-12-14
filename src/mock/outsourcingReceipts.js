@@ -164,11 +164,14 @@ export const mockOutsourcingReceipts = [
     supplier: '机加工外协厂',
     contactPerson: '赵工',
     purchaser: '外协员王芳',
-    qcStatus: '质检中',
+    qcStatus: '质检通过',
+    qcResult: '质检通过',
+    inspector: '质检员A',
+    inspectedAt: '2026-09-18 11:30',
     receiptStatus: '进行中',
     inboundStatus: '待入库',
     createdAt: '2026-09-18 09:00',
-    updatedAt: '2026-09-18 09:10',
+    updatedAt: '2026-09-18 11:30',
     lineItems: [
       {
         id: 'wxrct-4-l1',

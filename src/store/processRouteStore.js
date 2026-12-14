@@ -3,6 +3,8 @@ import dayjs from 'dayjs'
 import { createProcessRouteSeed } from '@/mock/processRouteSeed'
 import { ensureSerialRouteDemo } from '@/mock/serialRouteDispatchDemoSeed'
 import { ensureParallelRouteDemo } from '@/mock/parallelRouteDispatchDemoSeed'
+import { ensureAcidLeachRoutes } from '@/mock/acidLeachWorkshopSeed'
+import { ensurePrecipitationRoutes } from '@/mock/precipitationWorkshopSeed'
 import { processConfigState } from '@/store/processConfigStore'
 import {
   createEmptyGrid,
@@ -142,6 +144,8 @@ try {
   ensureFiltrationHasQc()
   ensureSerialRouteDemo()
   ensureParallelRouteDemo()
+  ensureAcidLeachRoutes()
+  ensurePrecipitationRoutes()
 } catch (e) {
   console.warn('[processRouteStore] ensure route demos failed', e)
 }

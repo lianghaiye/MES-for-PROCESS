@@ -76,6 +76,14 @@
     </div>
 
     <div class="section-title route-title">{{ routeTitle }}</div>
+    <div v-if="formulaOrders.length" class="formula-tabs">
+      <a-radio-group :value="selectedFormulaId" size="small" @change="onFormulaChange">
+        <a-radio-button v-for="row in formulaOrders" :key="row.id" :value="row.id">
+          {{ row.formulaName || '配方' }}
+        </a-radio-button>
+      </a-radio-group>
+    </div>
+    <p v-if="formulaOrders.length" class="field-hint formula-tab-hint">{{ formulaReviewHint }}</p>
     <a-table
       size="small"
       :columns="routeColumns"
@@ -96,6 +104,7 @@
             placeholder="请选择"
             :options="equipmentCategoryOpts"
             style="width: 100%"
+            :disabled="stepsLocked"
             @change="() => onEquipmentCategoryChange(record)"
           />
         </template>
@@ -109,6 +118,7 @@
             option-filter-prop="label"
             :max-tag-count="1"
             placeholder="可不选"
+            :disabled="stepsLocked"
             :options="equipmentOptions(record)"
             style="width: 100%"
           />
@@ -123,6 +133,7 @@
             option-filter-prop="label"
             :max-tag-count="1"
             placeholder="请选择岗位"
+            :disabled="stepsLocked"
             :options="positionSelectOptions"
             style="width: 100%"
           />
@@ -171,6 +182,8 @@ import {
   confirmReleaseOrder,
   getBatchOrder,
   isTankChargeOrder,
+  listRouteFormulaOrders,
+  listMainCharges,
 } from '@/store/batchInstructionStore'
 import { getFeedPlan } from '@/store/feedPlanStore'
 import {
@@ -206,10 +219,30 @@ const stepEdits = ref([])
 const workCenterId = ref(undefined)
 const releaseQty = ref(null)
 const remark = ref('')
+const selectedFormulaId = ref('')
+const stepDrafts = ref({})
 const { isNarrowViewport } = useDrawerWidth('l')
 const drawerWidth = computed(() => (isNarrowViewport.value ? '100%' : 960))
 
 const order = computed(() => (props.orderId ? getBatchOrder(props.orderId) : null))
+
+const formulaOrders = computed(() => {
+  const current = order.value
+  if (!current?.routeInstructionId) return []
+  const rows = listRouteFormulaOrders(current.routeInstructionId)
+  return rows.length > 1 ? rows : []
+})
+
+const viewedOrder = computed(
+  () => formulaOrders.value.find((row) => row.id === selectedFormulaId.value) || order.value,
+)
+
+const stepsLocked = computed(() => viewedOrder.value?.status !== 'pending_release')
+
+const formulaReviewHint = computed(() => {
+  if (!formulaOrders.value.length) return ''
+  return '本次下发全部配方。没点开的配方沿用原来的设备和岗位。时序打开时，上一段确认完才能操作下一段。'
+})
 
 const planWorkCenterId = computed(() => {
   const planId = order.value?.feedPlanId
@@ -290,7 +323,7 @@ const equipmentCategoryOpts = computed(() => {
 })
 
 const routeTitle = computed(() => {
-  const route = order.value?.equipmentRoute
+  const route = viewedOrder.value?.equipmentRoute
   const name = `${route?.routeCode || ''} ${route?.routeName || ''}`.trim()
   return name ? `工艺执行 · ${name}` : '工艺执行'
 })
@@ -372,8 +405,8 @@ function resolveReleaseEquipmentCategory(step, formulaStep, preferLiveFormula) {
   return String(step?.equipmentCategory || formulaStep?.equipmentCategory || '').trim()
 }
 
-function buildStepEdits() {
-  const current = order.value
+function buildStepEdits(target = order.value) {
+  const current = target
   const preferLiveFormula = current?.status === 'pending_release'
   const formula = current?.formulaId ? getFormula(current.formulaId) : null
   return (current?.routeSnapshot || []).map((step, index) => {
@@ -416,7 +449,8 @@ function stepEquipmentIds(step) {
 const canSubmit = computed(() => {
   if (order.value?.status !== 'pending_release') return false
   if (!String(workCenterId.value || planWorkCenterId.value || '').trim()) return false
-  return Number(releaseQty.value) > 0
+  if (!(Number(releaseQty.value) > 0)) return false
+  return true
 })
 
 function defaultReleaseWorkCenterId() {
@@ -430,7 +464,19 @@ watch(
   () => [props.open, props.orderId],
   ([open]) => {
     if (!open) return
-    stepEdits.value = buildStepEdits()
+    const rows = formulaOrders.value
+    stepDrafts.value = {}
+    if (rows.length) {
+      const id = rows.some((row) => row.id === props.orderId) ? props.orderId : rows[0].id
+      const row = rows.find((item) => item.id === id)
+      const edits = buildStepEdits(row)
+      stepDrafts.value = { [id]: edits }
+      stepEdits.value = edits
+      selectedFormulaId.value = id
+    } else {
+      selectedFormulaId.value = ''
+      stepEdits.value = buildStepEdits(order.value)
+    }
     workCenterId.value = defaultReleaseWorkCenterId()
     remark.value = order.value?.remark || ''
     if (isTankChargeOrder(order.value) || !(Number(order.value?.qty) > 0)) {
@@ -440,6 +486,27 @@ watch(
     }
   },
 )
+
+function onFormulaChange(event) {
+  const id = event?.target?.value
+  if (!id || id === selectedFormulaId.value) return
+  if (selectedFormulaId.value) {
+    stepDrafts.value = { ...stepDrafts.value, [selectedFormulaId.value]: stepEdits.value }
+  }
+  const row = formulaOrders.value.find((item) => item.id === id)
+  if (!row) return
+  selectedFormulaId.value = id
+  stepEdits.value = stepDrafts.value[id] || buildStepEdits(row)
+}
+
+function stepPayload(rows) {
+  return (rows || []).map((row) => ({
+    stepNo: row.stepNo,
+    equipmentCategory: row.equipmentCategory || '',
+    equipmentIds: row.equipmentIds,
+    positionNames: row.positionNames,
+  }))
+}
 
 function text(value) {
   const raw = value == null ? '' : String(value).trim()
@@ -459,18 +526,27 @@ function submit() {
     if (!(Number(releaseQty.value) > 0)) {
       throw new Error('请填写下达数量')
     }
-    confirmReleaseOrder(props.orderId, {
-      workCenterId: centerId,
-      qty: releaseQty.value,
-      remark: remark.value,
-      steps: stepEdits.value.map((row) => ({
-        stepNo: row.stepNo,
-        equipmentCategory: row.equipmentCategory || '',
-        equipmentIds: row.equipmentIds,
-        positionNames: row.positionNames,
-      })),
+    if (selectedFormulaId.value) {
+      stepDrafts.value = { ...stepDrafts.value, [selectedFormulaId.value]: stepEdits.value }
+    }
+    const mainId = order.value?.routeInstructionId
+    const pending = mainId
+      ? listMainCharges(mainId).filter((row) => row.status === 'pending_release' && !row.tankHold)
+      : [order.value].filter(Boolean)
+    if (!pending.length) throw new Error('没有待下发的配方')
+    pending.forEach((row) => {
+      const sample =
+        formulaOrders.value.find((item) => item.stageId && item.stageId === row.stageId) || row
+      const draft = stepDrafts.value[sample.id]
+      const focused = row.id === props.orderId
+      confirmReleaseOrder(row.id, {
+        workCenterId: centerId,
+        qty: focused ? releaseQty.value : undefined,
+        remark: focused ? remark.value : undefined,
+        steps: draft ? stepPayload(draft) : undefined,
+      })
     })
-    message.success('已下发')
+    message.success(pending.length > 1 ? `已下发 ${pending.length} 张` : '已下发')
     emit('released')
     close()
   } catch (error) {
@@ -544,5 +620,20 @@ function submit() {
 .route-title {
   margin-top: 16px;
   clear: both;
+}
+
+.formula-tabs {
+  margin-bottom: 8px;
+  overflow-x: auto;
+
+  :deep(.ant-radio-group) {
+    display: inline-flex;
+    flex-wrap: nowrap;
+  }
+}
+
+.formula-tab-hint {
+  margin-top: 0;
+  margin-bottom: 8px;
 }
 </style>

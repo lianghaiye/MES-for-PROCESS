@@ -55,6 +55,49 @@
           </div>
         </DetailSectionCard>
 
+        <DetailSectionCard v-if="plan.stages?.length" title="路线分段">
+          <div v-if="routeTankCards.length" class="tank-handoff">
+            <div v-for="card in routeTankCards" :key="card.deviceId" class="tank-handoff-row">
+              <span class="tank-kv">
+                <span class="tank-label">领用罐：</span>
+                <span class="tank-value">{{ card.name || '—' }}</span>
+              </span>
+              <span class="tank-field">
+                <span class="tank-label">期初</span>
+                <a-input-number
+                  :value="card.opening"
+                  size="small"
+                  :min="0"
+                  :step="0.001"
+                  addon-after="kg"
+                  style="width: 160px"
+                  @change="(value) => onTankOpeningChange(card.itemId, value)"
+                />
+              </span>
+              <span>已入罐 {{ card.postedText }}</span>
+              <span>已放行 {{ card.released }} 槽</span>
+              <span>结存 {{ card.balanceText }}</span>
+              <span>还可开 {{ card.readyCharges }} 槽</span>
+            </div>
+            <p class="route-charge-hint">
+              领用罐在生产路线上配置，这里只带出来，不能改。期初手填，默认
+              0。本期登记进这只罐的产出记在已入罐，不改期初。结存 = 期初 + 已入罐 − 已放行槽数 ×
+              一槽吃进。结存够一槽，入口段才能去掉等罐。程序不会把结存写成下一期期初。
+            </p>
+          </div>
+          <a-table
+            :columns="routeStageColumns"
+            :data-source="routeStageRows"
+            row-key="stageId"
+            size="small"
+            :pagination="false"
+          />
+          <p class="route-charge-hint">
+            可开批数就是这一段的指令张数，一批一张。不够一批为
+            0，不开指令。期初余量是这一段没凑满一批、留到下一期的那一种料，前面写着料名。不是池子里所有的料，也不是整条路线的主产品。上面的领用罐才是跨车间那一只罐。
+          </p>
+        </DetailSectionCard>
+
         <DetailSectionCard title="过程指标">
           <div class="overview-cards overview-cards--kpi">
             <div
@@ -90,9 +133,20 @@
             >
           </div>
           <div class="info-grid">
-            <div v-for="field in basicFields" :key="field.label" class="info-item">
+            <div
+              v-for="field in basicFields"
+              :key="field.label"
+              class="info-item"
+              :class="{ 'info-item--wide': field.wide }"
+            >
               <span class="field-label">{{ field.label }}：</span>
-              <span class="field-value">{{ field.value }}</span>
+              <span v-if="field.tags" class="field-value owner-tags">
+                <template v-if="field.tags.length">
+                  <a-tag v-for="name in field.tags" :key="name">{{ name }}</a-tag>
+                </template>
+                <template v-else>—</template>
+              </span>
+              <span v-else class="field-value">{{ field.value }}</span>
             </div>
           </div>
         </DetailSectionCard>
@@ -228,7 +282,7 @@
 
         <DetailSectionCard v-else :title="`批次指令 (${ownOrderFlatCount})`">
           <p class="section-hint" style="margin-bottom: 8px">
-            含本计划主令及其开下游生成的子令；子令挂在主令下可展开查看，也可点「上游主令」跳转。
+            锚点开几槽就有几张主令；每张主令下挂该槽各配方段（含生产中「多开一槽」）。开下游子令仍挂在来源指令下。「来源」里「上游指令」只表示另开下游，路线段与多开一槽不算上游指令。
           </p>
           <a-table
             class="order-tree-table"
@@ -237,19 +291,30 @@
             row-key="id"
             size="small"
             :pagination="false"
-            :scroll="{ x: 1100 }"
+            :scroll="{ x: 1780 }"
             :expanded-row-keys="orderExpandedKeys"
             :locale="{ emptyText: '还没有批次指令' }"
             @expand="onExpandOrderTree"
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'batchNo'">
-                <a class="link" @click="goBatchDetail(record)">{{ record.batchNo || '—' }}</a>
+                <a class="link batch-no-link" @click="goBatchDetail(record)">{{
+                  record.batchNo || '—'
+                }}</a>
               </template>
               <template v-else-if="column.key === 'status'">
                 <a-tag :color="batchStatusColor(record.status)">
                   {{ ORDER_STATUS_LABEL[record.status] || record.status || '—' }}
                 </a-tag>
+              </template>
+              <template v-else-if="column.key === 'role'">
+                <a-tag :color="record.roleColor">{{ record.roleText }}</a-tag>
+              </template>
+              <template v-else-if="column.key === 'formula'">
+                {{ record.formulaText }}
+              </template>
+              <template v-else-if="column.key === 'product'">
+                {{ record.productText }}
               </template>
               <template v-else-if="column.key === 'sourceType'">
                 <a-tag>{{ record.sourceTypeLabel }}</a-tag>
@@ -271,15 +336,19 @@
                     : `${record.qty} ${record.unit || ''}`
                 }}
               </template>
+              <template v-else-if="column.key === 'workCenter'">
+                {{ record.workCenterText }}
+              </template>
+              <template v-else-if="column.key === 'owners'">
+                {{ record.ownersText }}
+              </template>
             </template>
           </a-table>
         </DetailSectionCard>
       </div>
 
       <div v-show="detailTab === 'compare'" class="compare-card">
-        <div class="compare-hint">
-          每个直接子计划一行。周计划再拆成日计划时，仍按这一周汇总，下级批次计入这一周。
-        </div>
+        <div class="compare-hint">{{ compareHint }}</div>
         <a-table
           class="compare-table"
           :columns="compareColumns"
@@ -287,8 +356,8 @@
           row-key="id"
           size="small"
           :pagination="false"
-          :scroll="{ x: 1920 }"
-          :locale="{ emptyText: '没有可对比的子计划' }"
+          :scroll="{ x: compareScrollX }"
+          :locale="{ emptyText: compareEmptyText }"
         >
           <template #headerCell="{ column }">
             <template v-if="compareTips[column.key]">
@@ -410,10 +479,18 @@ import { message, Modal } from 'ant-design-vue'
 import { ArrowLeftOutlined, QuestionCircleOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import GeneratePlanBatchModal from '@/views/planning/components/GeneratePlanBatchModal.vue'
-import { theoreticalOutput } from '@/utils/processBatchMath'
+import { basisDivisor, theoreticalOutput } from '@/utils/processBatchMath'
+import { getMaterialBatch } from '@/store/materialBatchStore'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
 import { useTabs } from '@/composables/useTabs'
 import { getFormula, itemLabel, itemUnit, OUTPUT_ROLE_LABEL } from '@/store/processFormulaStore'
+import { getProductionRoute } from '@/store/productionRouteStore'
+import {
+  resolveStageTankHold,
+  setTankOpening,
+  tankBalance,
+  tanksForRoute,
+} from '@/store/handoffTankStore'
 import { formatWorkCenterLabel, normalizeOwnerNames } from '@/store/workCenterStore'
 import {
   ORDER_STATUS_LABEL,
@@ -421,6 +498,7 @@ import {
   ensureDemoPlanBranchOrders,
   getBatchOrder,
   listOrdersByFeedPlan,
+  releaseSharedTankHolds,
 } from '@/store/batchInstructionStore'
 import { batchOrderSourceLabel, resolveBatchOrderSourceType } from '@/utils/batchOrderSource'
 import {
@@ -435,6 +513,7 @@ import {
   getFeedPlan,
   mainRawMaterialIds,
   resolveFeedPlanStatus,
+  routeIssuePlan,
   saveFeedPlan,
   stopFeedPlanOrders,
   sumActualFeed,
@@ -704,7 +783,67 @@ function formatYieldRate(value) {
   return rate <= 1 ? `${Math.round(rate * 1000) / 10}%` : String(rate)
 }
 
-const compareColumns = [
+const routeStageColumns = [
+  { title: '配方', dataIndex: 'formulaName' },
+  { title: '基准批量', dataIndex: 'baseText', width: 120, align: 'right' },
+  { title: '目标投料', dataIndex: 'feedText', align: 'right' },
+  { title: '目标产出', dataIndex: 'outputText', align: 'right' },
+  { title: '可开批数', dataIndex: 'charges', width: 88, align: 'right' },
+  { title: '指令张数', dataIndex: 'charges', key: 'orderCount', width: 88, align: 'right' },
+  { title: '期初余量', dataIndex: 'openingText', width: 120, align: 'right' },
+  { title: '不满一批', dataIndex: 'remainText', align: 'right' },
+  { title: '下达', dataIndex: 'holdText', width: 72 },
+]
+const routeStageRows = computed(() =>
+  (plan.value?.stages || []).map((row) => ({
+    ...row,
+    feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} kg`,
+    baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} kg` : '—',
+    outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} kg`,
+    openingText: `${itemLabel(row.handoffItemId || row.itemId)} ${
+      row.openingQty > 0 ? formatQty(row.openingQty) : '0'
+    } kg`,
+    remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} kg` : '—',
+    holdText: resolveStageTankHold(row, plan.value?.links) ? '等罐' : '可投',
+  })),
+)
+
+const routeTankCards = computed(() => {
+  const routeRow = getProductionRoute(plan.value?.productionRouteId)
+  if (!routeRow) return []
+  const orders = batchInstructionState.orders
+  return tanksForRoute(routeRow).map((row) => {
+    const balance = tankBalance(row.itemId, orders, row.holdQty)
+    return {
+      ...row,
+      ...balance,
+      postedText: `${formatQty(balance.posted)} kg`,
+      balanceText: `${formatQty(balance.balance)} kg`,
+    }
+  })
+})
+
+function onTankOpeningChange(itemId, value) {
+  setTankOpening(itemId, value)
+  releaseSharedTankHolds([itemId])
+}
+
+/** 多配方：按配方段对比；单配方：仍按直接子计划对比。 */
+const isRouteCompare = computed(() => Boolean(plan.value?.productionRouteId))
+
+const compareHint = computed(() =>
+  isRouteCompare.value
+    ? '多配方按路线上的每个配方段一行，汇总该段已开指令的实投与产出。不再按子计划拆行（多配方不拆子计划）。'
+    : '每个直接子计划一行。周计划再拆成日计划时，仍按这一周汇总，下级批次计入这一周。',
+)
+
+const compareEmptyText = computed(() =>
+  isRouteCompare.value ? '还没有配方段可对比' : '没有可对比的子计划',
+)
+
+const compareScrollX = computed(() => (isRouteCompare.value ? 1680 : 1920))
+
+const childCompareColumns = [
   { title: '序号', dataIndex: 'seqNo', key: 'seq', width: 64, align: 'center' },
   { title: '计划号', dataIndex: 'planNo', key: 'planNo', width: 170 },
   { title: '状态', dataIndex: 'status', key: 'status', width: 100 },
@@ -722,21 +861,58 @@ const compareColumns = [
   { title: '平均得率差', dataIndex: 'gapText', key: 'gap', width: 130, align: 'right' },
 ]
 
-const compareTips = {
-  feed: '主原料实投。按该子计划期间统计；下级日计划的投料计入这一周。',
-  aux: '配方辅料及非主原料的实加量。下级批次一并计入。',
-  auxUnit: '辅料实投 ÷ 主产出。尚无产出时为 —。',
-  rate: '主原料实投 ÷ 这张子计划自己的目标投料量。',
-  yield: '配方理论得率。',
-  theory: '这张子计划的目标投料量 × 理论得率。',
-  output: '主产出实收。下级批次的产出计入这一周。',
-  cycle: '已完成批次从创建到完成的平均小时数。下级已完成批次一并计入。',
-  get recovery() {
-    const name = contentBasisLabel()
-    return `（产出 × ${name}）÷（投料 × ${name}）。投料或产出缺${name}时为 —。`
-  },
-  gap: '已完成批次的实际产出减理论产出，取平均。下级已完成批次一并计入。',
-}
+const stageCompareColumns = [
+  { title: '序号', dataIndex: 'seqNo', key: 'seq', width: 64, align: 'center' },
+  { title: '配方', dataIndex: 'formulaText', key: 'formula', width: 180, ellipsis: true },
+  { title: '主产品', dataIndex: 'productText', key: 'product', width: 140, ellipsis: true },
+  { title: '目标投料', dataIndex: 'targetText', key: 'target', width: 120, align: 'right' },
+  { title: '指令张数', dataIndex: 'orderText', key: 'orders', width: 110, align: 'center' },
+  { title: '执行情况', dataIndex: 'execText', key: 'exec', width: 130, align: 'center' },
+  { title: '实投', dataIndex: 'feedText', key: 'feed', width: 120, align: 'right' },
+  { title: '主产出', dataIndex: 'outputText', key: 'output', width: 120, align: 'right' },
+  { title: '完成率', dataIndex: 'rateText', key: 'rate', width: 100, align: 'right' },
+  { title: '投入产出比', dataIndex: 'ioText', key: 'io', width: 110, align: 'right' },
+  { title: '理论得率', dataIndex: 'yieldText', key: 'yield', width: 100, align: 'right' },
+  { title: '理论产出', dataIndex: 'theoryText', key: 'theory', width: 120, align: 'right' },
+  { title: '主元素收率', dataIndex: 'recoveryText', key: 'recovery', width: 120, align: 'right' },
+  { title: '平均得率差', dataIndex: 'gapText', key: 'gap', width: 120, align: 'right' },
+]
+
+const compareColumns = computed(() =>
+  isRouteCompare.value ? stageCompareColumns : childCompareColumns,
+)
+
+const compareTips = computed(() => {
+  const name = contentBasisLabel()
+  if (isRouteCompare.value) {
+    return {
+      orders: '该段已开指令张数 / 计划可开批数（含生产中多开一槽）。',
+      exec: '该段指令：执行中 / 待下发 / 合计（不含作废）。',
+      feed: '该段指令主原料实投合计。',
+      output: '该段指令主产品实收合计。',
+      rate: '该段主原料实投 ÷ 该段目标投料。',
+      io: '该段主产出实收 ÷ 主原料实投。',
+      yield: '该段配方理论得率。',
+      theory: '该段目标产出；无则按目标投料 × 理论得率。',
+      recovery: `该段（产出 × ${name}）÷（投料 × ${name}）。缺${name}时为 —。`,
+      gap: '该段已完成指令：实际产出 − 理论产出，取平均。',
+      target: '路线展开后该段的目标投料量。',
+    }
+  }
+  return {
+    feed: '主原料实投。按该子计划期间统计；下级日计划的投料计入这一周。',
+    aux: '配方辅料及非主原料的实加量。下级批次一并计入。',
+    auxUnit: '辅料实投 ÷ 主产出。尚无产出时为 —。',
+    rate: '主原料实投 ÷ 这张子计划自己的目标投料量。',
+    yield: '配方理论得率。',
+    theory: '这张子计划的目标投料量 × 理论得率。',
+    output: '主产出实收。下级批次的产出计入这一周。',
+    cycle: '已完成批次从创建到完成的平均小时数。下级已完成批次一并计入。',
+    recovery: `（产出 × ${name}）÷（投料 × ${name}）。投料或产出缺${name}时为 —。`,
+    gap: '已完成批次的实际产出减理论产出，取平均。下级已完成批次一并计入。',
+    exec: '执行中的批次指令数 / 待下发的批次指令数 / 批次指令总数。已作废不计入。子计划还有下级时，按下级的批次指令合计。多配方子计划显示已开主指令 / 计划主指令。',
+  }
+})
 
 function childOutputText(row, qty) {
   if (qty == null || !Number.isFinite(Number(qty))) return '—'
@@ -744,10 +920,144 @@ function childOutputText(row, qty) {
   return `${formatQty(qty)} ${productUnit}`
 }
 
+function round4(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return null
+  return Math.round(n * 10000) / 10000
+}
+
+function round3(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return null
+  return Math.round(n * 1000) / 1000
+}
+
+/** 多配方某一段的物料指标（只统计该 stageId 下的配方段指令） */
+function buildStageCompareKpi(planRow, stage) {
+  const formulaRow = getFormula(stage.formulaId)
+  const mainIds = new Set(mainRawMaterialIds(formulaRow))
+  const orders = listOrdersByFeedPlan(planRow.id).filter(
+    (row) =>
+      row &&
+      row.stageId === stage.stageId &&
+      row.status !== 'cancelled' &&
+      row.instructionRole !== 'route' &&
+      row.instructionRole !== 'formula',
+  )
+  let feedQty = 0
+  let auxQty = 0
+  let outputQty = 0
+  let metalIn = 0
+  let metalOut = 0
+  let metalInAny = false
+  let metalOutAny = false
+  const gaps = []
+  let running = 0
+  let pending = 0
+  orders.forEach((order) => {
+    if (order.status === 'running') running += 1
+    else if (order.status === 'pending_release') pending += 1
+    ;(order.feeds || []).forEach((feed) => {
+      const qty = Number(feed.qty) || 0
+      const line = (formulaRow?.lines || []).find((row) => row.itemId === feed.itemId)
+      const isMain = mainIds.size ? mainIds.has(feed.itemId) : false
+      const isAux = Boolean(line?.isAuxiliary) || (mainIds.size > 0 && !mainIds.has(feed.itemId))
+      if (isMain) {
+        feedQty += qty
+        const frac = basisDivisor(feed.contentUsed)
+        if (frac != null) {
+          metalInAny = true
+          metalIn += qty * frac
+        }
+      } else if (isAux) {
+        auxQty += qty
+      }
+    })
+    const mainOut = Number(order.actualOutput)
+    if (Number.isFinite(mainOut)) outputQty += mainOut
+    ;(order.outputs || []).forEach((row) => {
+      if (row.role && row.role !== 'main') return
+      const batch = row.batchId ? getMaterialBatch(row.batchId) : null
+      const frac = basisDivisor(batch?.content)
+      if (frac == null) return
+      metalOutAny = true
+      metalOut += (Number(row.qty) || 0) * frac
+    })
+    if (order.status === 'done' && Number.isFinite(Number(order.yieldGap))) {
+      gaps.push(Number(order.yieldGap))
+    }
+  })
+  feedQty = round3(feedQty) || 0
+  auxQty = round3(auxQty) || 0
+  outputQty = round3(outputQty) || 0
+  const target = Number(stage.targetFeed) || 0
+  return {
+    orders,
+    orderCount: orders.length,
+    plannedCharges: Number(stage.charges) || 0,
+    running,
+    pending,
+    feedQty,
+    auxQty,
+    outputQty,
+    completeRate: target > 0 ? round4(feedQty / target) : null,
+    ioRatio: feedQty > 0 && outputQty > 0 ? round4(outputQty / feedQty) : null,
+    auxUnitConsume: outputQty > 0 ? round4(auxQty / outputQty) : null,
+    recovery: metalInAny && metalOutAny && metalIn > 0 ? round4(metalOut / metalIn) : null,
+    avgYieldGap: gaps.length ? round3(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null,
+  }
+}
+
+function childPlanExecText(row) {
+  if (row.productionRouteId && row.stages?.length) {
+    const issue = routeIssuePlan(row, 0)
+    if (!issue.anchorTotal && !issue.anchorIssued) return '—'
+    return `${issue.anchorIssued}/${issue.anchorTotal}`
+  }
+  return execProgressText(row.id)
+}
+
 const compareRows = computed(() => {
   void feedPlanState.plans
   void batchInstructionState.orders
   void shiftEnergyReportState.reports
+  if (!plan.value) return []
+
+  if (isRouteCompare.value) {
+    return (plan.value.stages || []).map((stage, index) => {
+      const formulaRow = getFormula(stage.formulaId)
+      const kpi = buildStageCompareKpi(plan.value, stage)
+      const yieldRate = formulaRow?.theoreticalYield
+      const theoryQty =
+        stage.targetOutput == null || stage.targetOutput === ''
+          ? Number.isFinite(Number(yieldRate))
+            ? theoreticalOutput(stage.targetFeed, yieldRate)
+            : null
+          : Number(stage.targetOutput)
+      const productId = stage.itemId || formulaRow?.itemId
+      return {
+        id: stage.stageId || `stage-${index}`,
+        seqNo: String(index + 1),
+        formulaText: `${stage.formulaName || formulaRow?.name || '—'} ${
+          formulaRow?.version || ''
+        }`.trim(),
+        productText: itemLabel(productId) || '—',
+        targetText: stage.targetFeed == null ? '—' : `${formatQty(stage.targetFeed)} ${unit.value}`,
+        orderText: `${kpi.orderCount}/${kpi.plannedCharges || '—'}`,
+        execText: `${kpi.running}/${kpi.pending}/${kpi.orderCount}`,
+        feedText: `${formatQty(kpi.feedQty)} ${unit.value}`,
+        outputText: childOutputText({ itemId: productId }, kpi.outputQty),
+        rateText: pctText(kpi.completeRate),
+        ioText: numText(kpi.ioRatio, 4),
+        yieldText: formatYieldRate(yieldRate),
+        theoryText: childOutputText({ itemId: productId }, theoryQty),
+        recoveryText: pctText(kpi.recovery),
+        gapText:
+          kpi.avgYieldGap == null ? '—' : childOutputText({ itemId: productId }, kpi.avgYieldGap),
+      }
+    })
+  }
+
   return children.value
     .slice()
     .sort((a, b) => String(a.start).localeCompare(String(b.start)))
@@ -762,7 +1072,7 @@ const compareRows = computed(() => {
         planNo: row.planNo,
         status: resolveFeedPlanStatus(row.id),
         periodText: row.periodLabel || '—',
-        execText: execProgressText(row.id),
+        execText: childPlanExecText(row),
         feedText: `${formatQty(kpi?.feedQty || 0)} ${unit.value}`,
         auxText: `${formatQty(kpi?.auxQty || 0)} ${unit.value}`,
         auxUnitText: kpi?.auxUnitConsume == null ? '—' : numText(kpi.auxUnitConsume, 4),
@@ -797,6 +1107,20 @@ function formatTheoreticalOutput(row) {
   return `${formatQty(qty)} ${productUnit}`
 }
 
+const routeBasicText = computed(() => {
+  const row = plan.value
+  if (!row?.productionRouteId) {
+    return { route: '—', anchorStage: '—', anchorMode: '—' }
+  }
+  const anchor = (row.stages || []).find((stage) => stage.stageId === row.anchorStageId)
+  const anchorStage = [anchor?.formulaNo, anchor?.formulaName].filter(Boolean).join(' ')
+  return {
+    route: row.productionRouteName || '—',
+    anchorStage: anchorStage || '—',
+    anchorMode: row.anchorMode === 'backward' ? '按产出反推' : '按投料正推',
+  }
+})
+
 const basicFields = computed(() => {
   if (!plan.value) return []
   return [
@@ -805,8 +1129,19 @@ const basicFields = computed(() => {
     { label: '工作中心', value: formatWorkCenterLabel(plan.value.workCenterId) },
     {
       label: '负责人',
-      value: normalizeOwnerNames(plan.value.owners).join('、') || '—',
+      tags: normalizeOwnerNames(plan.value.owners),
+      wide: true,
     },
+    {
+      label: '计划方式',
+      value: plan.value.productionRouteId ? '多配方' : '单配方',
+    },
+    { label: '生产路线', value: routeBasicText.value.route },
+    { label: '锚点段', value: routeBasicText.value.anchorStage },
+    { label: '推算', value: routeBasicText.value.anchorMode },
+    ...(plan.value.anchorInputMode === 'charge' && plan.value.anchorChargeCount
+      ? [{ label: '批数', value: `${plan.value.anchorChargeCount} 批` }]
+      : []),
     { label: '计划来源', value: FEED_PLAN_SOURCE_LABEL[plan.value.source] || '—' },
     { label: '来源单号', value: plan.value.sourceRef || '—' },
     { label: '主产品', value: itemLabel(plan.value.itemId) },
@@ -862,16 +1197,28 @@ const treeColumns = [
 
 const execProgressTip =
   '执行中的批次指令数 / 待下发的批次指令数 / 批次指令总数。已作废不计入。子计划还有下级时，按下级的批次指令合计。'
-compareTips.exec = execProgressTip
 
 const orderColumns = [
-  { title: '批次号', key: 'batchNo', width: 180 },
+  { title: '批次号', key: 'batchNo', width: 260 },
   { title: '状态', key: 'status', width: 100 },
+  { title: '指令类型', key: 'role', width: 100 },
+  { title: '配方', key: 'formula', width: 180, ellipsis: true },
+  { title: '主产品', key: 'product', width: 140, ellipsis: true },
   { title: '来源', key: 'sourceType', width: 100 },
   { title: '上游主令', key: 'parentBatch', width: 160 },
   { title: '计划投料量', key: 'qty', width: 140, align: 'right' },
+  { title: '工作中心', key: 'workCenter', width: 140, ellipsis: true },
+  { title: '负责人', key: 'owners', width: 140, ellipsis: true },
   { title: '创建时间', dataIndex: 'createdAt', width: 160 },
 ]
+
+function batchRoleMeta(order) {
+  if (order?.instructionRole === 'route') return { text: '主令', color: 'cyan' }
+  if (order?.instructionRole === 'charge') return { text: '配方段', color: 'blue' }
+  if (order?.instructionRole === 'formula') return { text: '单配方', color: 'default' }
+  if (order?.productionRouteId) return { text: '多配方', color: 'cyan' }
+  return { text: '单配方', color: 'default' }
+}
 
 function orderQtyText(order) {
   if (order.qtyConfirmed === false || order.qty == null || order.qty === '') return '待确认'
@@ -1124,28 +1471,52 @@ const ownOrderRows = computed(() => {
     .map((order) => {
       const sourceType = resolveBatchOrderSourceType(order)
       const parent = order.parentOrderId ? getBatchOrder(order.parentOrderId) : null
+      const routeMain = order.routeInstructionId ? getBatchOrder(order.routeInstructionId) : null
+      // 配方段：上游主令列指向路线主令；开下游子令：指向真正的上游指令
+      const upstreamRef =
+        order.instructionRole === 'charge' && routeMain ? routeMain : parent || routeMain
+      const role = batchRoleMeta(order)
+      const formula = getFormula(order.formulaId)
       return {
         ...order,
         sourceType,
         sourceTypeLabel: batchOrderSourceLabel(sourceType),
-        parentBatchNo: parent?.batchNo || order.parentBatchNo || '',
+        parentOrderId: upstreamRef?.id || order.parentOrderId || '',
+        parentBatchNo: upstreamRef?.batchNo || order.parentBatchNo || '',
+        roleText: role.text,
+        roleColor: role.color,
+        formulaText:
+          order.instructionRole === 'route'
+            ? plan.value.productionRouteName || order.formulaName || '—'
+            : `${order.formulaName || formula?.name || '—'} ${order.formulaVersion || formula?.version || ''}`.trim(),
+        productText: itemLabel(order.itemId) || '—',
+        workCenterText: order.workCenterId ? formatWorkCenterLabel(order.workCenterId) || '—' : '—',
+        ownersText: normalizeOwnerNames(order.owners).join('、') || '—',
+        // 组树仍用真实 parent / routeInstructionId，避免把段链冲掉
+        treeParentOrderId: order.parentOrderId || '',
+        treeRouteMainId: order.routeInstructionId || '',
       }
     })
     .sort((a, b) => {
-      const aParent = a.parentOrderId || ''
-      const bParent = b.parentOrderId || ''
-      if (!aParent && bParent) return -1
-      if (aParent && !bParent) return 1
-      if (aParent && bParent && aParent !== bParent) {
-        return String(aParent).localeCompare(String(bParent))
-      }
+      const aMain = a.treeRouteMainId || a.id
+      const bMain = b.treeRouteMainId || b.id
+      if (aMain !== bMain) return String(aMain).localeCompare(String(bMain))
+      const aSeq = Number(a.formulaSeq) || 0
+      const bSeq = Number(b.formulaSeq) || 0
+      if (aSeq !== bSeq) return aSeq - bSeq
+      const aCamp = Number(a.campaignSeq) || 0
+      const bCamp = Number(b.campaignSeq) || 0
+      if (aCamp !== bCamp) return aCamp - bCamp
       return String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
     })
 })
 
 const ownOrderFlatCount = computed(() => ownOrderRows.value.length)
 
-/** 主令为根、开下游子令挂 children（与子计划树同款展开层级） */
+/**
+ * 组树：主令为根 → 其下挂配方段（含多开一槽）；
+ * 同路线段间仍可按 parentOrderId 串成链；开下游子令挂在真正的上游指令下。
+ */
 function nestOrderRowsAsTree(rows) {
   const byId = new Map()
   rows.forEach((row) => {
@@ -1154,9 +1525,14 @@ function nestOrderRowsAsTree(rows) {
   const roots = []
   rows.forEach((row) => {
     const node = byId.get(row.id)
-    const parentId = row.parentOrderId || ''
+    const parentId = row.treeParentOrderId || ''
     if (parentId && byId.has(parentId)) {
       byId.get(parentId).children.push(node)
+      return
+    }
+    const mainId = row.treeRouteMainId || ''
+    if (row.instructionRole === 'charge' && mainId && byId.has(mainId)) {
+      byId.get(mainId).children.push(node)
       return
     }
     roots.push(node)
@@ -1393,6 +1769,47 @@ function handleStop() {
 </script>
 
 <style scoped>
+.tank-handoff {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+}
+
+.tank-handoff-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: #1f2329;
+  font-size: 14px;
+  line-height: 32px;
+}
+
+.tank-kv,
+.tank-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tank-label {
+  color: #4e5969;
+}
+
+.tank-value {
+  color: #1f2329;
+  font-weight: 600;
+}
+
+.route-charge-hint {
+  margin: 8px 0 0;
+  color: #4e5969;
+  font-size: 13px;
+  line-height: 22px;
+}
+
 .feed-plan-detail-page {
   margin: -12px;
   padding: 12px;
@@ -1651,7 +2068,26 @@ function handleStop() {
 
 .info-item {
   display: flex;
+  align-items: center;
   min-width: 0;
+}
+
+.info-item--wide {
+  grid-column: span 2;
+}
+
+.owner-tags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.owner-tags :deep(.ant-tag) {
+  margin: 0;
+  line-height: 20px;
 }
 
 .field-label {
@@ -1673,6 +2109,14 @@ function handleStop() {
 .link {
   color: var(--primary, #307068);
   cursor: pointer;
+}
+
+.batch-no-link {
+  white-space: nowrap;
+}
+
+.order-tree-table :deep(.ant-table-cell-with-append) {
+  white-space: nowrap;
 }
 
 .section-title {

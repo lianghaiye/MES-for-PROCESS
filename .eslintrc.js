@@ -15,8 +15,11 @@ module.exports = {
   },
   overrides: [
     {
-      // 备件表单体：父组件传入可写 form 对象，子组件直接改字段
-      files: ['**/equipment/spare-parts/components/SparePartFormBody.vue'],
+      // 备件/设备表单体：父组件传入可写 form 对象，子组件直接改字段
+      files: [
+        '**/equipment/spare-parts/components/SparePartFormBody.vue',
+        '**/equipment/components/DeviceFormBody.vue',
+      ],
       rules: {
         'vue/no-mutating-props': 'off',
       },

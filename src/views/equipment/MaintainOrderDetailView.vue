@@ -109,6 +109,7 @@
           <a-empty v-else description="暂无保养项目" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
           <div v-if="idx >= 0 && line.remark" class="line-remark">备注：{{ line.remark }}</div>
         </DetailSectionCard>
+        <EquipmentOperationLogCard :record="order" />
       </template>
     </a-spin>
 
@@ -131,6 +132,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Empty, Modal, message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
+import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vue'
 import { useTabs } from '@/composables/useTabs'
 import {
   EQUIPMENT_ORDER_STATUS,

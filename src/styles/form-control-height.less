@@ -2,8 +2,8 @@
  * 表单输入控件统一高度（随界面密度 --control-height）
  * 覆盖 size="small" 过矮默认；不含 TextArea / 多选 Select
  */
-.ant-input-affix-wrapper,
-.ant-input-affix-wrapper-sm,
+.ant-input-affix-wrapper:not(:has(textarea)),
+.ant-input-affix-wrapper-sm:not(:has(textarea)),
 .ant-input-number,
 .ant-input-number-sm,
 .ant-picker,
@@ -11,6 +11,14 @@
   min-height: var(--control-height, 32px);
   height: var(--control-height, 32px);
   box-sizing: border-box;
+}
+
+/* 带清空的多行备注：外层跟 textarea 同高，避免画出白卡 */
+.ant-input-affix-wrapper:has(textarea),
+.ant-input-textarea {
+  height: auto !important;
+  min-height: 54px;
+  align-items: flex-start;
 }
 
 /* 裸 Input（无 affix）；排除 textarea */

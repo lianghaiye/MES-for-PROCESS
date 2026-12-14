@@ -314,12 +314,16 @@
                   <span v-else>—</span>
                 </template>
                 <template v-else-if="column.key === 'availableStockQty'">
-                  {{ formatQty(record.availableStockQty) }}
-                  <span class="unit-suffix">{{ resolveOutboundStockUnit(record) }}</span>
+                  <span :title="stockQtyHint(record)">
+                    {{ formatQty(lineStockQtyDisplay(record).available) }}
+                    <span class="unit-suffix">{{ resolveOutboundStockUnit(record) }}</span>
+                  </span>
                 </template>
                 <template v-else-if="column.key === 'warehouseStockQty'">
-                  {{ formatQty(record.warehouseStockQty) }}
-                  <span class="unit-suffix">{{ resolveOutboundStockUnit(record) }}</span>
+                  <span :title="stockQtyHint(record)">
+                    {{ formatQty(lineStockQtyDisplay(record).warehouse) }}
+                    <span class="unit-suffix">{{ resolveOutboundStockUnit(record) }}</span>
+                  </span>
                 </template>
                 <template v-else-if="column.key === 'shipWarehouse'">
                   <InventoryLineEditableCell
@@ -355,12 +359,7 @@
                   {{ locationNoDisplay(record) }}
                 </template>
                 <template v-else-if="column.key === 'shipQty'">
-                  <template v-if="isRecordManualPick(record) && manualBatchIds(record).length">
-                    {{ formatQtyWithUnit(record.shipQty, resolveOutboundStockUnit(record)) }}
-                    <div class="batch-alloc-summary">分配表合计</div>
-                  </template>
                   <InventoryLineEditableCell
-                    v-else
                     :active="isLineCellEditing(record.id, 'shipQty')"
                     :display="formatQtyWithUnit(record.shipQty, resolveOutboundStockUnit(record))"
                     :empty="record.shipQty == null || record.shipQty === ''"
@@ -403,23 +402,24 @@
                       />
                       <div class="batch-pick-actions">
                         <a @click="openBatchSearch(record)">搜索更多</a>
+                        <a
+                          v-if="manualBatchIds(record).length"
+                          @click="openLineEdit(record, 'edit')"
+                          >手工分配</a
+                        >
                         <a v-if="!isForcedManualOutboundIssue" @click="restoreAutoBatchPick(record)"
                           >恢复自动</a
                         >
                       </div>
-                      <OutboundBatchAllocEditor
-                        v-if="manualBatchIds(record).length"
-                        hide-select
-                        class="line-batch-alloc"
-                        :allocations="getLineBatchAllocations(record)"
-                        :options="batchOptionsFor(record)"
-                        :unit-label="resolveOutboundStockUnit(record)"
-                        :line="record"
-                        tip="按批填写出库数量；含量不同确定/保存时按含量拆行"
-                        @update:allocations="(list) => onLineAllocationsChange(record, list)"
-                      />
                       <div v-if="manualBatchAttrText(record)" class="batch-alloc-summary">
                         批次属性：{{ manualBatchAttrText(record) }}
+                      </div>
+                      <div
+                        v-if="manualFefoPreview(record)"
+                        class="batch-alloc-summary"
+                        :title="manualFefoPreview(record)"
+                      >
+                        FEFO：{{ manualFefoPreview(record) }}
                       </div>
                     </template>
                     <div v-else class="batch-pick-auto">
@@ -438,10 +438,12 @@
                 </template>
                 <template v-else-if="column.key === 'content'">
                   <InventoryLineEditableCell
-                    v-if="isSalesOutbound && needsOutboundContentEdit(record)"
+                    v-if="canEditOutboundContent(record)"
+                    editable
                     :active="isLineCellEditing(record.id, 'content')"
                     :display="lineContentText(record)"
-                    :empty="record.content == null || record.content === ''"
+                    :empty="lineContentText(record) === '—'"
+                    placeholder="—"
                     numeric
                     @activate="startLineCellEdit(record.id, 'content')"
                     @end="endLineCellEdit"
@@ -455,6 +457,7 @@
                         size="small"
                         style="width: 100%"
                         addon-after="%"
+                        autofocus
                         @update:value="(v) => onOutboundContentPercentEdit(record, v)"
                         @pressEnter="endEdit"
                         @blur="endEdit"
@@ -572,6 +575,8 @@
             </template>
           </InventoryLineTableFooter>
         </div>
+        <!-- 滚动余量：放在吸底合计外侧，避免 sticky + padding 把滚动条盖在明细上 -->
+        <div class="line-scroll-spacer" aria-hidden="true" />
       </div>
     </div>
 
@@ -640,6 +645,7 @@
     v-model:open="lineEditOpen"
     :line="lineEditTarget"
     :mode="lineEditMode"
+    :outbound-type="form.outboundType"
     @confirm="onLineEditConfirm"
   />
 
@@ -696,7 +702,6 @@ import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import OutboundLineEditModal from './OutboundLineEditModal.vue'
-import OutboundBatchAllocEditor from './OutboundBatchAllocEditor.vue'
 import OutboundBatchSearchModal from './OutboundBatchSearchModal.vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import OutboundWorkOrderList from './OutboundWorkOrderList.vue'
@@ -762,6 +767,7 @@ import {
   isOutboundDualUnitLine,
   mergeOutboundLines,
   resolveOutboundStockUnit,
+  sumPickedOutboundBatchStockQty,
   syncLineTotalFromUnit,
 } from '@/utils/outboundLineHelpers'
 import { createOutboundLine } from '@/mock/outboundOrders'
@@ -769,18 +775,17 @@ import { getBatchById, listBatches, stockBatchState } from '@/store/stockBatchSt
 import { toContentPercent } from '@/utils/salesContentPricing'
 import {
   getOutboundIssueRule,
-  isSalesOutboundByOrder,
   OUTBOUND_ISSUE_RULE_OPTIONS,
   canOutboundManualBatchPick,
   isManualOutboundIssue,
   functionParamState,
 } from '@/store/functionParamStore'
 import {
+  allocateFromSelectedBatches,
   allocateOutboundBatches,
   applyBatchAllocationsToLine,
   applyLineContentFromBatchIds,
   applyManualPickWithContentSplit,
-  buildAllocationsFromBatchIds,
   formatBatchAllocationPreview,
   getLineBatchAllocations,
   getManualPickBatchIds,
@@ -789,6 +794,7 @@ import {
   isLineManualBatchPick,
   isStockBatchNotExpired,
   sortBatchesSimpleFifo,
+  syncManualPickBatchesToLine,
   validateManualBatchAllocations,
 } from '@/utils/outboundBatchAllocate'
 import { useSpuVariantConfig } from '@/composables/useSpuVariantConfig'
@@ -802,10 +808,6 @@ import {
 import SalesOrderSelectModal from '@/views/production/components/SalesOrderSelectModal.vue'
 import { findSalesOrderByOrderNo, getSalesOrderById } from '@/store/salesOrderStore'
 import { getDeliveryOrderById, getDeliveryOrderByCode } from '@/store/deliveryOrderStore'
-import {
-  formatAllocationsBarcode,
-  preallocateDeliveryBatches,
-} from '@/utils/salesOrderDedicatedStock'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -1000,6 +1002,7 @@ function clearAutoBatchPickFields(line) {
   line.barcodeBatchNo = ''
   line.issuedBatchNo = undefined
   line.outboundIssueRule = undefined
+  line.content = null
 }
 
 function enableManualBatchPick(line) {
@@ -1044,6 +1047,15 @@ function manualBatchAttrText(record) {
   return formatOutboundLineAttrText(record) || ''
 }
 
+/** 自主选批后：展示所选批内 FEFO 扣减预览 */
+function manualFefoPreview(record) {
+  void stockBatchState.batches
+  if (!isRecordManualPick(record) || !getManualPickBatchIds(record).length) return ''
+  if (!(Number(record.shipQty) > 0)) return ''
+  const allocs = getLineBatchAllocations(record).filter((a) => Number(a.qty) > 0)
+  return formatBatchAllocationPreview(allocs, resolveOutboundStockUnit(record))
+}
+
 function autoAllocPreview(record) {
   void stockBatchState.batches
   void functionParamState.params.outboundIssueRule
@@ -1062,28 +1074,7 @@ function autoAllocPreview(record) {
   if (!(Number(record.shipQty) > 0)) {
     return `${ruleName}·确认时自动扣批`
   }
-  if (isSalesOutbound.value && isSalesOutboundByOrder()) {
-    const so =
-      (form.salesOrderId && getSalesOrderById(form.salesOrderId)) ||
-      findSalesOrderByOrderNo(form.salesOrderNo) ||
-      null
-    const salesLine =
-      (so?.lineItems || []).find((l) => l.id === record.salesLineId) ||
-      (so?.lineItems || []).find((l) => l.productCode === record.itemCode)
-    const dedicated = preallocateDeliveryBatches({
-      salesOrder: so,
-      salesLine,
-      itemCode: record.itemCode,
-      warehouse: wh,
-      shipQty: record.shipQty,
-      stockFulfillmentMode: salesLine?.stockFulfillmentMode,
-    })
-    if (!dedicated.ok) return dedicated.message
-    return (
-      formatBatchAllocationPreview(dedicated.allocations, resolveOutboundStockUnit(record)) ||
-      formatAllocationsBarcode(dedicated.allocations)
-    )
-  }
+  // 销售/非销售统一：仓内 FEFO 预览（不再走按单批→自由备货）
   const res = allocateOutboundBatches({
     warehouse: wh,
     itemCode: record.itemCode,
@@ -1095,17 +1086,16 @@ function autoAllocPreview(record) {
   return formatBatchAllocationPreview(res.allocations, resolveOutboundStockUnit(record))
 }
 
-/** 有效含量只读：优先已选/预分配批次，否则 — */
+/** 有效含量：跟已选/预分配批次走；尚未选批不展示行上残留含量 */
 function lineContentText(record) {
   void stockBatchState.batches
   void functionParamState.params.outboundIssueRule
   if (isRecordManualPick(record)) {
+    if (!getManualPickBatchIds(record).length) return '—'
     return formatOutboundLineContentText(record)
   }
   const wh = record.shipWarehouse || form.warehouse
-  if (!record.itemCode || !wh || !(Number(record.shipQty) > 0)) {
-    return formatOutboundLineContentText(record)
-  }
+  if (!record.itemCode || !wh || !(Number(record.shipQty) > 0)) return '—'
   const rule = getOutboundIssueRule()
   const res = allocateOutboundBatches({
     warehouse: wh,
@@ -1117,16 +1107,24 @@ function lineContentText(record) {
   if (res.ok && res.allocations?.length) {
     return formatOutboundLineContentText(record, res.allocations)
   }
-  return formatOutboundLineContentText(record)
+  return '—'
 }
 
-/** 销售出库：含量可手改（选批后可覆盖），供发货返写 */
-function needsOutboundContentEdit(record) {
-  return Boolean(isSalesOutbound.value && record)
+/** 销售出库：已选批后可手改含量（覆盖带出值），供发货返写 */
+function canEditOutboundContent(record) {
+  if (!isSalesOutbound.value || !record) return false
+  if (isRecordManualPick(record)) return getManualPickBatchIds(record).length > 0
+  return Number(record.shipQty) > 0
 }
 
 function lineContentPercent(record) {
-  return toContentPercent(record?.content)
+  // 展示用文本可能来自批；编辑框以行上 content 为准，空则跟当前展示解析
+  const fromLine = toContentPercent(record?.content)
+  if (fromLine != null) return fromLine
+  const text = lineContentText(record)
+  if (!text || text === '—') return null
+  const m = String(text).match(/([\d.]+)\s*%/)
+  return m ? toContentPercent(m[1]) : null
 }
 
 function onOutboundContentPercentEdit(record, value) {
@@ -1141,7 +1139,11 @@ function lineWarehouseLabel(value) {
 
 function locationNoDisplay(record) {
   if (form.locationType === INBOUND_LOCATION_TYPE.TANK) return '—'
-  return formatOutboundLocationNoText(record, form.warehouse)
+  // 行仓库/表头仓库任一为储罐，或货位列误写罐 id，一律 —
+  return formatOutboundLocationNoText(
+    { ...record, shipWarehouse: record.shipWarehouse || form.warehouse },
+    form.warehouse,
+  )
 }
 
 const {
@@ -1473,6 +1475,27 @@ function refreshLine(line) {
   Object.assign(line, enrichOutboundLine(line))
 }
 
+/** 已选批：可用/仓存列展示所选批余量；未选批仍为仓物料合计 */
+function lineStockQtyDisplay(record) {
+  void stockBatchState.batches
+  const picked = isRecordManualPick(record) ? sumPickedOutboundBatchStockQty(record) : null
+  if (picked != null) {
+    return { available: picked, warehouse: picked }
+  }
+  return {
+    available: record.availableStockQty,
+    warehouse: record.warehouseStockQty,
+  }
+}
+
+function stockQtyHint(record) {
+  if (isRecordManualPick(record) && getManualPickBatchIds(record).length) {
+    const n = getManualPickBatchIds(record).length
+    return n > 1 ? `已选 ${n} 个批次余量合计` : '已选批次当前余量'
+  }
+  return '物料在仓可用/仓存合计'
+}
+
 function clearBatchPick(line) {
   clearAutoBatchPickFields(line)
   if (canOutboundBatchPick(line) && isRecordManualPick(line)) {
@@ -1508,31 +1531,80 @@ function fillWarehouseFromPick(line) {
   if (batch?.warehouse) line.shipWarehouse = batch.warehouse
 }
 
+/** 自主选批：有出库数量则在所选批内按 FEFO 扣减；否则只挂批待填数 */
+function syncManualPickLineByFefo(line) {
+  const ids = getManualPickBatchIds(line)
+  if (!ids.length) return
+  const demand = Number(line.shipQty) || 0
+  if (!(demand > 0)) {
+    syncManualPickBatchesToLine(line, ids)
+    return
+  }
+  const unit = resolveOutboundStockUnit(line)
+  const res = allocateFromSelectedBatches({ batchIds: ids, demandQty: demand, unit })
+  if (res.ok) {
+    line.manualBatchPick = true
+    line.manualPickBatchIds = ids
+    applyBatchAllocationsToLine(line, res.allocations, { syncShipQty: true })
+    return
+  }
+  if (res.available > 0) {
+    line.shipQty = res.available
+    const retry = allocateFromSelectedBatches({
+      batchIds: ids,
+      demandQty: res.available,
+      unit,
+    })
+    line.manualBatchPick = true
+    line.manualPickBatchIds = ids
+    if (retry.ok) applyBatchAllocationsToLine(line, retry.allocations, { syncShipQty: true })
+    message.warning(res.message || `已按可用量调整为 ${res.available}`)
+    return
+  }
+  syncManualPickBatchesToLine(line, ids)
+  message.warning(res.message || '所选批次不足以扣减出库数量')
+}
+
 function onMultiPickBatches(record, batchIds) {
   const nextIds = batchIds || []
   record.manualBatchPick = true
   record.manualPickBatchIds = nextIds
-  const next = buildAllocationsFromBatchIds(record, nextIds, getLineBatchAllocations(record), {
-    defaultQtyMode: 'zero',
-  })
-  applyBatchAllocationsToLine(record, next, { syncShipQty: true })
+  if (!nextIds.length) {
+    record.batchAllocations = []
+    record.content = null
+    record.pickedBatchId = null
+    record.pickedBatchNo = ''
+    record.pickedLength = null
+    record.barcodeBatchNo = ''
+    record.shipQty = null
+    syncLineTotalFromUnit(record)
+    refreshLine(record)
+    syncTotalWeight()
+    return
+  }
   applyLineContentFromBatchIds(record, nextIds)
   fillWarehouseFromPick(record)
-  if (groupBatchIdsByContent(nextIds).length > 1) {
-    message.info('含量不同：请在分配表分别填写各批数量，保存时按含量拆行')
-  }
-  syncLineTotalFromUnit(record)
-  refreshLine(record)
-  syncTotalWeight()
-}
+  syncManualPickLineByFefo(record)
 
-function onLineAllocationsChange(record, list) {
-  const next = Array.isArray(list) ? list : []
-  record.manualBatchPick = true
-  record.manualPickBatchIds = next.map((a) => a.batchId).filter(Boolean)
-  applyBatchAllocationsToLine(record, next, { syncShipQty: true })
-  applyLineContentFromBatchIds(record, record.manualPickBatchIds)
-  record.weight = null
+  // 含量不同：立刻拆成多条明细
+  const idx = form.lineItems.findIndex((l) => l.id === record.id)
+  if (groupBatchIdsByContent(nextIds).length > 1 && idx !== -1) {
+    const result = applyManualPickWithContentSplit(record, nextIds, {
+      cloneLine: (src) => cloneOutboundLine(src),
+    })
+    const rows = result.lines.map((row) => {
+      fillWarehouseFromPick(row)
+      syncManualPickLineByFefo(row)
+      row.weight = null
+      syncLineTotalFromUnit(row)
+      return enrichOutboundLine(row)
+    })
+    form.lineItems.splice(idx, 1, ...rows)
+    message.info(`含量不同，已拆成 ${rows.length} 条明细；请分别填写出库数量（按 FEFO 扣批）`)
+    syncTotalWeight()
+    return
+  }
+
   syncLineTotalFromUnit(record)
   refreshLine(record)
   syncTotalWeight()
@@ -1566,14 +1638,17 @@ function expandLineItemsByContent(lines) {
 }
 
 function onShipQtyCellChange(line) {
-  const qty = Number(line.shipQty)
+  let qty = Number(line.shipQty)
   if (!Number.isFinite(qty) || qty < 0) {
     line.shipQty = 0
+    qty = 0
   }
   if (isRecordManualPick(line) && getManualPickBatchIds(line).length) {
-    // 有分配表时数量由各批填写驱动
+    // 明细行填数量 → 在所选批内按 FEFO 扣减；要按批指定时用「手工分配」
+    syncManualPickLineByFefo(line)
     syncLineTotalFromUnit(line)
     syncTotalWeight()
+    refreshLine(line)
     return
   }
   // 自动规则下改数量：清掉可能残留的自动/历史选批，确认时再按 FIFO 重算
@@ -1923,7 +1998,7 @@ function validateOutboundForm() {
     const manualMsg = validateManualBatchAllocations(invalidBatchLine).message
     message.warning(
       isRecordManualPick(invalidBatchLine)
-        ? `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」${manualMsg || '请多选批次并在分配表填写数量'}`
+        ? `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」${manualMsg || '请选择批次并填写出库数量'}`
         : `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」请填写出库数量（可为 0），且不超过可用库存（${issueRuleLabel.value}）`,
     )
     return false
@@ -2090,6 +2165,12 @@ defineExpose({
     min-height: 0;
     padding-bottom: 12px;
   }
+}
+
+.line-scroll-spacer {
+  height: min(36vh, 280px);
+  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .form-layout {
@@ -2271,9 +2352,8 @@ defineExpose({
   word-break: break-all;
 }
 
-.line-batch-alloc {
-  margin-top: 8px;
-  max-width: 100%;
+:deep(.line-table-body .ant-table-tbody > tr > td) {
+  vertical-align: top;
 }
 
 .line-actions {

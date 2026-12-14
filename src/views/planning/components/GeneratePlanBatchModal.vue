@@ -2,12 +2,104 @@
   <a-modal
     :open="open"
     title="生成批次指令"
-    :width="960"
+    :width="isRoutePlan ? 1280 : 960"
     :mask-closable="false"
     destroy-on-close
     @cancel="emit('cancel')"
   >
-    <div class="modal-basic-card">
+    <template v-if="isRoutePlan">
+      <div class="modal-basic-card">
+        <div class="section-title">基本信息</div>
+        <a-form layout="inline" class="horizontal-form">
+          <a-row :gutter="[12, 8]" style="width: 100%">
+            <a-col :span="8">
+              <a-form-item label="生产计划">
+                <a-input :value="planLabel" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="生产路线">
+                <a-input :value="routeNameText" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="推算">
+                <a-input :value="routeModeText" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="锚点段">
+                <a-input :value="routeAnchorText" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item :label="routeAnchorQtyLabel">
+                <a-input :value="routeAnchorQtyText" size="small" disabled />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="本次开槽" required>
+                <a-input-number
+                  v-model:value="issueCharges"
+                  size="small"
+                  :min="1"
+                  :max="routeAnchorLeft"
+                  :precision="0"
+                  addon-after="槽"
+                  style="width: 100%"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="工作中心" required>
+                <a-select
+                  v-model:value="workCenterId"
+                  size="small"
+                  show-search
+                  option-filter-prop="label"
+                  placeholder="请选择工作中心"
+                  :options="workCenterOptions"
+                  @change="onRouteWorkCenterChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="16">
+              <a-form-item label="负责人">
+                <a-select
+                  v-model:value="owners"
+                  class="owner-select"
+                  mode="multiple"
+                  size="small"
+                  allow-clear
+                  show-search
+                  option-filter-prop="label"
+                  placeholder="选工作中心后带出，可改"
+                  :options="ownerOptions"
+                  style="width: 100%"
+                />
+              </a-form-item>
+            </a-col>
+          </a-row>
+        </a-form>
+      </div>
+      <p class="route-rule">
+        本次开几批，就生成几张主指令。每张主指令按路线上的每个配方各开一张子指令，计划投料量是该配方的基准批量。计划批数比锚点少或多，只是预计，这里不少开也不多开。领用罐的入口段等罐。生产中真的多出一批，到主指令详情里再开。
+      </p>
+      <div class="section-title lines-title">路线分段</div>
+      <a-table
+        size="small"
+        :columns="routeColumns"
+        :data-source="routeRows"
+        :pagination="false"
+        row-key="stageId"
+        :scroll="{ x: 1100, y: 360 }"
+      />
+      <p class="route-charge-hint">
+        本次各段张数与锚点相同。计划批数、不满一批是按交接算出来的预计，不决定这次开几张。多出来的批不在这里开。
+      </p>
+      <div class="split-hint">{{ routeHint }}</div>
+    </template>
+    <div v-else class="modal-basic-card">
       <div class="section-title">基本信息</div>
       <a-form layout="inline" class="horizontal-form">
         <a-row :gutter="[12, 8]" style="width: 100%">
@@ -92,7 +184,25 @@
               </div>
             </div>
           </a-col>
-          <a-col :span="24">
+          <a-col v-if="chargeIssue" :span="8">
+            <a-form-item label="本次开槽" required>
+              <a-input-number
+                v-model:value="issueCharges"
+                size="small"
+                :min="1"
+                :max="formulaCharge.left || 1"
+                :precision="0"
+                addon-after="槽"
+                style="width: 100%"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="chargeIssue" :span="16">
+            <a-form-item label="开槽情况">
+              <a-input :value="formulaChargeText" size="small" disabled />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="!chargeIssue" :span="24">
             <a-form-item label="拆分方式">
               <a-radio-group v-model:value="splitMode" size="small" @change="onModeChange">
                 <a-radio-button value="by_count">按张数</a-radio-button>
@@ -100,7 +210,7 @@
               </a-radio-group>
             </a-form-item>
           </a-col>
-          <a-col v-if="splitMode === 'by_count'" :span="8">
+          <a-col v-if="!chargeIssue && splitMode === 'by_count'" :span="8">
             <a-form-item label="张数" required>
               <a-input-number
                 v-model:value="count"
@@ -113,7 +223,7 @@
               />
             </a-form-item>
           </a-col>
-          <a-col v-else :span="8">
+          <a-col v-else-if="!chargeIssue" :span="8">
             <a-form-item label="本次投料量" required>
               <a-input-number
                 v-model:value="feedQty"
@@ -130,7 +240,7 @@
             </a-form-item>
           </a-col>
           <!-- 按张数 / 按投料量均支持：余数不足基准批量时向上取整为一整批 -->
-          <a-col :span="8">
+          <a-col v-if="!chargeIssue" :span="8">
             <a-form-item label="向上取整">
               <a-switch
                 v-model:checked="ceil"
@@ -139,7 +249,7 @@
               />
             </a-form-item>
           </a-col>
-          <a-col v-if="splitMode === 'by_qty'" :span="8">
+          <a-col v-if="!chargeIssue && splitMode === 'by_qty'" :span="8">
             <a-form-item label="预计张数">
               <a-input :value="String(lines.length || 0)" size="small" disabled />
             </a-form-item>
@@ -157,8 +267,9 @@
         </a-row>
       </a-form>
     </div>
-    <div class="section-title lines-title">指令明细</div>
+    <div v-if="!isRoutePlan && !chargeIssue" class="section-title lines-title">指令明细</div>
     <a-table
+      v-if="!isRoutePlan && !chargeIssue"
       size="small"
       :columns="columns"
       :data-source="displayLines"
@@ -191,10 +302,29 @@
         <template v-else-if="column.key === 'note'">{{ noteOf(record.qty) }}</template>
       </template>
     </a-table>
-    <div class="split-hint">{{ hint }}</div>
+    <div v-if="chargeIssue" class="split-hint">{{ formulaChargeHint }}</div>
+    <div v-else-if="!isRoutePlan" class="split-hint">{{ hint }}</div>
     <template #footer>
       <a-button @click="emit('cancel')">取消</a-button>
-      <a-button type="primary" :disabled="!lines.length" :loading="saving" @click="submit">
+      <a-button
+        v-if="isRoutePlan"
+        type="primary"
+        :disabled="!routeOrderCount || !workCenterId"
+        :loading="saving"
+        @click="submitRoute"
+      >
+        生成 ({{ routeOrderCount }})
+      </a-button>
+      <a-button
+        v-else-if="chargeIssue"
+        type="primary"
+        :disabled="!formulaIssueCount || !workCenterId"
+        :loading="saving"
+        @click="submitCharges"
+      >
+        生成 ({{ formulaIssueCount }})
+      </a-button>
+      <a-button v-else type="primary" :disabled="!lines.length" :loading="saving" @click="submit">
         生成 ({{ lines.length }})
       </a-button>
     </template>
@@ -206,9 +336,11 @@ import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import {
   executeFeedPlan,
+  formulaChargeLeft,
   getFeedPlan,
   mainRawMaterialIds,
   planFeedCoverage,
+  routeIssuePlan,
 } from '@/store/feedPlanStore'
 import { previewNextBatchNos } from '@/store/batchInstructionStore'
 import { getFormula, itemLabel, itemUnit } from '@/store/processFormulaStore'
@@ -222,7 +354,8 @@ import {
 import { personInChargeOptions } from '@/mock/workOrderOptions'
 import { personnelOptions } from '@/mock/personnel'
 import { round3, splitPlanFeedQty, theoreticalOutput } from '@/utils/processBatchMath'
-import { inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
+import { resolveStageTankHold } from '@/store/handoffTankStore'
+import { formatQty, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -250,6 +383,9 @@ const saving = ref(false)
 let lineKey = 0
 
 const plan = computed(() => (props.planId ? getFeedPlan(props.planId) : null))
+const isRoutePlan = computed(() =>
+  Boolean(plan.value?.productionRouteId && plan.value?.stages?.length),
+)
 const formula = computed(() => (plan.value ? getFormula(plan.value.formulaId) : null))
 const coverage = computed(() => planFeedCoverage(props.planId))
 const workCenterLocked = computed(() => Boolean(String(plan.value?.workCenterId || '').trim()))
@@ -294,6 +430,99 @@ function resolveOwnersForCenter(centerId, planRow) {
 function onWorkCenterChange(centerId) {
   owners.value = resolveOwnersForCenter(centerId, plan.value)
 }
+
+function onRouteWorkCenterChange(centerId) {
+  const fromCenter = resolveWorkCenterOwners(centerId)
+  owners.value = fromCenter.length ? fromCenter : []
+}
+
+const issueCharges = ref(1)
+
+const routeIssue = computed(() => {
+  if (!isRoutePlan.value || !plan.value) return null
+  return routeIssuePlan(plan.value, issueCharges.value)
+})
+const routeAnchorLeft = computed(() => routeIssue.value?.anchorLeft || 0)
+const formulaCharge = computed(() => formulaChargeLeft(plan.value))
+const chargeIssue = computed(
+  () =>
+    !isRoutePlan.value && plan.value?.anchorInputMode === 'charge' && formulaCharge.value.base > 0,
+)
+const formulaIssueCount = computed(() => {
+  const left = formulaCharge.value.left
+  const count = Math.round(Number(issueCharges.value) || 0)
+  if (!(count > 0) || count > left) return 0
+  return count
+})
+const formulaChargeText = computed(() => {
+  const row = formulaCharge.value
+  return `计划 ${row.total} 槽，已开 ${row.issued} 槽，还可开 ${row.left} 槽，一槽 ${formatQty(row.base)} kg`
+})
+const formulaChargeHint = computed(() => {
+  if (!formulaCharge.value.left) return '可开批数已经开完，不满一批的量不开指令。'
+  if (!formulaIssueCount.value) return '本次开槽不能超过还可开的槽数。'
+  return `本次开 ${formulaIssueCount.value} 张，每张计划投料量是基准批量。生成后逐张下发。`
+})
+
+const routeColumns = [
+  { title: '配方', dataIndex: 'formulaLabel', width: 180 },
+  { title: '基准批量', dataIndex: 'baseText', width: 120, align: 'right' },
+  { title: '计划批数', dataIndex: 'charges', width: 88, align: 'right' },
+  { title: '已开', dataIndex: 'issued', width: 72, align: 'right' },
+  { title: '本次', dataIndex: 'orderCount', width: 72, align: 'right' },
+  { title: '不满一批', dataIndex: 'remainText', width: 120, align: 'right' },
+  { title: '交接', dataIndex: 'handoffText', width: 160, ellipsis: true },
+  { title: '下达', dataIndex: 'holdText', width: 72 },
+]
+const routeRows = computed(() => {
+  const row = plan.value
+  const issue = routeIssue.value
+  if (!isRoutePlan.value || !issue) return []
+  return issue.rows.map(({ stage, total, already, thisTime }) => {
+    const base = Number(stage.baseBatchQty) || 0
+    const tank = resolveStageTankHold(stage, row.links)
+    const handoffItemId = tank?.itemId || stage.handoffItemId
+    const remainder = Number(stage.remainderQty) || 0
+    return {
+      ...stage,
+      formulaLabel: [stage.formulaNo, stage.formulaName].filter(Boolean).join(' ') || '—',
+      baseText: base > 0 ? `${formatQty(base)} kg` : '—',
+      charges: total,
+      issued: already,
+      orderCount: thisTime,
+      remainText: remainder > 0 ? `${formatQty(remainder)} kg` : '—',
+      handoffText: (stage.feedHold || tank) && handoffItemId ? itemLabel(handoffItemId) : '—',
+      holdText: !thisTime ? '不开' : tank ? '等罐' : '可投',
+    }
+  })
+})
+const routeOrderCount = computed(() =>
+  routeRows.value.reduce((sum, row) => sum + (Number(row.orderCount) || 0), 0),
+)
+const routeNameText = computed(() => plan.value?.productionRouteName || '—')
+const routeModeText = computed(() =>
+  plan.value?.anchorMode === 'backward' ? '按产出反推' : '按投料正推',
+)
+const routeAnchorText = computed(() => {
+  const row = plan.value
+  const anchor = (row?.stages || []).find((stage) => stage.stageId === row?.anchorStageId)
+  return [anchor?.formulaNo, anchor?.formulaName].filter(Boolean).join(' ') || '—'
+})
+const routeAnchorQtyLabel = computed(() =>
+  plan.value?.anchorMode === 'backward' ? '锚点产出' : '锚点投料',
+)
+const routeAnchorQtyText = computed(() => {
+  const qty = Number(plan.value?.anchorQty)
+  return qty > 0 ? `${formatQty(qty)} kg` : '—'
+})
+const routeHint = computed(() => {
+  if (!routeOrderCount.value) return '可开批数都是 0，不满一批的量先不开指令。'
+  const tankWaiting = routeRows.value.filter((row) => row.holdText === '等罐').length
+  const mains = routeRows.value[0]?.orderCount || 0
+  return tankWaiting
+    ? `本次 ${mains} 张主指令，合计 ${routeOrderCount.value} 张子指令。${tankWaiting} 段等罐，其余均可下发。`
+    : `本次 ${mains} 张主指令，合计 ${routeOrderCount.value} 张子指令，均可下发。`
+})
 
 const planLabel = computed(() => {
   const row = plan.value
@@ -404,6 +633,9 @@ function fillDefault() {
   splitMode.value = 'by_count'
   workCenterId.value = plan.value?.workCenterId || undefined
   owners.value = resolveOwnersForCenter(workCenterId.value, plan.value)
+  const routeLeft = plan.value?.productionRouteId ? routeIssuePlan(plan.value, 0).anchorLeft : 0
+  const formulaLeft = formulaChargeLeft(plan.value).left
+  issueCharges.value = Math.max(1, routeLeft || formulaLeft || 1)
   // 先按剩余目标拆一版，再按张数对齐（保证整批在前、余数/补足在后，便于倒序展示）
   const rows = splitPlanFeedQty(remaining, coverage.value.base, { ceil: ceil.value })
   lines.value = withPrefillBatchNos(rows.map((row) => nextLine(row.qty)))
@@ -478,6 +710,62 @@ function rebuildByQty() {
   count.value = Math.max(1, lines.value.length || 1)
 }
 
+function submitRoute() {
+  if (!String(workCenterId.value || '').trim()) {
+    message.warning('请选择工作中心')
+    return
+  }
+  const asked = Math.round(Number(issueCharges.value) || 0)
+  if (!(asked > 0) || asked > routeAnchorLeft.value) {
+    message.warning(`锚点段还可开 ${routeAnchorLeft.value} 槽`)
+    return
+  }
+  if (!routeOrderCount.value) {
+    message.warning('本次没有可开的批，不满一批的量先不开指令')
+    return
+  }
+  saving.value = true
+  try {
+    const created = executeFeedPlan(props.planId, {
+      workCenterId: workCenterId.value,
+      owners: owners.value,
+      issueCharges: issueCharges.value,
+    })
+    message.success(`已生成 ${created.length} 张批次指令`)
+    emit('done', created)
+  } catch (error) {
+    message.warning(error.message || '生成失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+function submitCharges() {
+  if (!String(workCenterId.value || '').trim()) {
+    message.warning('请选择工作中心')
+    return
+  }
+  if (!formulaIssueCount.value) {
+    message.warning('本次开槽不能超过还可开的槽数')
+    return
+  }
+  saving.value = true
+  try {
+    const created = executeFeedPlan(props.planId, {
+      workCenterId: workCenterId.value,
+      owners: owners.value,
+      issueCharges: issueCharges.value,
+      remark: remark.value,
+    })
+    message.success(`已生成 ${created.length} 张批次指令`)
+    emit('done', created)
+  } catch (error) {
+    message.warning(error.message || '生成失败')
+  } finally {
+    saving.value = false
+  }
+}
+
 function submit() {
   if (!String(workCenterId.value || '').trim()) {
     message.warning('请选择工作中心')
@@ -549,6 +837,38 @@ export default { name: 'GeneratePlanBatchModal' }
   color: #4e5969;
   font-size: 13px;
   line-height: 20px;
+}
+
+.route-charge-hint {
+  margin: 8px 0 0;
+  color: #4e5969;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.route-rule {
+  margin: 8px 0 0;
+  color: #4e5969;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.owner-select {
+  :deep(.ant-select-selector) {
+    height: 32px !important;
+    min-height: 32px !important;
+    align-items: center;
+  }
+
+  :deep(.ant-select-selection-overflow) {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  :deep(.ant-select-selection-item) {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
 }
 
 .plan-metric-bar {

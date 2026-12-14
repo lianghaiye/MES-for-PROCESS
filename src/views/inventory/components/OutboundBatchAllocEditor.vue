@@ -23,7 +23,7 @@
       :columns="columns"
       :data-source="rows"
       row-key="batchId"
-      :expandable="expandableConfig"
+      v-bind="pieceTableExpandBind"
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'content'">
@@ -53,7 +53,8 @@
           <a class="danger-link" @click="removeRow(record.batchId)">移除</a>
         </template>
       </template>
-      <template #expandedRowRender="{ record }">
+      <!-- 仅件码批需要展开勾选 SN；普通批不挂展开槽，避免空「+」和「普通批次」提示 -->
+      <template v-if="hasPieceRows" #expandedRowRender="{ record }">
         <div v-if="isPieceRow(record)" class="piece-pick">
           <div class="piece-pick-label">
             {{
@@ -76,7 +77,6 @@
           </a-checkbox-group>
           <div v-if="!(piecesOf(record.batchId) || []).length" class="alloc-tip">无在库件码</div>
         </div>
-        <div v-else class="alloc-tip">普通批次，按数量扣减即可</div>
       </template>
     </a-table>
     <div v-if="rows.length" class="alloc-sum">
@@ -135,14 +135,22 @@ const rows = computed(() => props.allocations || [])
 const selectedIds = computed(() => rows.value.map((a) => a.batchId))
 const totalQty = computed(() => sumBatchAllocations(rows.value))
 
-const expandableConfig = computed(() => ({
-  defaultExpandAllRows: rows.value.some((r) => isPieceRow(r)),
-  rowExpandable: (record) => isPieceRow(record),
-}))
-
 function isPieceRow(record) {
   return isPieceManagedBatch(getBatchById(record.batchId))
 }
+
+const hasPieceRows = computed(() => rows.value.some((r) => isPieceRow(r)))
+
+/** 有件码行才启用展开；否则不传 expandable，避免 Ant 因 expandedRowRender 槽位仍画出「+」 */
+const pieceTableExpandBind = computed(() => {
+  if (!hasPieceRows.value) return {}
+  return {
+    expandable: {
+      defaultExpandAllRows: true,
+      rowExpandable: (record) => isPieceRow(record),
+    },
+  }
+})
 
 function hasPieceSelection(record) {
   return Array.isArray(record.pieceIds) && record.pieceIds.length > 0

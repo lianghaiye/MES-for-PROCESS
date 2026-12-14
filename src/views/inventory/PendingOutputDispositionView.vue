@@ -125,7 +125,12 @@
             OUTPUT_DISPOSITION_LABEL[record.disposition] || '—'
           }}</template>
           <template v-else-if="column.key === 'location'">{{
-            locationName(record.locationId)
+            formatOutputDestinationText({
+              locationId: record.locationId,
+              equipmentId: record.equipmentId,
+              holdStepNo: record.holdStepNo,
+              order: getBatchOrder(record.orderId),
+            })
           }}</template>
           <template v-else-if="column.key === 'content'">
             {{ formatContentPctText(record.content) }}
@@ -205,7 +210,10 @@
               </a-form-item>
             </a-col>
             <a-col :span="24">
-              <a-form-item label="最终位置" required>
+              <a-form-item
+                label="库位"
+                :required="outputDestinationRequiresLocation(decideForm.disposition)"
+              >
                 <a-select
                   v-model:value="decideForm.locationId"
                   size="small"
@@ -221,7 +229,7 @@
           </a-row>
         </a-form>
         <p class="section-hint">
-          留位待判在此确认最终去向与最终位置。「下游待投」不进回流料池；「回用」进回流料池。待合并入库须勾选后「合并入库」。
+          留位待判在此确认最终去向；仅入库类须选库位，其余可空。「下游待投」不进回流料池；「回用」进回流料池。待合并入库须勾选后「合并入库」。
         </p>
       </div>
     </a-modal>
@@ -306,6 +314,12 @@ import ListFilterBar from '@/components/ListFilterBar.vue'
 import { formatQtyWithUnit } from '@/utils/numberFormat'
 import { formatContentPctText } from '@/utils/batchContent'
 import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
+import {
+  formatOutputDestinationText,
+  listOutputLocationOptions,
+  outputDestinationRequiresLocation,
+  suggestDefaultOutputDestination,
+} from '@/utils/outputDestination'
 import { displayInspectConclusion, inspectConclusionColor } from '@/utils/inspectConclusion'
 import { resolveBatchInspectInfo } from '@/utils/resolveBatchInspect'
 import {
@@ -314,13 +328,11 @@ import {
   OUTPUT_ROLE_LABEL,
   isPendingDecideDisposition,
   itemLabel,
-  locationKindForDisposition,
 } from '@/store/processFormulaStore'
 import {
   BATCH_STATUS_LABEL,
   getMaterialBatch,
   isProcessItemAllowWorkshopStaging,
-  listMaterialBatches,
   listTanks,
   materialBatchState,
 } from '@/store/materialBatchStore'
@@ -332,7 +344,6 @@ import {
   isOutputAssayHardGate,
   listPendingDispositionOutputs,
   mergeStagingBatchesToInbound,
-  resolveHoldFeedLocationId,
 } from '@/store/batchInstructionStore'
 
 const router = useRouter()
@@ -352,7 +363,7 @@ const columns = computed(() =>
     { title: '角色', key: 'role', width: 90 },
     { title: '物料', key: 'item', width: 160, ellipsis: true },
     { title: '处理方式', key: 'disposition', width: 90 },
-    { title: '当前位置', key: 'location', width: 120 },
+    { title: '当前去向', key: 'location', width: 168 },
     { title: '有效含量', key: 'content', width: 90, align: 'right' },
     { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
     { title: '剩余', key: 'qty', width: 120, align: 'right' },
@@ -552,20 +563,8 @@ function batchAttrText(record) {
   return formatBatchQcAttrs(getMaterialBatch(record.batchId))
 }
 
-function locationName(id) {
-  if (!id) return '—'
-  return listTanks().find((t) => t.id === id)?.name || '—'
-}
-
 function locationOptionsFor(disposition) {
-  const kind = locationKindForDisposition(disposition)
-  return listTanks()
-    .filter((row) => {
-      if (!kind) return true
-      const rowKind = row.kind === 'tank' ? 'tank' : 'silo'
-      return rowKind === kind
-    })
-    .map((row) => ({ value: row.id, label: row.name }))
+  return listOutputLocationOptions(disposition)
 }
 
 /** 正式入库先选类型：仓库=料仓 silo，储罐=tank。 */
@@ -583,44 +582,11 @@ const formalLocationOptions = computed(() => {
 })
 
 function locationPlaceholder(disposition) {
-  if (disposition === 'hold_feed') {
-    return '选择下游待投位置'
+  if (outputDestinationRequiresLocation(disposition)) {
+    if (disposition === 'tank') return '请选择储罐（必填）'
+    return '请选择仓库/料仓（必填）'
   }
-  if (disposition === 'tank') return '选择最终储罐'
-  if (disposition === 'warehouse') return '选择最终仓库'
-  if (disposition === 'staging') return '选择最终仓/罐'
-  if (disposition === 'reuse') return '选择最终回流位置'
-  if (disposition === 'reextract') return '选择最终待再提位置'
-  if (disposition === 'scrap') return '选择废弃位置'
-  return '选择最终位置'
-}
-
-function defaultOutputLocation(itemId, role, disposition, stepNo, orderId) {
-  if (disposition === 'hold_feed') {
-    return resolveHoldFeedLocationId(getBatchOrder(orderId), stepNo) || listTanks()[0]?.id || ''
-  }
-  const kind = locationKindForDisposition(disposition)
-  const tanks = listTanks().filter((row) => {
-    if (!kind) return true
-    const rowKind = row.kind === 'tank' ? 'tank' : 'silo'
-    return rowKind === kind
-  })
-  const tankIds = new Set(tanks.map((tank) => tank.id))
-  const counts = new Map()
-  listMaterialBatches().forEach((batch) => {
-    if (batch.itemId !== itemId || !batch.locationId || !tankIds.has(batch.locationId)) return
-    counts.set(batch.locationId, (counts.get(batch.locationId) || 0) + 1)
-  })
-  let best = ''
-  let bestCount = 0
-  counts.forEach((count, id) => {
-    if (count > bestCount) {
-      best = id
-      bestCount = count
-    }
-  })
-  if (best) return best
-  return tanks[0]?.id || ''
+  return '可选：挂库存点时选择'
 }
 
 function statusColor(status) {
@@ -664,13 +630,13 @@ function onDecideDispositionChange() {
     decideForm.locationId = ''
   }
   if (!decideForm.locationId && decideForm.disposition) {
-    decideForm.locationId = defaultOutputLocation(
-      decideForm.itemId,
-      decideForm.role,
-      decideForm.disposition,
-      decideForm.stepNo,
-      decideForm.orderId,
-    )
+    decideForm.locationId = suggestDefaultOutputDestination({
+      order: getBatchOrder(decideForm.orderId),
+      stepNo: decideForm.stepNo,
+      disposition: decideForm.disposition,
+      itemId: decideForm.itemId,
+      role: decideForm.role,
+    }).locationId
   }
 }
 
@@ -683,8 +649,8 @@ function saveDecide() {
     message.warning('请选择最终去向')
     return
   }
-  if (!decideForm.locationId) {
-    message.warning('请选择最终位置')
+  if (outputDestinationRequiresLocation(decideForm.disposition) && !decideForm.locationId) {
+    message.warning('入库去向请选择库位')
     return
   }
   decideSaving.value = true

@@ -28,6 +28,7 @@
             >
               <a-tab-pane key="basic" tab="基本信息" />
               <a-tab-pane key="outbound" :tab="`出库信息 (${outboundRows.length})`" />
+              <a-tab-pane key="logs" :tab="`操作日志 (${operationLogCount})`" />
             </a-tabs>
           </div>
         </div>
@@ -63,7 +64,7 @@
             </DetailSectionCard>
           </template>
 
-          <template v-else>
+          <template v-else-if="activeTab === 'outbound'">
             <DetailSectionCard title="关联出库单">
               <a-table
                 :columns="outboundColumns"
@@ -86,6 +87,11 @@
               </a-table>
             </DetailSectionCard>
           </template>
+          <EquipmentOperationLogCard
+            v-else-if="activeTab === 'logs'"
+            :record="record"
+            title="操作日志"
+          />
         </div>
       </template>
     </a-spin>
@@ -111,6 +117,8 @@ import {
 } from '@/store/spareRequisitionStore'
 import { getOutboundOrderById } from '@/store/outboundStore'
 import SpareRequisitionBasicInfoSection from './components/SpareRequisitionBasicInfoSection.vue'
+import EquipmentOperationLogCard from '@/views/equipment/components/EquipmentOperationLogCard.vue'
+import { ensureEquipmentTemplateOperationLogs } from '@/utils/equipmentTemplateOperationLog'
 
 const LIST_PATH = '/equipment/spare-requisition'
 const route = useRoute()
@@ -120,6 +128,7 @@ const { openTab, closeTab } = useTabs()
 const loading = ref(false)
 const record = ref(null)
 const activeTab = ref('basic')
+const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(record.value).length)
 
 const lineColumns = [
   { title: '序号', key: 'seq', width: 56, align: 'center' },

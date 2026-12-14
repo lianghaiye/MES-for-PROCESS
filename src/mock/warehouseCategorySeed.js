@@ -33,5 +33,13 @@ export function createWarehouseCategorySeed() {
       createdDept: '生产部',
       createdAt: '2026-08-11 13:40:00',
     },
+    {
+      id: 'wcat-005',
+      code: '5',
+      name: '备件仓',
+      creator: 'admin',
+      createdDept: '设备部',
+      createdAt: '2026-12-10 16:30:00',
+    },
   ]
 }

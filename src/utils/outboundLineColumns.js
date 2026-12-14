@@ -59,7 +59,7 @@ export function filterOutboundLineColumns(columns, outboundType) {
 
 /** 拣选批次列提示 */
 export function outboundBatchPickTipManual() {
-  return `自主选批：先多选批次（或点「搜索更多」），再在分配表按批填写出库数量；行出库数量=各批合计。同含量可跨批；${contentBasisLabel()}不同时确定后按含量拆成多行，便于分别计价与返写。`
+  return `自主选批：明细行多选批次并填写出库数量，按 FEFO（近效先出）在所选批内扣减。同含量多批同行；${contentBasisLabel()}不同时立刻拆行。若要按批手工指定数量，点「手工分配」打开分配表。`
 }
 
 export const OUTBOUND_BATCH_PICK_TIP_MANUAL = outboundBatchPickTipManual()

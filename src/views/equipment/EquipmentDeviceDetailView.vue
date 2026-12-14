@@ -26,11 +26,11 @@
           <DetailSectionCard title="基本信息">
             <DetailInfoGrid :meta-items="metaItems" :fields="basicFields" flush />
           </DetailSectionCard>
+          <EquipmentOperationLogCard :record="record" />
         </div>
       </template>
     </a-spin>
 
-    <DeviceFormModal v-model:open="editOpen" :record="record" @saved="onSaved" />
     <DeviceQrModal v-model:open="qrOpen" :device="record" />
   </div>
 </template>
@@ -46,19 +46,21 @@ import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import DetailInfoGrid from '@/views/product-process/components/DetailInfoGrid.vue'
 import { useTabs } from '@/composables/useTabs'
+import { openCreateTab } from '@/utils/openCreateTab'
 import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import { getDeviceById } from '@/store/equipmentStore'
-import DeviceFormModal from './components/DeviceFormModal.vue'
+import { itemLabel } from '@/store/processFormulaStore'
+import { formatWorkCenterLabel } from '@/store/workCenterStore'
 import DeviceQrModal from './components/DeviceQrModal.vue'
+import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vue'
 
 const LIST_PATH = '/equipment/devices'
 const route = useRoute()
 const router = useRouter()
-const { closeTab } = useTabs()
+const { openTab, closeTab } = useTabs()
 
 const loading = ref(false)
 const record = ref(null)
-const editOpen = ref(false)
 const qrOpen = ref(false)
 
 const metaItems = computed(() => {
@@ -81,9 +83,28 @@ const basicFields = computed(() => {
     { key: 'category', label: '设备类别', value: display(row.category) },
     { key: 'serialNo', label: '设备序列号', value: display(row.serialNo) },
     { key: 'model', label: '规格型号', value: display(row.model) },
-    { key: 'workshop', label: '所属工作中心', value: display(row.workshop) },
+    {
+      key: 'workCenterId',
+      label: '所属工作中心',
+      value: display(formatWorkCenterLabel(row.workCenterId) || row.workshop),
+    },
     { key: 'location', label: '安装位置', value: display(row.location) },
     { key: 'status', label: '设备状态', value: display(row.status) },
+    {
+      key: 'asStockLocation',
+      label: '库存存放点',
+      value: row.asStockLocation ? '是' : '否',
+    },
+    {
+      key: 'handoffTank',
+      label: '中间罐',
+      value: row.handoffTank ? '是' : '否',
+    },
+    {
+      key: 'handoffItemId',
+      label: '罐内物料',
+      value: row.handoffTank ? display(itemLabel(row.handoffItemId)) : '—',
+    },
     { key: 'responsible', label: '责任人', value: display(row.responsible) },
     { key: 'manufacturer', label: '生产厂家', value: display(row.manufacturer) },
     { key: 'installDate', label: '投用日期', value: display(row.installDate) },
@@ -120,16 +141,15 @@ function handleBack() {
 
 function openEdit() {
   if (!record.value?.id) return
-  editOpen.value = true
+  openCreateTab(router, openTab, {
+    path: `/equipment/devices/${record.value.id}/edit`,
+    title: `编辑设备 ${record.value.code || record.value.name || ''}`.trim(),
+  })
 }
 
 function openQr() {
   if (!record.value?.id) return
   qrOpen.value = true
-}
-
-function onSaved() {
-  loadRecord()
 }
 
 onMounted(loadRecord)

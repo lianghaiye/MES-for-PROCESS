@@ -6,7 +6,7 @@ import { persistJson, safeSetItem } from '@/utils/safeStorage'
 const STORAGE_KEY = 'i_doms_outsourcing_receipts'
 const SEED_VERSION_KEY = 'i_doms_outsourcing_receipts_seed_v'
 /** v6：清空离散制造演示外协收货单 */
-const CURRENT_SEED_VERSION = '6'
+const CURRENT_SEED_VERSION = '7'
 
 const UNFINISHED_QC_STATUSES = new Set(['未质检', '质检中'])
 const UNFINISHED_INBOUND_STATUSES = new Set(['入库中', '部分入库'])

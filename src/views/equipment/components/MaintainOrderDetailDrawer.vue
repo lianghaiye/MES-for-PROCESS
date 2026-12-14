@@ -63,6 +63,7 @@
           </template>
         </template>
       </a-table>
+      <EquipmentOperationLogCard :record="order" />
     </template>
   </a-drawer>
 </template>
@@ -79,6 +80,7 @@ import {
   displayEquipmentOrderStatus,
 } from '@/mock/equipmentSeed'
 import { getMaintainOrderById } from '@/store/equipmentStore'
+import EquipmentOperationLogCard from './EquipmentOperationLogCard.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },

@@ -7,7 +7,7 @@ const STORAGE_KEY = 'i-doms-material-batch-v1'
 const SEED_VERSION_KEY = 'i-doms-material-batch-seed-v'
 /** v4：演示批带检验结论，便于投料展示 */
 /** v7：流程物料补 allowWorkshopStaging / allowRecycle；批次状态含待合并入库 */
-const CURRENT_SEED_VERSION = '7'
+const CURRENT_SEED_VERSION = '8'
 
 export const PROCESS_ITEMS = [
   {
@@ -341,7 +341,123 @@ function batchRow(partial) {
     qcResult: '',
     receivedAt: '',
     ...partial,
+    negativeBalance: Boolean(partial.negativeBalance),
   }
+}
+
+/** 库存位置关联的仓库主数据（与投料选位弹窗同一套匹配规则）。 */
+export function resolveWarehouseForStockLocation(locationId) {
+  const tank = materialBatchState.tanks.find((row) => row.id === locationId) || null
+  if (!tank) return null
+  try {
+    const { warehouseState } = require('@/store/warehouseStore')
+    const warehouses = warehouseState.warehouses || []
+    return (
+      warehouses.find((w) => w.id === locationId) ||
+      warehouses.find((w) => w.name === tank.name) ||
+      warehouses.find((w) => tank.code && w.code === tank.code) ||
+      null
+    )
+  } catch {
+    return null
+  }
+}
+
+export function isNegativeInventoryAllowed(locationId) {
+  const wh = resolveWarehouseForStockLocation(locationId)
+  return Boolean(wh?.allowNegativeInventory)
+}
+
+/** 某物料在库位上的结存（含负数批次）。 */
+export function netQtyAtLocation(itemId, locationId) {
+  const loc = String(locationId || '').trim()
+  if (!loc) return 0
+  return round3(
+    listMaterialBatches()
+      .filter((batch) => {
+        if (itemId && batch.itemId !== itemId) return false
+        if (String(batch.locationId || '').trim() !== loc) return false
+        if (batch.status === 'await_inbound') return false
+        return true
+      })
+      .reduce((sum, batch) => sum + Number(batch.qty || 0), 0),
+  )
+}
+
+function findNegativeBalanceBatch(itemId, locationId) {
+  const loc = String(locationId || '').trim()
+  if (!itemId || !loc) return null
+  return (
+    listMaterialBatches().find(
+      (batch) =>
+        batch.itemId === itemId &&
+        String(batch.locationId || '').trim() === loc &&
+        batch.negativeBalance &&
+        batch.status === 'released',
+    ) || null
+  )
+}
+
+function getOrCreateNegativeBalanceBatch(itemId, locationId) {
+  const existing = findNegativeBalanceBatch(itemId, locationId)
+  if (existing) return existing
+  const item = findProcessItem(itemId)
+  const day = dayjs()
+  const row = batchRow({
+    id: `mb-neg-${locationId}-${itemId}`,
+    batchNo: `B-NEG-${day.format('YYMMDD')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    itemId,
+    locationId,
+    status: 'released',
+    qty: 0,
+    unit: item?.unit || 'kg',
+    negativeBalance: true,
+    sourceType: 'negative_adjust',
+    supplierBatchNo: '负库存',
+    productionDate: day.format('YYYY-MM-DD'),
+    expiryDate: '',
+    receivedAt: day.format('YYYY-MM-DD HH:mm'),
+    qcResult: '—',
+  })
+  materialBatchState.batches.unshift(row)
+  return row
+}
+
+/**
+ * 入库/放行前先冲抵同库位负数批次；返回冲抵后仍应记入新批的数量。
+ */
+export function offsetNegativeBalanceBeforeInbound(itemId, locationId, qtyIn) {
+  let left = round3(qtyIn)
+  if (!(left > 0) || !itemId || !locationId) return left
+  const negatives = listMaterialBatches()
+    .filter(
+      (batch) =>
+        batch.itemId === itemId &&
+        String(batch.locationId || '').trim() === String(locationId).trim() &&
+        batch.negativeBalance &&
+        Number(batch.qty) < -1e-9,
+    )
+    .sort((a, b) => String(a.receivedAt || '').localeCompare(String(b.receivedAt || '')))
+  negatives.forEach((batch) => {
+    if (left <= 1e-9) return
+    const owe = round3(-Number(batch.qty))
+    const cover = round3(Math.min(owe, left))
+    batch.qty = round3(Number(batch.qty) + cover)
+    left = round3(left - cover)
+    pushMovement({
+      type: '负库存冲抵',
+      batchId: batch.id,
+      batchNo: batch.batchNo,
+      qty: cover,
+      itemId,
+      locationId,
+    })
+    if (!(Number(batch.qty) < -1e-9)) {
+      const idx = materialBatchState.batches.findIndex((row) => row.id === batch.id)
+      if (idx >= 0) materialBatchState.batches.splice(idx, 1)
+    }
+  })
+  return left
 }
 
 function load() {
@@ -376,6 +492,108 @@ watch(
   },
   { deep: true },
 )
+
+/**
+ * 精卤水没有可扣批次时，投料库位下拉是空的。交接罐补一只库存位置；
+ * 库里完全没有这种料时，放一批已放行的演示库存，才能选到库位。
+ * 已有数量（含待入库）则不另造。
+ */
+function ensureRefinedBrineFeedStock() {
+  const locId = 'loc-eq-handoff-refined'
+  if (
+    !materialBatchState.tanks.some(
+      (row) => row.id === locId || row.equipmentId === 'eq-handoff-refined',
+    )
+  ) {
+    materialBatchState.tanks.push(
+      normalizeStockLocation({
+        id: locId,
+        name: '精卤水槽',
+        kind: 'tank',
+        capacity: 2000000,
+        equipmentId: 'eq-handoff-refined',
+        code: 'TK-AL-REFINED',
+        managerName: '酸浸班长',
+      }),
+    )
+  }
+  const itemId = 'pi-al-refined-brine'
+  const hasQty = materialBatchState.batches.some(
+    (row) => row.itemId === itemId && Number(row.qty) > 0,
+  )
+  if (hasQty || materialBatchState.batches.some((row) => row.id === 'mb-demo-refined-brine')) return
+  const tank =
+    materialBatchState.tanks.find((row) => row.id === locId) ||
+    materialBatchState.tanks.find((row) => row.equipmentId === 'eq-handoff-refined')
+  const day = dayjs()
+  materialBatchState.batches.unshift(
+    batchRow({
+      id: 'mb-demo-refined-brine',
+      batchNo: 'B-REFINED-DEMO-001',
+      itemId,
+      status: 'released',
+      qty: 200000,
+      unit: 'kg',
+      content: 0.02,
+      locationId: tank?.id || locId,
+      sourceType: 'output',
+      qcResult: '合格',
+      productionDate: day.format('YYYY-MM-DD'),
+      expiryDate: day.add(365, 'day').format('YYYY-MM-DD'),
+      receivedAt: day.format('YYYY-MM-DD HH:mm'),
+      supplierBatchNo: '精卤水槽演示库存',
+    }),
+  )
+}
+
+ensureRefinedBrineFeedStock()
+
+/**
+ * 低酸水没有可扣批次时，浆化投料选不到库位。
+ * 脱硫 6# 储液罐补一只库存位置；库里完全没有这种料时，放一批已放行的演示库存。
+ * 已有数量则不另造。
+ */
+function ensureLowAcidFeedStock() {
+  const locId = 'loc-desulfur-6'
+  if (!materialBatchState.tanks.some((row) => row.id === locId)) {
+    materialBatchState.tanks.push(
+      normalizeStockLocation({
+        id: locId,
+        name: '脱硫6#储液罐',
+        kind: 'tank',
+        capacity: 2000000,
+        code: 'TK-DESULFUR-6',
+        managerName: '酸浸班长',
+      }),
+    )
+  }
+  const itemId = 'pi-al-low-acid'
+  const hasQty = materialBatchState.batches.some(
+    (row) => row.itemId === itemId && Number(row.qty) > 0,
+  )
+  if (hasQty || materialBatchState.batches.some((row) => row.id === 'mb-demo-low-acid')) return
+  const day = dayjs()
+  materialBatchState.batches.unshift(
+    batchRow({
+      id: 'mb-demo-low-acid',
+      batchNo: 'B-LOW-ACID-DEMO-001',
+      itemId,
+      status: 'released',
+      qty: 600000,
+      unit: 'kg',
+      content: 0.02,
+      locationId: locId,
+      sourceType: 'output',
+      qcResult: '合格',
+      productionDate: day.format('YYYY-MM-DD'),
+      expiryDate: day.add(365, 'day').format('YYYY-MM-DD'),
+      receivedAt: day.format('YYYY-MM-DD HH:mm'),
+      supplierBatchNo: '脱硫6#储液罐演示库存',
+    }),
+  )
+}
+
+ensureLowAcidFeedStock()
 
 function refreshExpiry() {
   const day = today()
@@ -780,8 +998,9 @@ function recycleBatchPassesAssayGate(batch) {
  * 投料可选批次。
  * @param {string} [itemId]
  * @param {object} [order]
- * @param {{ source?: 'fresh'|'recycle' }} [options]
- *   fresh 线边新料（可用库存，不含待回用/待再提）
+ * @param {{ source?: 'fresh'|'recycle'|'hold_feed' }} [options]
+ *   fresh 线边新料（可用库存；多配方不含产出·下游待投）
+ *   hold_feed 产出·下游待投（多配方路线；单配方仍走 fresh+预填源批）
  *   recycle 回流料（待回用；有硬门禁则须化验通过才出现）
  *   再提指令仅允许本单对应的待再提批次
  */
@@ -799,9 +1018,19 @@ export function listFeedableBatches(itemId, order, options = {}) {
       if (reextractId) {
         return b.id === reextractId && b.status === 'await_reextract'
       }
-      // 留位待投：永不进回流料池；仅本单预填源批可在线边/分批投里选到
       if (b.status === 'await_hold_feed') {
         if (source === 'recycle') return false
+        let routeHold = false
+        try {
+          const { canConsumeRouteHoldBatch } = require('@/store/batchInstructionStore')
+          routeHold = canConsumeRouteHoldBatch(b, order)
+        } catch {
+          routeHold = false
+        }
+        const allowed =
+          (isPreferredSourceBatch(b, order) || routeHold) && recycleBatchPassesAssayGate(b)
+        if (source === 'hold_feed') return allowed
+        if (order?.productionRouteId) return false
         return isPreferredSourceBatch(b, order) && recycleBatchPassesAssayGate(b)
       }
       if (source === 'recycle') {
@@ -823,30 +1052,56 @@ export function listFeedableBatches(itemId, order, options = {}) {
       }
       return isIssueAllowedBatch(b, day)
     })
-    .sort(compareExpiry)
+    .sort((a, b) => {
+      const ka = feedableBatchSortKey(a, order)
+      const kb = feedableBatchSortKey(b, order)
+      if (ka !== kb) return ka - kb
+      return compareExpiry(a, b)
+    })
 }
 
 /** 某物料当前可按库位 FEFO 扣减的来源库位（仓/罐），带可扣量。 */
 export function listFeedSourceLocations(itemId, order, options = {}) {
-  const batches = listFeedableBatches(itemId, order, { ...options, locationId: '' })
-  const qtyByLoc = new Map()
-  batches.forEach((batch) => {
-    const id = String(batch.locationId || '').trim()
-    if (!id) return
-    qtyByLoc.set(id, round3((qtyByLoc.get(id) || 0) + Number(batch.qty || 0)))
+  void order
+  void options
+  const item = findProcessItem(itemId)
+  const unit = item?.unit || 'kg'
+  const ready = listTanks().map((tank) => {
+    const net = netQtyAtLocation(itemId, tank.id)
+    const kindLabel = tank.kind === 'tank' ? '储罐' : '仓库'
+    const qtyLabel = net < -1e-9 ? `欠 ${round3(-net)}` : `可扣 ${net > 0 ? net : 0}`
+    return {
+      value: tank.id,
+      label: `${tank.name}（${kindLabel} · ${qtyLabel}${unit}）`,
+      kind: tank.kind === 'tank' ? 'tank' : 'silo',
+      qty: net,
+      disabled: false,
+    }
   })
-  return listTanks()
-    .filter((tank) => qtyByLoc.has(tank.id))
+  const readyIds = new Set(ready.map((row) => row.value))
+  const pendingQty = new Map()
+  listMaterialBatches().forEach((batch) => {
+    if (itemId && batch.itemId !== itemId) return
+    if (batch.status !== 'await_inbound') return
+    if (!(Number(batch.qty) > 0)) return
+    const id = String(batch.locationId || '').trim()
+    if (!id || readyIds.has(id)) return
+    pendingQty.set(id, round3((pendingQty.get(id) || 0) + Number(batch.qty || 0)))
+  })
+  const pending = listTanks()
+    .filter((tank) => pendingQty.has(tank.id))
     .map((tank) => {
-      const qty = qtyByLoc.get(tank.id) || 0
+      const qty = pendingQty.get(tank.id) || 0
       const kindLabel = tank.kind === 'tank' ? '储罐' : '仓库'
       return {
         value: tank.id,
-        label: `${tank.name}（${kindLabel} · 可扣 ${qty}${batches[0]?.unit || 'kg'}）`,
+        label: `${tank.name}（${kindLabel} · 待入库确认 ${qty}${unit}）`,
         kind: tank.kind === 'tank' ? 'tank' : 'silo',
         qty,
+        disabled: true,
       }
     })
+  return [...ready, ...pending]
 }
 
 /**
@@ -881,9 +1136,20 @@ export function planFeedFifoAllocations(itemId, qty, order, options = {}) {
     left = round3(left - take)
   }
   if (left > 1e-9) {
-    const have = round3(need - left)
-    const where = locName ? `在「${locName}」` : '线边'
-    throw new Error(`${name} ${where}可扣量不足（可扣 ${have}，本次 ${need}，还差 ${left}）`)
+    if (!locationId || !isNegativeInventoryAllowed(locationId)) {
+      const have = round3(need - left)
+      const where = locName ? `在「${locName}」` : '线边'
+      throw new Error(`${name} ${where}可扣量不足（可扣 ${have}，本次 ${need}，还差 ${left}）`)
+    }
+    const neg = getOrCreateNegativeBalanceBatch(itemId, locationId)
+    rows.push({
+      batchId: neg.id,
+      batchNo: neg.batchNo,
+      qty: left,
+      content: null,
+      locationId,
+      negativeBalance: true,
+    })
   }
   return rows
 }
@@ -930,8 +1196,106 @@ export function setBatchStatus(id, status) {
     row.status = 'expired'
     throw new Error('该批次已过期，不能放行')
   }
+  if (
+    status === 'released' &&
+    !row.negativeBalance &&
+    Number(row.qty) > 0 &&
+    row.itemId &&
+    row.locationId
+  ) {
+    const remainder = offsetNegativeBalanceBeforeInbound(row.itemId, row.locationId, row.qty)
+    row.qty = remainder
+    if (!(remainder > 0)) {
+      row.status = 'released'
+      pushMovement({
+        type: '入库冲抵负库存',
+        batchId: row.id,
+        batchNo: row.batchNo,
+        qty: 0,
+        itemId: row.itemId,
+        locationId: row.locationId,
+      })
+      const idx = materialBatchState.batches.findIndex((b) => b.id === row.id)
+      if (idx >= 0) materialBatchState.batches.splice(idx, 1)
+      return row
+    }
+  }
   row.status = status
   return row
+}
+
+/**
+ * 选批/库存列表用：来源类型稳定键（筛选用）。
+ */
+export function resolveBatchSourceTypeKey(batch) {
+  if (!batch) return ''
+  const status = String(batch.status || '').trim()
+  if (status === 'released') {
+    const st = String(batch.sourceType || 'output').trim() || 'output'
+    return `released:${st}`
+  }
+  if (status) return status
+  return String(batch.sourceType || batch.disposition || '').trim()
+}
+
+/**
+ * 选批/库存列表用：来源类型中文（区分采购入库、生产入库、产出待投/回用等）。
+ */
+export function resolveBatchSourceTypeLabel(batch) {
+  if (!batch) return '—'
+  const status = String(batch.status || '').trim()
+  if (status === 'await_hold_feed') return '产出·下游待投'
+  if (status === 'await_reuse') return '产出·回用'
+  if (status === 'await_reextract') return '产出·再提'
+  if (status === 'await_staging') return '产出·待合并'
+  if (status === 'await_decide') return '产出·留位待判'
+  if (status === 'await_inbound') return '待入库确认'
+  if (status === 'released') {
+    const st = String(batch.sourceType || '').trim()
+    if (st === 'purchase') return '采购入库'
+    if (st === 'output' || !st) return '生产入库'
+    if (st === 'scrap') return '废弃'
+    return st
+  }
+  const st = String(batch.sourceType || batch.disposition || '').trim()
+  if (st === 'purchase') return '采购入库'
+  if (st === 'output') return '生产入库'
+  if (st === 'hold_feed') return '产出·下游待投'
+  if (st === 'reuse') return '产出·回用'
+  if (st === 'reextract') return '产出·再提'
+  if (st === 'staging') return '产出·待合并'
+  if (st === 'hold_decide' || st === 'pending_decide') return '产出·留位待判'
+  return BATCH_STATUS_LABEL[status] || st || '—'
+}
+
+/**
+ * 批次入账时间：采购/入库用 receivedAt；产出过账等用 movement 或生产日期回落。
+ * 列表展示统一称「入账时间」（库存账上该批次的形成时刻）。
+ */
+export function resolveBatchLedgerAt(batch) {
+  if (!batch) return ''
+  const received = String(batch.receivedAt || '').trim()
+  if (received) return received
+  const mov = (materialBatchState.movements || []).find((row) => row.batchId === batch.id)
+  if (mov?.at) return String(mov.at).trim()
+  const prod = String(batch.productionDate || '').trim()
+  if (!prod) return ''
+  return prod.length <= 10 ? `${prod} 00:00` : prod
+}
+
+function feedableBatchSortKey(batch, order) {
+  let key = 0
+  if (isPreferredSourceBatch(batch, order)) key -= 1000
+  if (batch.status === 'await_hold_feed' && order?.feedPlanId) {
+    try {
+      const { getBatchOrder } = require('@/store/batchInstructionStore')
+      const source = getBatchOrder(batch.sourceId)
+      if (source?.feedPlanId === order.feedPlanId) key -= 100
+    } catch {
+      /* ignore */
+    }
+  }
+  return key
 }
 
 /** 是否下游指令预填的源批（留位待投只允许被这类订单扣） */
@@ -946,6 +1310,7 @@ function isPreferredSourceBatch(batch, order) {
 
 export function canConsumeBatchForFeed(batch, order, source) {
   if (!batch) return false
+  if (batch.negativeBalance) return batch.status === 'released'
   const day = today()
   if (batch.expiryDate && String(batch.expiryDate) < day) return false
   if (!(Number(batch.qty) > 0)) return false
@@ -956,11 +1321,22 @@ export function canConsumeBatchForFeed(batch, order, source) {
   ) {
     return true
   }
-  // 留位待投：不进回流料池；仅下游预填源批可扣
   if (batch.status === 'await_hold_feed') {
+    let routeHold = false
+    try {
+      const { canConsumeRouteHoldBatch } = require('@/store/batchInstructionStore')
+      routeHold = canConsumeRouteHoldBatch(batch, order)
+    } catch {
+      routeHold = false
+    }
+    const allowed =
+      (isPreferredSourceBatch(batch, order) || routeHold) && recycleBatchPassesAssayGate(batch)
+    if (source === 'hold_feed') return allowed
+    if (order?.productionRouteId) return false
     return isPreferredSourceBatch(batch, order) && recycleBatchPassesAssayGate(batch)
   }
   const mode = source || (batch.status === 'await_reuse' ? 'recycle' : 'fresh')
+  if (mode === 'hold_feed') return false
   if (mode === 'recycle') {
     return batch.status === 'await_reuse' && recycleBatchPassesAssayGate(batch)
   }
@@ -991,11 +1367,48 @@ export function consumeBatchQty(id, qty, movement, order, source) {
   if (!row) throw new Error('批次不存在')
   if (!canConsumeBatchForFeed(row, order, source)) {
     throw new Error(
-      '线边新料须可用；回流料须已确认回用且通过化验硬门禁（如有）；下游待投仅预填源批可扣；再提只可用本单待再提批次',
+      '线边新料须可用；回流料须已确认回用且通过化验硬门禁（如有）；上一段产出请选投料来源「上游产出」并指定批次；再提只可用本单待再提批次',
     )
   }
-  if (take > Number(row.qty) + 1e-9)
+  if (row.negativeBalance) {
+    row.qty = round3(Number(row.qty) - take)
+    pushMovement({
+      type: '负库存扣减',
+      batchId: row.id,
+      batchNo: row.batchNo,
+      qty: take,
+      ...movement,
+    })
+    return row
+  }
+  if (take > Number(row.qty) + 1e-9) {
+    const loc = String(row.locationId || '').trim()
+    if (loc && isNegativeInventoryAllowed(loc)) {
+      const fromPositive = round3(Math.max(0, Number(row.qty)))
+      if (fromPositive > 0) {
+        row.qty = 0
+        pushMovement({
+          type: '投料消耗',
+          batchId: row.id,
+          batchNo: row.batchNo,
+          qty: fromPositive,
+          ...movement,
+        })
+      }
+      const extra = round3(take - fromPositive)
+      const neg = getOrCreateNegativeBalanceBatch(row.itemId, loc)
+      neg.qty = round3(Number(neg.qty) - extra)
+      pushMovement({
+        type: '负库存扣减',
+        batchId: neg.id,
+        batchNo: neg.batchNo,
+        qty: extra,
+        ...movement,
+      })
+      return row
+    }
     throw new Error(`批次 ${row.batchNo} 剩余 ${row.qty}，不够扣 ${take}`)
+  }
   row.qty = round3(Number(row.qty) - take)
   pushMovement({ type: '投料消耗', batchId: row.id, batchNo: row.batchNo, qty: take, ...movement })
   return row
@@ -1046,34 +1459,46 @@ export function voidOutputBatch(id, expectedQty) {
 export function addOutputBatch(payload) {
   const qty = round3(payload.qty)
   if (!(qty > 0)) throw new Error('产出数量必须大于 0')
-  const tank = materialBatchState.tanks.find((row) => row.id === payload.locationId)
-  if (!tank) throw new Error('请选择储罐或料仓')
+  const locationId = String(payload.locationId || '').trim()
+  const tank = locationId ? materialBatchState.tanks.find((row) => row.id === locationId) : null
+  if (locationId && !tank) throw new Error('请选择储罐或料仓')
   const item = findProcessItem(payload.itemId)
+  let remainder = qty
+  if (locationId) {
+    remainder = offsetNegativeBalanceBeforeInbound(payload.itemId, locationId, qty)
+    if (!(remainder > 0)) {
+      return findNegativeBalanceBatch(payload.itemId, locationId)
+    }
+  }
   const status = payload.status || 'pending'
   const row = batchRow({
     id: `mb-out-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     batchNo: payload.batchNo,
     itemId: payload.itemId,
     status,
-    qty,
+    qty: remainder,
     unit: item?.unit || 'kg',
     content: payload.content != null && payload.content !== '' ? Number(payload.content) : null,
     productionDate: today(),
     expiryDate: payload.expiryDate || dayjs().add(180, 'day').format('YYYY-MM-DD'),
-    locationId: payload.locationId,
+    locationId: locationId || '',
+    equipmentId: String(payload.equipmentId || '').trim(),
+    holdStepNo:
+      payload.holdStepNo != null && payload.holdStepNo !== '' ? Number(payload.holdStepNo) : null,
     sourceType: payload.sourceType || 'output',
     sourceId: payload.sourceId || '',
     previousBatchId: payload.previousBatchId || '',
     disposition: payload.disposition || '',
     supplierBatchNo: '',
+    receivedAt: dayjs().format('YYYY-MM-DD HH:mm'),
   })
   materialBatchState.batches.unshift(row)
   pushMovement({
     type: payload.movementType || '产出入库',
     batchId: row.id,
     batchNo: row.batchNo,
-    qty,
-    locationId: payload.locationId,
+    qty: remainder,
+    locationId: locationId || '',
     orderId: payload.sourceId,
   })
   return row

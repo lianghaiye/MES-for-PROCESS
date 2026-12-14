@@ -181,6 +181,11 @@ const SIZE_KEY = 'i_doms_bxz_size_mode'
 const DRAWER_W_KEY = 'i_doms_bxz_drawer_width'
 const DRAWER_MIN = 360
 const DRAWER_MAX = 880
+/** 与 AppSidebar :width 一致；默认落在侧栏下方居中 */
+const SIDEBAR_WIDTH = 160
+const FAB_W = 96
+const FAB_H = 120
+const FAB_DEFAULT_BOTTOM = 28
 
 const suggestions = [
   '如何快速查看我负责的工单和任务进度？',
@@ -201,7 +206,7 @@ const followUps = ref([])
 const listRef = ref(null)
 let abortCtrl = null
 
-const fabPos = ref({ right: 28, bottom: 28 })
+const fabPos = ref(defaultFabPos())
 const fabHidden = ref(false)
 const drawerWidth = ref(440)
 const dragging = ref(false)
@@ -239,14 +244,23 @@ const panelStyle = computed(() => {
   return { width: `${clampDrawer(drawerWidth.value)}px` }
 })
 
+/** 默认：贴底、水平落在左侧导航栏宽度内居中 */
+function defaultFabPos() {
+  const w = typeof window !== 'undefined' ? window.innerWidth : 1200
+  const left = Math.max(8, Math.round((SIDEBAR_WIDTH - FAB_W) / 2))
+  return clampFab(w - FAB_W - left, FAB_DEFAULT_BOTTOM)
+}
+
 function loadPrefs() {
   try {
     const pos = JSON.parse(localStorage.getItem(FAB_POS_KEY) || 'null')
     if (pos && typeof pos.right === 'number' && typeof pos.bottom === 'number') {
       fabPos.value = clampFab(pos.right, pos.bottom)
+    } else {
+      fabPos.value = defaultFabPos()
     }
   } catch {
-    /* ignore */
+    fabPos.value = defaultFabPos()
   }
   fabHidden.value = localStorage.getItem(FAB_HIDDEN_KEY) === '1'
   const size = localStorage.getItem(SIZE_KEY)
@@ -278,11 +292,9 @@ function clampDrawer(width) {
 function clampFab(right, bottom) {
   const w = typeof window !== 'undefined' ? window.innerWidth : 1200
   const h = typeof window !== 'undefined' ? window.innerHeight : 800
-  const fabW = 96
-  const fabH = 120
   return {
-    right: Math.min(Math.max(8, right), Math.max(8, w - fabW - 8)),
-    bottom: Math.min(Math.max(8, bottom), Math.max(8, h - fabH - 8)),
+    right: Math.min(Math.max(8, right), Math.max(8, w - FAB_W - 8)),
+    bottom: Math.min(Math.max(8, bottom), Math.max(8, h - FAB_H - 8)),
   }
 }
 

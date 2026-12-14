@@ -8,6 +8,20 @@ import {
   equipmentSparePartState,
   persistEquipmentSpareParts,
 } from '@/store/equipmentSparePartStore'
+import {
+  appendEquipmentTemplateOperationLog,
+  seedEquipmentCreateLog,
+} from '@/utils/equipmentTemplateOperationLog'
+
+function logOp(record, action, remark, operator) {
+  if (!record) return null
+  if (action !== '创建') seedEquipmentCreateLog(record)
+  return appendEquipmentTemplateOperationLog(record, {
+    operator: operator || record.updater || record.creator || 'admin1',
+    action,
+    remark: remark || '',
+  })
+}
 
 const SEED_KEY = 'i_doms_equipment_spare_categories_v'
 const SEED_VERSION = '1'
@@ -29,6 +43,7 @@ function normalizeCategory(row = {}) {
     createdAt: row.createdAt || '',
     updater: row.updater || row.creator || '',
     updatedAt: row.updatedAt || '',
+    operationLogs: Array.isArray(row.operationLogs) ? row.operationLogs : [],
   }
 }
 
@@ -145,6 +160,7 @@ export function addSpareCategory(payload = {}, operator = 'admin1') {
     updatedAt: t,
   })
   equipmentSpareCategoryState.categories.push(row)
+  logOp(row, '创建', '新建分类', operator)
   persist()
   return { ok: true, category: row }
 }
@@ -169,6 +185,7 @@ export function updateSpareCategory(id, payload = {}, operator = 'admin1') {
     })
     persistEquipmentSpareParts()
   }
+  logOp(row, '更新', '保存修改', operator)
   persist()
   return { ok: true, category: row }
 }

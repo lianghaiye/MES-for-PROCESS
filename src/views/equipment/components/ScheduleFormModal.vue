@@ -213,6 +213,7 @@
         </a-row>
       </a-form>
     </div>
+    <EquipmentOperationLogCard v-if="record?.id" :record="record" />
   </a-modal>
 </template>
 
@@ -226,6 +227,7 @@ export default { name: 'ScheduleFormModal' }
  * 不做自动到点执行，配置供展示与后续对接
  */
 import { computed, reactive, ref, watch } from 'vue'
+import EquipmentOperationLogCard from './EquipmentOperationLogCard.vue'
 import { message } from 'ant-design-vue'
 import {
   SCHEDULE_ASSIGN_TYPE,

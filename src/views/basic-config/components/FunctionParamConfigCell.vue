@@ -61,6 +61,20 @@
     </a-radio-group>
 
     <a-radio-group
+      v-else-if="record.key === 'planArrangeMode'"
+      :value="planArrangeMode"
+      @change="(e) => onPlanArrangeModeChange(e.target.value)"
+    >
+      <a-radio
+        v-for="option in PLAN_ARRANGE_MODE_OPTIONS"
+        :key="option.value"
+        :value="option.value"
+      >
+        {{ option.label }}
+      </a-radio>
+    </a-radio-group>
+
+    <a-radio-group
       v-else-if="record.key === 'processRouteMode'"
       :value="processRouteMode"
       @change="(e) => onProcessRouteModeChange(e.target.value)"
@@ -134,15 +148,14 @@
     />
 
     <a-radio-group
-      v-else-if="record.key === 'batchBranchHandleMode'"
-      :value="batchBranchHandleMode"
-      @change="(e) => onBatchBranchHandleModeChange(e.target.value)"
+      v-else-if="record.key === 'batchStepConfirmPostGate'"
+      :value="batchStepConfirmPostGate"
+      @change="(e) => onBatchStepConfirmPostGateChange(e.target.value)"
     >
       <a-radio
-        v-for="option in BATCH_BRANCH_HANDLE_MODE_OPTIONS"
+        v-for="option in BATCH_STEP_CONFIRM_POST_GATE_OPTIONS"
         :key="option.value"
         :value="option.value"
-        style="display: block; margin: 4px 0"
       >
         {{ option.label }}
       </a-radio>
@@ -261,9 +274,12 @@ import {
   getWorkshopStagingMergeContentMode,
   setWorkshopStagingMergeContentMode,
   PROCESS_ROUTE_MODE_OPTIONS,
+  PLAN_ARRANGE_MODE_OPTIONS,
   PROCESS_FEED_DEDUCT_OPTIONS,
   getProcessRouteMode,
   setProcessRouteMode,
+  getPlanArrangeMode,
+  setPlanArrangeMode,
   getProcessFeedDeductMode,
   setProcessFeedDeductMode,
   getProcessFeedDeductModeRecycle,
@@ -272,9 +288,9 @@ import {
   setEnableSalesOrderDiscount,
   isSequentialBatchStepEnabled,
   setEnableSequentialBatchStep,
-  BATCH_BRANCH_HANDLE_MODE_OPTIONS,
-  getBatchBranchHandleMode,
-  setBatchBranchHandleMode,
+  BATCH_STEP_CONFIRM_POST_GATE_OPTIONS,
+  getBatchStepConfirmPostGate,
+  setBatchStepConfirmPostGate,
   SALES_ORDER_STOCK_FULFILLMENT_DEFAULT_OPTIONS,
   getSalesOrderStockFulfillmentDefault,
   setSalesOrderStockFulfillmentDefault,
@@ -308,6 +324,10 @@ const workshopStagingMergeContentMode = computed(() => {
   void functionParamState.params.workshopStagingMergeContentMode
   return getWorkshopStagingMergeContentMode()
 })
+const planArrangeMode = computed(() => {
+  void functionParamState.params.planArrangeMode
+  return getPlanArrangeMode()
+})
 const processRouteMode = computed(() => {
   void functionParamState.params.processRouteMode
   return getProcessRouteMode()
@@ -325,9 +345,9 @@ const enableSequentialBatchStep = computed(() => {
   void functionParamState.params.enableSequentialBatchStep
   return isSequentialBatchStepEnabled()
 })
-const batchBranchHandleMode = computed(() => {
-  void functionParamState.params.batchBranchHandleMode
-  return getBatchBranchHandleMode()
+const batchStepConfirmPostGate = computed(() => {
+  void functionParamState.params.batchStepConfirmPostGate
+  return getBatchStepConfirmPostGate()
 })
 const salesOrderStockFulfillmentDefault = computed(() => getSalesOrderStockFulfillmentDefault())
 const salesOrderPricingModeDefault = computed(() => getSalesOrderPricingModeDefault())
@@ -380,6 +400,9 @@ function onOutboundIssueRuleChange(mode) {
 function onWorkshopStagingMergeContentModeChange(mode) {
   toastSave(setWorkshopStagingMergeContentMode(mode), '已更新待合并入库含量规则')
 }
+function onPlanArrangeModeChange(value) {
+  toastSave(setPlanArrangeMode(value), '已更新生产计划方式')
+}
 function onProcessRouteModeChange(value) {
   toastSave(setProcessRouteMode(value), '已更新工艺路线模式')
 }
@@ -395,14 +418,15 @@ function onEnableSalesOrderDiscountChange(checked) {
     checked ? '已开启销售订单价格折扣' : '已关闭销售订单价格折扣',
   )
 }
+function onBatchStepConfirmPostGateChange(mode) {
+  toastSave(setBatchStepConfirmPostGate(mode), '已更新确认本步门禁')
+}
+
 function onEnableSequentialBatchStepChange(checked) {
   toastSave(
     setEnableSequentialBatchStep(checked),
     checked ? '已开启批次阶段时序确认' : '已关闭批次阶段时序确认',
   )
-}
-function onBatchBranchHandleModeChange(mode) {
-  toastSave(setBatchBranchHandleMode(mode), '已更新支线处理方式')
 }
 function onSalesOrderStockFulfillmentDefaultChange(mode) {
   toastSave(setSalesOrderStockFulfillmentDefault(mode), '已更新销售订单库存履约默认值')

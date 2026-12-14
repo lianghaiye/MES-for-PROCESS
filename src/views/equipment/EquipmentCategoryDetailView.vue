@@ -58,6 +58,7 @@
               </template>
             </a-table>
           </DetailSectionCard>
+          <EquipmentOperationLogCard :record="record" />
         </div>
       </template>
     </a-spin>
@@ -81,6 +82,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import DetailInfoGrid from '@/views/product-process/components/DetailInfoGrid.vue'
+import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vue'
 import { useTabs } from '@/composables/useTabs'
 import {
   countDevicesByCategoryName,

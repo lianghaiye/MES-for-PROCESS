@@ -160,7 +160,6 @@
       </div>
     </div>
 
-    <DeviceFormModal v-model:open="modalOpen" :record="editRecord" @saved="tick++" />
     <DeviceQrModal v-model:open="qrOpen" :device="qrDevice" />
     <DeviceQrPrintModal v-model:open="qrPrintOpen" :items="qrPrintItems" />
     <EquipmentImportModal v-model:open="importOpen" kind="devices" @imported="tick++" />
@@ -185,6 +184,8 @@ import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import { useListFilterSettings } from '@/composables/useListFilterSettings'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+import { findCreatePageByListPath } from '@/config/createPages'
+import { openCreateTab } from '@/utils/openCreateTab'
 import { EQUIPMENT_STATUS, EQUIPMENT_STATUS_OPTIONS } from '@/mock/equipmentSeed'
 import {
   deleteDevice,
@@ -193,14 +194,15 @@ import {
   listDevices,
 } from '@/store/equipmentStore'
 import { formatWorkCenterLabel } from '@/store/workCenterStore'
-import DeviceFormModal from './components/DeviceFormModal.vue'
 import DeviceQrModal from './components/DeviceQrModal.vue'
 import DeviceQrPrintModal from './components/DeviceQrPrintModal.vue'
 import EquipmentImportModal from './components/EquipmentImportModal.vue'
 
+const LIST_PATH = '/equipment/devices'
 const route = useRoute()
 const router = useRouter()
 const { openTab } = useTabs()
+const createPage = findCreatePageByListPath(LIST_PATH)
 
 const filters = reactive({
   status: undefined,
@@ -234,8 +236,6 @@ const {
 const applied = ref({ ...filters })
 const pagination = reactive({ current: 1, pageSize: 20 })
 const tick = ref(0)
-const modalOpen = ref(false)
-const editRecord = ref(null)
 const qrOpen = ref(false)
 const qrDevice = ref(null)
 const importOpen = ref(false)
@@ -354,8 +354,14 @@ watch(
 )
 
 function openCreate() {
-  editRecord.value = null
-  modalOpen.value = true
+  if (!createPage) {
+    message.warning('未配置新增设备页面')
+    return
+  }
+  openCreateTab(router, openTab, {
+    path: createPage.newPath,
+    title: createPage.title,
+  })
 }
 
 function openDetail(record) {
@@ -366,8 +372,11 @@ function openDetail(record) {
 }
 
 function openEdit(record) {
-  editRecord.value = { ...record }
-  modalOpen.value = true
+  if (!record?.id) return
+  openCreateTab(router, openTab, {
+    path: `/equipment/devices/${record.id}/edit`,
+    title: `编辑设备 ${record.code || record.name || ''}`.trim(),
+  })
 }
 
 function handleDelete(record) {

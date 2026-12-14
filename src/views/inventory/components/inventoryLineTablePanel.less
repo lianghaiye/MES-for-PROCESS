@@ -33,10 +33,18 @@
     max-width: 100%;
   }
 
-  /* 横向由 ant-table scroll.x 处理；纵向不限高，避免表内纵向滚动条 */
+  /* 横向由底部合计条统一滚动；隐藏表内横向条，避免盖住行内容 */
   .ant-table-content,
   .ant-table-body {
     max-width: 100%;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+
+    &::-webkit-scrollbar {
+      width: 0;
+      height: 0;
+      display: none;
+    }
   }
 }
 

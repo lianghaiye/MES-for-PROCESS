@@ -236,7 +236,10 @@ function handleReset() {
 }
 
 function openCreate() {
-  if (!createPage) return
+  if (!createPage) {
+    message.warning('未配置新增备件页面')
+    return
+  }
   openCreateTab(router, openTab, {
     path: createPage.newPath,
     title: createPage.title,

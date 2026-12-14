@@ -49,7 +49,15 @@
             </a-form-item>
           </a-col>
           <a-col :span="6">
-            <a-form-item label="基准批量" required>
+            <a-form-item required>
+              <template #label>
+                基准批量
+                <a-tooltip
+                  title="一槽的记账口径。主产出理论数量 = 基准批量 × 理论得率。按投料正推时，开槽倍数 = 锚点投料 ÷ 基准批量。"
+                >
+                  <QuestionCircleOutlined class="tip-icon" />
+                </a-tooltip>
+              </template>
               <a-input-number
                 v-model:value="form.baseBatchQty"
                 size="small"
@@ -61,7 +69,15 @@
             </a-form-item>
           </a-col>
           <a-col :span="6">
-            <a-form-item label="理论得率" required>
+            <a-form-item required>
+              <template #label>
+                理论得率
+                <a-tooltip
+                  title="主产出理论数量 = 基准批量 × 理论得率。这里按百分比填写，保存时换成 0～1。"
+                >
+                  <QuestionCircleOutlined class="tip-icon" />
+                </a-tooltip>
+              </template>
               <a-input-number
                 :value="percentValue(form.theoreticalYield)"
                 size="small"
@@ -255,10 +271,10 @@
         <template v-if="spawnBranchOrderEnabled">
           支线另配方时：勾选「生成下游指令」并可选<strong>多个</strong>下游配方。开单为<strong>手动合批开</strong>（已登记明细
           /
-          下游总览多选合并开一张）；「过账后自动开」已停用。多配方时现场开单时再选。支线处理方式见功能参数。
+          下游总览多选后，按下游基准批量开槽，够几槽开几张，不够一槽留在储罐）；「过账后自动开」已停用。多配方时现场开单时再选。支线处理方式见功能参数。
         </template>
         <template v-else>
-          当前功能参数为「仅同批关支线」，本页不配置下游开单；支线在批令上关闭即可。
+          本系统未启用「生成下游指令」功能，产出行不配置下游开单；支线在批令上关闭即可。
         </template>
       </p>
       <a-table
@@ -269,6 +285,12 @@
         row-key="key"
         :scroll="{ x: outputTableScrollX }"
       >
+        <template #headerCell="{ column }">
+          <span>{{ column.title }}</span>
+          <a-tooltip v-if="column.tip" :title="column.tip">
+            <QuestionCircleOutlined class="tip-icon" />
+          </a-tooltip>
+        </template>
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">{{ index + 1 }}</template>
           <template v-else-if="column.key === 'role'">
@@ -409,6 +431,9 @@
           contentBasisLabel()
         }}只用于算出计划领用量。现场实投以手填或原料批次为准，缺数不能过账。
       </p>
+      <p class="block-hint">
+        关键料是本配方的主原料，也是和上一段交接、决定本段开几槽的那一行。上一段一槽交出多少、本段这一行一槽吃进多少，槽数就按这两个数传下来。辅料不改变槽数。开了多少槽，辅料按自己的一槽用量跟着放大，写进每张指令的理论投料，不出现在路线计划的目标投料和目标产出里。
+      </p>
       <div class="ratio-bar">
         <span>配比合计 {{ ratioPercentText }}</span>
         <a-tag v-if="ratioOnly && ratioOk" color="success">已到 100%</a-tag>
@@ -424,6 +449,12 @@
         row-key="key"
         :scroll="{ x: 2360 }"
       >
+        <template #headerCell="{ column }">
+          <span>{{ column.title }}</span>
+          <a-tooltip v-if="column.tip" :title="column.tip">
+            <QuestionCircleOutlined class="tip-icon" />
+          </a-tooltip>
+        </template>
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">{{ index + 1 }}</template>
           <template v-else-if="column.key === 'item'">
@@ -559,6 +590,7 @@ import {
 import { basisFeedFormulaText } from '@/store/businessRuleStore'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
+import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
@@ -841,22 +873,37 @@ function downstreamModeOptions(record) {
   }))
 }
 
-const outputColumns = [
-  { title: '序号', key: 'index', width: 56, align: 'center' },
-  { title: '角色', key: 'role', width: 140 },
-  { title: '物料', key: 'item', width: 200 },
-  { title: '编码', key: 'code', width: 120 },
-  { title: '类型', key: 'materialType', width: 90 },
-  { title: '规格', key: 'specModel', width: 150 },
-  { title: '产出工序', key: 'stage', width: 160 },
-  // 约 200：完整显示「硬门禁 · 系统自动卡」
-  { title: '产出化验 / 门禁', key: 'assay', width: 200 },
-  { title: '生成下游指令', key: 'downstream', width: 220 },
-  { title: '预期数量', key: 'qty', width: 120, align: 'right' },
-  { title: '操作', key: 'action', width: 72 },
-]
+const outputColumns = computed(() => {
+  const base = [
+    { title: '序号', key: 'index', width: 56, align: 'center' },
+    { title: '角色', key: 'role', width: 140 },
+    { title: '物料', key: 'item', width: 200 },
+    { title: '编码', key: 'code', width: 120 },
+    { title: '类型', key: 'materialType', width: 90 },
+    { title: '规格', key: 'specModel', width: 150 },
+    { title: '产出工序', key: 'stage', width: 160 },
+    // 约 200：完整显示「硬门禁 · 系统自动卡」
+    { title: '产出化验 / 门禁', key: 'assay', width: 200 },
+  ]
+  if (isSpawnBranchOrderEnabled()) {
+    base.push({ title: '生成下游指令', key: 'downstream', width: 220 })
+  }
+  base.push(
+    {
+      title: '预期数量',
+      key: 'qty',
+      width: 120,
+      align: 'right',
+      tip: '这一槽这种产出交出去的标准数量。主产出 = 基准批量 × 理论得率。生产路线交接时，上游一槽交出量用的就是这个数。',
+    },
+    { title: '操作', key: 'action', width: 72 },
+  )
+  return base
+})
 /** 与列宽之和对齐，避免 scroll.x 过大把空白摊进化验/下游列 */
-const outputTableScrollX = outputColumns.reduce((sum, col) => sum + (Number(col.width) || 0), 0)
+const outputTableScrollX = computed(() =>
+  outputColumns.value.reduce((sum, col) => sum + (Number(col.width) || 0), 0),
+)
 const lineColumns = computed(() =>
   withContentBasisTitles([
     { title: '序号', key: 'index', width: 64, align: 'center' },
@@ -864,17 +911,63 @@ const lineColumns = computed(() =>
     { title: '编码', key: 'code', width: 120 },
     { title: '类型', key: 'materialType', width: 90 },
     { title: '规格', key: 'specModel', width: 150 },
-    { title: '投料量', key: 'feedQty', width: 150 },
-    { title: '配比', key: 'ratio', width: 140 },
-    { title: '损耗', key: 'loss', width: 130 },
-    { title: '允差(±)', key: 'tolerance', width: 140 },
+    {
+      title: '投料量',
+      key: 'feedQty',
+      width: 150,
+      tip: '这一槽这种料的标准用量，和配比二选一。理论投料 = 投料量 × (1 + 损耗)。',
+    },
+    {
+      title: '配比',
+      key: 'ratio',
+      width: 140,
+      tip: '占基准批量的比例，和投料量二选一。理论投料 = 基准批量 × 配比 × (1 + 损耗)。配比行合计须到 100%。',
+    },
+    {
+      title: '损耗',
+      key: 'loss',
+      width: 130,
+      tip: '在标准投料之外多备的比例。理论投料 = 标准量 × (1 + 损耗)。交接槽数不另扣一笔损耗。',
+    },
+    {
+      title: '允差(±)',
+      key: 'tolerance',
+      width: 140,
+      tip: '实投允许偏离理论投料的比例。只用于现场核对，不参与开槽和交接。',
+    },
     { title: '顺序', key: 'seq', width: 90 },
     { title: '所属阶段', key: 'stage', width: 160 },
-    { title: '关键物料', key: 'keyMaterial', width: 100 },
-    { title: '辅料', key: 'auxiliary', width: 80 },
-    { title: '按有效含量折算', key: 'contentFlag', width: 110 },
-    { title: '有效含量(%)', key: 'content', width: 130 },
-    { title: '理论投料', key: 'theoreticalQty', width: 120, align: 'right' },
+    {
+      title: '关键物料',
+      key: 'keyMaterial',
+      width: 100,
+      tip: '本配方的主原料。路线用这一行和上一段交接：上一段一槽交出多少、这一行一槽吃进多少，决定本段开几槽。',
+    },
+    {
+      title: '辅料',
+      key: 'auxiliary',
+      width: 80,
+      tip: '不改变开槽数。开了多少槽，就按这一行的一槽用量跟着放大，写进指令的理论投料。',
+    },
+    {
+      title: '按有效含量折算',
+      key: 'contentFlag',
+      width: 130,
+      tip: `开启后，理论投料再按${contentBasisLabel()}折算。`,
+    },
+    {
+      title: '有效含量(%)',
+      key: 'content',
+      width: 130,
+      tip: `按${contentBasisLabel()}折算时的除数。未开启折算时不参与理论投料。`,
+    },
+    {
+      title: '理论投料',
+      key: 'theoreticalQty',
+      width: 120,
+      align: 'right',
+      tip: `有投料量时 = 投料量 × (1+损耗)；有配比时 = 基准批量 × 配比 × (1+损耗)。按${contentBasisLabel()}折算时：${basisFeedFormulaText()}。下游一槽吃进量用这个数。`,
+    },
     { title: '操作', key: 'action', width: 80 },
   ]),
 )
@@ -1475,7 +1568,7 @@ function handleSaveAsNew() {
 
 <style scoped>
 .modal-basic-card {
-  margin-bottom: 8px;
+  margin-bottom: 0;
   padding: 12px 16px;
   background: #fff;
   border: 1px solid #e5e6eb;
@@ -1488,7 +1581,7 @@ function handleSaveAsNew() {
   font-weight: 600;
 }
 .block {
-  margin-bottom: 8px;
+  margin-bottom: 0;
   padding: 12px 16px;
   background: #fff;
   border: 1px solid #e5e6eb;
@@ -1505,8 +1598,13 @@ function handleSaveAsNew() {
   line-height: 20px;
   color: #86909c;
 }
+.tip-icon {
+  margin-left: 4px;
+  color: #86909c;
+  cursor: help;
+}
 .page-hint {
-  margin: 0 0 8px;
+  margin: 0;
   padding: 8px 12px;
   font-size: 13px;
   line-height: 22px;

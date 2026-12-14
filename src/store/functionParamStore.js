@@ -1,5 +1,6 @@
 import { reactive, watch } from 'vue'
 import { persistJson } from '@/utils/safeStorage'
+import { isFeatureEnabled } from '@/config/featureFlags'
 import {
   STOCK_FULFILLMENT_MODE,
   STOCK_FULFILLMENT_MODE_OPTIONS,
@@ -144,8 +145,8 @@ export const OUTBOUND_ISSUE_RULE_DESCRIPTION =
 
 /**
  * 销售发货出库如何扣批（不影响领料 / 外协发料）
- * - by_order：按单发货，先扣本销售单打标批次，禁止 FIFO 抢走他单按单库存
- * - fifo：发货按仓库批次先进先出，不区分是否本单库存
+ * 流程型已取消「按单批」：发货与普通出库一样按仓内在库批 FEFO/FIFO，不再区分本单/他单打标批。
+ * by_order 选项保留兼容旧配置，行为与 fifo 相同。
  */
 export const SALES_OUTBOUND_ISSUE_RULES = {
   BY_ORDER: 'by_order',
@@ -153,16 +154,14 @@ export const SALES_OUTBOUND_ISSUE_RULES = {
 }
 
 export const SALES_OUTBOUND_ISSUE_RULE_OPTIONS = [
-  { value: SALES_OUTBOUND_ISSUE_RULES.BY_ORDER, label: '按单发货' },
-  { value: SALES_OUTBOUND_ISSUE_RULES.FIFO, label: '先进先出（FIFO）' },
+  { value: SALES_OUTBOUND_ISSUE_RULES.FIFO, label: '先进先出（FEFO/FIFO）' },
+  { value: SALES_OUTBOUND_ISSUE_RULES.BY_ORDER, label: '按单发货（已废弃，等同先进先出）' },
 ]
 
 export const SALES_OUTBOUND_ISSUE_RULE_DESCRIPTION =
   '只作用于销售发货出库，领料、外协发料仍走上方「出库规则」。' +
-  '按单发货：成品/半成品入库时挂了本销售单的批次，发货时优先扣这些批次，不能用全仓先进先出把别人订单的货发出去。' +
-  '本单按单批不足时，可用自由备货补足（含归属已转自由后的库存）；仍禁止扣他单按单批。' +
-  '「强制按单生产/采购」只约束审核时全量排产或采购、不新占自由备货，发货扣批与「优先现货」相同（先本单再自由）。' +
-  '先进先出（FIFO）：发货时不管批次是不是本单生产的，按仓库里批次先后扣减，适合不需要按订单锁货的场景。'
+  '流程型不再使用按单批：销售发货按出库位置内在库批次近效先出（FEFO）扣减，与是否挂销售单无关。' +
+  '「按单发货」为历史选项，配置后行为与先进先出相同。'
 
 /**
  * 随货配件在哪一环节确定纳入清单
@@ -644,8 +643,26 @@ export const ENABLE_SEQUENTIAL_PROCESS_TASK_DESCRIPTION =
   '关闭后各工序任务同时可见可接（默认）。对之后新下发的任务生效；极简报工模式仍并行下发。'
 
 export const ENABLE_SEQUENTIAL_BATCH_STEP_DESCRIPTION =
-  '开启后，批次指令工艺阶段按顺序确认：上一步未确认前，下一步不可确认。' +
-  '关闭后各步可分别确认（默认）。硬门禁仍按各步自己的过程检控制；关单时仍要求全部步骤已确认。'
+  '开启后，同一配方里上一步未确认前，下一步不可确认。多配方还要上一段配方确认完，下一段才能投料、产出和确认。' +
+  '关闭后各步、各段都可以操作（默认）。硬门禁仍按各步自己的过程检控制；关单时仍要求全部步骤已确认。'
+
+/** 确认本步前是否要求本步投料 / 产出已过账 */
+export const BATCH_STEP_CONFIRM_POST_GATE = {
+  FEED: 'feed',
+  OUTPUT: 'output',
+  UNLIMITED: 'unlimited',
+  BOTH: 'both',
+}
+
+export const BATCH_STEP_CONFIRM_POST_GATE_OPTIONS = [
+  { value: BATCH_STEP_CONFIRM_POST_GATE.FEED, label: '投料' },
+  { value: BATCH_STEP_CONFIRM_POST_GATE.OUTPUT, label: '产出' },
+  { value: BATCH_STEP_CONFIRM_POST_GATE.UNLIMITED, label: '无限制' },
+  { value: BATCH_STEP_CONFIRM_POST_GATE.BOTH, label: '投料+产出' },
+]
+
+export const BATCH_STEP_CONFIRM_POST_GATE_DESCRIPTION =
+  '控制「确认本步」是否要求本步计划投料、计划产出先过账。只挡确认按钮，不禁止打开投料或产出记账。硬门禁与阶段时序等其它条件不变。'
 
 /** 物理支线怎么做：同批关阶段 vs 产出另开子令（全厂一套，勿叠配） */
 export const BATCH_BRANCH_HANDLE_MODES = {
@@ -678,6 +695,30 @@ export function normalizeBatchBranchHandleMode(value) {
   if (text === BATCH_BRANCH_HANDLE_MODES.SAME_BATCH) return BATCH_BRANCH_HANDLE_MODES.SAME_BATCH
   if (text === BATCH_BRANCH_HANDLE_MODES.SPAWN_ORDER) return BATCH_BRANCH_HANDLE_MODES.SPAWN_ORDER
   return BATCH_BRANCH_HANDLE_MODES.BOTH
+}
+
+/** 生产计划按单配方排，还是按生产路线排。全厂一套，新计划跟随；已保存的计划仍按保存时的方式。 */
+export const PLAN_ARRANGE_MODES = {
+  FORMULA: 'formula',
+  ROUTE: 'route',
+  BOTH: 'both',
+}
+
+export const PLAN_ARRANGE_MODE_OPTIONS = [
+  { value: PLAN_ARRANGE_MODES.FORMULA, label: '单配方' },
+  { value: PLAN_ARRANGE_MODES.ROUTE, label: '多配方' },
+  { value: PLAN_ARRANGE_MODES.BOTH, label: '两种都要' },
+]
+
+const PLAN_ARRANGE_MODE_VERSION = 2
+
+export const PLAN_ARRANGE_MODE_DESCRIPTION =
+  '决定新增计划先显示哪一种填写项。单配方先显示配方字段，多配方先显示路线字段，两种都要时先显示单配方。计划上可以改选，改选后显示对应的填写项。已经保存的计划仍按当时的方式打开。'
+
+export function normalizePlanArrangeMode(value) {
+  if (value === PLAN_ARRANGE_MODES.ROUTE) return PLAN_ARRANGE_MODES.ROUTE
+  if (value === PLAN_ARRANGE_MODES.BOTH) return PLAN_ARRANGE_MODES.BOTH
+  return PLAN_ARRANGE_MODES.FORMULA
 }
 
 export const PROCESS_ROUTE_MODE_DESCRIPTION =
@@ -804,6 +845,14 @@ export const FUNCTION_PARAM_ROWS = [
     description: PAYMENT_LINK_MODE_DESCRIPTION,
   },
   {
+    key: 'planArrangeMode',
+    category: 'production',
+    scenario: '生产计划方式',
+    description: PLAN_ARRANGE_MODE_DESCRIPTION,
+    controlType: 'radio',
+    options: PLAN_ARRANGE_MODE_OPTIONS,
+  },
+  {
     key: 'processRouteMode',
     category: 'production',
     scenario: '工艺路线模式',
@@ -829,12 +878,10 @@ export const FUNCTION_PARAM_ROWS = [
     controlType: 'switch',
   },
   {
-    key: 'batchBranchHandleMode',
+    key: 'batchStepConfirmPostGate',
     category: 'production',
-    scenario: '支线处理方式',
-    description: BATCH_BRANCH_HANDLE_MODE_DESCRIPTION,
-    controlType: 'radio',
-    options: BATCH_BRANCH_HANDLE_MODE_OPTIONS,
+    scenario: '确认本步投料产出门禁',
+    description: BATCH_STEP_CONFIRM_POST_GATE_DESCRIPTION,
   },
   {
     key: 'salaryPushMode',
@@ -1017,7 +1064,15 @@ function loadFromStorage() {
           enableBomLevelMts: false,
           enableSequentialProcessTask: false,
           enableSequentialBatchStep: Boolean(parsed.enableSequentialBatchStep),
+          batchStepConfirmPostGate: normalizeBatchStepConfirmPostGate(
+            parsed.batchStepConfirmPostGate,
+          ),
           batchBranchHandleMode: normalizeBatchBranchHandleMode(parsed.batchBranchHandleMode),
+          planArrangeMode:
+            (Number(parsed.planArrangeModeVersion) || 0) < PLAN_ARRANGE_MODE_VERSION
+              ? PLAN_ARRANGE_MODES.BOTH
+              : normalizePlanArrangeMode(parsed.planArrangeMode),
+          planArrangeModeVersion: PLAN_ARRANGE_MODE_VERSION,
           processRouteMode: normalizeRouteMode(
             parsed.processRouteMode ?? readLegacyProcessRouteMode(),
           ),
@@ -1068,7 +1123,7 @@ export const functionParamState = reactive({
     inventoryDeductMode: INVENTORY_DEDUCT_MODES.NO_ISSUE,
     outboundIssueRule: OUTBOUND_ISSUE_RULES.EITHER,
     workshopStagingMergeContentMode: WORKSHOP_STAGING_MERGE_CONTENT_MODES.SAME,
-    salesOutboundIssueRule: SALES_OUTBOUND_ISSUE_RULES.BY_ORDER,
+    salesOutboundIssueRule: SALES_OUTBOUND_ISSUE_RULES.FIFO,
     shipAttachmentDecideStage: SHIP_ATTACHMENT_DECIDE_STAGES.APPLY,
     transferRequireInboundConfirm: normalizeTransferRequireInboundConfirm(
       undefined,
@@ -1084,7 +1139,10 @@ export const functionParamState = reactive({
     enableBomLevelMts: false,
     enableSequentialProcessTask: false,
     enableSequentialBatchStep: false,
+    batchStepConfirmPostGate: BATCH_STEP_CONFIRM_POST_GATE.FEED,
     batchBranchHandleMode: BATCH_BRANCH_HANDLE_MODES.BOTH,
+    planArrangeMode: PLAN_ARRANGE_MODES.BOTH,
+    planArrangeModeVersion: PLAN_ARRANGE_MODE_VERSION,
     processRouteMode: normalizeRouteMode(readLegacyProcessRouteMode()) || ROUTE_MODE_PROCESS,
     processFeedDeductMode: PROCESS_FEED_DEDUCT_MODES.BATCH_PICK,
     processFeedDeductModeRecycle: PROCESS_FEED_DEDUCT_MODES.BATCH_PICK,
@@ -1254,9 +1312,9 @@ export function setSalesOutboundIssueRule(mode) {
   return { ok: true }
 }
 
-/** 销售发货是否按单扣批（禁止全仓 FIFO 抢他单按单库存） */
+/** @deprecated 流程型已取消按单批扣减，恒为 false（保留避免旧引用报错） */
 export function isSalesOutboundByOrder() {
-  return getSalesOutboundIssueRule() === SALES_OUTBOUND_ISSUE_RULES.BY_ORDER
+  return false
 }
 
 export function getShipAttachmentDecideStage() {
@@ -1431,6 +1489,34 @@ export function setEnableSequentialBatchStep(enabled) {
   return { ok: true }
 }
 
+function normalizeBatchStepConfirmPostGate(value) {
+  if (BATCH_STEP_CONFIRM_POST_GATE_OPTIONS.some((item) => item.value === value)) return value
+  return BATCH_STEP_CONFIRM_POST_GATE.FEED
+}
+
+export function getBatchStepConfirmPostGate() {
+  return normalizeBatchStepConfirmPostGate(functionParamState.params.batchStepConfirmPostGate)
+}
+
+export function batchStepConfirmRequiresFeed() {
+  const mode = getBatchStepConfirmPostGate()
+  return mode === BATCH_STEP_CONFIRM_POST_GATE.FEED || mode === BATCH_STEP_CONFIRM_POST_GATE.BOTH
+}
+
+export function batchStepConfirmRequiresOutput() {
+  const mode = getBatchStepConfirmPostGate()
+  return mode === BATCH_STEP_CONFIRM_POST_GATE.OUTPUT || mode === BATCH_STEP_CONFIRM_POST_GATE.BOTH
+}
+
+export function setBatchStepConfirmPostGate(value) {
+  const normalized = normalizeBatchStepConfirmPostGate(value)
+  if (!BATCH_STEP_CONFIRM_POST_GATE_OPTIONS.some((item) => item.value === normalized)) {
+    return { ok: false, message: '无效的门禁选项' }
+  }
+  functionParamState.params.batchStepConfirmPostGate = normalized
+  return { ok: true }
+}
+
 /** 支线处理方式（全厂一套） */
 export function getBatchBranchHandleMode() {
   return normalizeBatchBranchHandleMode(functionParamState.params.batchBranchHandleMode)
@@ -1441,16 +1527,20 @@ export function setBatchBranchHandleMode(mode) {
   return { ok: true }
 }
 
-/** 是否允许批令上「本次启用」关支线阶段 */
+/** 任何步骤都可对本单关闭，不再看功能参数。 */
 export function isSameBatchBranchSkipEnabled() {
-  const mode = getBatchBranchHandleMode()
-  return mode === BATCH_BRANCH_HANDLE_MODES.SAME_BATCH || mode === BATCH_BRANCH_HANDLE_MODES.BOTH
+  return true
 }
 
-/** 是否允许配方产出「生成下游指令 / 开下游子令」 */
+/**
+ * 产出拉子批（生成下游指令）功能开关。
+ * 读 FEATURE_FLAGS.outputDownstreamSpawn（前端常量，默认开）；
+ * 关闭后配方产出表「生成下游指令」列、指令详情「下游指令总览」Tab、
+ * 工艺阶段「下游指令」列、产出登记「开下游指令」按钮等入口全部隐藏，
+ * 配方里不留配置口子，指令里也没有相关功能。
+ */
 export function isSpawnBranchOrderEnabled() {
-  const mode = getBatchBranchHandleMode()
-  return mode === BATCH_BRANCH_HANDLE_MODES.SPAWN_ORDER || mode === BATCH_BRANCH_HANDLE_MODES.BOTH
+  return isFeatureEnabled('outputDownstreamSpawn')
 }
 
 function readLegacyProcessRouteMode() {
@@ -1462,6 +1552,16 @@ function readLegacyProcessRouteMode() {
   } catch {
     return ROUTE_MODE_PROCESS
   }
+}
+
+export function getPlanArrangeMode() {
+  return normalizePlanArrangeMode(functionParamState.params.planArrangeMode)
+}
+
+export function setPlanArrangeMode(value) {
+  const normalized = normalizePlanArrangeMode(value)
+  functionParamState.params.planArrangeMode = normalized
+  return { ok: true }
 }
 
 export function getProcessRouteMode() {

@@ -1,17 +1,14 @@
 /**
- * 按单库存：未满足数量、入库切开、发货预分配
+ * 销售库存相关：入库切开（历史）、发货预分配
+ * 流程型已取消「按单批」扣减口径：发货/出库预分配按仓内在库批统一 FEFO。
  */
-import {
-  listDedicatedBatches,
-  listFreeBatches,
-  sumDedicatedQty,
-  BATCH_STATUS,
-} from '@/store/stockBatchStore'
+import { listBatches, sumDedicatedQty, BATCH_STATUS } from '@/store/stockBatchStore'
 import {
   STOCK_FULFILLMENT_MODE,
   normalizeStockFulfillmentMode,
 } from '@/utils/salesStockFulfillment'
 import { salesOrderState } from '@/store/salesOrderStore'
+import { compareStockBatchFefo, isStockBatchNotExpired } from '@/utils/outboundBatchAllocate'
 
 function roundQty(n) {
   return Math.round((Number(n) || 0) * 10000) / 10000
@@ -166,19 +163,15 @@ export function previewInboundDedicatedSplit({
   })
 }
 
-function sortBatchesFifo(batches) {
-  return (batches || []).slice().sort((a, b) => {
-    const na = String(a.batchNo || '')
-    const nb = String(b.batchNo || '')
-    return na.localeCompare(nb, 'zh-CN')
-  })
+function sortBatchesFefo(batches) {
+  return (batches || []).slice().sort(compareStockBatchFefo)
 }
 
-/** 从候选批次按 FIFO 凑数量 */
+/** 从候选批次按 FEFO 凑数量 */
 export function allocateFromBatches(batches, demandQty) {
   const need = roundQty(demandQty)
   if (!(need > 0)) return { ok: false, message: '数量须大于 0', allocations: [], available: 0 }
-  const list = sortBatchesFifo(batches).filter(
+  const list = sortBatchesFefo(batches).filter(
     (b) => b.status === BATCH_STATUS.IN_STOCK && Number(b.currentLength) > 0,
   )
   const available = roundQty(list.reduce((s, b) => s + (Number(b.currentLength) || 0), 0))
@@ -212,12 +205,9 @@ export function allocateFromBatches(batches, demandQty) {
 }
 
 /**
- * 销售发货预分配
- * - stock_only：仅自由备货
- * - prefer_stock / force_mto：发货时均「先本单按单批，缺口再自由备货」
- *   （force_mto 只约束审核排产必须全量生产，不禁止发货用自由库存；
- *    归属转移到自由/他单后，原单仍可用自由备货发货）
- * 始终禁止扣他单按单批。
+ * 销售发货/出库预分配（流程型）
+ * 不再区分按单批 / 自由备货：指定仓内在库批统一 FEFO 扣减。
+ * stockFulfillmentMode 仅保留兼容入参，不影响扣批池。
  */
 export function preallocateDeliveryBatches({
   salesOrder,
@@ -227,66 +217,40 @@ export function preallocateDeliveryBatches({
   shipQty,
   stockFulfillmentMode,
 } = {}) {
+  void salesOrder
   const need = roundQty(shipQty)
   if (!(need > 0)) return { ok: false, message: '发货数量须大于 0', allocations: [] }
   const mode = normalizeStockFulfillmentMode(
     stockFulfillmentMode || salesLine?.stockFulfillmentMode,
   )
   const code = String(itemCode || salesLine?.productCode || '').trim()
-  const dedicated = listDedicatedBatches({
-    salesOrderId: salesOrder?.id,
-    salesOrderNo: salesOrder?.orderNo,
-    salesLineId: salesLine?.id,
-    itemCode: code,
-    warehouse: warehouse || undefined,
-  })
-  const free = listFreeBatches({
-    warehouse: warehouse || undefined,
-    itemCode: code,
-  })
-
-  if (mode === STOCK_FULFILLMENT_MODE.STOCK_ONLY) {
-    const res = allocateFromBatches(free, need)
-    if (!res.ok) {
-      return {
-        ok: false,
-        message: `仅现货：自由备货不足（需 ${need}，可用 ${res.available}）`,
-        allocations: [],
-        available: res.available,
-      }
+  if (!warehouse || !code) {
+    return { ok: false, message: '缺少仓库或物料编码', allocations: [], available: 0 }
+  }
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`
+  const pool = listBatches({ warehouse, itemCode: code, inStockOnly: true }).filter((b) =>
+    isStockBatchNotExpired(b, today),
+  )
+  const res = allocateFromBatches(pool, need)
+  if (!res.ok) {
+    const modeLabel =
+      mode === STOCK_FULFILLMENT_MODE.STOCK_ONLY
+        ? '仅现货'
+        : mode === STOCK_FULFILLMENT_MODE.FORCE_MTO
+          ? '强制按单生产/采购'
+          : '优先现货'
+    return {
+      ok: false,
+      message: `${modeLabel}：库存不足（需 ${need}，可用 ${res.available}）`,
+      allocations: [],
+      available: res.available,
+      mode,
     }
-    return { ...res, mode }
   }
-
-  // prefer_stock / force_mto：先本单，再自由
-  const dedQty = roundQty(dedicated.reduce((s, b) => s + (Number(b.currentLength) || 0), 0))
-  const takeDed = Math.min(need, dedQty)
-  const allocations = []
-  if (takeDed > 0) {
-    const r1 = allocateFromBatches(dedicated, takeDed)
-    if (!r1.ok) return { ...r1, mode }
-    allocations.push(...r1.allocations)
-  }
-  const remain = roundQty(need - takeDed)
-  if (remain > 0) {
-    const r2 = allocateFromBatches(free, remain)
-    if (!r2.ok) {
-      const modeLabel = mode === STOCK_FULFILLMENT_MODE.FORCE_MTO ? '强制按单生产/采购' : '优先现货'
-      return {
-        ok: false,
-        message: `${modeLabel}：本单按单 ${takeDed} + 自由备货不足（还需 ${remain}，自由可用 ${r2.available}）`,
-        allocations: [],
-        available: roundQty(takeDed + r2.available),
-      }
-    }
-    allocations.push(...r2.allocations)
-  }
-  return {
-    ok: true,
-    allocations,
-    available: roundQty(dedQty + free.reduce((s, b) => s + (Number(b.currentLength) || 0), 0)),
-    mode,
-  }
+  return { ...res, mode }
 }
 
 export function formatAllocationsBarcode(allocations = []) {

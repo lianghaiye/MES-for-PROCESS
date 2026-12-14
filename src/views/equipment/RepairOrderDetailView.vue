@@ -122,6 +122,7 @@
             </div>
           </div>
         </DetailSectionCard>
+        <EquipmentOperationLogCard :record="order" />
       </template>
     </a-spin>
 
@@ -143,6 +144,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
+import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vue'
 import { useTabs } from '@/composables/useTabs'
 import { REPAIR_STATUS } from '@/mock/equipmentSeed'
 import { equipmentState, getRepairOrderById, getRepairOrderByNo } from '@/store/equipmentStore'

@@ -958,6 +958,28 @@ export function createEquipmentDeviceSeed() {
   const t = nowText()
   return [
     {
+      id: 'eq-handoff-refined',
+      code: 'TK-AL-REFINED',
+      name: '精卤水槽',
+      category: '反应设备',
+      model: '中间罐',
+      location: '中间罐区',
+      status: EQUIPMENT_STATUS.IN_USE,
+      asStockLocation: true,
+      handoffTank: true,
+      handoffItemId: 'pi-al-refined-brine',
+      stockKeeperName: '酸浸班长',
+      nominalCapacity: 2000000,
+      workingCapacity: 1500000,
+      capacityUnit: 'kg',
+      occupyStatus: EQUIPMENT_OCCUPY_STATUS.CLEAN,
+      remark: '酸浸与沉锂之间的交接罐，只放精卤水。取消中间罐后，生产计划不再出现这只罐。',
+      creator: '系统管理员',
+      createdAt: t,
+      updater: '系统管理员',
+      updatedAt: t,
+    },
+    {
       id: 'eq-d-1',
       code: 'EQ-R-101',
       name: '配料罐 R-101',
@@ -1911,6 +1933,9 @@ export function normalizeDevice(row = {}) {
     occupiedBatchNo: vessel && holdsBatch ? String(row.occupiedBatchNo || '').trim() : '',
     inventoryLocationId: asStockLocation ? String(row.inventoryLocationId || '').trim() : '',
     stockKeeperName: asStockLocation ? String(row.stockKeeperName || '').trim() : '',
+    handoffTank: Boolean(row.handoffTank) && asStockLocation,
+    handoffItemId:
+      Boolean(row.handoffTank) && asStockLocation ? String(row.handoffItemId || '').trim() : '',
     responsible: row.responsible || '',
     manufacturer: row.manufacturer || '',
     installDate: row.installDate || '',
@@ -1922,6 +1947,7 @@ export function normalizeDevice(row = {}) {
     createdAt: row.createdAt || nowText(),
     updater: row.updater || row.creator || 'admin1',
     updatedAt: row.updatedAt || row.createdAt || nowText(),
+    operationLogs: Array.isArray(row.operationLogs) ? row.operationLogs : [],
   }
 }
 
@@ -1937,6 +1963,7 @@ export function normalizeCategory(row = {}) {
     createdAt: row.createdAt || nowText(),
     updater: row.updater || row.creator || 'admin1',
     updatedAt: row.updatedAt || row.createdAt || nowText(),
+    operationLogs: Array.isArray(row.operationLogs) ? row.operationLogs : [],
   }
   normalized.isSystem =
     Boolean(row.isSystem) ||
@@ -2088,6 +2115,7 @@ export function normalizeCheckOrder(row = {}) {
     remark: row.remark || '',
     createdAt: row.createdAt || nowText(),
     creator: row.creator || 'admin1',
+    operationLogs: Array.isArray(row.operationLogs) ? row.operationLogs : [],
   }
 }
 
@@ -2160,6 +2188,7 @@ export function normalizeMaintainOrder(row = {}) {
     remark: row.remark || '',
     createdAt: row.createdAt || nowText(),
     creator: row.creator || 'admin1',
+    operationLogs: Array.isArray(row.operationLogs) ? row.operationLogs : [],
   }
 }
 
@@ -2218,6 +2247,7 @@ export function normalizeSchedule(row = {}) {
     createdAt: row.createdAt || nowText(),
     updater: row.updater || row.creator || 'admin1',
     updatedAt: row.updatedAt || row.createdAt || nowText(),
+    operationLogs: Array.isArray(row.operationLogs) ? row.operationLogs : [],
   }
 }
 

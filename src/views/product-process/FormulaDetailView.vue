@@ -81,11 +81,21 @@
             row-key="key"
             :locale="{ emptyText: '还没有产出' }"
             :scroll="{ x: 1440 }"
-          />
+          >
+            <template #headerCell="{ column }">
+              <span>{{ column.title }}</span>
+              <a-tooltip v-if="column.tip" :title="column.tip">
+                <QuestionCircleOutlined class="tip-icon" />
+              </a-tooltip>
+            </template>
+          </a-table>
         </DetailSectionCard>
 
         <DetailSectionCard title="投料明细">
           <p class="block-hint">{{ ratioHint }}</p>
+          <p class="block-hint">
+            关键料是本配方的主原料，也是和上一段交接、决定本段开几槽的那一行。上一段一槽交出多少、本段这一行一槽吃进多少，槽数就按这两个数传下来。辅料不改变槽数。开了多少槽，辅料按自己的一槽用量跟着放大，写进每张指令的理论投料，不出现在路线计划的目标投料和目标产出里。
+          </p>
           <a-table
             :columns="lineColumns"
             :data-source="lineRows"
@@ -95,7 +105,14 @@
             row-key="key"
             :locale="{ emptyText: '还没有投料行' }"
             :scroll="{ x: 1680 }"
-          />
+          >
+            <template #headerCell="{ column }">
+              <span>{{ column.title }}</span>
+              <a-tooltip v-if="column.tip" :title="column.tip">
+                <QuestionCircleOutlined class="tip-icon" />
+              </a-tooltip>
+            </template>
+          </a-table>
         </DetailSectionCard>
       </template>
 
@@ -167,7 +184,7 @@ import { formatContentPctText } from '@/utils/batchContent'
 import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import { ArrowLeftOutlined } from '@ant-design/icons-vue'
+import { ArrowLeftOutlined, QuestionCircleOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import DetailInfoGrid from '@/views/product-process/components/DetailInfoGrid.vue'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
@@ -204,6 +221,7 @@ import { assayTypeLabel, isFinishedAssayScheme } from '@/utils/qcProcessConfig'
 import { getProcessById } from '@/store/processConfigStore'
 import { deviceLabelById } from '@/store/equipmentStore'
 import { formatDownstreamSpawnDetailText } from '@/utils/outputDownstreamSpawn'
+import { isSpawnBranchOrderEnabled } from '@/store/functionParamStore'
 
 const route = useRoute()
 const router = useRouter()
@@ -301,18 +319,29 @@ const basicFields = computed(() => {
 })
 
 // 列较多，靠横向滚动看全；序号固定在左侧
-const outputColumns = [
-  { title: '序号', dataIndex: 'index', width: 64, align: 'center', fixed: 'left' },
-  { title: '角色', dataIndex: 'roleLabel', width: 100 },
-  { title: '物料', dataIndex: 'item', width: 140, ellipsis: true },
-  { title: '编码', dataIndex: 'code', width: 110 },
-  { title: '类型', dataIndex: 'materialType', width: 80 },
-  { title: '规格', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '产出工序', dataIndex: 'stepText', width: 140, ellipsis: true },
-  { title: '产出化验 / 门禁', dataIndex: 'assayText', width: 200, ellipsis: true },
-  { title: '生成下游指令', dataIndex: 'downstreamText', width: 220, ellipsis: true },
-  { title: '预期数量', dataIndex: 'expectedQty', align: 'right', width: 120 },
-]
+const outputColumns = computed(() => {
+  const base = [
+    { title: '序号', dataIndex: 'index', width: 64, align: 'center', fixed: 'left' },
+    { title: '角色', dataIndex: 'roleLabel', width: 100 },
+    { title: '物料', dataIndex: 'item', width: 140, ellipsis: true },
+    { title: '编码', dataIndex: 'code', width: 110 },
+    { title: '类型', dataIndex: 'materialType', width: 80 },
+    { title: '规格', dataIndex: 'specModel', width: 120, ellipsis: true },
+    { title: '产出工序', dataIndex: 'stepText', width: 140, ellipsis: true },
+    { title: '产出化验 / 门禁', dataIndex: 'assayText', width: 200, ellipsis: true },
+  ]
+  if (isSpawnBranchOrderEnabled()) {
+    base.push({ title: '生成下游指令', dataIndex: 'downstreamText', width: 220, ellipsis: true })
+  }
+  base.push({
+    title: '预期数量',
+    dataIndex: 'expectedQty',
+    align: 'right',
+    width: 120,
+    tip: '这一槽这种产出交出去的标准数量。主产出 = 基准批量 × 理论得率。生产路线交接时，上游一槽交出量用的就是这个数。',
+  })
+  return base
+})
 const lineColumns = computed(() =>
   withContentBasisTitles([
     { title: '序号', dataIndex: 'index', width: 64, align: 'center' },
@@ -322,14 +351,59 @@ const lineColumns = computed(() =>
     { title: '规格', dataIndex: 'specModel', width: 150 },
     { title: '顺序', dataIndex: 'feedSequence', width: 70 },
     { title: '所属阶段', dataIndex: 'stepText', width: 140 },
-    { title: '投料量', dataIndex: 'feedQtyText', align: 'right', width: 110 },
-    { title: '配比', dataIndex: 'ratioText', align: 'right', width: 90 },
-    { title: '损耗', dataIndex: 'lossText', align: 'right', width: 90 },
-    { title: '允差(±)', dataIndex: 'toleranceText', align: 'right', width: 100 },
-    { title: '关键物料', dataIndex: 'keyText', width: 90 },
-    { title: '辅料', dataIndex: 'auxText', width: 80 },
-    { title: '按有效含量折算', dataIndex: 'contentText', width: 160 },
-    { title: '理论投料', dataIndex: 'theoreticalQty', align: 'right', width: 110 },
+    {
+      title: '投料量',
+      dataIndex: 'feedQtyText',
+      align: 'right',
+      width: 110,
+      tip: '这一槽这种料的标准用量，和配比二选一。理论投料 = 投料量 × (1 + 损耗)。',
+    },
+    {
+      title: '配比',
+      dataIndex: 'ratioText',
+      align: 'right',
+      width: 90,
+      tip: '占基准批量的比例，和投料量二选一。理论投料 = 基准批量 × 配比 × (1 + 损耗)。配比行合计须到 100%。',
+    },
+    {
+      title: '损耗',
+      dataIndex: 'lossText',
+      align: 'right',
+      width: 90,
+      tip: '在标准投料之外多备的比例。理论投料 = 标准量 × (1 + 损耗)。交接槽数不另扣一笔损耗。',
+    },
+    {
+      title: '允差(±)',
+      dataIndex: 'toleranceText',
+      align: 'right',
+      width: 110,
+      tip: '实投允许偏离理论投料的比例。只用于现场核对，不参与开槽和交接。',
+    },
+    {
+      title: '关键物料',
+      dataIndex: 'keyText',
+      width: 100,
+      tip: '本配方的主原料。路线用这一行和上一段交接：上一段一槽交出多少、这一行一槽吃进多少，决定本段开几槽。',
+    },
+    {
+      title: '辅料',
+      dataIndex: 'auxText',
+      width: 90,
+      tip: '不改变开槽数。开了多少槽，就按这一行的一槽用量跟着放大，写进指令的理论投料。',
+    },
+    {
+      title: '按有效含量折算',
+      dataIndex: 'contentText',
+      width: 160,
+      tip: `开启后，理论投料再按${contentBasisLabel()}折算。`,
+    },
+    {
+      title: '理论投料',
+      dataIndex: 'theoreticalQty',
+      align: 'right',
+      width: 120,
+      tip: `有投料量时 = 投料量 × (1+损耗)；有配比时 = 基准批量 × 配比 × (1+损耗)。按${contentBasisLabel()}折算时再除以${contentBasisLabel()}。下游一槽吃进量用这个数。`,
+    },
   ]),
 )
 const stepColumns = [
@@ -615,6 +689,12 @@ function archive() {
   font-size: 13px;
   line-height: 22px;
   color: #4e5969;
+}
+
+.tip-icon {
+  margin-left: 4px;
+  color: #86909c;
+  cursor: help;
 }
 
 .version-status-card {

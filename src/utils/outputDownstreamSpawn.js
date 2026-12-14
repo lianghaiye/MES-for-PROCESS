@@ -6,6 +6,7 @@
 
 import { isSpawnBranchOrderEnabled } from '@/store/functionParamStore'
 import { isPendingDecideDisposition, normalizeOutputDisposition } from '@/store/processFormulaStore'
+import { round3 } from '@/utils/processBatchMath'
 
 export const DOWNSTREAM_SPAWN_MODE = {
   MANUAL: 'manual',
@@ -109,14 +110,102 @@ export function isDownstreamSpawnDisposition(disposition) {
 }
 
 /**
- * 产出行是否还能开下游指令（有批、已配下游、尚未开过）。
+ * 已开下游占用的数量。
+ * 有 downstreamAllocations 时按明细加总；旧数据只挂了 branchOrderId，视为整笔已占用。
+ */
+export function outputDownstreamAllocatedQty(outputRow = {}) {
+  const rows = Array.isArray(outputRow.downstreamAllocations)
+    ? outputRow.downstreamAllocations
+    : null
+  if (rows) return round3(rows.reduce((sum, row) => sum + (Number(row.qty) || 0), 0))
+  if (outputRow.branchOrderId || outputRow.branchBatchNo) return round3(outputRow.qty)
+  return 0
+}
+
+/** 还能再开下游的数量。实物仍在产出时选的储罐里。 */
+export function outputDownstreamRemainQty(outputRow = {}) {
+  return round3(Math.max(0, (Number(outputRow.qty) || 0) - outputDownstreamAllocatedQty(outputRow)))
+}
+
+/**
+ * 按下游基准批量能开几槽。不够一槽不开，余量留给后面的产出再合。
+ */
+export function planDownstreamCharges(availableQty, baseBatchQty, unit = 'kg') {
+  const available = round3(availableQty)
+  const base = round3(baseBatchQty)
+  const unitText = unit || 'kg'
+  if (!(base > 0)) {
+    return {
+      ok: false,
+      message: '下游配方未设置基准批量，不能开下游',
+      slots: 0,
+      base,
+      available,
+      take: 0,
+      remainder: available,
+    }
+  }
+  const slots = Math.floor((available + 1e-9) / base)
+  if (slots < 1) {
+    return {
+      ok: false,
+      message: `可开 ${available} ${unitText}，不足下游一槽基准批量 ${base} ${unitText}，先留在储罐`,
+      slots: 0,
+      base,
+      available,
+      take: 0,
+      remainder: available,
+    }
+  }
+  const take = round3(slots * base)
+  return {
+    ok: true,
+    message: '',
+    slots,
+    base,
+    available,
+    take,
+    remainder: round3(available - take),
+  }
+}
+
+/** 把可开数量按基准批量切成多槽，每槽内按产出顺序扣。 */
+export function allocateDownstreamCharges(outputs, base, slots) {
+  const charges = Array.from({ length: slots }, () => [])
+  let chargeIndex = 0
+  let filled = 0
+  ;(outputs || []).forEach((output) => {
+    let left = outputDownstreamRemainQty(output)
+    while (left > 1e-9 && chargeIndex < slots) {
+      const room = round3(base - filled)
+      const part = round3(Math.min(left, room))
+      if (!(part > 0)) break
+      charges[chargeIndex].push({
+        outputId: output.id,
+        batchId: output.batchId,
+        batchNo: output.batchNo || '',
+        qty: part,
+      })
+      left = round3(left - part)
+      filled = round3(filled + part)
+      if (filled + 1e-9 >= base) {
+        chargeIndex += 1
+        filled = 0
+      }
+    }
+  })
+  return charges
+}
+
+/**
+ * 产出行是否还能开下游指令（有批、已配下游、还有可开数量）。
  * 仅「下游待投」或「留位待判」可开；留位待判在弹窗内确认为下游待投。
  * 硬门禁是否已化验合格由调用方结合订单再判（见 store assert）。
  */
 export function canSpawnBranchFromOutput(outputRow = {}) {
   if (!hasDownstreamSpawnConfig(outputRow)) return false
   if (!outputRow.batchId) return false
-  if (outputRow.branchOrderId) return false
+  if (!(outputDownstreamRemainQty(outputRow) > 0)) return false
   const disposition = normalizeOutputDisposition(outputRow.disposition)
   if (disposition === 'scrap') return false
   if (!isDownstreamSpawnDisposition(disposition)) return false
@@ -132,7 +221,16 @@ export function needsDecideOnSpawn(outputRow = {}) {
 export function spawnBlockedReason(outputRow = {}) {
   if (!hasDownstreamSpawnConfig(outputRow)) return '未配置下游配方'
   if (!outputRow.batchId) return '产出尚未生成批次'
-  if (outputRow.branchOrderId) return '已开过下游指令'
+  if (!(outputDownstreamRemainQty(outputRow) > 0)) {
+    if (
+      outputRow.branchOrderId ||
+      outputRow.branchBatchNo ||
+      (outputRow.downstreamAllocations || []).length
+    ) {
+      return '已全部开成下游指令'
+    }
+    return '可开数量为 0'
+  }
   const disposition = normalizeOutputDisposition(outputRow.disposition)
   if (disposition === 'scrap') return '废弃产出不能开下游'
   if (!isDownstreamSpawnDisposition(disposition)) {

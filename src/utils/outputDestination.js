@@ -1,0 +1,343 @@
+import { listTanks } from '@/store/materialBatchStore'
+import { deviceLabelById, listDevices } from '@/store/equipmentStore'
+import {
+  createsOutputBatchDisposition,
+  isStockOutputDisposition,
+  locationKindForDisposition,
+} from '@/store/processFormulaStore'
+
+/** 登记去向类型（界面）；持久化仍写 equipmentId / locationId / holdStepNo */
+export const OUTPUT_DESTINATION_KIND = {
+  STEP_WIP: 'step_wip',
+  OTHER_EQUIP: 'other_equip',
+  ORDER_STEP: 'order_step',
+  /** @deprecated 兼容旧草稿；展示拆成仓库 / 储罐 */
+  STOCK: 'stock',
+  STOCK_WAREHOUSE: 'stock_warehouse',
+  STOCK_TANK: 'stock_tank',
+}
+
+export const OUTPUT_DESTINATION_KIND_LABEL = {
+  [OUTPUT_DESTINATION_KIND.STEP_WIP]: '本步设备在制',
+  [OUTPUT_DESTINATION_KIND.OTHER_EQUIP]: '其他设备',
+  [OUTPUT_DESTINATION_KIND.ORDER_STEP]: '本单阶段',
+  [OUTPUT_DESTINATION_KIND.STOCK]: '仓库/储罐',
+  [OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE]: '仓库',
+  [OUTPUT_DESTINATION_KIND.STOCK_TANK]: '储罐',
+}
+
+/** 是否库存类去向（仓或罐） */
+export function isStockDestinationKind(kind) {
+  const value = String(kind || '').trim()
+  return (
+    value === OUTPUT_DESTINATION_KIND.STOCK ||
+    value === OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE ||
+    value === OUTPUT_DESTINATION_KIND.STOCK_TANK
+  )
+}
+
+function stockKindFilterFromDestinationKind(kind) {
+  if (kind === OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE) return 'silo'
+  if (kind === OUTPUT_DESTINATION_KIND.STOCK_TANK) return 'tank'
+  return ''
+}
+
+/** 登记产出时：仅入库类必须库位 */
+export function outputDestinationRequiresLocation(disposition) {
+  return isStockOutputDisposition(String(disposition || '').trim())
+}
+
+/** 确认去向 / 合并入库等：目标为入库类时必须库位 */
+export function outputDestinationRequiresLocationForDisposition(disposition) {
+  return outputDestinationRequiresLocation(disposition)
+}
+
+export function resolveStepExecutionEquipmentId(order, stepNo) {
+  const step = (order?.routeSnapshot || []).find((row) => Number(row.stepNo) === Number(stepNo))
+  return String(step?.equipmentId || '').trim()
+}
+
+export function stepEquipmentOption(order, stepNo) {
+  const id = resolveStepExecutionEquipmentId(order, stepNo)
+  if (!id) return null
+  return {
+    value: id,
+    label: deviceLabelById(id) || id,
+  }
+}
+
+export function listOutputEquipmentOptions() {
+  return listDevices().map((row) => ({
+    value: row.id,
+    label: row.code ? `${row.name}（${row.code}）` : row.name || row.id,
+  }))
+}
+
+/**
+ * @param {string} disposition
+ * @param {{ destinationKind?: string }} [opts] 按去向类型再收窄仓/罐
+ */
+export function listOutputLocationOptions(disposition, opts = {}) {
+  const byDisp = locationKindForDisposition(disposition)
+  const byKind = stockKindFilterFromDestinationKind(opts.destinationKind)
+  const kind = byKind || byDisp
+  return listTanks()
+    .filter((row) => {
+      if (!kind) return true
+      const rowKind = row.kind === 'tank' ? 'tank' : 'silo'
+      return rowKind === kind
+    })
+    .map((row) => {
+      const rowKind = row.kind === 'tank' ? 'tank' : 'silo'
+      const prefix = rowKind === 'tank' ? '储罐' : '仓库'
+      const name = row.name || row.id
+      return {
+        value: row.id,
+        label: kind ? name : `${prefix} · ${name}`,
+      }
+    })
+}
+
+export function listOutputDestinationKindOptions(disposition) {
+  const disp = String(disposition || '').trim()
+  if (disp === 'warehouse') {
+    return [
+      {
+        value: OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE,
+        label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE],
+      },
+    ]
+  }
+  if (disp === 'tank') {
+    return [
+      {
+        value: OUTPUT_DESTINATION_KIND.STOCK_TANK,
+        label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.STOCK_TANK],
+      },
+    ]
+  }
+  if (outputDestinationRequiresLocation(disp)) {
+    // 其它强制库位的入库类：两种都可选
+    return [
+      {
+        value: OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE,
+        label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE],
+      },
+      {
+        value: OUTPUT_DESTINATION_KIND.STOCK_TANK,
+        label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.STOCK_TANK],
+      },
+    ]
+  }
+  const options = [
+    {
+      value: OUTPUT_DESTINATION_KIND.STEP_WIP,
+      label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.STEP_WIP],
+    },
+    {
+      value: OUTPUT_DESTINATION_KIND.OTHER_EQUIP,
+      label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.OTHER_EQUIP],
+    },
+    {
+      value: OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE,
+      label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE],
+    },
+    {
+      value: OUTPUT_DESTINATION_KIND.STOCK_TANK,
+      label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.STOCK_TANK],
+    },
+  ]
+  if (disp === 'reuse') {
+    options.splice(2, 0, {
+      value: OUTPUT_DESTINATION_KIND.ORDER_STEP,
+      label: OUTPUT_DESTINATION_KIND_LABEL[OUTPUT_DESTINATION_KIND.ORDER_STEP],
+    })
+  }
+  return options
+}
+
+export function defaultOutputDestinationKind(disposition) {
+  const disp = String(disposition || '').trim()
+  if (disp === 'warehouse') return OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE
+  if (disp === 'tank') return OUTPUT_DESTINATION_KIND.STOCK_TANK
+  if (outputDestinationRequiresLocation(disp)) return OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE
+  return OUTPUT_DESTINATION_KIND.STEP_WIP
+}
+
+export function inferOutputDestinationKind({
+  disposition,
+  locationId,
+  equipmentId,
+  holdStepNo,
+  order,
+  stepNo,
+}) {
+  const disp = String(disposition || '').trim()
+  if (outputDestinationRequiresLocation(disp)) return OUTPUT_DESTINATION_KIND.STOCK
+  const loc = String(locationId || '').trim()
+  const equip = String(equipmentId || '').trim()
+  if (disp === 'reuse' && holdStepNo != null && holdStepNo !== '' && Number(holdStepNo) > 0) {
+    return OUTPUT_DESTINATION_KIND.ORDER_STEP
+  }
+  if (loc && !equip) return OUTPUT_DESTINATION_KIND.STOCK
+  const stepEquip = resolveStepExecutionEquipmentId(order, stepNo)
+  if (equip) {
+    if (stepEquip && equip === stepEquip) return OUTPUT_DESTINATION_KIND.STEP_WIP
+    return OUTPUT_DESTINATION_KIND.OTHER_EQUIP
+  }
+  if (loc) return OUTPUT_DESTINATION_KIND.STOCK
+  return OUTPUT_DESTINATION_KIND.STEP_WIP
+}
+
+/** 切换去向类型时同步 equipmentId / locationId / holdStepNo（互斥） */
+export function applyOutputDestinationKind(record, order) {
+  if (!record) return
+  const kind = record.destinationKind
+  const stepNo = record.stepNo
+  const stepEquip = resolveStepExecutionEquipmentId(order, stepNo)
+  if (kind === OUTPUT_DESTINATION_KIND.STEP_WIP) {
+    record.equipmentId = stepEquip
+    record.locationId = ''
+    record.holdStepNo = null
+  } else if (kind === OUTPUT_DESTINATION_KIND.OTHER_EQUIP) {
+    record.locationId = ''
+    record.holdStepNo = null
+    if (!record.destinationEquipTouched) record.equipmentId = ''
+  } else if (kind === OUTPUT_DESTINATION_KIND.ORDER_STEP) {
+    record.locationId = ''
+    if (record.holdStepNo != null && record.holdStepNo !== '') {
+      const step = (order?.routeSnapshot || []).find(
+        (row) => Number(row.stepNo) === Number(record.holdStepNo),
+      )
+      const eq = String(step?.equipmentId || '').trim()
+      if (eq && !record.destinationEquipTouched) record.equipmentId = eq
+    } else if (!record.destinationEquipTouched) {
+      record.equipmentId = ''
+    }
+  } else if (kind === OUTPUT_DESTINATION_KIND.STOCK) {
+    record.equipmentId = ''
+    record.holdStepNo = null
+  }
+}
+
+export function initOutputDestinationDraft({ order, stepNo, disposition, itemId, role }) {
+  const destinationKind = defaultOutputDestinationKind(disposition)
+  const draft = {
+    destinationKind,
+    equipmentId: '',
+    locationId: '',
+    holdStepNo: null,
+    destinationTouched: false,
+    destinationEquipTouched: false,
+  }
+  const row = { ...draft, stepNo, disposition }
+  if (destinationKind === OUTPUT_DESTINATION_KIND.STOCK) {
+    draft.locationId = suggestDefaultOutputDestination({
+      order,
+      stepNo,
+      disposition,
+      itemId,
+      role,
+    }).locationId
+  } else {
+    applyOutputDestinationKind(row, order)
+    draft.equipmentId = row.equipmentId
+    draft.locationId = row.locationId
+    draft.holdStepNo = row.holdStepNo
+  }
+  return draft
+}
+
+/**
+ * 产出登记默认去向：非入库只默认本步设备；入库只默认库位。
+ */
+export function suggestDefaultOutputDestination({ order, stepNo, disposition, itemId, role }) {
+  const disp = String(disposition || '').trim()
+  const equipmentId = resolveStepExecutionEquipmentId(order, stepNo)
+  let locationId = ''
+  if (outputDestinationRequiresLocation(disp)) {
+    locationId = defaultStockLocationId(order, itemId, role, disp, stepNo)
+  }
+  return {
+    equipmentId: equipmentId || '',
+    locationId: locationId || '',
+    holdStepNo: null,
+  }
+}
+
+function defaultStockLocationId(order, itemId, role, disposition, stepNo) {
+  void order
+  void stepNo
+  const kind = locationKindForDisposition(disposition)
+  const tanks = listTanks().filter((row) => {
+    if (!kind) return true
+    const rowKind = row.kind === 'tank' ? 'tank' : 'silo'
+    return rowKind === kind
+  })
+  const name = itemId || ''
+  const byName = (keyword) =>
+    tanks.find((tank) => String(tank.name || '').includes(keyword))?.id || ''
+  if (disposition === 'tank' || disposition === 'reuse') {
+    if (String(name).includes('漆')) return byName('成品漆') || byName('漆')
+    return tanks[0]?.id || ''
+  }
+  if (role === 'main') return byName('工碳') || byName('成品') || tanks[0]?.id || ''
+  return tanks[0]?.id || ''
+}
+
+export function validateOutputDestinationForPost({ disposition, locationId, equipmentId }) {
+  void equipmentId
+  const disp = String(disposition || '').trim()
+  if (!createsOutputBatchDisposition(disp)) return { ok: true }
+  if (outputDestinationRequiresLocation(disp)) {
+    const loc = String(locationId || '').trim()
+    if (!loc) {
+      return {
+        ok: false,
+        message: disp === 'tank' ? '入库--储罐请选择储罐' : '入库--仓库请选择仓库或料仓',
+      }
+    }
+    const tank = listTanks().find((item) => item.id === loc)
+    if (!tank) return { ok: false, message: '去向库位不存在' }
+    const needKind = locationKindForDisposition(disp)
+    const actualKind = tank.kind === 'tank' ? 'tank' : 'silo'
+    if (needKind && actualKind !== needKind) {
+      return {
+        ok: false,
+        message: disp === 'tank' ? '入库--储罐请选择储罐' : '入库--仓库请选择仓库或料仓',
+      }
+    }
+  }
+  return { ok: true }
+}
+
+export function validateOutputDestinationForConfirm({ disposition, locationId }) {
+  return validateOutputDestinationForPost({ disposition, locationId, equipmentId: '' })
+}
+
+/** 展示：罐/仓 > 设备 > 回填阶段 */
+export function formatOutputDestinationText({ locationId, equipmentId, holdStepNo, order }) {
+  const parts = []
+  if (locationId) {
+    const tank = listTanks().find((row) => row.id === locationId)
+    parts.push(tank?.name || locationId)
+  }
+  if (equipmentId) {
+    parts.push(`设备 ${deviceLabelById(equipmentId) || equipmentId}`)
+  }
+  if (holdStepNo != null && holdStepNo !== '' && Number(holdStepNo) > 0) {
+    const step = (order?.routeSnapshot || []).find(
+      (row) => Number(row.stepNo) === Number(holdStepNo),
+    )
+    const label = step ? `${holdStepNo} ${step.name || ''}`.trim() : String(holdStepNo)
+    parts.push(`回填 ${label}`)
+  }
+  return parts.length ? parts.join(' · ') : '—'
+}
+
+export function outputHoldStepOptions(order) {
+  return (order?.routeSnapshot || []).map((step) => ({
+    value: step.stepNo,
+    label: `${step.stepNo} ${step.name || ''}`.trim(),
+  }))
+}

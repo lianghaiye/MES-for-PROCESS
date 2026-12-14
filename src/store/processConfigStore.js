@@ -156,6 +156,31 @@ watch(
   { deep: true },
 )
 
+const ACID_LEACH_PROCESS_NAMES = [
+  '二次酸浸',
+  '一次洗涤',
+  '二次洗涤',
+  '中和除杂',
+  '黄渣洗涤',
+  '二次净化',
+  '磷酸锂沉锂',
+  '磷酸锂浆洗',
+]
+
+/** 本地已有工序时补上酸浸车间缺的工序，不整表重种。 */
+function ensureAcidLeachProcesses() {
+  const seedRows = createProcessConfigSeed()
+  ACID_LEACH_PROCESS_NAMES.forEach((name) => {
+    if (processConfigState.processes.some((row) => row.name === name)) return
+    const row = seedRows.find((item) => item.name === name)
+    if (!row) return
+    const idTaken = processConfigState.processes.some((item) => item.id === row.id)
+    processConfigState.processes.push(idTaken ? { ...row, id: `proc-al-${row.code}` } : row)
+  })
+}
+
+ensureAcidLeachProcesses()
+
 export function generateProcessCode(existingCodes = []) {
   const max = existingCodes.reduce((m, code) => {
     const match = String(code).match(/^GX(\d+)$/i)

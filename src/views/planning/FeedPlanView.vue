@@ -151,9 +151,14 @@
             <a class="plan-no-link" @click="goDetail(record)">{{ record.planNo || '—' }}</a>
           </template>
           <template v-else-if="column.key === 'periodType'">
-            <a-tag :color="periodTagColor[record.periodType] || 'default'">
-              {{ periodLabel[record.periodType] || '—' }}
-            </a-tag>
+            <span class="period-mode-tags">
+              <a-tag :color="periodTagColor[record.periodType] || 'default'">
+                {{ periodLabel[record.periodType] || '—' }}
+              </a-tag>
+              <a-tag :color="record.productionRouteId ? 'cyan' : 'default'">
+                {{ record.planModeText }}
+              </a-tag>
+            </span>
           </template>
           <template v-else-if="column.key === 'status'">
             <a-tag :color="statusColor[record.status] || 'default'">
@@ -170,7 +175,10 @@
             {{ record.workCenterText || '—' }}
           </template>
           <template v-else-if="column.key === 'owners'">
-            {{ record.ownersText || '—' }}
+            <span v-if="record.ownerNames.length" class="owner-tags">
+              <a-tag v-for="name in record.ownerNames" :key="name">{{ name }}</a-tag>
+            </span>
+            <span v-else>—</span>
           </template>
           <template v-else-if="column.key === 'sourceRef'">{{ record.sourceRef || '—' }}</template>
           <template v-else-if="column.key === 'splitTo'">{{ splitText(record) }}</template>
@@ -249,280 +257,6 @@
         </template>
       </a-table>
     </div>
-
-    <a-modal
-      :open="modalOpen"
-      :title="editingId ? '编辑生产计划' : '新增生产计划'"
-      :width="1080"
-      :mask-closable="false"
-      destroy-on-close
-      @cancel="closeModal"
-    >
-      <div class="modal-basic-card">
-        <div class="section-title">基本信息</div>
-        <a-form layout="inline" class="horizontal-form">
-          <a-row :gutter="[12, 8]" style="width: 100%">
-            <a-col :span="8">
-              <a-form-item label="计划编号">
-                <a-input
-                  v-model:value="form.planNo"
-                  size="small"
-                  allow-clear
-                  placeholder="不填则按系统规则生成"
-                  :disabled="planNoLocked"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="计划名称">
-                <a-input
-                  :value="form.planName"
-                  size="small"
-                  allow-clear
-                  placeholder="默认：期间+期间类型+计划"
-                  @update:value="onPlanNameInput"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="期间类型" required>
-                <a-select
-                  v-model:value="form.periodType"
-                  size="small"
-                  :options="periodOptions"
-                  :disabled="periodFieldsLocked"
-                  @change="onPeriodTypeChange"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="期间" required>
-                <a-range-picker
-                  v-if="form.periodType === 'custom'"
-                  v-model:value="form.range"
-                  size="small"
-                  style="width: 100%"
-                  :disabled="periodFieldsLocked"
-                  @change="onPlanDateChange"
-                />
-                <a-date-picker
-                  v-else
-                  v-model:value="form.date"
-                  size="small"
-                  style="width: 100%"
-                  :picker="pickerMode"
-                  :disabled="periodFieldsLocked"
-                  @change="onPlanDateChange"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="主产品" required>
-                <MasterItemSelect
-                  v-model="form.itemId"
-                  modal-title="选择主产品"
-                  placeholder="输入编码或名称"
-                  :disabled="productLocked"
-                  @change="onProductChange"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="配方" required>
-                <FeedPlanSearchSelect
-                  v-model="form.formulaId"
-                  title="选择配方"
-                  placeholder="输入编号或名称"
-                  :options="formulaOptions"
-                  :item-id="form.itemId"
-                  :include-ids="form.formulaId ? [form.formulaId] : []"
-                  :disabled="childIdentityLocked"
-                  @change="
-                    () => {
-                      form.parentId = undefined
-                      onFormulaChangeForQty()
-                    }
-                  "
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="工作中心">
-                <a-select
-                  v-model:value="form.workCenterId"
-                  size="small"
-                  allow-clear
-                  show-search
-                  option-filter-prop="label"
-                  placeholder="可不选"
-                  :options="workCenterOptions"
-                  :disabled="childIdentityLocked"
-                  @change="onWorkCenterChange"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="负责人">
-                <a-select
-                  v-model:value="form.owners"
-                  mode="multiple"
-                  size="small"
-                  allow-clear
-                  show-search
-                  option-filter-prop="label"
-                  placeholder="选工作中心后带出，可多选"
-                  :options="ownerOptions"
-                  :disabled="childIdentityLocked"
-                  style="width: 100%"
-                />
-              </a-form-item>
-            </a-col>
-            <!-- 占位，让「数量口径」与目标量同一行、紧挨在前 -->
-            <a-col :span="8" />
-            <a-col :span="8">
-              <a-form-item label="数量口径">
-                <a-radio-group
-                  v-model:value="qtyInputMode"
-                  size="small"
-                  @change="onQtyInputModeChange"
-                >
-                  <a-radio-button value="by_feed">按投料量</a-radio-button>
-                  <a-radio-button value="by_output">按目标产出</a-radio-button>
-                </a-radio-group>
-              </a-form-item>
-            </a-col>
-            <a-col v-if="qtyInputMode === 'by_feed'" :span="8">
-              <a-form-item label="目标投料量" required>
-                <a-input-number
-                  v-model:value="form.targetQty"
-                  size="small"
-                  :min="0.001"
-                  :step="0.001"
-                  :formatter="inputNumberFormatter"
-                  :parser="inputNumberParser"
-                  :addon-after="feedUnit"
-                  style="width: 100%"
-                  placeholder="手工填写"
-                  @change="onTargetQtyChange"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col v-else :span="8">
-              <a-form-item label="目标产出" required>
-                <a-input-number
-                  v-model:value="targetOutputQty"
-                  size="small"
-                  :min="0.001"
-                  :step="0.001"
-                  :formatter="inputNumberFormatter"
-                  :parser="inputNumberParser"
-                  :addon-after="outputUnit"
-                  style="width: 100%"
-                  placeholder="按得率反算投料"
-                  @change="onTargetOutputChange"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col
-              v-if="!editingId && form.periodType !== 'day' && form.periodType !== 'custom'"
-              :span="8"
-            >
-              <a-form-item label="拆分子计划">
-                <a-select
-                  v-model:value="form.splitTo"
-                  size="small"
-                  :options="splitOptionsForCreate"
-                  @change="onCreateSplitToChange"
-                />
-              </a-form-item>
-            </a-col>
-            <!-- 仅拆成日计划时出现：拆分规则勾选，保存时生效 -->
-            <a-col
-              v-if="
-                !editingId &&
-                form.splitTo === FEED_PLAN_SPLIT.DAY &&
-                form.periodType !== 'day' &&
-                form.periodType !== 'custom'
-              "
-              :span="16"
-            >
-              <a-form-item label="拆分规则">
-                <a-space :size="16" wrap>
-                  <a-checkbox v-model:checked="form.skipRestDays">
-                    跳过休息日（周六/周日）
-                  </a-checkbox>
-                  <!-- 法定假日过滤未落地，先置灰占位 -->
-                  <a-checkbox v-model:checked="form.skipHolidays" disabled>
-                    跳过法定假日
-                  </a-checkbox>
-                </a-space>
-              </a-form-item>
-            </a-col>
-            <a-col :span="24">
-              <div class="plan-metric-bar">
-                <div class="plan-metric-item">
-                  <div class="plan-metric-label">主原料</div>
-                  <div class="plan-metric-value">{{ selectedMaterials }}</div>
-                </div>
-                <div class="plan-metric-item">
-                  <div class="plan-metric-label">理论得率</div>
-                  <div class="plan-metric-value">{{ theoreticalYieldText }}</div>
-                </div>
-                <div class="plan-metric-item">
-                  <div class="plan-metric-label">
-                    {{ qtyInputMode === 'by_output' ? '反算投料' : '理论产出' }}
-                  </div>
-                  <div class="plan-metric-value accent">
-                    {{ qtyInputMode === 'by_output' ? reverseFeedText : theoreticalOutputText }}
-                  </div>
-                </div>
-              </div>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="上级计划">
-                <a-select
-                  v-model:value="form.parentId"
-                  size="small"
-                  allow-clear
-                  placeholder="可不选"
-                  :options="parentOptions"
-                  :disabled="Boolean(editingId) || !parentType"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="计划来源" required>
-                <a-select
-                  v-model:value="form.source"
-                  size="small"
-                  :options="sourceOptions"
-                  placeholder="请选择"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item label="来源单号">
-                <a-input
-                  v-model:value="form.sourceRef"
-                  size="small"
-                  allow-clear
-                  placeholder="订单号 / 补货单号等，可空"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="24">
-              <a-form-item label="备注" class="remark-item">
-                <a-textarea v-model:value="form.remark" :rows="2" size="small" />
-              </a-form-item>
-            </a-col>
-          </a-row>
-        </a-form>
-      </div>
-      <template #footer>
-        <a-button @click="closeModal">取消</a-button>
-        <a-button type="primary" @click="handleSave">保存</a-button>
-      </template>
-    </a-modal>
 
     <a-modal
       :open="splitOpen"
@@ -661,16 +395,17 @@ import { DownOutlined, QuestionCircleOutlined } from '@ant-design/icons-vue'
 import dayjs from 'dayjs'
 import isoWeek from 'dayjs/plugin/isoWeek'
 import { useRouter } from 'vue-router'
-import FeedPlanSearchSelect from '@/views/planning/components/FeedPlanSearchSelect.vue'
+import { findCreatePageByListPath } from '@/config/createPages'
+import { openCreateTab } from '@/utils/openCreateTab'
 import GeneratePlanBatchModal from '@/views/planning/components/GeneratePlanBatchModal.vue'
-import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
 import ListFilterBar from '@/components/ListFilterBar.vue'
 import ListPeriodStatsPanel from '@/components/ListPeriodStatsPanel.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
-import { getFormula, itemLabel, itemUnit, listFormulas } from '@/store/processFormulaStore'
-import { feedQtyFromTargetOutput, theoreticalOutput } from '@/utils/processBatchMath'
+import { getFormula, itemLabel, itemUnit } from '@/store/processFormulaStore'
+import { getProductionRoute } from '@/store/productionRouteStore'
+import { theoreticalOutput } from '@/utils/processBatchMath'
 import {
   childPlans,
   canDeleteFeedPlan,
@@ -683,10 +418,11 @@ import {
   FEED_PLAN_STATUS_LABEL,
   feedPlanState,
   mainRawMaterialIds,
+  formulaChargeLeft,
   resolveFeedPlanStatus,
+  routeIssuePlan,
   runAutoReleaseFeedPlans,
   saveAutoReleaseSettings,
-  saveFeedPlan,
   splitFeedPlan,
   stopFeedPlanOrders,
   sumActualFeed,
@@ -696,46 +432,28 @@ import {
   listOrdersByFeedPlan,
   ORDER_STATUS_LABEL,
 } from '@/store/batchInstructionStore'
+import { formatWorkCenterLabel, normalizeOwnerNames } from '@/store/workCenterStore'
 import {
-  formatWorkCenterLabel,
-  listEnabledWorkCenters,
-  normalizeOwnerNames,
-  resolveWorkCenterOwners,
-  workCenterState,
-} from '@/store/workCenterStore'
-import { personInChargeOptions } from '@/mock/workOrderOptions'
-import { personnelOptions } from '@/mock/personnel'
-import {
-  buildFeedPlanPeriod,
   FEED_PLAN_PERIOD,
   FEED_PLAN_PERIOD_LABEL,
   defaultPlanName,
   FEED_PLAN_PERIOD_OPTIONS,
-  FEED_PLAN_SOURCE,
   FEED_PLAN_SOURCE_LABEL,
-  FEED_PLAN_SOURCE_OPTIONS,
   FEED_PLAN_SPLIT,
   FEED_PLAN_SPLIT_LABEL,
   FEED_PLAN_SPLIT_OPTIONS,
-  parentPeriodType,
-  periodCovers,
 } from '@/utils/feedPlanPeriod'
-import {
-  formatQty,
-  formatQtyWithUnit,
-  inputNumberFormatter,
-  inputNumberParser,
-} from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
 import { useTabs } from '@/composables/useTabs'
 
 dayjs.extend(isoWeek)
 
 const router = useRouter()
 const { openTab } = useTabs()
+const createPage = findCreatePageByListPath('/planning/production-plan')
 
 const periodOptions = FEED_PLAN_PERIOD_OPTIONS
 const periodLabel = FEED_PLAN_PERIOD_LABEL
-const sourceOptions = FEED_PLAN_SOURCE_OPTIONS
 const sourceLabel = FEED_PLAN_SOURCE_LABEL
 const splitLabel = FEED_PLAN_SPLIT_LABEL
 const statusLabel = FEED_PLAN_STATUS_LABEL
@@ -753,7 +471,7 @@ const baseColumns = [
   { title: '状态', key: 'status', dataIndex: 'status', width: 90, fixed: 'left' },
   { title: '计划号', key: 'planNo', dataIndex: 'planNo', width: 160, fixed: 'left' },
   { title: '计划名称', key: 'planName', dataIndex: 'planName', width: 180, ellipsis: true },
-  { title: '期间类型', key: 'periodType', dataIndex: 'periodType', width: 100 },
+  { title: '期间类型', key: 'periodType', dataIndex: 'periodType', width: 188 },
   { title: '期间', key: 'periodLabel', dataIndex: 'periodLabel', width: 200 },
   { title: '执行情况', key: 'execProgress', dataIndex: 'execProgressText', width: 130 },
   {
@@ -767,14 +485,23 @@ const baseColumns = [
     title: '负责人',
     key: 'owners',
     dataIndex: 'ownersText',
-    width: 140,
-    ellipsis: true,
+    width: 280,
   },
+  { title: '生产路线', key: 'route', dataIndex: 'routeText', width: 180, ellipsis: true },
+  { title: '锚点段', key: 'anchorStage', dataIndex: 'anchorStageText', width: 180, ellipsis: true },
+  { title: '推算', key: 'anchorMode', dataIndex: 'anchorModeText', width: 120 },
   { title: '主产品', key: 'product', dataIndex: 'product', width: 160, ellipsis: true },
   { title: '配方', key: 'formula', dataIndex: 'formula', width: 160, ellipsis: true },
   { title: '主原料', key: 'materials', dataIndex: 'materials', width: 160, ellipsis: true },
   { title: '拆分子计划', key: 'splitTo', dataIndex: 'splitTo', width: 120 },
   { title: '目标投料量', key: 'targetQty', dataIndex: 'targetQty', width: 120, align: 'right' },
+  {
+    title: '已开批次',
+    key: 'issuedCharges',
+    dataIndex: 'issuedChargeText',
+    width: 110,
+    align: 'right',
+  },
   {
     title: '目标产出',
     key: 'targetOutput',
@@ -796,13 +523,13 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('feed-plan-list-v11', baseColumns, {
-    minScrollX: 2160,
+  useTableColumnSettings('feed-plan-list-v14', baseColumns, {
+    minScrollX: 2800,
     excludeKeys: ['index', 'action'],
   })
 
 const execProgressTip =
-  '格式：执行中子计划数 / 已完成子计划数 / 子计划数。仅有下级的主计划展示；无下级显示 —。'
+  '单配方：执行中子计划 / 已完成子计划 / 子计划数，没有下级显示 —。多配方：已开指令 / 计划指令数，按锚点批数计，一批一张主指令。'
 
 const expandedRowKeys = ref([])
 const selectedRowKeys = ref([])
@@ -854,54 +581,6 @@ const batchStatusOptions = Object.entries(ORDER_STATUS_LABEL).map(([value, label
   label,
 }))
 
-const modalOpen = ref(false)
-const editingId = ref('')
-const nameTouched = ref(false)
-const form = reactive({
-  periodType: 'month',
-  date: dayjs(),
-  range: [dayjs(), dayjs()],
-  planNo: '',
-  planName: '',
-  itemId: undefined,
-  formulaId: undefined,
-  workCenterId: undefined,
-  owners: [],
-  targetQty: null,
-  parentId: undefined,
-  source: FEED_PLAN_SOURCE.MPS,
-  sourceRef: '',
-  splitTo: FEED_PLAN_SPLIT.NONE,
-  /** 拆分规则：跳过休息日（默认勾）；跳过法定假日暂未实现，始终 false */
-  skipRestDays: true,
-  skipHolidays: false,
-  remark: '',
-})
-
-/** 编辑中的是否为子计划：配方/工作中心跟主计划，不可单独改 */
-const editingChild = computed(() => {
-  if (!editingId.value) return false
-  return Boolean(feedPlanState.plans.find((row) => row.id === editingId.value)?.parentId)
-})
-const editingHasChildren = computed(() => {
-  if (!editingId.value) return false
-  return childPlans(editingId.value).length > 0
-})
-/** 编辑时：主产品、计划编号不可改（主/子计划均锁） */
-const productLocked = computed(() => Boolean(editingId.value))
-const planNoLocked = computed(() => Boolean(editingId.value))
-/** 子计划：配方、工作中心不可单独改 */
-const childIdentityLocked = computed(() => editingChild.value)
-/**
- * 期间锁定：仅「已有下级」时不可改。
- * 主计划无子计划时可改期间类型/期间；有子计划则锁死。
- */
-const periodFieldsLocked = computed(() => Boolean(editingId.value) && editingHasChildren.value)
-
-function countDescendantPlans(planId) {
-  return childPlans(planId).reduce((sum, row) => sum + 1 + countDescendantPlans(row.id), 0)
-}
-
 const splitOpen = ref(false)
 const splitPlanId = ref('')
 const splitTo = ref(FEED_PLAN_SPLIT.DAY)
@@ -930,146 +609,6 @@ const autoForm = reactive({
   ceilBatch: false,
 })
 
-const formulaOptions = computed(() => {
-  let rows = listFormulas().filter((row) => row.status === 'active')
-  if (form.itemId) {
-    rows = rows.filter((row) => row.itemId === form.itemId)
-  }
-  if (form.formulaId && !rows.some((row) => row.id === form.formulaId)) {
-    const current = getFormula(form.formulaId)
-    if (current) rows.unshift(current)
-  }
-  return rows.map((row) => ({
-    value: row.id,
-    label: `${row.formulaNo || row.id} ${row.name || ''}`.trim(),
-  }))
-})
-
-const workCenterOptions = computed(() => {
-  void workCenterState.centers
-  return listEnabledWorkCenters().map((row) => ({
-    value: row.id,
-    label: `${row.code || ''} ${row.name || ''}`.trim(),
-  }))
-})
-
-const ownerOptions = computed(() => {
-  void workCenterState.centers
-  const bag = new Map()
-  ;[
-    ...personnelOptions,
-    ...personInChargeOptions.map((name) => ({ label: name, value: name })),
-  ].forEach((row) => {
-    const value = String(row.value || '').trim()
-    if (!value || bag.has(value)) return
-    bag.set(value, { label: row.label || value, value })
-  })
-  ;['admin1'].forEach((name) => {
-    if (!bag.has(name)) bag.set(name, { label: name, value: name })
-  })
-  listEnabledWorkCenters().forEach((row) => {
-    normalizeOwnerNames(row.managers?.length ? row.managers : row.manager).forEach((name) => {
-      if (!bag.has(name)) bag.set(name, { label: name, value: name })
-    })
-  })
-  return [...bag.values()]
-})
-
-function onWorkCenterChange(centerId) {
-  if (childIdentityLocked.value) return
-  form.owners = resolveWorkCenterOwners(centerId)
-}
-
-const qtyInputMode = ref('by_feed')
-const targetOutputQty = ref(null)
-
-const selectedFormula = computed(() => getFormula(form.formulaId))
-const selectedMaterials = computed(() => {
-  const ids = mainRawMaterialIds(selectedFormula.value)
-  return ids.length ? ids.map((id) => itemLabel(id)).join('、') : '—'
-})
-const feedUnit = computed(() => {
-  const ids = mainRawMaterialIds(selectedFormula.value)
-  return ids.length ? itemUnit(ids[0]) : 'kg'
-})
-const outputUnit = computed(() =>
-  selectedFormula.value?.itemId ? itemUnit(selectedFormula.value.itemId) : feedUnit.value,
-)
-const yieldRate = computed(() => Number(selectedFormula.value?.theoreticalYield) || 0)
-const theoreticalYieldText = computed(() => {
-  const rate = yieldRate.value
-  if (!Number.isFinite(rate) || rate < 0) return '—'
-  return rate <= 1 ? `${Math.round(rate * 1000) / 10}%` : String(rate)
-})
-const reverseFeedQty = computed(() => {
-  if (qtyInputMode.value !== 'by_output') return 0
-  return feedQtyFromTargetOutput(targetOutputQty.value, yieldRate.value)
-})
-const reverseFeedText = computed(() => {
-  if (!(yieldRate.value > 0)) return '配方未维护有效得率'
-  const qty = reverseFeedQty.value
-  if (!(qty > 0)) return '—'
-  return `${qty} ${feedUnit.value}`
-})
-const theoreticalOutputText = computed(() => {
-  const formula = selectedFormula.value
-  const qty = Number(form.targetQty)
-  if (!formula || !(qty > 0) || !Number.isFinite(Number(formula.theoreticalYield))) return '—'
-  return `${theoreticalOutput(qty, formula.theoreticalYield)} ${outputUnit.value}`
-})
-
-function syncFeedFromOutput() {
-  if (qtyInputMode.value !== 'by_output') return
-  if (!(yieldRate.value > 0)) {
-    form.targetQty = null
-    return
-  }
-  const feed = feedQtyFromTargetOutput(targetOutputQty.value, yieldRate.value)
-  form.targetQty = feed > 0 ? feed : null
-}
-
-function syncOutputFromFeed() {
-  if (!(yieldRate.value > 0)) return
-  const feed = Number(form.targetQty)
-  if (!(feed > 0)) {
-    targetOutputQty.value = null
-    return
-  }
-  targetOutputQty.value = theoreticalOutput(feed, yieldRate.value)
-}
-
-function onQtyInputModeChange() {
-  if (qtyInputMode.value === 'by_output') {
-    if (!(Number(targetOutputQty.value) > 0) && Number(form.targetQty) > 0) {
-      syncOutputFromFeed()
-    }
-    syncFeedFromOutput()
-    return
-  }
-  // 切回按投料：投料空而产出有值时，用产出反算填投料
-  if (!(Number(form.targetQty) > 0) && Number(targetOutputQty.value) > 0 && yieldRate.value > 0) {
-    form.targetQty = feedQtyFromTargetOutput(targetOutputQty.value, yieldRate.value) || null
-  }
-}
-
-function onTargetQtyChange() {
-  if (qtyInputMode.value === 'by_feed') syncOutputFromFeed()
-}
-
-function onTargetOutputChange() {
-  syncFeedFromOutput()
-}
-const pickerMode = computed(() => (form.periodType === 'day' ? 'date' : form.periodType))
-const parentType = computed(() => parentPeriodType(form.periodType))
-const draftPeriod = computed(() => buildFeedPlanPeriod(form.periodType, form.date))
-
-const splitOptionsForCreate = computed(() => {
-  if (form.periodType === FEED_PLAN_PERIOD.WEEK) {
-    return FEED_PLAN_SPLIT_OPTIONS.filter((row) => row.value !== FEED_PLAN_SPLIT.WEEK)
-  }
-  return FEED_PLAN_SPLIT_OPTIONS
-})
-
 const splitPlan = computed(() => feedPlanState.plans.find((row) => row.id === splitPlanId.value))
 const splitTargetLabel = computed(() => {
   const plan = splitPlan.value
@@ -1083,23 +622,6 @@ const splitOptionsForRow = computed(() => {
   return FEED_PLAN_SPLIT_OPTIONS.filter((row) => row.value !== FEED_PLAN_SPLIT.NONE)
 })
 
-const parentOptions = computed(() => {
-  const period = draftPeriod.value
-  if (!parentType.value || !form.formulaId || !period) return []
-  return feedPlanState.plans
-    .filter(
-      (row) =>
-        row.id !== editingId.value &&
-        row.formulaId === form.formulaId &&
-        row.periodType === parentType.value &&
-        periodCovers(row, period),
-    )
-    .map((row) => ({
-      value: row.id,
-      label: `${periodLabel[row.periodType]} ${row.periodLabel}`,
-    }))
-})
-
 function countActiveOrdersDeep(planId) {
   let count = listOrdersByFeedPlan(planId).filter(
     (row) => row.status === 'pending_release' || row.status === 'running',
@@ -1110,9 +632,14 @@ function countActiveOrdersDeep(planId) {
   return count
 }
 
-/** 执行中 / 已完成 / 子计划总数；无下级返回 — */
-function buildExecProgressText(planId) {
-  const kids = childPlans(planId)
+/** 多配方计划：已开主指令 / 计划主指令。单配方：执行中 / 已完成 / 子计划数。 */
+function buildExecProgressText(plan) {
+  if (plan.productionRouteId && plan.stages?.length) {
+    const issue = routeIssuePlan(plan, 0)
+    if (!issue.anchorTotal && !issue.anchorIssued) return '—'
+    return `${issue.anchorIssued}/${issue.anchorTotal}`
+  }
+  const kids = childPlans(plan.id)
   if (!kids.length) return '—'
   let running = 0
   let done = 0
@@ -1122,6 +649,37 @@ function buildExecProgressText(planId) {
     else if (status === FEED_PLAN_STATUS.DONE) done += 1
   })
   return `${running}/${done}/${kids.length}`
+}
+
+function routeListFields(plan) {
+  if (!plan.productionRouteId) {
+    return {
+      planModeText: '单配方',
+      routeText: '—',
+      anchorStageText: '—',
+      anchorModeText: '—',
+    }
+  }
+  const route = getProductionRoute(plan.productionRouteId)
+  const anchor = (plan.stages || []).find((row) => row.stageId === plan.anchorStageId)
+  const anchorStageText = [anchor?.formulaNo, anchor?.formulaName].filter(Boolean).join(' ')
+  return {
+    planModeText: '多配方',
+    routeText: plan.productionRouteName || route?.name || '—',
+    anchorStageText: anchorStageText || '—',
+    anchorModeText: plan.anchorMode === 'backward' ? '按产出反推' : '按投料正推',
+  }
+}
+
+function issuedChargeText(plan) {
+  if (plan.productionRouteId && plan.stages?.length) {
+    const issue = routeIssuePlan(plan, 0)
+    if (!issue.anchorTotal && !issue.anchorIssued) return '—'
+    return `${issue.anchorIssued} / ${issue.anchorTotal}`
+  }
+  const charge = formulaChargeLeft(plan)
+  if (!(charge.base > 0) && !charge.issued) return '—'
+  return `${charge.issued} / ${charge.total}`
 }
 
 function enrichPlan(plan) {
@@ -1151,7 +709,9 @@ function enrichPlan(plan) {
   return {
     ...plan,
     workCenterText: formatWorkCenterLabel(plan.workCenterId),
+    ownerNames: normalizeOwnerNames(plan.owners),
     ownersText: normalizeOwnerNames(plan.owners).join('、') || '—',
+    ...routeListFields(plan),
     planName:
       plan.planName || defaultPlanName(plan.periodType, plan.start, [plan.start, plan.end]) || '—',
     product: itemLabel(plan.itemId),
@@ -1159,11 +719,12 @@ function enrichPlan(plan) {
     materials: materialIds.map((id) => itemLabel(id)).join('、') || '—',
     unit: materialIds.length ? itemUnit(materialIds[0]) : 'kg',
     targetOutputText: targetOutput != null ? `${formatQty(targetOutput)} ${outputUnitText}` : '—',
+    issuedChargeText: issuedChargeText(plan),
     actualQty,
     rateText,
     orderText,
     status: resolveFeedPlanStatus(plan.id),
-    execProgressText: buildExecProgressText(plan.id),
+    execProgressText: buildExecProgressText(plan),
     expectedAt: estimateExpectedExecuteAt(plan),
     activeOrderCount: countActiveOrdersDeep(plan.id),
     childCount: childPlans(plan.id).length,
@@ -1387,6 +948,8 @@ function canEdit(record) {
 function canSplit(record) {
   return (
     canEdit(record) &&
+    !record.productionRouteId &&
+    record.anchorInputMode !== 'charge' &&
     record.periodType !== FEED_PLAN_PERIOD.DAY &&
     record.periodType !== FEED_PLAN_PERIOD.CUSTOM &&
     record.childCount === 0
@@ -1448,184 +1011,18 @@ function resetSearch() {
   applySearch()
 }
 
-function syncDefaultPlanName() {
-  if (nameTouched.value) return
-  form.planName = defaultPlanName(form.periodType, form.date, form.range)
-}
-
-function onPlanNameInput(value) {
-  nameTouched.value = true
-  form.planName = value
-}
-
-function onPlanDateChange() {
-  form.parentId = undefined
-  syncDefaultPlanName()
-}
-
-function onPeriodTypeChange() {
-  form.parentId = undefined
-  if (form.periodType === FEED_PLAN_PERIOD.DAY) form.splitTo = FEED_PLAN_SPLIT.NONE
-  if (form.periodType === FEED_PLAN_PERIOD.WEEK && form.splitTo === FEED_PLAN_SPLIT.WEEK) {
-    form.splitTo = FEED_PLAN_SPLIT.NONE
-  }
-  if (form.periodType === FEED_PLAN_PERIOD.CUSTOM) {
-    form.splitTo = FEED_PLAN_SPLIT.NONE
-    if (!form.range?.[0] || !form.range?.[1]) form.range = [dayjs(), dayjs()]
-  }
-  // 不能拆日时清空拆分规则联动字段
-  if (form.splitTo !== FEED_PLAN_SPLIT.DAY) {
-    form.skipRestDays = true
-    form.skipHolidays = false
-  }
-  syncDefaultPlanName()
-}
-
-function formulasOfProduct(itemId) {
-  return listFormulas().filter((row) => row.status === 'active' && row.itemId === itemId)
-}
-
-function onProductChange() {
-  form.parentId = undefined
-  const rows = formulasOfProduct(form.itemId)
-  const picked = rows.find((row) => row.isDefault) || (rows.length === 1 ? rows[0] : null)
-  form.formulaId = picked?.id
-  onFormulaChangeForQty()
-}
-
-function onFormulaChangeForQty() {
-  const formula = getFormula(form.formulaId)
-  // 按配方回填主产品（编辑锁定主产品时不改）
-  if (formula?.itemId && !productLocked.value) {
-    form.itemId = formula.itemId
-  }
-  if (qtyInputMode.value === 'by_output') syncFeedFromOutput()
-  else syncOutputFromFeed()
-}
-
-function resetForm() {
-  nameTouched.value = false
-  qtyInputMode.value = 'by_feed'
-  targetOutputQty.value = null
-  form.periodType = 'month'
-  form.date = dayjs()
-  form.range = [dayjs(), dayjs()]
-  form.planNo = ''
-  form.planName = defaultPlanName('month', form.date)
-  form.itemId = undefined
-  form.formulaId = undefined
-  form.workCenterId = undefined
-  form.owners = []
-  form.targetQty = null
-  form.parentId = undefined
-  form.source = FEED_PLAN_SOURCE.MPS
-  form.sourceRef = ''
-  form.splitTo = FEED_PLAN_SPLIT.NONE
-  form.skipRestDays = true
-  form.skipHolidays = false
-  form.remark = ''
-}
-
 function openCreate() {
-  editingId.value = ''
-  resetForm()
-  modalOpen.value = true
+  openCreateTab(router, openTab, {
+    path: createPage.newPath,
+    title: createPage.title,
+  })
 }
 
 function openEdit(record) {
-  editingId.value = record.id
-  nameTouched.value = true
-  qtyInputMode.value = 'by_feed'
-  form.periodType = record.periodType
-  form.date = dayjs(record.start)
-  form.range = [dayjs(record.start), dayjs(record.end)]
-  form.planNo = record.planNo || ''
-  form.planName =
-    record.planName || defaultPlanName(record.periodType, record.start, [record.start, record.end])
-  form.itemId = record.itemId || getFormula(record.formulaId)?.itemId
-  form.formulaId = record.formulaId
-  form.workCenterId = record.workCenterId || undefined
-  form.owners = normalizeOwnerNames(record.owners)
-  form.targetQty = record.targetQty
-  form.parentId = record.parentId || undefined
-  form.source = record.source || FEED_PLAN_SOURCE.MPS
-  form.sourceRef = record.sourceRef || ''
-  form.splitTo = record.splitTo || FEED_PLAN_SPLIT.NONE
-  form.remark = record.remark || ''
-  syncOutputFromFeed()
-  modalOpen.value = true
-}
-
-function closeModal() {
-  modalOpen.value = false
-}
-
-function persistPlan() {
-  const editId = String(editingId.value || '').trim()
-  if (qtyInputMode.value === 'by_output') {
-    if (!(yieldRate.value > 0)) {
-      message.warning('按目标产出须配方理论得率大于 0')
-      return false
-    }
-    syncFeedFromOutput()
-    if (!(Number(targetOutputQty.value) > 0) || !(Number(form.targetQty) > 0)) {
-      message.warning('请填写目标产出')
-      return false
-    }
-  }
-  try {
-    saveFeedPlan(
-      {
-        periodType: form.periodType,
-        date: form.date,
-        range: form.range,
-        planNo: form.planNo,
-        planName: form.planName,
-        formulaId: form.formulaId,
-        workCenterId: form.workCenterId,
-        owners: form.owners,
-        targetQty: form.targetQty,
-        parentId: form.parentId,
-        source: form.source,
-        sourceRef: form.sourceRef,
-        splitTo: editId
-          ? feedPlanState.plans.find((row) => row.id === editId)?.splitTo || FEED_PLAN_SPLIT.NONE
-          : form.splitTo,
-        // 仅新增且拆日时带勾选值；未拆日不传意义
-        skipRestDays:
-          !editId && form.splitTo === FEED_PLAN_SPLIT.DAY ? Boolean(form.skipRestDays) : true,
-        remark: form.remark,
-      },
-      editId || undefined,
-    )
-  } catch (error) {
-    message.warning(error.message || '保存失败')
-    return false
-  }
-  message.success('保存成功')
-  modalOpen.value = false
-  return true
-}
-
-function handleSave() {
-  const editId = String(editingId.value || '').trim()
-  // 未开启主计划有下级：确认后同步子计划
-  if (editId && !editingChild.value) {
-    const descCount = countDescendantPlans(editId)
-    if (descCount > 0) {
-      Modal.confirm({
-        title: '确认修改',
-        content: `本次修改将同步到 ${descCount} 条下级计划（配方、工作中心、负责人、计划来源等；目标量按现有份额比例重分；主产品与计划编号不可改）。是否继续？`,
-        okText: '确认修改',
-        cancelText: '取消',
-        onOk() {
-          persistPlan()
-        },
-      })
-      return
-    }
-  }
-  persistPlan()
+  openCreateTab(router, openTab, {
+    path: `/planning/production-plan/${record.id}/edit`,
+    title: `编辑生产计划 ${record.planNo || ''}`.trim(),
+  })
 }
 
 function openSplit(record) {
@@ -1641,12 +1038,6 @@ function openSplit(record) {
 function onSplitModalSplitToChange(value) {
   splitSkipRestDays.value = value === FEED_PLAN_SPLIT.DAY
   splitSkipHolidays.value = false
-}
-
-/** 新增表单：非拆日清空规则；切回拆日默认勾「跳过休息日」 */
-function onCreateSplitToChange(value) {
-  form.skipRestDays = value === FEED_PLAN_SPLIT.DAY
-  form.skipHolidays = false
 }
 
 function handleSplit() {
@@ -1784,6 +1175,98 @@ function handleDelete(record) {
 </script>
 
 <style scoped>
+.route-charge-hint {
+  margin: 8px 0 0;
+  color: #4e5969;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.tank-handoff {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+}
+
+.tank-handoff-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: #1f2329;
+  font-size: 14px;
+  line-height: 32px;
+}
+
+.tank-handoff-name {
+  font-weight: 600;
+}
+
+.anchor-qty-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.anchor-qty-field :deep(.ant-input-number) {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-hint {
+  margin-top: 4px;
+  color: #86909c;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.period-mode-tags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.period-mode-tags :deep(.ant-tag) {
+  margin: 0;
+}
+
+.owner-tags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.owner-tags :deep(.ant-tag) {
+  margin: 0;
+  line-height: 20px;
+}
+
+.owner-select {
+  :deep(.ant-select-selector) {
+    height: 32px !important;
+    min-height: 32px !important;
+    align-items: center;
+  }
+
+  :deep(.ant-select-selection-overflow) {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  :deep(.ant-select-selection-item) {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+}
+
 .selection-count {
   color: #4e5969;
   font-size: 14px;

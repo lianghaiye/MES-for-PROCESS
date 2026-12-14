@@ -12,7 +12,7 @@
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="6"
+          :field-count="7"
           search-text="搜索"
           reset-text="清空"
           @search="handleSearch"
@@ -71,7 +71,17 @@
           <a-form-item label="效期">
             <a-range-picker v-model:value="filters.expiryRange" size="small" style="width: 100%" />
           </a-form-item>
-          <a-form-item label="入库时间">
+          <a-form-item label="来源类型">
+            <a-select
+              v-model:value="filters.sourceTypeKey"
+              allow-clear
+              size="small"
+              placeholder="全部"
+              style="width: 100%"
+              :options="sourceTypeFilterOptions"
+            />
+          </a-form-item>
+          <a-form-item label="入账时间">
             <a-range-picker
               v-model:value="filters.receivedRange"
               show-time
@@ -95,12 +105,15 @@
             size="small"
             bordered
             :pagination="false"
-            :scroll="{ x: 980, y: tableScrollY }"
+            :scroll="{ x: 1100, y: tableScrollY }"
             :locale="{ emptyText: emptyText }"
           >
             <template #bodyCell="{ column, record, index }">
               <template v-if="column.key === 'index'">
                 {{ (page - 1) * pageSize + index + 1 }}
+              </template>
+              <template v-else-if="column.key === 'sourceTypeLabel'">
+                {{ record.sourceTypeLabel || '—' }}
               </template>
               <template v-else-if="column.key === 'location'">
                 <span>{{ record.locationName || '—' }}</span>
@@ -134,8 +147,8 @@
               <template v-else-if="column.key === 'supplier'">
                 {{ record.supplierBatchNo || '—' }}
               </template>
-              <template v-else-if="column.key === 'receivedAt'">
-                {{ record.receivedAt || '—' }}
+              <template v-else-if="column.key === 'ledgerAt'">
+                {{ record.ledgerAt || '—' }}
               </template>
             </template>
           </a-table>
@@ -210,6 +223,9 @@ import {
   listProcessItems,
   listTanks,
   materialBatchState,
+  resolveBatchLedgerAt,
+  resolveBatchSourceTypeKey,
+  resolveBatchSourceTypeLabel,
 } from '@/store/materialBatchStore'
 import { getQcTaskById, listQcTasks } from '@/store/qcTaskStore'
 import QcTaskDetailDrawer from '@/views/quality/components/QcTaskDetailDrawer.vue'
@@ -223,11 +239,21 @@ const props = defineProps({
   pickAnyRaw: { type: Boolean, default: false },
   /** 当前批次指令：投料时带入，便于选出待回用 / 本单待再提批次 */
   order: { type: Object, default: null },
-  /** fresh 线边新料 | recycle 回流料 */
+  /** fresh 线边新料 | hold_feed 上游产出 | recycle 回流料 */
   feedSource: { type: String, default: 'fresh' },
 })
 
 const emit = defineEmits(['update:open', 'selected'])
+
+const sourceTypeFilterOptions = [
+  { value: 'released:output', label: '生产入库' },
+  { value: 'released:purchase', label: '采购入库' },
+  { value: 'await_hold_feed', label: '产出·下游待投' },
+  { value: 'await_reuse', label: '产出·回用' },
+  { value: 'await_staging', label: '产出·待合并' },
+  { value: 'await_reextract', label: '产出·再提' },
+  { value: 'await_inbound', label: '待入库确认' },
+]
 
 const emptyFilters = () => ({
   batchNo: '',
@@ -236,6 +262,7 @@ const emptyFilters = () => ({
   content: '',
   supplier: '',
   expiryRange: null,
+  sourceTypeKey: undefined,
   receivedRange: null,
 })
 
@@ -259,12 +286,14 @@ const locationKindOptions = [
 
 const modalTitle = computed(() => {
   if (props.order?.reextractOfBatchId) return '选择再提投料批次'
+  if (props.feedSource === 'hold_feed') return '选择上游产出批次'
   if (props.feedSource === 'recycle') return '选择回流料批次'
   return '选择线边原料批次'
 })
 
 const emptyText = computed(() => {
   if (props.order?.reextractOfBatchId) return '没有本单对应的待再提批次'
+  if (props.feedSource === 'hold_feed') return '没有可投的上游产出批次'
   if (props.feedSource === 'recycle') return '没有可投的待回用批次'
   return '没有可投的线边已放行批次'
 })
@@ -294,13 +323,14 @@ const columns = computed(() => {
     { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
     ...materialCols,
     { title: '批次号', dataIndex: 'batchNo', width: 150, ellipsis: true },
+    { title: '来源类型', key: 'sourceTypeLabel', width: 120, ellipsis: true },
     { title: '所在位置', key: 'location', width: 140, ellipsis: true },
     { title: '剩余', key: 'qty', width: 120, align: 'right' },
     { title: '有效含量', key: 'content', width: 90, align: 'right' },
     { title: '检验结论', key: 'qcResult', width: 100 },
     { title: '效期', key: 'expiryDate', width: 120 },
     { title: '供应商', key: 'supplier', width: 140, ellipsis: true },
-    { title: '入库时间', key: 'receivedAt', width: 170 },
+    { title: '入账时间', key: 'ledgerAt', width: 170 },
   ])
 })
 
@@ -336,7 +366,10 @@ function enrichBatchRow(row) {
     locationKind: kind,
     locationKindLabel: kind === 'tank' ? '储罐' : kind === 'silo' ? '仓库' : '',
     ...resolveQcInfo(row),
-    receivedAt: row.receivedAt || row.productionDate || '',
+    ledgerAt: resolveBatchLedgerAt(row),
+    receivedAt: resolveBatchLedgerAt(row),
+    sourceTypeKey: resolveBatchSourceTypeKey(row),
+    sourceTypeLabel: resolveBatchSourceTypeLabel(row),
   }
 }
 
@@ -374,6 +407,7 @@ const allRows = computed(() => {
 
 const filteredRows = computed(() =>
   allRows.value.filter((row) => {
+    if (applied.sourceTypeKey && row.sourceTypeKey !== applied.sourceTypeKey) return false
     if (applied.batchNo && !includesText(row.batchNo, applied.batchNo)) return false
     if (applied.locationKind) {
       const kind = row.locationKind || locationKindOf(row.locationId)

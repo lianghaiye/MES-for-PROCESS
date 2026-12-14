@@ -10,6 +10,20 @@ import {
   matchSparePartIdByName,
   nextSparePartCode,
 } from '@/mock/equipmentSpareParts'
+import {
+  appendEquipmentTemplateOperationLog,
+  seedEquipmentCreateLog,
+} from '@/utils/equipmentTemplateOperationLog'
+
+function logOp(record, action, remark, operator) {
+  if (!record) return null
+  if (action !== '创建') seedEquipmentCreateLog(record)
+  return appendEquipmentTemplateOperationLog(record, {
+    operator: operator || record.updater || record.creator || 'admin1',
+    action,
+    remark: remark || '',
+  })
+}
 
 const SEED_KEY = 'i_doms_equipment_spare_parts_v'
 const SEED_VERSION = '4'
@@ -180,6 +194,7 @@ export function addEquipmentSparePart(payload = {}, operator = 'admin1') {
     updatedAt: now,
   }
   equipmentSparePartState.parts.push(row)
+  logOp(row, '创建', '新建备件', operator)
   persist()
   return { ok: true, part: row }
 }
@@ -214,6 +229,7 @@ export function updateEquipmentSparePart(id, payload = {}, operator = 'admin1') 
   }
   const stockAlertEnabled =
     payload.stockAlertEnabled != null ? !!payload.stockAlertEnabled : !!prev.stockAlertEnabled
+  const prevStatus = prev.status
   equipmentSparePartState.parts[idx] = {
     ...prev,
     name,
@@ -252,8 +268,16 @@ export function updateEquipmentSparePart(id, payload = {}, operator = 'admin1') 
     updater: operator,
     updatedAt: nowText(),
   }
+  const saved = equipmentSparePartState.parts[idx]
+  const statusChanged = saved.status !== prevStatus
+  logOp(
+    saved,
+    statusChanged ? (saved.status === '停用' ? '停用' : '启用') : '更新',
+    statusChanged ? saved.status : '保存修改',
+    operator,
+  )
   persist()
-  return { ok: true, part: equipmentSparePartState.parts[idx] }
+  return { ok: true, part: saved }
 }
 
 /** 启用 / 停用 */

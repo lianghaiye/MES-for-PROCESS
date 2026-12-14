@@ -29,19 +29,20 @@
               <a-button size="small" @click="handleBack">返回列表</a-button>
             </a-space>
           </div>
-          <div v-if="isPatrol" class="detail-tabs-wrap">
+          <div class="detail-tabs-wrap">
             <a-tabs
               v-model:active-key="activeTab"
               class="detail-tabs detail-tabs-pill detail-tabs-pill--nav-only"
             >
               <a-tab-pane key="overview" tab="概览" />
-              <a-tab-pane key="route" :tab="`路线执行 (${lines.length})`" />
+              <a-tab-pane v-if="isPatrol" key="route" :tab="`路线执行 (${lines.length})`" />
+              <a-tab-pane key="logs" :tab="`操作日志 (${operationLogCount})`" />
             </a-tabs>
           </div>
         </div>
 
         <!-- 概览：基本信息；巡检时下方为路线站点巡视；点检为设备明细 -->
-        <template v-if="!isPatrol || activeTab === 'overview'">
+        <template v-if="activeTab === 'overview'">
           <DetailSectionCard title="基本信息">
             <div class="basic-section">
               <div class="meta-bar">
@@ -415,6 +416,11 @@
             </template>
           </DetailSectionCard>
         </template>
+        <EquipmentOperationLogCard
+          v-else-if="activeTab === 'logs'"
+          :record="order"
+          title="操作日志"
+        />
       </template>
     </a-spin>
 
@@ -437,6 +443,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { Empty, Modal, message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
+import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vue'
+import { ensureEquipmentTemplateOperationLogs } from '@/utils/equipmentTemplateOperationLog'
 import { useTabs } from '@/composables/useTabs'
 import {
   CHECK_ITEM_CONCLUSION,
@@ -465,6 +473,7 @@ const loading = ref(true)
 const order = ref(null)
 const activeTab = ref('overview')
 const editOpen = ref(false)
+const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(order.value).length)
 
 const canEditHeader = computed(() => order.value?.status === EQUIPMENT_ORDER_STATUS.PENDING)
 const canVoidOrder = computed(() => order.value?.status === EQUIPMENT_ORDER_STATUS.PENDING)

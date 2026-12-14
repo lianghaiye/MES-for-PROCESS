@@ -65,9 +65,9 @@ function ensureSparePartsWarehouse(list) {
     id: 'wh-spare',
     code: 'BJ001',
     name: '备件仓',
-    categoryId: 'wcat-002',
-    categoryCode: '1',
-    categoryName: '线边仓',
+    categoryId: 'wcat-005',
+    categoryCode: '5',
+    categoryName: '备件仓',
     managerName: 'admin1',
     workCenter: '默认工厂',
     enabled: true,
@@ -86,8 +86,25 @@ function persist() {
   localStorage.setItem(SEED_VERSION_KEY, CURRENT_SEED_VERSION)
 }
 
+/** 已有备件仓若仍挂在线边仓，改挂到备件仓分类 */
+function retagSpareWarehouseCategory(list) {
+  return (list || []).map((w) => {
+    const isSpare = w.id === 'wh-spare' || w.code === 'BJ001' || w.name === '备件仓'
+    const onLineSide = !w.categoryId || w.categoryId === 'wcat-002' || w.categoryName === '线边仓'
+    if (!isSpare || !onLineSide) return w
+    return {
+      ...w,
+      categoryId: 'wcat-005',
+      categoryCode: '5',
+      categoryName: '备件仓',
+    }
+  })
+}
+
 function normalizeWarehouseList(list) {
-  return ensureSparePartsWarehouse(ensureSemiFinishedWarehouse(list || [])).map((w) => ({
+  return retagSpareWarehouseCategory(
+    ensureSparePartsWarehouse(ensureSemiFinishedWarehouse(list || [])),
+  ).map((w) => ({
     ...w,
     storedItems: Array.isArray(w.storedItems) ? [...w.storedItems] : [],
   }))

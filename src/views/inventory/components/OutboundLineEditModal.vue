@@ -41,16 +41,9 @@
                 </span>
               </div>
               <div class="preview-row">
-                <span class="preview-label">自由备货</span>
+                <span class="preview-label">仓内可用</span>
                 <span>
-                  {{ formatQty(preview?.freeQty ?? 0) }}
-                  {{ preview?.unit || draft.unit || '件' }}
-                </span>
-              </div>
-              <div class="preview-row">
-                <span class="preview-label">按单库存</span>
-                <span>
-                  {{ formatQty(preview?.dedicatedQty ?? 0) }}
+                  {{ formatQty(preview?.freeQty ?? preview?.availableQty ?? 0) }}
                   {{ preview?.unit || draft.unit || '件' }}
                 </span>
               </div>
@@ -190,7 +183,7 @@
                 :options="batchOpts"
                 :unit-label="stockUnitLabel"
                 :line="draft"
-                tip="请按批填写出库数量；含量不同时确定后按含量拆行"
+                tip="按批指定出库数量（覆盖明细行 FEFO 扣减）。同含量多批同行；含量不同时确定后拆成多条明细"
                 @update:allocations="onAllocationsChange"
               />
             </template>
@@ -206,10 +199,29 @@
                 >
               </div>
             </template>
-            <div class="vl-tip">
-              {{ contentBasisLabel() }}：{{ contentText }}（只读，来自拣选批次）
+            <div v-if="!canEditContent" class="vl-tip">
+              {{ contentBasisLabel() }}：{{ contentText }}（来自拣选批次）
             </div>
             <div v-if="batchAttrText" class="vl-tip">批次属性：{{ batchAttrText }}</div>
+          </a-form-item>
+        </a-col>
+        <a-col v-if="canEditContent" :span="8">
+          <a-form-item>
+            <template #label>
+              <span class="field-label">{{ contentBasisLabel() }}</span>
+            </template>
+            <a-input-number
+              :value="contentEditPercent"
+              :min="0"
+              :max="100"
+              :precision="4"
+              size="small"
+              style="width: 100%"
+              addon-after="%"
+              placeholder="选批后可手改"
+              @update:value="onContentPercentEdit"
+            />
+            <div class="vl-tip">默认带出批次含量，可覆盖后供发货返写</div>
           </a-form-item>
         </a-col>
       </a-row>
@@ -283,6 +295,7 @@ import {
   outboundBatchPickTipManual,
 } from '@/utils/outboundLineColumns'
 import { contentBasisLabel } from '@/utils/qcBatchWriteback'
+import { toContentPercent } from '@/utils/salesContentPricing'
 import {
   getOutboundIssueRule,
   OUTBOUND_ISSUE_RULE_OPTIONS,
@@ -318,6 +331,7 @@ const props = defineProps({
   open: Boolean,
   line: { type: Object, default: null },
   mode: { type: String, default: 'edit' },
+  outboundType: { type: String, default: '' },
 })
 
 const emit = defineEmits(['update:open', 'confirm'])
@@ -412,15 +426,39 @@ const autoAllocPreviewText = computed(() => {
   return formatBatchAllocationPreview(res.allocations, stockUnitLabel.value)
 })
 
+const canEditContent = computed(() => {
+  if (props.outboundType !== '销售出库' || !draft.value) return false
+  if (manualPick.value) return getManualPickBatchIds(draft.value).length > 0
+  return Number(draft.value.shipQty) > 0
+})
+
+const contentEditPercent = computed(() => {
+  const line = draft.value
+  if (!line) return null
+  const fromLine = toContentPercent(line.content)
+  if (fromLine != null) return fromLine
+  const text = contentText.value
+  if (!text || text === '—') return null
+  const m = String(text).match(/([\d.]+)\s*%/)
+  return m ? toContentPercent(m[1]) : null
+})
+
+function onContentPercentEdit(value) {
+  if (!draft.value) return
+  const pct = toContentPercent(value)
+  draft.value.content = pct == null ? null : pct / 100
+}
+
 const contentText = computed(() => {
   void stockBatchState.batches
   void functionParamState.params.outboundIssueRule
   const line = draft.value
   if (!line) return '—'
-  if (manualPick.value) return formatOutboundLineContentText(line)
-  if (!line.itemCode || !line.shipWarehouse || !(Number(line.shipQty) > 0)) {
+  if (manualPick.value) {
+    if (!getManualPickBatchIds(line).length) return '—'
     return formatOutboundLineContentText(line)
   }
+  if (!line.itemCode || !line.shipWarehouse || !(Number(line.shipQty) > 0)) return '—'
   const res = allocateOutboundBatches({
     warehouse: line.shipWarehouse,
     itemCode: line.itemCode,
@@ -431,7 +469,7 @@ const contentText = computed(() => {
   if (res.ok && res.allocations?.length) {
     return formatOutboundLineContentText(line, res.allocations)
   }
-  return formatOutboundLineContentText(line)
+  return '—'
 })
 
 const batchAttrText = computed(() => {
@@ -500,6 +538,7 @@ function clearAutoBatchPickFields() {
   draft.value.barcodeBatchNo = ''
   draft.value.issuedBatchNo = undefined
   draft.value.outboundIssueRule = undefined
+  draft.value.content = null
 }
 
 function enableManualBatchPick() {
@@ -524,6 +563,17 @@ function onManualPickIdsChange(ids) {
   const nextIds = ids || []
   draft.value.manualBatchPick = true
   draft.value.manualPickBatchIds = nextIds
+  if (!nextIds.length) {
+    draft.value.batchAllocations = []
+    draft.value.content = null
+    draft.value.pickedBatchId = null
+    draft.value.pickedBatchNo = ''
+    draft.value.pickedLength = null
+    draft.value.barcodeBatchNo = ''
+    draft.value.shipQty = null
+    syncLineTotalFromUnit(draft.value)
+    return
+  }
   const next = buildAllocationsFromBatchIds(
     draft.value,
     nextIds,
@@ -535,7 +585,7 @@ function onManualPickIdsChange(ids) {
   applyBatchAllocationsToLine(draft.value, next, { syncShipQty: true })
   applyLineContentFromBatchIds(draft.value, nextIds)
   if (groupBatchIdsByContent(nextIds).length > 1) {
-    message.info('含量不同：请在分配表分别填写各批数量，确定后按含量拆行')
+    message.info('含量不同：请先在分配表填数量，确定后按含量拆成多条明细')
   }
   syncLineTotalFromUnit(draft.value)
 }

@@ -280,6 +280,24 @@ const routes = [
         meta: { title: '配方详情', listPath: '/product-process/bom' },
       },
       {
+        path: 'product-process/production-route',
+        name: 'product-process-production-route',
+        component: () => import('@/views/product-process/ProductionRouteView.vue'),
+        meta: { title: '生产路线' },
+      },
+      {
+        path: 'product-process/production-route/:id/edit',
+        name: 'product-process-production-route-edit',
+        component: () => import('@/views/product-process/ProductionRouteEditView.vue'),
+        meta: { title: '编辑生产路线', listPath: '/product-process/production-route' },
+      },
+      {
+        path: 'product-process/production-route/:id',
+        name: 'product-process-production-route-detail',
+        component: () => import('@/views/product-process/ProductionRouteDetailView.vue'),
+        meta: { title: '生产路线详情', listPath: '/product-process/production-route' },
+      },
+      {
         path: 'product-process/routing',
         name: 'product-process-routing',
         component: () => import('@/views/product-process/ProcessRouteView.vue'),
@@ -510,6 +528,12 @@ const routes = [
         name: 'planning-production-plan',
         component: () => import('@/views/planning/FeedPlanView.vue'),
         meta: { title: '生产计划' },
+      },
+      {
+        path: 'planning/production-plan/:id/edit',
+        name: 'planning-production-plan-edit',
+        component: () => import('@/views/planning/FeedPlanEditView.vue'),
+        meta: { title: '编辑生产计划', listPath: '/planning/production-plan' },
       },
       {
         path: 'planning/production-plan/:id',
@@ -1386,6 +1410,12 @@ const routes = [
         name: 'equipment-devices',
         component: () => import('@/views/equipment/EquipmentDeviceView.vue'),
         meta: { title: '设备台账' },
+      },
+      {
+        path: 'equipment/devices/:id/edit',
+        name: 'equipment-devices-edit',
+        component: () => import('@/views/equipment/EquipmentDeviceCreateView.vue'),
+        meta: { title: '编辑设备', listPath: '/equipment/devices' },
       },
       {
         path: 'equipment/devices/:id',

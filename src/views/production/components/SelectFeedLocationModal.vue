@@ -18,23 +18,25 @@
           @search="handleSearch"
           @reset="resetFilters"
         >
-          <a-form-item label="名称">
-            <a-input
-              v-model:value="filters.keyword"
-              size="small"
-              allow-clear
-              placeholder="请输入名称"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
           <a-form-item label="类型">
             <a-select
               v-model:value="filters.kind"
               size="small"
               allow-clear
               placeholder="全部"
-              style="width: 140px"
               :options="kindOptions"
+              @change="onKindChange"
+            />
+          </a-form-item>
+          <a-form-item label="名称">
+            <a-select
+              v-model:value="filters.locationId"
+              size="small"
+              allow-clear
+              show-search
+              option-filter-prop="label"
+              placeholder="请选择"
+              :options="nameOptions"
             />
           </a-form-item>
         </ListFilterBar>
@@ -89,6 +91,7 @@ import { formatNumber } from '@/utils/numberFormat'
 import {
   getStockLocation,
   listFeedSourceLocations,
+  listTanks,
   materialBatchState,
 } from '@/store/materialBatchStore'
 import { warehouseState } from '@/store/warehouseStore'
@@ -109,22 +112,51 @@ const emit = defineEmits(['update:open', 'selected'])
 
 /** 表单草稿条件（点查询后才写入 applied） */
 const filters = reactive({
-  keyword: '',
   kind: undefined,
+  locationId: undefined,
 })
 
 /** 已生效的查询条件 */
 const applied = reactive({
-  keyword: '',
   kind: undefined,
+  locationId: undefined,
 })
 
 const pickedId = ref('')
 
 const kindOptions = [
-  { value: 'tank', label: '储罐' },
   { value: 'silo', label: '仓库' },
+  { value: 'tank', label: '储罐' },
 ]
+
+const nameOptions = computed(() => {
+  void materialBatchState.tanks
+  void warehouseState.warehouses
+  const kind = filters.kind
+  const tanks = listTanks()
+    .filter((row) => row.kind === 'tank')
+    .map((row) => ({
+      value: row.id,
+      kind: 'tank',
+      label: [row.code, row.name].filter(Boolean).join(' ') || row.id,
+    }))
+  const warehouses = warehouseState.warehouses
+    .filter((row) => row.enabled !== false)
+    .map((row) => ({
+      value: row.id,
+      kind: 'silo',
+      label: [row.code, row.name].filter(Boolean).join(' ') || row.id,
+    }))
+  const rows = kind === 'tank' ? tanks : kind === 'silo' ? warehouses : [...warehouses, ...tanks]
+  return rows.sort((a, b) => String(a.label).localeCompare(String(b.label), 'zh'))
+})
+
+function onKindChange() {
+  if (!filters.locationId) return
+  if (!nameOptions.value.some((row) => row.value === filters.locationId)) {
+    filters.locationId = undefined
+  }
+}
 
 const columns = [
   { title: '序号', key: 'index', width: 56, align: 'center' },
@@ -201,16 +233,18 @@ const allRows = computed(() => {
   })
 })
 
+function rowMatchesLocation(row, locationId) {
+  if (!locationId) return true
+  if (row.value === locationId) return true
+  const warehouse = warehouseState.warehouses.find((item) => item.id === locationId)
+  if (!warehouse) return false
+  return row.name === warehouse.name || (warehouse.code && row.code === warehouse.code)
+}
+
 const filteredRows = computed(() => {
-  const needle = String(applied.keyword || '')
-    .trim()
-    .toLowerCase()
   return allRows.value.filter((row) => {
     if (applied.kind && row.kind !== applied.kind) return false
-    if (!needle) return true
-    const bag =
-      `${row.name || ''} ${row.code || ''} ${row.label || ''} ${row.value || ''}`.toLowerCase()
-    return bag.includes(needle)
+    return rowMatchesLocation(row, applied.locationId)
   })
 })
 
@@ -218,14 +252,19 @@ const rowSelection = computed(() => ({
   type: 'radio',
   selectedRowKeys: pickedId.value ? [pickedId.value] : [],
   columnWidth: 48,
+  getCheckboxProps: (record) => ({ disabled: Boolean(record.disabled) }),
   onChange: (keys) => {
-    pickedId.value = keys?.[0] ? String(keys[0]) : ''
+    const id = keys?.[0] ? String(keys[0]) : ''
+    const row = allRows.value.find((item) => item.value === id)
+    if (row?.disabled) return
+    pickedId.value = id
   },
 }))
 
 function customRow(record) {
   return {
     onClick: () => {
+      if (record.disabled) return
       pickedId.value = record.value
     },
   }
@@ -243,15 +282,15 @@ function displayText(value) {
 
 /** 将草稿条件落到已生效条件 */
 function handleSearch() {
-  applied.keyword = String(filters.keyword || '').trim()
   applied.kind = filters.kind || undefined
+  applied.locationId = filters.locationId || undefined
 }
 
 function resetFilters() {
-  filters.keyword = ''
   filters.kind = undefined
-  applied.keyword = ''
+  filters.locationId = undefined
   applied.kind = undefined
+  applied.locationId = undefined
 }
 
 function close() {
@@ -285,6 +324,17 @@ watch(
 .select-feed-location-modal-wrap {
   .ant-modal-body {
     padding-top: 16px;
+  }
+
+  /* 只有名称、类型两项，不要按列表页五列把控件挤成一小截 */
+  .list-filter-fields {
+    grid-template-columns: minmax(240px, 1fr) minmax(320px, 1.6fr) auto;
+  }
+
+  .list-filter-fields > .list-filter-actions-cell {
+    grid-column: 3;
+    width: auto;
+    padding-left: 8px;
   }
 }
 </style>
