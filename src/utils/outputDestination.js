@@ -173,19 +173,31 @@ export function inferOutputDestinationKind({
   stepNo,
 }) {
   const disp = String(disposition || '').trim()
-  if (outputDestinationRequiresLocation(disp)) return OUTPUT_DESTINATION_KIND.STOCK
+  if (disp === 'warehouse') return OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE
+  if (disp === 'tank') return OUTPUT_DESTINATION_KIND.STOCK_TANK
   const loc = String(locationId || '').trim()
   const equip = String(equipmentId || '').trim()
   if (disp === 'reuse' && holdStepNo != null && holdStepNo !== '' && Number(holdStepNo) > 0) {
     return OUTPUT_DESTINATION_KIND.ORDER_STEP
   }
-  if (loc && !equip) return OUTPUT_DESTINATION_KIND.STOCK
+  if (loc && !equip) {
+    const tank = listTanks().find((row) => row.id === loc)
+    return tank?.kind === 'tank'
+      ? OUTPUT_DESTINATION_KIND.STOCK_TANK
+      : OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE
+  }
   const stepEquip = resolveStepExecutionEquipmentId(order, stepNo)
   if (equip) {
     if (stepEquip && equip === stepEquip) return OUTPUT_DESTINATION_KIND.STEP_WIP
     return OUTPUT_DESTINATION_KIND.OTHER_EQUIP
   }
-  if (loc) return OUTPUT_DESTINATION_KIND.STOCK
+  if (loc) {
+    const tank = listTanks().find((row) => row.id === loc)
+    return tank?.kind === 'tank'
+      ? OUTPUT_DESTINATION_KIND.STOCK_TANK
+      : OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE
+  }
+  if (outputDestinationRequiresLocation(disp)) return OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE
   return OUTPUT_DESTINATION_KIND.STEP_WIP
 }
 
@@ -214,9 +226,19 @@ export function applyOutputDestinationKind(record, order) {
     } else if (!record.destinationEquipTouched) {
       record.equipmentId = ''
     }
-  } else if (kind === OUTPUT_DESTINATION_KIND.STOCK) {
+  } else if (isStockDestinationKind(kind)) {
     record.equipmentId = ''
     record.holdStepNo = null
+    // 切换仓/罐类型时，若当前库位不在新类型列表则清空
+    const loc = String(record.locationId || '').trim()
+    if (loc) {
+      const allowed = new Set(
+        listOutputLocationOptions(record.disposition, { destinationKind: kind }).map(
+          (opt) => opt.value,
+        ),
+      )
+      if (!allowed.has(loc)) record.locationId = ''
+    }
   }
 }
 
@@ -231,7 +253,7 @@ export function initOutputDestinationDraft({ order, stepNo, disposition, itemId,
     destinationEquipTouched: false,
   }
   const row = { ...draft, stepNo, disposition }
-  if (destinationKind === OUTPUT_DESTINATION_KIND.STOCK) {
+  if (isStockDestinationKind(destinationKind)) {
     draft.locationId = suggestDefaultOutputDestination({
       order,
       stepNo,
