@@ -180,6 +180,7 @@ const filteredList = computed(() => {
   const status = applied.value.status
   const selectedSet = new Set(selectedRowKeys.value)
   return (equipmentState.devices || []).filter((d) => {
+    if (d.archived && !selectedSet.has(d.id)) return false
     if (props.excludeScrapped && d.status === EQUIPMENT_STATUS.SCRAPPED && !selectedSet.has(d.id)) {
       return false
     }
@@ -221,12 +222,21 @@ const rowSelection = computed(() => ({
   preserveSelectedRowKeys: true,
   onChange: (keys, rows) => syncSelectionFromKeys(keys, rows),
   getCheckboxProps: (record) => ({
-    disabled: props.excludeScrapped && record.status === EQUIPMENT_STATUS.SCRAPPED,
+    disabled:
+      Boolean(record.archived) ||
+      (props.excludeScrapped && record.status === EQUIPMENT_STATUS.SCRAPPED),
   }),
 }))
 
+function rowLocked(record) {
+  return (
+    Boolean(record?.archived) ||
+    (props.excludeScrapped && record.status === EQUIPMENT_STATUS.SCRAPPED)
+  )
+}
+
 function toggleRow(record) {
-  if (props.excludeScrapped && record.status === EQUIPMENT_STATUS.SCRAPPED) return
+  if (rowLocked(record)) return
   const key = record.id
   if (selectedRowKeys.value.includes(key)) {
     syncSelectionFromKeys(
@@ -239,7 +249,7 @@ function toggleRow(record) {
 }
 
 function customRow(record) {
-  const disabled = props.excludeScrapped && record.status === EQUIPMENT_STATUS.SCRAPPED
+  const disabled = rowLocked(record)
   return {
     style: { cursor: disabled ? 'not-allowed' : 'pointer' },
     onClick: (e) => {

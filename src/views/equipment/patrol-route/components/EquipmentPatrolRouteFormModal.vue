@@ -204,8 +204,10 @@ const stopColumns = [
 
 const deviceOpts = computed(() => {
   void equipmentState.devices.length
+  const used = new Set((form.stops || []).map((stop) => stop.deviceId).filter(Boolean))
   return (equipmentState.devices || [])
-    .filter((d) => d.status !== EQUIPMENT_STATUS.SCRAPPED)
+    .filter((d) => !d.archived || used.has(d.id))
+    .filter((d) => d.status !== EQUIPMENT_STATUS.SCRAPPED || used.has(d.id))
     .map((d) => ({
       value: d.id,
       label: `${d.code} ${d.name}`,

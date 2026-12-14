@@ -361,7 +361,11 @@ function fillForm(record) {
 if (isEdit.value) {
   const existing = getProductionRoute(route.params.id)
   if (!existing) message.warning('路线不存在')
-  fillForm(existing)
+  else if (existing.status === 'archived') {
+    message.warning('已归档的生产路线不可编辑，请先取消归档')
+    goBack()
+  }
+  fillForm(existing?.status === 'archived' ? null : existing)
 } else {
   fillForm(null)
 }

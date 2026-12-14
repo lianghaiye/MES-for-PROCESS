@@ -1804,6 +1804,9 @@ export function inspectReactorForRelease(order, tankId) {
   if (!device || device.category !== '反应设备') {
     return { ok: false, level: 'error', message: '请选择类别为反应设备的设备' }
   }
+  if (device.archived) {
+    return { ok: false, level: 'error', message: `${device.name} 已归档，不能占用` }
+  }
   if (device.status === EQUIPMENT_STATUS.REPAIRING || device.status === EQUIPMENT_STATUS.SCRAPPED) {
     return { ok: false, level: 'error', message: `${device.name} 当前${device.status}，不能占用` }
   }
@@ -1918,6 +1921,7 @@ function applyReleaseStepAssignments(order, steps) {
       const device = getDeviceById(id)
       if (
         !device ||
+        device.archived ||
         device.status === EQUIPMENT_STATUS.SCRAPPED ||
         device.status === EQUIPMENT_STATUS.REPAIRING
       ) {
@@ -2178,6 +2182,12 @@ function applyStepExecutionEquipment(order, step, equipmentId) {
   }
   const device = getDeviceById(selectedId)
   if (!device) throw new Error('所选设备不存在')
+  const alreadyOnStep =
+    cleanIdList(step.equipmentIds).includes(selectedId) ||
+    String(step.equipmentId || '').trim() === selectedId
+  if (device.archived && !alreadyOnStep) {
+    throw new Error(`${device.name || '所选设备'} 已归档，不能作为执行设备`)
+  }
   if (device.status === EQUIPMENT_STATUS.SCRAPPED || device.status === EQUIPMENT_STATUS.REPAIRING) {
     throw new Error(`${device.name || '所选设备'} 当前${device.status}，不能作为执行设备`)
   }

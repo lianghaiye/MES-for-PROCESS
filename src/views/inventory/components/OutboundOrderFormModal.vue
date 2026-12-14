@@ -1006,7 +1006,10 @@ function clearAutoBatchPickFields(line) {
 }
 
 function enableManualBatchPick(line) {
-  if (!(Number(line.demandMeters) > 0) && Number(line.shipQty) > 0) {
+  // 单单位：demandMeters 与 shipQty 对齐；双单位保留已有 demandMeters
+  if (!line.isVariableLength && Number(line.shipQty) > 0) {
+    line.demandMeters = Number(line.shipQty)
+  } else if (!(Number(line.demandMeters) > 0) && Number(line.shipQty) > 0) {
     line.demandMeters = Number(line.shipQty)
   }
   // 进入自主拣选时清空自动规则预分配/回写的批次，避免带入 FIFO 结果
@@ -1546,10 +1549,12 @@ function syncManualPickLineByFefo(line) {
     line.manualBatchPick = true
     line.manualPickBatchIds = ids
     applyBatchAllocationsToLine(line, res.allocations, { syncShipQty: true })
+    if (!line.isVariableLength) line.demandMeters = Number(line.shipQty) || 0
     return
   }
   if (res.available > 0) {
     line.shipQty = res.available
+    if (!line.isVariableLength) line.demandMeters = res.available
     const retry = allocateFromSelectedBatches({
       batchIds: ids,
       demandQty: res.available,
@@ -1643,6 +1648,10 @@ function onShipQtyCellChange(line) {
     line.shipQty = 0
     qty = 0
   }
+  // 单单位清掉发货原数量残留，避免确认出库误用 demandMeters
+  if (!line.isVariableLength) {
+    line.demandMeters = qty
+  }
   if (isRecordManualPick(line) && getManualPickBatchIds(line).length) {
     // 明细行填数量 → 在所选批内按 FEFO 扣减；要按批指定时用「手工分配」
     syncManualPickLineByFefo(line)
@@ -1656,6 +1665,7 @@ function onShipQtyCellChange(line) {
   const max = shipQtyMaxFor(line)
   if (max != null && Number.isFinite(qty) && qty > max) {
     line.shipQty = max
+    if (!line.isVariableLength) line.demandMeters = max
     message.warning(`出库数量不能超过可用库存 ${max}`)
   }
   syncLineTotalFromUnit(line)
@@ -1934,6 +1944,10 @@ function buildPayload() {
       .filter((l) => l.itemCode)
       .map((l) => {
         const row = enrichOutboundLine({ ...l })
+        // 单单位：demandMeters 与 shipQty 对齐，避免确认时被发货原数量干扰
+        if (!row.isVariableLength) {
+          row.demandMeters = Number(row.shipQty) || 0
+        }
         if (canOutboundBatchPick(row) && isLineManualBatchPick(row)) {
           row.manualBatchPick = true
           row.manualPickBatchIds = getManualPickBatchIds(row)
@@ -1995,10 +2009,19 @@ function validateOutboundForm() {
     return false
   })
   if (invalidBatchLine) {
-    const manualMsg = validateManualBatchAllocations(invalidBatchLine).message
+    if (isRecordManualPick(invalidBatchLine)) {
+      const manualMsg = validateManualBatchAllocations(invalidBatchLine).message
+      message.warning(
+        `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」${manualMsg || '请选择批次并填写出库数量'}`,
+      )
+      return false
+    }
+    const wh = invalidBatchLine.shipWarehouse || form.warehouse
+    const available = getOutboundAvailableBatchQty(wh, invalidBatchLine.itemCode)
+    const need = Number(invalidBatchLine.shipQty) || 0
     message.warning(
-      isRecordManualPick(invalidBatchLine)
-        ? `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」${manualMsg || '请选择批次并填写出库数量'}`
+      available > 0 && need > available
+        ? `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」可用库存不足（需 ${need}，可用 ${available}）`
         : `「${invalidBatchLine.itemName || invalidBatchLine.itemCode}」请填写出库数量（可为 0），且不超过可用库存（${issueRuleLabel.value}）`,
     )
     return false

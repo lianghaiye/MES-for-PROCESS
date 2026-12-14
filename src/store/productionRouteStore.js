@@ -1,6 +1,7 @@
 import { reactive, watch } from 'vue'
 import { persistJson } from '@/utils/safeStorage'
 import { getFormula } from '@/store/processFormulaStore'
+import { currentOperator, nowText } from '@/utils/operationLog'
 
 const STORAGE_KEY = 'i_doms_production_routes_v1'
 
@@ -21,6 +22,19 @@ const SEEDS = [
     flow: '浆化 → 一次酸浸 → 二次酸浸 → 一次洗涤 → 二次洗涤；粗卤水分到中和 → 黄渣洗涤',
     remark:
       '按酸浸作业指导书。滤液去中和，滤渣去二次酸浸再洗涤后入库。二次酸浸滤液进高酸储槽，跨槽回用，不进本路线。中和滤液进精卤水槽，和沉锂之间靠罐存衔接。',
+    creator: '系统管理员',
+    createdAt: '2026-12-11 09:30',
+    updater: '系统管理员',
+    updatedAt: '2026-12-11 09:30',
+    operationLogs: [
+      {
+        id: 'prlog-al-create',
+        operatedAt: '2026-12-11 09:30',
+        action: '创建',
+        operator: '系统管理员',
+        remark: '初始化演示路线',
+      },
+    ],
     stages: [
       stage('al-slurry', 'formula-al-slurry'),
       stage('al-leach1', 'formula-al-leach1'),
@@ -47,6 +61,19 @@ const SEEDS = [
     flow: '一次净化 → 二次净化 → 沉锂 → 脱碳 → 除磷 → MVR；氟渣、钙镁渣洗涤的洗液汇入脱碳罐',
     remark:
       '按沉锂作业指导书。一次净化滤液进二次净化，渣去氟渣洗涤；二次净化滤液进沉锂，渣去钙镁渣洗涤。两路洗液和沉锂尾水都进脱碳罐，脱碳开槽只按尾水一槽定。浆洗、离心、包装在沉锂配方里。母液跨槽回一次净化，不在本路线里绕回去。',
+    creator: '系统管理员',
+    createdAt: '2026-12-11 11:00',
+    updater: '系统管理员',
+    updatedAt: '2026-12-11 11:00',
+    operationLogs: [
+      {
+        id: 'prlog-lp-create',
+        operatedAt: '2026-12-11 11:00',
+        action: '创建',
+        operator: '系统管理员',
+        remark: '初始化演示路线',
+      },
+    ],
     stages: [
       stage('lp-pur1', 'formula-lp-pur1'),
       stage('lp-fwash', 'formula-lp-fwash'),
@@ -71,11 +98,32 @@ const SEEDS = [
   },
 ]
 
+function appendRouteLog(row, action, remark = '') {
+  if (!Array.isArray(row.operationLogs)) row.operationLogs = []
+  const who = currentOperator()
+  const at = nowText()
+  row.operationLogs.unshift({
+    id: `prlog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    operatedAt: at,
+    action: String(action || '').trim() || '操作',
+    operator: who,
+    remark: String(remark || '').trim(),
+  })
+  row.updater = who
+  row.updatedAt = at
+  return row
+}
+
 function hydrate(row) {
   return {
     ...row,
+    creator: row.creator || '',
+    createdAt: row.createdAt || '',
+    updater: row.updater || '',
+    updatedAt: row.updatedAt || '',
     stages: (row.stages || []).map((item) => ({ ...item })),
     links: (row.links || []).map((item) => ({ ...item })),
+    operationLogs: (row.operationLogs || []).map((item) => ({ ...item })),
   }
 }
 
@@ -95,8 +143,24 @@ function load() {
     if (!seed.stages.every((item) => getFormula(item.formulaId))) return
     const next = hydrate(seed)
     const index = productionRouteState.routes.findIndex((row) => row.id === seed.id)
-    if (index >= 0) productionRouteState.routes.splice(index, 1, next)
-    else productionRouteState.routes.push(next)
+    if (index >= 0) {
+      const prev = productionRouteState.routes[index]
+      const keptStatus = ['active', 'inactive', 'archived'].includes(prev.status)
+        ? prev.status
+        : next.status
+      productionRouteState.routes.splice(index, 1, {
+        ...next,
+        status: keptStatus,
+        statusBeforeArchive: prev.statusBeforeArchive || '',
+        creator: prev.creator || next.creator,
+        createdAt: prev.createdAt || next.createdAt,
+        updater: prev.updater || next.updater,
+        updatedAt: prev.updatedAt || next.updatedAt,
+        receiveTankId: prev.receiveTankId ?? next.receiveTankId,
+        deliverTankId: prev.deliverTankId ?? next.deliverTankId,
+        operationLogs: prev.operationLogs?.length ? prev.operationLogs : next.operationLogs,
+      })
+    } else productionRouteState.routes.push(next)
   })
 }
 
@@ -112,6 +176,39 @@ export function listProductionRoutes() {
 
 export function getProductionRoute(id) {
   return productionRouteState.routes.find((row) => row.id === id) || null
+}
+
+export function productionRouteStatusLabel(status) {
+  if (status === 'inactive') return '停用'
+  if (status === 'archived') return '已归档'
+  return '生效'
+}
+
+export function productionRouteStatusColor(status) {
+  if (status === 'active') return 'success'
+  if (status === 'archived') return 'warning'
+  return 'default'
+}
+
+export function archiveProductionRoute(id) {
+  const row = getProductionRoute(id)
+  if (!row) throw new Error('路线不存在')
+  if (row.status === 'archived') throw new Error('该路线已归档')
+  row.statusBeforeArchive = row.status === 'inactive' ? 'inactive' : 'active'
+  row.status = 'archived'
+  appendRouteLog(row, '归档', '归档后不能用于新的生产计划和批次指令')
+  return row
+}
+
+export function unarchiveProductionRoute(id) {
+  const row = getProductionRoute(id)
+  if (!row) throw new Error('路线不存在')
+  if (row.status !== 'archived') throw new Error('仅已归档的路线可取消归档')
+  const next = row.statusBeforeArchive === 'inactive' ? 'inactive' : 'active'
+  row.status = next
+  row.statusBeforeArchive = ''
+  appendRouteLog(row, '取消归档', `恢复为${productionRouteStatusLabel(next)}`)
+  return row
 }
 
 export function saveProductionRoute(payload, id) {
@@ -147,10 +244,30 @@ export function saveProductionRoute(payload, id) {
   if (id) {
     const row = getProductionRoute(id)
     if (!row) throw new Error('路线不存在')
-    Object.assign(row, draft)
+    if (row.status === 'archived') throw new Error('已归档的生产路线不可编辑，请先取消归档')
+    const logs = Array.isArray(row.operationLogs)
+      ? row.operationLogs.map((item) => ({ ...item }))
+      : []
+    Object.assign(row, draft, {
+      creator: row.creator || '',
+      createdAt: row.createdAt || '',
+      operationLogs: logs,
+    })
+    appendRouteLog(row, '保存', '编辑生产路线')
     return row
   }
-  const row = { id: `pr-${Date.now()}`, ...draft }
+  const at = nowText()
+  const who = currentOperator()
+  const row = {
+    id: `pr-${Date.now()}`,
+    ...draft,
+    creator: who,
+    createdAt: at,
+    updater: who,
+    updatedAt: at,
+    operationLogs: [],
+  }
+  appendRouteLog(row, '创建', '新增生产路线')
   productionRouteState.routes.unshift(row)
   return row
 }

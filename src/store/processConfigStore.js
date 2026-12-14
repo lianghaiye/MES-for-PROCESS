@@ -305,9 +305,11 @@ function validateEquipmentIds(ids) {
   const list = Array.isArray(ids) ? ids.filter(Boolean) : []
   const missing = list.find((id) => {
     const device = getDeviceById(id)
-    return !device || device.status === EQUIPMENT_STATUS.SCRAPPED
+    if (!device || device.status === EQUIPMENT_STATUS.SCRAPPED) return true
+    return Boolean(device.archived)
   })
-  if (missing) return { ok: false, message: '关联设备须从设备台账中选择' }
+  if (missing)
+    return { ok: false, message: '关联设备须从设备台账中选择，已归档或报废的设备不能关联' }
   return { ok: true, ids: list }
 }
 

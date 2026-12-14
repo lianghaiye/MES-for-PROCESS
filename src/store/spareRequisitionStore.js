@@ -317,6 +317,10 @@ export function submitSpareRequisition(payload = {}, operator = 'admin1') {
     if (!Number(line.shipQty) || Number(line.shipQty) <= 0) {
       return { ok: false, message: `「${line.itemName || line.itemCode}」申领数量须大于 0` }
     }
+    const part = line.sparePartId ? getEquipmentSparePartById(line.sparePartId) : null
+    if (part?.archived) {
+      return { ok: false, message: `「${part.name || part.code}」已归档，不能申领` }
+    }
   }
 
   const autoApprove = isAutoApproveEnabled(AUTO_APPROVE_TYPES.SPARE_REQUISITION)

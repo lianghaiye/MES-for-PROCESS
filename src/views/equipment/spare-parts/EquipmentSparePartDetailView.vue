@@ -14,9 +14,14 @@
               <a-tag :color="record.status === '启用' ? 'success' : 'default'">
                 {{ record.status || '—' }}
               </a-tag>
+              <a-tag v-if="record.archived" color="warning">已归档</a-tag>
             </div>
             <a-space :size="8">
-              <a-button type="primary" size="small" @click="handleEdit">编辑</a-button>
+              <a-button v-if="!record.archived" size="small" @click="confirmArchive">归档</a-button>
+              <a-button v-else size="small" @click="confirmUnarchive">取消归档</a-button>
+              <a-button v-if="!record.archived" type="primary" size="small" @click="handleEdit">
+                编辑
+              </a-button>
               <a-button size="small" @click="handleBack">返回列表</a-button>
             </a-space>
           </div>
@@ -69,13 +74,18 @@ export default { name: 'EquipmentSparePartDetailView' }
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Modal, message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import DetailInfoGrid from '@/views/product-process/components/DetailInfoGrid.vue'
 import EquipmentOperationLogCard from '@/views/equipment/components/EquipmentOperationLogCard.vue'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { useTabs } from '@/composables/useTabs'
-import { getEquipmentSparePartById } from '@/store/equipmentSparePartStore'
+import {
+  archiveEquipmentSparePart,
+  getEquipmentSparePartById,
+  unarchiveEquipmentSparePart,
+} from '@/store/equipmentSparePartStore'
 import { calcPurchasePriceInclTax } from '@/utils/purchaseSuppliers'
 
 const LIST_PATH = '/equipment/spare-parts'
@@ -189,8 +199,52 @@ function handleBack() {
   router.push(LIST_PATH)
 }
 
+function confirmArchive() {
+  const current = record.value
+  if (!current?.id) return
+  Modal.confirm({
+    title: '归档',
+    content: `确定归档「${current.code || ''} ${current.name || ''}」吗？归档后不能再被申领或选用。已有申领和出库记录仍保留。`,
+    okText: '归档',
+    cancelText: '取消',
+    onOk() {
+      const res = archiveEquipmentSparePart(current.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已归档')
+      loadRecord()
+    },
+  })
+}
+
+function confirmUnarchive() {
+  const current = record.value
+  if (!current?.id) return
+  Modal.confirm({
+    title: '取消归档',
+    content: `确定取消归档「${current.code || ''} ${current.name || ''}」吗？取消后可再次选用。`,
+    okText: '取消归档',
+    cancelText: '取消',
+    onOk() {
+      const res = unarchiveEquipmentSparePart(current.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已取消归档')
+      loadRecord()
+    },
+  })
+}
+
 function handleEdit() {
   if (!record.value?.id) return
+  if (record.value.archived) {
+    message.warning('已归档的备件不可编辑，请先取消归档')
+    return
+  }
   openCreateTab(router, openTab, {
     path: `/equipment/spare-parts/${record.value.id}/edit`,
     title: `编辑备件 ${record.value.code || record.value.name || ''}`.trim(),

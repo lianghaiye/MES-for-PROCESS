@@ -68,6 +68,11 @@
       <TableColumnSettingButton @click="columnDrawerOpen = true" />
     </div>
 
+    <a-tabs v-model:active-key="listTab" size="small" class="list-status-tabs">
+      <a-tab-pane key="active" tab="全部" />
+      <a-tab-pane key="archived" tab="已归档" />
+    </a-tabs>
+
     <div class="table-card">
       <a-table
         :columns="displayColumns"
@@ -98,9 +103,27 @@
           </template>
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
-              <a-button type="link" size="small" @click="handleToggle(record)">
+              <a-button v-if="!record.archived" type="link" size="small" @click="openEdit(record)">
+                编辑
+              </a-button>
+              <a-button
+                v-if="!record.archived"
+                type="link"
+                size="small"
+                @click="handleToggle(record)"
+              >
                 {{ record.status === '启用' ? '停用' : '启用' }}
+              </a-button>
+              <a-button
+                v-if="!record.archived"
+                type="link"
+                size="small"
+                @click="confirmArchive(record)"
+              >
+                归档
+              </a-button>
+              <a-button v-else type="link" size="small" @click="confirmUnarchive(record)">
+                取消归档
               </a-button>
             </a-space>
           </template>
@@ -142,9 +165,11 @@ import { findCreatePageByListPath } from '@/config/createPages'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { useTabs } from '@/composables/useTabs'
 import {
+  archiveEquipmentSparePart,
   equipmentSparePartState,
   listEquipmentSpareParts,
   setEquipmentSparePartStatus,
+  unarchiveEquipmentSparePart,
 } from '@/store/equipmentSparePartStore'
 
 const LIST_PATH = '/equipment/spare-parts'
@@ -200,16 +225,21 @@ const baseColumns = [
   { title: '创建时间', dataIndex: 'createdAt', width: 160 },
   { title: '更新人', dataIndex: 'updater', width: 90 },
   { title: '更新时间', dataIndex: 'updatedAt', width: 160 },
-  { title: '操作', key: 'action', width: 160, fixed: 'right' },
+  { title: '操作', key: 'action', width: 220, fixed: 'right' },
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
   useTableColumnSettings('equipment-spare-part-cols-v3', baseColumns, { minScrollX: 1500 })
 
+const listTab = ref('active')
+
 const list = computed(() => {
   void tick.value
   void equipmentSparePartState.parts.length
-  return listEquipmentSpareParts(applied.value)
+  return listEquipmentSpareParts({
+    ...applied.value,
+    archiveScope: listTab.value === 'archived' ? 'archived' : 'active',
+  })
 })
 
 function cell(record, column) {
@@ -259,6 +289,42 @@ function openDetail(record) {
   const path = `/equipment/spare-parts/${record.id}`
   openTab(path, `备件 ${record.code || record.name || ''}`.trim())
   router.push({ name: 'equipment-spare-parts-detail', params: { id: record.id } })
+}
+
+function confirmArchive(record) {
+  Modal.confirm({
+    title: '归档',
+    content: `确定归档「${record.code || ''} ${record.name || ''}」吗？归档后不能再被申领或选用。已有申领和出库记录仍保留。`,
+    okText: '归档',
+    cancelText: '取消',
+    onOk() {
+      const res = archiveEquipmentSparePart(record.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已归档')
+      tick.value += 1
+    },
+  })
+}
+
+function confirmUnarchive(record) {
+  Modal.confirm({
+    title: '取消归档',
+    content: `确定取消归档「${record.code || ''} ${record.name || ''}」吗？取消后可再次选用。`,
+    okText: '取消归档',
+    cancelText: '取消',
+    onOk() {
+      const res = unarchiveEquipmentSparePart(record.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已取消归档')
+      tick.value += 1
+    },
+  })
 }
 
 function handleToggle(record) {

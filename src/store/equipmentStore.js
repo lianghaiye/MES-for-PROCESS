@@ -269,7 +269,7 @@ export function listCategorySelectOptions() {
  * 完好率 = 在用 / (总数 - 报废)；今日任务含点检+保养
  */
 export function getEquipmentOverview() {
-  const devices = equipmentState.devices
+  const devices = equipmentState.devices.filter((d) => !d.archived)
   const today = dayjs().format('YYYY-MM-DD')
   const inUse = devices.filter((d) => d.status === EQUIPMENT_STATUS.IN_USE).length
   const idle = devices.filter((d) => d.status === EQUIPMENT_STATUS.IDLE).length
@@ -445,7 +445,10 @@ export function listDevices(filters = {}) {
   const responsible = String(filters.responsible || '').trim()
   const status = filters.status
   const category = filters.category
+  const archiveScope = filters.archiveScope || 'active'
   return equipmentState.devices.filter((d) => {
+    if (archiveScope === 'archived' && !d.archived) return false
+    if (archiveScope !== 'archived' && archiveScope !== 'all' && d.archived) return false
     if (
       code &&
       !String(d.code || '')
@@ -653,9 +656,52 @@ export function addDevice(payload = {}, operator = 'admin1') {
   return { ok: true, device: row }
 }
 
+function deviceHasOpenWork(id) {
+  return (
+    listCheckOrderLines().some(
+      (t) => t.deviceId === id && t.status === INSPECTION_TASK_STATUS.PENDING,
+    ) ||
+    listMaintainOrderLines().some(
+      (t) => t.deviceId === id && t.status === MAINTAIN_ORDER_STATUS.PENDING,
+    ) ||
+    equipmentState.repairOrders.some((t) => t.deviceId === id && t.status !== REPAIR_STATUS.CLOSED)
+  )
+}
+
+export function archiveDevice(id, operator = 'admin1') {
+  const row = getDeviceById(id)
+  if (!row) return { ok: false, message: '设备不存在' }
+  if (row.archived) return { ok: false, message: '该设备已归档' }
+  if (deviceHasOpenWork(id)) {
+    return { ok: false, message: '存在未完成的点检/保养/维修任务，无法归档' }
+  }
+  if (String(row.occupiedBatchNo || '').trim()) {
+    return { ok: false, message: '设备正被批次占用，无法归档' }
+  }
+  row.archived = true
+  row.archivedAt = nowText()
+  row.updater = operator
+  row.updatedAt = row.archivedAt
+  logOp(row, '归档', '归档后不能用于新的点检、保养、维修和工艺选设备', operator)
+  return { ok: true, device: row }
+}
+
+export function unarchiveDevice(id, operator = 'admin1') {
+  const row = getDeviceById(id)
+  if (!row) return { ok: false, message: '设备不存在' }
+  if (!row.archived) return { ok: false, message: '仅已归档的设备可取消归档' }
+  row.archived = false
+  row.archivedAt = ''
+  row.updater = operator
+  row.updatedAt = nowText()
+  logOp(row, '取消归档', '恢复后可再次选用', operator)
+  return { ok: true, device: row }
+}
+
 export function updateDevice(id, payload = {}, operator = 'admin1') {
   const row = getDeviceById(id)
   if (!row) return { ok: false, message: '设备不存在' }
+  if (row.archived) return { ok: false, message: '已归档的设备不可编辑，请先取消归档' }
   const previouslyAsStock = Boolean(row.asStockLocation)
   const nextCode = payload.code != null ? String(payload.code).trim() : row.code
   if (nextCode && equipmentState.devices.some((d) => d.id !== id && d.code === nextCode)) {
@@ -678,15 +724,9 @@ export function updateDevice(id, payload = {}, operator = 'admin1') {
 export function deleteDevice(id) {
   const idx = equipmentState.devices.findIndex((d) => d.id === id)
   if (idx < 0) return { ok: false, message: '设备不存在' }
-  const linked =
-    listCheckOrderLines().some(
-      (t) => t.deviceId === id && t.status === INSPECTION_TASK_STATUS.PENDING,
-    ) ||
-    listMaintainOrderLines().some(
-      (t) => t.deviceId === id && t.status === MAINTAIN_ORDER_STATUS.PENDING,
-    ) ||
-    equipmentState.repairOrders.some((t) => t.deviceId === id && t.status !== REPAIR_STATUS.CLOSED)
-  if (linked) return { ok: false, message: '存在未完成的点检/保养/维修任务，无法删除' }
+  if (deviceHasOpenWork(id)) {
+    return { ok: false, message: '存在未完成的点检/保养/维修任务，无法删除' }
+  }
   tankLocationApi().detachTankLocationFromEquipment(id)
   equipmentState.devices.splice(idx, 1)
   return { ok: true }
@@ -1663,7 +1703,7 @@ function generateCheckTasksForToday(bizScope, operator = 'admin1', opts = {}) {
   const pairs = []
   list.forEach((std) => {
     let devices = equipmentState.devices.filter((d) => {
-      if (d.status === EQUIPMENT_STATUS.SCRAPPED) return false
+      if (d.archived || d.status === EQUIPMENT_STATUS.SCRAPPED) return false
       if (!isPatrol && d.inspPlanId) return d.inspPlanId === std.id
       if (std.scopeType || (std.objects && std.objects.length)) {
         return equipmentPlanMatchesDevice(std, d)
@@ -1813,7 +1853,7 @@ export function generatePatrolTasksFromRoute(routeId, operator = 'admin1', opts 
   const stopCount = stops.length
   stops.forEach((stop, index) => {
     const device = getDeviceById(stop.deviceId)
-    if (!device || device.status === EQUIPMENT_STATUS.SCRAPPED) return
+    if (!device || device.archived || device.status === EQUIPMENT_STATUS.SCRAPPED) return
     const std = resolvePatrolStandardForDevice(device, stop.standardId)
     if (!std) return
     if (
@@ -2509,6 +2549,7 @@ export function listMaintainOrders(filters = {}) {
 export function addMaintainOrder(payload = {}, operator = 'admin1') {
   const device = getDeviceById(payload.deviceId)
   if (!device) return { ok: false, message: '请选择设备' }
+  if (device.archived) return { ok: false, message: '已归档的设备不能保养' }
   const items = (payload.items || [])
     .map((it, i) => ({
       id: it.id || `m-${i + 1}`,
@@ -2733,6 +2774,7 @@ function resolveRepairSourceOrderNo(payload = {}) {
 export function addRepairOrder(payload = {}, operator = 'admin1') {
   const device = getDeviceById(payload.deviceId)
   if (!device) return { ok: false, message: '请选择设备' }
+  if (device.archived) return { ok: false, message: '已归档的设备不能报修' }
   if (!String(payload.faultDesc || '').trim()) return { ok: false, message: '请填写故障描述' }
   repairSeq += 1
   const t = nowText()
@@ -3398,7 +3440,7 @@ export function generateMaintainOrdersFromPlans(operator = 'admin1', deviceIdsOr
     }
     if (!items.length) return
     let devices = equipmentState.devices.filter((d) => {
-      if (d.status === EQUIPMENT_STATUS.SCRAPPED) return false
+      if (d.archived || d.status === EQUIPMENT_STATUS.SCRAPPED) return false
       if (d.mainPlanId) return d.mainPlanId === plan.id
       if (plan.scopeType || (plan.objects && plan.objects.length)) {
         return equipmentPlanMatchesDevice(plan, d)

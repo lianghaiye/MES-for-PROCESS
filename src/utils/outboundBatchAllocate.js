@@ -72,6 +72,16 @@ export function isLineManualBatchPick(line = {}) {
   if (isManualOutboundIssue()) return true
   if (line.manualBatchPick === true) return true
   if (line.outboundIssueRule === OUTBOUND_ISSUE_RULES.MANUAL) return true
+  // 已选批则按手选扣，避免 manualBatchPick 标志丢失后误走仓内 FEFO（用错需求量）
+  if (Array.isArray(line.manualPickBatchIds) && line.manualPickBatchIds.some(Boolean)) {
+    return true
+  }
+  if (
+    Array.isArray(line.batchAllocations) &&
+    line.batchAllocations.some((a) => a?.batchId && Number(a.qty) > 0)
+  ) {
+    return true
+  }
   return false
 }
 
@@ -719,25 +729,40 @@ export function validateManualBatchAllocations(line, { requireAllocations = true
   const explicit = getLineBatchAllocations(line).filter(
     (a) => ids.includes(a.batchId) && Number(a.qty) > 0,
   )
+  const demand = Number(line.shipQty) || 0
   let allocations
   if (explicit.length) {
     const missingQty = ids.filter((id) => !explicit.some((a) => a.batchId === id))
+    // 部分已选批未填数：按明细出库数量在所选批内 FEFO（与「选批后填数量」一致）
+    // 全部已填：按手工分配数量扣
     if (missingQty.length) {
-      return { ok: false, message: '请填写出库数量，或打开手工分配按批填写' }
-    }
-    for (const a of explicit) {
-      const batch = getBatchById(a.batchId)
-      const avail = roundQty(Number(batch?.currentLength) || 0)
-      if (roundQty(a.qty) > avail + 0.0001) {
-        return {
-          ok: false,
-          message: `批次 ${a.batchNo || a.batchId} 出库数量不能超过余量 ${avail}`,
+      if (!(demand > 0)) {
+        return { ok: false, message: '请填写出库数量' }
+      }
+      const allocated = allocateFromSelectedBatches({
+        batchIds: ids,
+        demandQty: demand,
+        unit: line.unit || '',
+        line,
+      })
+      if (!allocated.ok) {
+        return allocated
+      }
+      allocations = allocated.allocations.map((a) => ({ ...a }))
+    } else {
+      for (const a of explicit) {
+        const batch = getBatchById(a.batchId)
+        const avail = roundQty(Number(batch?.currentLength) || 0)
+        if (roundQty(a.qty) > avail + 0.0001) {
+          return {
+            ok: false,
+            message: `批次 ${a.batchNo || a.batchId} 出库数量不能超过余量 ${avail}`,
+          }
         }
       }
+      allocations = explicit.map((a) => ({ ...a }))
     }
-    allocations = explicit.map((a) => ({ ...a }))
   } else {
-    const demand = Number(line.shipQty) || 0
     if (!(demand > 0)) {
       return { ok: false, message: '请填写出库数量' }
     }

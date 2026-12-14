@@ -12,11 +12,16 @@
               <span class="order-no">{{ record.code || '—' }}</span>
               <span v-if="record.name" class="device-name">{{ record.name }}</span>
               <a-tag :color="statusColor(record.status)">{{ record.status || '—' }}</a-tag>
+              <a-tag v-if="record.archived" color="warning">已归档</a-tag>
               <a-tag v-if="record.category">{{ record.category }}</a-tag>
             </div>
             <a-space :size="8">
               <a-button size="small" @click="openQr">二维码</a-button>
-              <a-button type="primary" size="small" @click="openEdit">编辑</a-button>
+              <a-button v-if="!record.archived" size="small" @click="confirmArchive">归档</a-button>
+              <a-button v-else size="small" @click="confirmUnarchive">取消归档</a-button>
+              <a-button v-if="!record.archived" type="primary" size="small" @click="openEdit">
+                编辑
+              </a-button>
               <a-button size="small" @click="handleBack">返回列表</a-button>
             </a-space>
           </div>
@@ -42,13 +47,14 @@ export default { name: 'EquipmentDeviceDetailView' }
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Modal, message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import DetailInfoGrid from '@/views/product-process/components/DetailInfoGrid.vue'
 import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
-import { getDeviceById } from '@/store/equipmentStore'
+import { archiveDevice, getDeviceById, unarchiveDevice } from '@/store/equipmentStore'
 import { itemLabel } from '@/store/processFormulaStore'
 import { formatWorkCenterLabel } from '@/store/workCenterStore'
 import DeviceQrModal from './components/DeviceQrModal.vue'
@@ -139,8 +145,52 @@ function handleBack() {
   router.push(LIST_PATH)
 }
 
+function confirmArchive() {
+  const current = record.value
+  if (!current?.id) return
+  Modal.confirm({
+    title: '归档',
+    content: `确定归档「${current.code || ''} ${current.name || ''}」吗？归档后不能用于新的点检、保养、维修和工艺选设备。已有任务仍保留。`,
+    okText: '归档',
+    cancelText: '取消',
+    onOk() {
+      const res = archiveDevice(current.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已归档')
+      loadRecord()
+    },
+  })
+}
+
+function confirmUnarchive() {
+  const current = record.value
+  if (!current?.id) return
+  Modal.confirm({
+    title: '取消归档',
+    content: `确定取消归档「${current.code || ''} ${current.name || ''}」吗？取消后可再次选用。`,
+    okText: '取消归档',
+    cancelText: '取消',
+    onOk() {
+      const res = unarchiveDevice(current.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已取消归档')
+      loadRecord()
+    },
+  })
+}
+
 function openEdit() {
   if (!record.value?.id) return
+  if (record.value.archived) {
+    message.warning('已归档的设备不可编辑，请先取消归档')
+    return
+  }
   openCreateTab(router, openTab, {
     path: `/equipment/devices/${record.value.id}/edit`,
     title: `编辑设备 ${record.value.code || record.value.name || ''}`.trim(),

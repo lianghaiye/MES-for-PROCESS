@@ -91,6 +91,7 @@ const allOptions = computed(() => {
   const selected = new Set(props.modelValue || [])
   return (equipmentState.devices || [])
     .filter((d) => {
+      if (d.archived && !selected.has(d.id)) return false
       if (!props.excludeScrapped) return true
       if (d.status !== EQUIPMENT_STATUS.SCRAPPED) return true
       return selected.has(d.id)

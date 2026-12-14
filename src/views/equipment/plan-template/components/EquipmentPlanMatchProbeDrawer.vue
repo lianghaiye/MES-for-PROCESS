@@ -159,7 +159,9 @@ const deviceMeta = computed(() => {
 const deviceSearchOptions = computed(() => {
   void equipmentState.devices.length
   const kw = deviceKeyword.value.trim().toLowerCase()
-  let list = (equipmentState.devices || []).filter((d) => d.status !== EQUIPMENT_STATUS.SCRAPPED)
+  let list = (equipmentState.devices || []).filter(
+    (d) => !d.archived && d.status !== EQUIPMENT_STATUS.SCRAPPED,
+  )
   if (kw) {
     list = list.filter((d) => {
       const hay = `${d.code || ''} ${d.name || ''} ${d.category || ''}`.toLowerCase()

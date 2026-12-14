@@ -605,11 +605,23 @@ function writeIssuedBatchFields(line, issuedAllocations, { rule, demandQty }) {
   line.outboundIssueRule = rule
   const strategy = resolveLineBatchIssueStrategy(line)
   line.dualUnitIssueStrategy = strategy
-  // 出库数量一律保持单据填写值，禁止因整批多扣把 shipQty 抬高
-  if (!(Number(line.demandMeters) > 0) && Number(demandQty) > 0) {
-    line.demandMeters = demandQty
+  // demandQty 必须是出库数量（shipQty），禁止传入 demandMeters（下料米数）以免把 shipQty 抬回发货原数量
+  const docShipQty =
+    Number(demandQty) > 0
+      ? demandQty
+      : Number(line.shipQty) > 0
+        ? Number(line.shipQty)
+        : issuedTotal
+  // 出库数量保持单据填写值，禁止因整批多扣把 shipQty 抬高
+  line.shipQty = docShipQty
+  // 双单位保留已有 demandMeters；单单位与 shipQty 对齐，清掉发货原数量残留
+  if (line.isVariableLength) {
+    if (!(Number(line.demandMeters) > 0) && Number(docShipQty) > 0) {
+      line.demandMeters = docShipQty
+    }
+  } else {
+    line.demandMeters = docShipQty
   }
-  line.shipQty = Number(demandQty) > 0 ? demandQty : issuedTotal
   line.issuedBatchNo = issuedNos.join('、')
   line.issuedPieceSerialNos = issuedSerials
   line.remnantPieceSerialNos = remnantSerials
@@ -660,9 +672,11 @@ function applyOutboundStockMovements(order, { lineIds } = {}) {
     const batchAvail = getOutboundAvailableBatchQty(warehouse, line.itemCode)
     const hasAlloc = getLineBatchAllocations(line).length > 0
 
+    // 扣账需求一律用出库数量 shipQty（勿用 demandMeters，避免发货原数量残留）
+    const shipDemand = Number(line.shipQty) || 0
+
     // 自主拣选：有批次即可（与是否双单位无关）
     if (lineManual) {
-      const demandQty = Number(line.demandMeters ?? line.shipQty) || 0
       const check = validateManualBatchAllocations(line)
       if (!check.ok) {
         return {
@@ -694,7 +708,7 @@ function applyOutboundStockMovements(order, { lineIds } = {}) {
       line.manualBatchPick = true
       writeIssuedBatchFields(line, issuedAllocations, {
         rule: OUTBOUND_ISSUE_RULES.MANUAL,
-        demandQty,
+        demandQty: shipDemand,
       })
       continue
     }
@@ -702,17 +716,16 @@ function applyOutboundStockMovements(order, { lineIds } = {}) {
     // 销售出库与其它类型：仓内在库批统一 FEFO（流程型已取消按单批扣减）
     // 自动 FEFO：有批次库存则走批次（单/双单位均可）；无批次则留给汇总库存扣减
     if (batchAvail > 0) {
-      if (!(Number(line.shipQty) > 0)) {
+      if (!(shipDemand > 0)) {
         return {
           ok: false,
           message: `「${line.itemName || line.itemCode}」请填写出库数量`,
         }
       }
-      const demandQty = Number(line.demandMeters ?? line.shipQty) || 0
       const alloc = allocateOutboundBatches({
         warehouse,
         itemCode: line.itemCode,
-        demandQty: line.shipQty,
+        demandQty: shipDemand,
         rule,
         line,
       })
@@ -743,7 +756,7 @@ function applyOutboundStockMovements(order, { lineIds } = {}) {
           remnantSerialNos: res.remnantSerialNos || [],
         })
       }
-      writeIssuedBatchFields(line, issuedAllocations, { rule, demandQty })
+      writeIssuedBatchFields(line, issuedAllocations, { rule, demandQty: shipDemand })
       continue
     }
 

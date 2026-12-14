@@ -1943,6 +1943,8 @@ export function normalizeDevice(row = {}) {
     inspPlanId: row.inspPlanId || '',
     mainPlanId: row.mainPlanId || '',
     remark: row.remark || '',
+    archived: Boolean(row.archived),
+    archivedAt: row.archivedAt || '',
     creator: row.creator || 'admin1',
     createdAt: row.createdAt || nowText(),
     updater: row.updater || row.creator || 'admin1',

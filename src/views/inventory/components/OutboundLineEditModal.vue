@@ -543,7 +543,9 @@ function clearAutoBatchPickFields() {
 
 function enableManualBatchPick() {
   if (!draft.value) return
-  if (!(Number(draft.value.demandMeters) > 0) && Number(draft.value.shipQty) > 0) {
+  if (!draft.value.isVariableLength && Number(draft.value.shipQty) > 0) {
+    draft.value.demandMeters = Number(draft.value.shipQty)
+  } else if (!(Number(draft.value.demandMeters) > 0) && Number(draft.value.shipQty) > 0) {
     draft.value.demandMeters = Number(draft.value.shipQty)
   }
   clearAutoBatchPickFields()
@@ -694,6 +696,9 @@ function handleOk() {
     }
     draft.value.manualBatchPick = true
     applyBatchAllocationsToLine(draft.value, check.allocations, { syncShipQty: true })
+    if (!draft.value.isVariableLength) {
+      draft.value.demandMeters = Number(draft.value.shipQty) || 0
+    }
     draft.value.weight = null
     if (groupBatchIdsByContent(pickIds).length > 1) {
       const result = applyManualPickWithContentSplit(draft.value, pickIds, {

@@ -392,7 +392,7 @@ const selectedPlan = computed(() => (feedPlanId.value ? getFeedPlan(feedPlanId.v
 const isRouteMode = computed(() => arrangeMode.value === 'route')
 const routeOptions = computed(() =>
   listProductionRoutes()
-    .filter((row) => row.status !== 'inactive')
+    .filter((row) => row.status === 'active')
     .map((row) => ({
       value: row.id,
       label: `${row.code || ''} ${row.name || ''}`.trim(),

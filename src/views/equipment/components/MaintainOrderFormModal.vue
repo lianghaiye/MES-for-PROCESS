@@ -53,7 +53,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { message } from 'ant-design-vue'
-import { MAINTAIN_TYPE_OPTIONS } from '@/mock/equipmentSeed'
+import { EQUIPMENT_STATUS, MAINTAIN_TYPE_OPTIONS } from '@/mock/equipmentSeed'
 import { addMaintainOrder, equipmentState } from '@/store/equipmentStore'
 
 const props = defineProps({ open: { type: Boolean, default: false } })
@@ -75,10 +75,12 @@ const rules = {
 }
 
 const deviceOpts = computed(() =>
-  equipmentState.devices.map((d) => ({
-    label: `${d.code} ${d.name}`,
-    value: d.id,
-  })),
+  equipmentState.devices
+    .filter((d) => !d.archived && d.status !== EQUIPMENT_STATUS.SCRAPPED)
+    .map((d) => ({
+      label: `${d.code} ${d.name}`,
+      value: d.id,
+    })),
 )
 
 watch(

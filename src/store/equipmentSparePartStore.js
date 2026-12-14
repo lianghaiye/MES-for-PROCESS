@@ -73,11 +73,14 @@ export function listEquipmentSpareParts(filters = {}) {
   const name = String(filters.name || '').trim()
   const category = String(filters.category || '').trim()
   const spec = String(filters.spec || '').trim()
+  const archiveScope = filters.archiveScope || 'active'
   const keyword = String(filters.keyword || '')
     .trim()
     .toLowerCase()
   return equipmentSparePartState.parts
     .filter((row) => {
+      if (archiveScope === 'archived' && !row.archived) return false
+      if (archiveScope !== 'archived' && archiveScope !== 'all' && row.archived) return false
       if (status && row.status !== status) return false
       if (code && !(row.code || '').includes(code)) return false
       if (name && !(row.name || '').includes(name)) return false
@@ -122,11 +125,11 @@ export function getEquipmentSparePartByCode(code) {
 export function listEnabledSparePartOptions(extraIds = []) {
   const extra = new Set((extraIds || []).filter(Boolean))
   return equipmentSparePartState.parts
-    .filter((p) => p.status === '启用' || extra.has(p.id))
+    .filter((p) => extra.has(p.id) || (!p.archived && p.status === '启用'))
     .map((p) => ({
       value: p.id,
       label: formatSparePartLabel(p),
-      disabled: p.status !== '启用',
+      disabled: Boolean(p.archived) || p.status !== '启用',
       part: p,
     }))
 }
@@ -199,10 +202,39 @@ export function addEquipmentSparePart(payload = {}, operator = 'admin1') {
   return { ok: true, part: row }
 }
 
+export function archiveEquipmentSparePart(id, operator = 'admin1') {
+  const row = getEquipmentSparePartById(id)
+  if (!row) return { ok: false, message: '备件不存在' }
+  if (row.archived) return { ok: false, message: '该备件已归档' }
+  row.archived = true
+  row.archivedAt = nowText()
+  row.updater = operator
+  row.updatedAt = row.archivedAt
+  logOp(row, '归档', '归档后不能再被申领或选用', operator)
+  persist()
+  return { ok: true, part: row }
+}
+
+export function unarchiveEquipmentSparePart(id, operator = 'admin1') {
+  const row = getEquipmentSparePartById(id)
+  if (!row) return { ok: false, message: '备件不存在' }
+  if (!row.archived) return { ok: false, message: '仅已归档的备件可取消归档' }
+  row.archived = false
+  row.archivedAt = ''
+  row.updater = operator
+  row.updatedAt = nowText()
+  logOp(row, '取消归档', '恢复后可再次选用', operator)
+  persist()
+  return { ok: true, part: row }
+}
+
 /** 更新备件（编码不可改） */
 export function updateEquipmentSparePart(id, payload = {}, operator = 'admin1') {
   const idx = equipmentSparePartState.parts.findIndex((p) => p.id === id)
   if (idx < 0) return { ok: false, message: '备件不存在' }
+  if (equipmentSparePartState.parts[idx].archived) {
+    return { ok: false, message: '已归档的备件不可编辑，请先取消归档' }
+  }
   const name = String(
     payload.name != null ? payload.name : equipmentSparePartState.parts[idx].name,
   ).trim()
@@ -283,5 +315,7 @@ export function updateEquipmentSparePart(id, payload = {}, operator = 'admin1') 
 /** 启用 / 停用 */
 export function setEquipmentSparePartStatus(id, status, operator = 'admin1') {
   if (!['启用', '停用'].includes(status)) return { ok: false, message: '状态无效' }
+  const row = getEquipmentSparePartById(id)
+  if (row?.archived) return { ok: false, message: '已归档的备件不可启用或停用，请先取消归档' }
   return updateEquipmentSparePart(id, { status }, operator)
 }

@@ -213,6 +213,12 @@ function loadPage() {
     goBack()
     return
   }
+  if (row.archived) {
+    message.warning('已归档的设备不可编辑，请先取消归档')
+    loading.value = false
+    goBack()
+    return
+  }
   fillForm(row)
   loading.value = false
 }

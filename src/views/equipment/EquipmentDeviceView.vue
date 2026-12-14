@@ -105,6 +105,11 @@
       </a-space>
     </div>
 
+    <a-tabs v-model:active-key="listTab" size="small" class="list-status-tabs">
+      <a-tab-pane key="active" tab="全部" />
+      <a-tab-pane key="archived" tab="已归档" />
+    </a-tabs>
+
     <div class="table-card">
       <a-table
         :columns="displayColumns"
@@ -136,11 +141,21 @@
           </template>
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openEdit(record)">编辑</a-button>
+              <a-button v-if="!record.archived" type="link" size="small" @click="openEdit(record)">
+                编辑
+              </a-button>
               <a-button type="link" size="small" @click="openQr(record)">二维码</a-button>
-              <a-button type="link" size="small" danger @click="handleDelete(record)"
-                >删除</a-button
+              <a-button
+                v-if="!record.archived"
+                type="link"
+                size="small"
+                @click="confirmArchive(record)"
               >
+                归档
+              </a-button>
+              <a-button v-else type="link" size="small" @click="confirmUnarchive(record)">
+                取消归档
+              </a-button>
             </a-space>
           </template>
           <template v-else>
@@ -188,10 +203,11 @@ import { findCreatePageByListPath } from '@/config/createPages'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { EQUIPMENT_STATUS, EQUIPMENT_STATUS_OPTIONS } from '@/mock/equipmentSeed'
 import {
-  deleteDevice,
+  archiveDevice,
   equipmentState,
   listCategorySelectOptions,
   listDevices,
+  unarchiveDevice,
 } from '@/store/equipmentStore'
 import { formatWorkCenterLabel } from '@/store/workCenterStore'
 import DeviceQrModal from './components/DeviceQrModal.vue'
@@ -296,10 +312,19 @@ function openQrPrint() {
   qrPrintOpen.value = true
 }
 
+const listTab = ref('active')
+
 const filteredList = computed(() => {
   void tick.value
   void equipmentState.devices.length
-  return listDevices(applied.value)
+  return listDevices({
+    ...applied.value,
+    archiveScope: listTab.value === 'archived' ? 'archived' : 'active',
+  })
+})
+
+watch(listTab, () => {
+  pagination.current = 1
 })
 
 const pagedList = computed(() => {
@@ -379,20 +404,37 @@ function openEdit(record) {
   })
 }
 
-function handleDelete(record) {
+function confirmArchive(record) {
   Modal.confirm({
-    title: '确认删除该设备？',
-    content: `${record.code} ${record.name}`,
-    okText: '删除',
-    okType: 'danger',
+    title: '归档',
+    content: `确定归档「${record.code || ''} ${record.name || ''}」吗？归档后不能用于新的点检、保养、维修和工艺选设备。已有任务仍保留。`,
+    okText: '归档',
+    cancelText: '取消',
     onOk() {
-      const res = deleteDevice(record.id)
+      const res = archiveDevice(record.id)
       if (!res.ok) {
         message.warning(res.message)
         return
       }
-      message.success('已删除')
-      selectedRowKeys.value = selectedRowKeys.value.filter((id) => id !== record.id)
+      message.success('已归档')
+      tick.value += 1
+    },
+  })
+}
+
+function confirmUnarchive(record) {
+  Modal.confirm({
+    title: '取消归档',
+    content: `确定取消归档「${record.code || ''} ${record.name || ''}」吗？取消后可再次选用。`,
+    okText: '取消归档',
+    cancelText: '取消',
+    onOk() {
+      const res = unarchiveDevice(record.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已取消归档')
       tick.value += 1
     },
   })

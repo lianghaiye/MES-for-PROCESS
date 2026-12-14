@@ -59,10 +59,12 @@ const rules = {
 }
 
 const deviceOpts = computed(() =>
-  equipmentState.devices.map((d) => ({
-    label: `${d.code} ${d.name}`,
-    value: d.id,
-  })),
+  equipmentState.devices
+    .filter((d) => !d.archived)
+    .map((d) => ({
+      label: `${d.code} ${d.name}`,
+      value: d.id,
+    })),
 )
 
 watch(
