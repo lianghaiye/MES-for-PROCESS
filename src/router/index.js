@@ -1615,6 +1615,13 @@ const routes = [
         meta: { title: '备件申领详情', listPath: '/equipment/spare-requisition' },
       },
       {
+        path: 'equipment/spare-consumption',
+        name: 'equipment-spare-consumption',
+        component: () =>
+          import('@/views/equipment/spare-consumption/EquipmentSpareConsumptionView.vue'),
+        meta: { title: '备件消耗情况' },
+      },
+      {
         path: 'equipment/schedules',
         name: 'equipment-schedules',
         component: () => import('@/views/equipment/EquipmentScheduleView.vue'),

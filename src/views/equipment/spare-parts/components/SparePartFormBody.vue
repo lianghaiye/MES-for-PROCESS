@@ -60,6 +60,17 @@
             </a-form-item>
           </a-col>
           <a-col :span="8">
+            <a-form-item label="材质" name="material">
+              <a-input
+                v-model:value="form.material"
+                size="small"
+                allow-clear
+                placeholder="选填"
+                style="width: 100%"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
             <a-form-item label="单位" name="unit" required>
               <a-input
                 v-model:value="form.unit"

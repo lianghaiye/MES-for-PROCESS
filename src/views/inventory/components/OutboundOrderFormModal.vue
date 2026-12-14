@@ -358,6 +358,13 @@
                 <template v-else-if="column.key === 'locationNo'">
                   {{ locationNoDisplay(record) }}
                 </template>
+                <template v-else-if="column.key === 'applyQty'">
+                  {{
+                    Number(record.applyQty) > 0
+                      ? formatQtyWithUnit(record.applyQty, resolveOutboundStockUnit(record))
+                      : '—'
+                  }}
+                </template>
                 <template v-else-if="column.key === 'shipQty'">
                   <InventoryLineEditableCell
                     :active="isLineCellEditing(record.id, 'shipQty')"
@@ -1407,7 +1414,7 @@ function handleConfirmLineOutbound(record) {
     message.info('该明细已拒绝出库')
     return
   }
-  // 先落盘当前编辑内容，避免确认时扣账用到旧数据
+  // 先落盘当前编辑内容，避免确认时扣账用到旧数据（已出库行状态由 buildPayload 保留）
   const saved = updateOutboundOrder(props.editRecord.id, buildPayload())
   if (saved && !saved.ok) {
     message.warning(saved.message || '保存失败，无法确认出库')
@@ -1425,7 +1432,7 @@ function handleConfirmLineOutbound(record) {
   let tip =
     res.order?.status === '已出库'
       ? '明细已出库，出库单已全部出库'
-      : '明细已出库，出库单状态：部分出库'
+      : '本行已出库（行确认）；整单请用上方「确认出库」一次确认全部待出行'
   if (inboundNo) tip += `；已生成领料入库单 ${inboundNo}`
   message.success(tip)
   const latest = getOutboundOrderById(props.editRecord.id)
@@ -1920,6 +1927,8 @@ function removeLine(id) {
 }
 
 function buildPayload() {
+  const storeOrder = isEdit.value ? getOutboundOrderById(props.editRecord.id) : null
+  const storeLineById = new Map((storeOrder?.lineItems || []).map((l) => [l.id, l]))
   const payload = {
     docNo: form.docNo?.trim(),
     outboundType: form.outboundType,
@@ -1944,9 +1953,25 @@ function buildPayload() {
       .filter((l) => l.itemCode)
       .map((l) => {
         const row = enrichOutboundLine({ ...l })
+        // 拆行产生的无 id 行：保存前补齐，否则整单确认无法按行落状态
+        if (row.id == null || row.id === '') {
+          row.id = `ob-line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        }
+        const prev = row.id ? storeLineById.get(row.id) : null
+        const prevStatus = prev?.lineStatus || ''
+        // 已出库/已拒绝行：保存时保留库中状态，避免表单未刷新时被改回「待出库」
+        if (prevStatus === '已出库' || prevStatus === '已拒绝') {
+          row.lineStatus = prevStatus
+        } else {
+          row.lineStatus = l.lineStatus || '待出库'
+        }
         // 单单位：demandMeters 与 shipQty 对齐，避免确认时被发货原数量干扰
         if (!row.isVariableLength) {
           row.demandMeters = Number(row.shipQty) || 0
+        }
+        // 已出库行不再重算拣批，防止二次扣账
+        if (row.lineStatus === '已出库' || row.lineStatus === '已拒绝') {
+          return row
         }
         if (canOutboundBatchPick(row) && isLineManualBatchPick(row)) {
           row.manualBatchPick = true
@@ -2066,8 +2091,8 @@ function handleSave() {
 function handleSaveAndConfirm() {
   if (!validateOutboundForm()) return
   Modal.confirm({
-    title: '保存并出库',
-    content: '将先保存当前编辑内容，再确认出库并扣减库存，是否继续？',
+    title: '确认出库',
+    content: '将先保存当前明细，再对全部「待出库」行整单确认出库并扣减库存，是否继续？',
     okText: '确定',
     cancelText: '取消',
     onOk: () => {
@@ -2077,40 +2102,57 @@ function handleSaveAndConfirm() {
       if (!saved.ok) {
         saving.value = false
         message.warning(saved.message || '保存失败')
-        return Promise.reject()
+        // 业务失败已 toast，直接关闭确认框；勿 Promise.reject() 空值（会触发 Unknown promise rejection）
+        return
       }
       const orderId = saved.order?.id
       if (!orderId) {
         saving.value = false
         message.warning('保存成功但无法确认出库')
-        return Promise.reject()
+        return
       }
       const { count, blocked, warnings } = confirmOutbound([orderId])
       saving.value = false
       if (blocked?.length) {
         message.warning(blocked.map((b) => b.message).join('；'))
-        emit('saved', saved.order)
-        return Promise.reject()
+        const afterBlock = getOutboundOrderById(orderId)
+        if (afterBlock) loadEditForm(afterBlock)
+        emit('saved', afterBlock || saved.order)
+        return
       }
       if (warnings?.length) {
         message.warning(warnings.join('；'))
       }
       if (count > 0) {
-        message.success(isEdit.value ? '已保存并确认出库' : '已创建并确认出库')
         const latest = getOutboundOrderById(orderId)
+        if (latest) loadEditForm(latest)
+        if (latest?.status === '部分出库') {
+          const pending = (latest.lineItems || []).filter(
+            (l) => (l.lineStatus || '待出库') === '待出库',
+          )
+          message.warning(
+            pending.length
+              ? `整单确认后仍有 ${pending.length} 行待出库，请检查后再次确认`
+              : '出库单仍为部分出库，请检查明细状态',
+          )
+          emit('saved', latest)
+          return
+        }
+        message.success(latest?.status === '已出库' ? '已整单确认出库' : '已确认出库')
         emit('saved', latest || saved.order)
         closeAfterSave()
-        return undefined
+        return
       }
       message.warning('未确认出库')
       emit('saved', saved.order)
-      return Promise.reject()
     },
   })
 }
 
 defineExpose({
   save: handleSave,
+  /** 主从详情头「确认出库」：先落盘编辑明细再扣库存 */
+  saveAndConfirm: handleSaveAndConfirm,
   saving,
 })
 </script>

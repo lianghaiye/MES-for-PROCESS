@@ -11,6 +11,61 @@ function withInTaxAmount(line) {
   }
 }
 
+/** 与 processMasterSeed 价档 MOCK 对齐（按库存批次有效含量） */
+const PAINT_FLAT_TIERS = [
+  {
+    id: 'tier-paint-low',
+    name: '固体分偏低（~48%）',
+    contentMin: 45,
+    contentMax: 50,
+    unitPrice: 24,
+    isDefault: false,
+  },
+  {
+    id: 'tier-paint-std',
+    name: '固体分标准（~55%）',
+    contentMin: 50,
+    contentMax: 58,
+    unitPrice: 28.5,
+    isDefault: true,
+  },
+  {
+    id: 'tier-paint-high',
+    name: '固体分偏高（~62%）',
+    contentMin: 58,
+    contentMax: 65,
+    unitPrice: 32,
+    isDefault: false,
+  },
+]
+
+const CUSTOM_PAINT_FLAT_TIERS = [
+  {
+    id: 'tier-cus-low',
+    name: '固体分偏低（~45%）',
+    contentMin: 40,
+    contentMax: 48,
+    unitPrice: 32,
+    isDefault: false,
+  },
+  {
+    id: 'tier-cus-std',
+    name: '固体分标准（~50%）',
+    contentMin: 48,
+    contentMax: 55,
+    unitPrice: 36,
+    isDefault: true,
+  },
+  {
+    id: 'tier-cus-high',
+    name: '固体分偏高（~58%）',
+    contentMin: 55,
+    contentMax: 62,
+    unitPrice: 42,
+    isDefault: false,
+  },
+]
+
 const PRODUCTS = {
   paint: {
     productId: 'pi-paint',
@@ -21,6 +76,10 @@ const PRODUCTS = {
     unitPriceExTax: 28.5,
     packagingForm: '200kg铁桶',
     shipWarehouse: '成品漆罐',
+    pricingMode: 'flat',
+    priceTierId: 'tier-paint-std',
+    priceTierName: '固体分标准（~55%）',
+    salesFlatPriceTiers: PAINT_FLAT_TIERS,
   },
   customPaint: {
     productId: 'pi-custom-paint',
@@ -31,6 +90,10 @@ const PRODUCTS = {
     unitPriceExTax: 36,
     packagingForm: '20kg铁桶',
     shipWarehouse: '成品漆罐',
+    pricingMode: 'flat',
+    priceTierId: 'tier-cus-std',
+    priceTierName: '固体分标准（~50%）',
+    salesFlatPriceTiers: CUSTOM_PAINT_FLAT_TIERS,
   },
   licarbon: {
     productId: 'pi-licarbon',
@@ -46,6 +109,36 @@ const PRODUCTS = {
     contentStep: 0.1,
     priceStepUp: 200,
     priceStepDown: 200,
+  },
+  alkyd: {
+    productId: 'pi-alkyd-base',
+    productCode: 'SF-ALKYD',
+    productName: '醇酸树脂液',
+    specModel: '固体分 50%',
+    unit: 'kg',
+    unitPriceExTax: 12.6,
+    packagingForm: '散装',
+    shipWarehouse: '树脂液罐',
+    pricingMode: 'content',
+    baseContent: 50,
+    contentStep: 1,
+    priceStepUp: 0.5,
+    priceStepDown: 0.5,
+  },
+  thinner: {
+    productId: 'pi-thinner',
+    productCode: 'BP-THINNER',
+    productName: '回收稀料',
+    specModel: '回收溶剂',
+    unit: 'kg',
+    unitPriceExTax: 3.5,
+    packagingForm: '散装',
+    shipWarehouse: '回收稀料罐',
+    pricingMode: 'content',
+    baseContent: 70,
+    contentStep: 1,
+    priceStepUp: 0.2,
+    priceStepDown: 0.2,
   },
 }
 
@@ -78,6 +171,11 @@ function processLine(productKey, partial = {}) {
     shipWarehouse: partial.shipWarehouse || base.shipWarehouse,
     packagingForm: partial.packagingForm || base.packagingForm,
     pricingMode: partial.pricingMode || base.pricingMode || 'flat',
+    priceTierId: partial.priceTierId ?? base.priceTierId ?? '',
+    priceTierName: partial.priceTierName ?? base.priceTierName ?? '',
+    salesFlatPriceTiers:
+      partial.salesFlatPriceTiers ??
+      (Array.isArray(base.salesFlatPriceTiers) ? base.salesFlatPriceTiers : []),
     baseContent: partial.baseContent ?? base.baseContent,
     contentStep: partial.contentStep ?? base.contentStep,
     priceStepUp: partial.priceStepUp ?? base.priceStepUp,
@@ -151,6 +249,14 @@ const soLicarbon = {
   salesperson: '王芳',
   contactPerson: '陈工',
   contactPhone: '13730003003',
+}
+const soContent = {
+  id: 'so-proc-content-1',
+  orderNo: 'SO-PROC-CONTENT-001',
+  customerName: '华南溶剂贸易',
+  salesperson: '王芳',
+  contactPerson: '黄经理',
+  contactPhone: '13740004004',
 }
 
 /**
@@ -408,6 +514,99 @@ export function buildDeliveryOrderSeed() {
         ],
       },
       soLicarbon,
+    ),
+
+    // —— 待发货 · 物流 · 树脂液 + 回收稀料（按含量计价）——
+    app(
+      {
+        id: 'do-proc-pending-content-1',
+        deliveryCode: 'SH-PROC-CONTENT-001',
+        createdAt: d(0, '14:20'),
+        deliveryDate: future(4),
+        shipmentMethod: '物流',
+        logisticsNo: 'YTPROC20261214001',
+        outboundWarehouse: '半成品仓',
+        deliveryAddress: '广州市黄埔区精细化工园 12 栋库房',
+        freightAmount: 460,
+        remark: '流程演示：醇酸树脂液 + 回收稀料按含量计价 · 待发货',
+        lineItems: [
+          processLine('alkyd', {
+            id: 'dl-proc-content-1a',
+            salesLineId: 'line-proc-content-alkyd',
+            shipQty: 200,
+            orderQty: 200,
+            packagingForm: '散装',
+            shipWarehouse: '树脂液罐',
+            lineRemark: '按固体分含量计价 · 现货',
+          }),
+          processLine('thinner', {
+            id: 'dl-proc-content-1b',
+            salesLineId: 'line-proc-content-thinner',
+            shipQty: 80,
+            orderQty: 80,
+            packagingForm: '散装',
+            shipWarehouse: '回收稀料罐',
+            lineRemark: '按溶剂有效含量计价 · 现货',
+          }),
+        ],
+      },
+      soContent,
+    ),
+
+    // —— 已发货 · 物流 · 树脂液 + 回收稀料（按含量拆批出库，关联已出库销售出库单）——
+    app(
+      {
+        id: 'do-proc-shipped-content-1',
+        deliveryCode: 'SH-PROC-CONTENT-DONE-001',
+        createdAt: d(1, '10:30'),
+        deliveryDate: dateOnly(0),
+        shipmentMethod: '物流',
+        logisticsNo: 'YTPROC20261214088',
+        outboundWarehouse: '半成品仓',
+        deliveryAddress: '广州市黄埔区精细化工园 12 栋库房',
+        freightAmount: 180,
+        deliveryStatus: '已发货',
+        remark: '流程演示：醇酸树脂液 + 回收稀料按含量拆批出库 · 已出库',
+        operationLogs: [
+          {
+            id: 'dol-proc-content-done-1',
+            action: '创建发货单',
+            operator: '王芳',
+            operatedAt: d(1, '10:30:00'),
+            remark: '小批量含量结算样例',
+          },
+          {
+            id: 'dol-proc-content-done-2',
+            action: '确认出库',
+            operator: 'admin1',
+            operatedAt: d(0, '11:20:00'),
+            remark: '按含量拆批出库完成',
+          },
+        ],
+        lineItems: [
+          processLine('alkyd', {
+            id: 'dl-proc-content-done-1a',
+            salesLineId: 'line-proc-content-alkyd',
+            shipQty: 10,
+            orderQty: 200,
+            packagingForm: '散装',
+            shipWarehouse: '树脂液罐',
+            lineRemark: '按固体分含量拆批 · 已出库 10kg',
+            lineShipStatus: '全部发货',
+          }),
+          processLine('thinner', {
+            id: 'dl-proc-content-done-1b',
+            salesLineId: 'line-proc-content-thinner',
+            shipQty: 10,
+            orderQty: 80,
+            packagingForm: '散装',
+            shipWarehouse: '回收稀料罐',
+            lineRemark: '按溶剂含量拆批 · 已出库 10kg',
+            lineShipStatus: '全部发货',
+          }),
+        ],
+      },
+      soContent,
     ),
   ]
 }

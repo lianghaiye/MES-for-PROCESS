@@ -7,6 +7,8 @@ import { createInboundLine, createInboundOrder } from '@/mock/inboundOrders'
 import { createOutboundLine, createOutboundOrder } from '@/mock/outboundOrders'
 import { INBOUND_SOURCE } from '@/mock/inboundOptions'
 import { OUTBOUND_SOURCE } from '@/mock/outboundOptions'
+import { buildProcessInventoryLots } from '@/mock/processInventorySeed'
+import { formatBatchAttrsText } from '@/utils/outboundLineColumns'
 
 function stamp(daysAgo = 0, time = '09:30:00') {
   const d = dayjs().subtract(daysAgo, 'day')
@@ -14,6 +16,60 @@ function stamp(daysAgo = 0, time = '09:30:00') {
     date: d.format('YYYY-MM-DD'),
     at: `${d.format('YYYY-MM-DD')} ${time}`,
   }
+}
+
+/** 流程库存批 → 销售出库按含量拆行（固定 lot id，批号随日历稳定生成） */
+function contentSplitOutboundLine({
+  id,
+  lotId,
+  qty,
+  applyQty,
+  deliveryLineId,
+  salesLineId,
+  itemType = '产品',
+  lineSource = '销售',
+  packagingForm = '散装',
+}) {
+  const lot = (buildProcessInventoryLots() || []).find((row) => row.id === lotId) || null
+  const batchId = lot ? `bat-${lot.id}` : ''
+  const batchNo = lot?.batchNo || ''
+  const content = lot?.content ?? null
+  const attrs = lot
+    ? {
+        specModel: lot.specModel,
+        content: lot.content,
+        expiryDate: lot.expiryDate,
+        supplierBatchNo: lot.supplierBatchNo,
+      }
+    : undefined
+  return createOutboundLine({
+    id,
+    itemCode: lot?.itemCode || '',
+    itemName: lot?.itemName || '',
+    itemType,
+    specModel: lot?.specModel || '',
+    shipQty: qty,
+    applyQty: applyQty ?? qty,
+    actualQty: qty,
+    unit: lot?.unit || 'kg',
+    content,
+    pricingMode: 'content',
+    shipWarehouse: lot?.warehouse || '',
+    locationNo: lot?.locationId || '',
+    packagingForm,
+    salesLineId: salesLineId || '',
+    deliveryLineId: deliveryLineId || '',
+    lineSource,
+    lineStatus: '已出库',
+    manualBatchPick: true,
+    issuedBatchNo: batchNo,
+    barcodeBatchNo: batchNo,
+    pickedBatchId: batchId,
+    pickedBatchNo: batchNo,
+    batchAllocations: batchId ? [{ batchId, batchNo, qty }] : [],
+    batchAttrs: attrs,
+    batchAttrsText: attrs ? formatBatchAttrsText(attrs) : '',
+  })
 }
 
 /** 入库演示单（固定 id） */
@@ -654,6 +710,93 @@ export function buildProcessDemoOutboundOrders() {
           lineSource: '领料',
           lineStatus: '已拒绝',
         }),
+      ],
+    }),
+    createOutboundOrder({
+      id: 'ob-demo-content-done',
+      docNo: 'OB-DEMO-CONTENT-DONE',
+      outboundType: '销售出库',
+      status: '已出库',
+      sourceChannel: OUTBOUND_SOURCE.BUSINESS,
+      warehouse: '半成品仓',
+      warehouseKeeper: 'admin1',
+      handler: 'admin1',
+      creator: 'admin1',
+      createdAt: t0.date,
+      completedAt: t0.date,
+      outboundTime: t0.at,
+      sourceOrderNo: 'SH-PROC-CONTENT-DONE-001',
+      salesOrderNo: 'SO-PROC-CONTENT-001',
+      salesOrderId: 'so-proc-content-1',
+      linkedDeliveryId: 'do-proc-shipped-content-1',
+      linkedDeliveryCode: 'SH-PROC-CONTENT-DONE-001',
+      customerName: '华南溶剂贸易',
+      itemType: '产品',
+      remark:
+        '流程演示：关联发货单 SH-PROC-CONTENT-DONE-001 · 树脂液/回收稀料按含量拆批已出库（各约 10kg）',
+      lineItems: [
+        // 醇酸树脂液 10kg：50% / 55% 两批
+        {
+          ...contentSplitOutboundLine({
+            id: 'ob-demo-content-done-alkyd-50',
+            lotId: 'mb-SF-ALKYD-3',
+            qty: 5,
+            applyQty: 10,
+            deliveryLineId: 'dl-proc-content-done-1a',
+            salesLineId: 'line-proc-content-alkyd',
+          }),
+          baseContent: 50,
+          contentStep: 1,
+          priceStepUp: 0.5,
+          priceStepDown: 0.5,
+          baseUnitPriceExTax: 12.6,
+        },
+        {
+          ...contentSplitOutboundLine({
+            id: 'ob-demo-content-done-alkyd-55',
+            lotId: 'mb-SF-ALKYD-5',
+            qty: 5,
+            applyQty: 10,
+            deliveryLineId: 'dl-proc-content-done-1a',
+            salesLineId: 'line-proc-content-alkyd',
+          }),
+          baseContent: 50,
+          contentStep: 1,
+          priceStepUp: 0.5,
+          priceStepDown: 0.5,
+          baseUnitPriceExTax: 12.6,
+        },
+        // 回收稀料 10kg：70% / 75% 两批
+        {
+          ...contentSplitOutboundLine({
+            id: 'ob-demo-content-done-thinner-70',
+            lotId: 'mb-BP-THINNER-3',
+            qty: 5,
+            applyQty: 10,
+            deliveryLineId: 'dl-proc-content-done-1b',
+            salesLineId: 'line-proc-content-thinner',
+          }),
+          baseContent: 70,
+          contentStep: 1,
+          priceStepUp: 0.2,
+          priceStepDown: 0.2,
+          baseUnitPriceExTax: 3.5,
+        },
+        {
+          ...contentSplitOutboundLine({
+            id: 'ob-demo-content-done-thinner-75',
+            lotId: 'mb-BP-THINNER-4',
+            qty: 5,
+            applyQty: 10,
+            deliveryLineId: 'dl-proc-content-done-1b',
+            salesLineId: 'line-proc-content-thinner',
+          }),
+          baseContent: 70,
+          contentStep: 1,
+          priceStepUp: 0.2,
+          priceStepDown: 0.2,
+          baseUnitPriceExTax: 3.5,
+        },
       ],
     }),
   ]

@@ -655,6 +655,10 @@ export function applyManualPickWithContentSplit(line, batchIds = [], { cloneLine
     }
   }
 
+  // 拆行前锁定申请出库数量，避免各批实发量覆盖「申请出库数量」
+  const originalApplyQty =
+    Number(line.applyQty) > 0 ? Number(line.applyQty) : Number(line.shipQty) || 0
+
   const lines = groups.map((group, index) => {
     const target = index === 0 ? line : cloneLine(line)
     if (index > 0) {
@@ -666,6 +670,7 @@ export function applyManualPickWithContentSplit(line, batchIds = [], { cloneLine
       defaultQtyMode: 'zero',
     })
     target.manualBatchPick = true
+    target.applyQty = originalApplyQty
     applyBatchAllocationsToLine(target, groupAllocs, { syncShipQty: true })
     applyLineContentFromBatchIds(target, groupIds)
     return target

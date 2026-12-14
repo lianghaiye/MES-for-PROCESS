@@ -129,6 +129,8 @@ import { listSpareCategorySelectOptions } from '@/store/equipmentSpareCategorySt
 const props = defineProps({
   open: { type: Boolean, default: false },
   selectedIds: { type: Array, default: () => [] },
+  /** 单选：一行消耗只选一个备件 */
+  single: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:open', 'confirm'])
@@ -148,6 +150,7 @@ const columns = [
   { title: '备件编码', dataIndex: 'code', width: 110 },
   { title: '备件名称', dataIndex: 'name', ellipsis: true },
   { title: '规格型号', dataIndex: 'spec', width: 120, ellipsis: true },
+  { title: '材质', dataIndex: 'material', width: 100, ellipsis: true },
   { title: '单位', dataIndex: 'unit', width: 72 },
   { title: '分类', dataIndex: 'category', width: 120 },
 ]
@@ -161,7 +164,7 @@ const filteredList = computed(() => {
   return listEquipmentSpareParts({ status: '启用' }).filter((p) => {
     if (categoryId && p.categoryId !== categoryId) return false
     if (!kw) return true
-    return `${p.code || ''} ${p.name || ''} ${p.spec || ''} ${p.category || ''}`
+    return `${p.code || ''} ${p.name || ''} ${p.spec || ''} ${p.material || ''} ${p.category || ''}`
       .toLowerCase()
       .includes(kw)
   })
@@ -191,13 +194,25 @@ function syncSelectionFromKeys(keys, rows = []) {
 }
 
 const rowSelection = computed(() => ({
+  type: props.single ? 'radio' : 'checkbox',
   selectedRowKeys: selectedRowKeys.value,
   preserveSelectedRowKeys: true,
-  onChange: (keys, rows) => syncSelectionFromKeys(keys, rows),
+  onChange: (keys, rows) => {
+    if (props.single) {
+      const key = keys[keys.length - 1]
+      syncSelectionFromKeys(key ? [key] : [], rows)
+      return
+    }
+    syncSelectionFromKeys(keys, rows)
+  },
 }))
 
 function toggleRow(record) {
   const key = record.id
+  if (props.single) {
+    syncSelectionFromKeys([key], [record])
+    return
+  }
   if (selectedRowKeys.value.includes(key)) {
     syncSelectionFromKeys(
       selectedRowKeys.value.filter((k) => k !== key),
@@ -213,7 +228,14 @@ function customRow(record) {
     style: { cursor: 'pointer' },
     onClick: (e) => {
       const target = e.target
-      if (target?.closest?.('.ant-checkbox-wrapper') || target?.closest?.('.ant-checkbox')) return
+      if (
+        target?.closest?.('.ant-checkbox-wrapper') ||
+        target?.closest?.('.ant-checkbox') ||
+        target?.closest?.('.ant-radio-wrapper') ||
+        target?.closest?.('.ant-radio')
+      ) {
+        return
+      }
       toggleRow(record)
     },
   }

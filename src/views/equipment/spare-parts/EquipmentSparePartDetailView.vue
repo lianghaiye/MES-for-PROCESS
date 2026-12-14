@@ -17,6 +17,8 @@
               <a-tag v-if="record.archived" color="warning">已归档</a-tag>
             </div>
             <a-space :size="8">
+              <a-button size="small" @click="goStockDetail">查看库存明细</a-button>
+              <a-button size="small" @click="goConsumption">备件消耗情况</a-button>
               <a-button v-if="!record.archived" size="small" @click="confirmArchive">归档</a-button>
               <a-button v-else size="small" @click="confirmUnarchive">取消归档</a-button>
               <a-button v-if="!record.archived" type="primary" size="small" @click="handleEdit">
@@ -57,6 +59,10 @@
             </a-table>
           </DetailSectionCard>
 
+          <DetailSectionCard title="库存信息">
+            <DetailInfoGrid :fields="stockFields" flush />
+          </DetailSectionCard>
+
           <DetailSectionCard title="预警信息">
             <DetailInfoGrid :fields="alertFields" flush />
           </DetailSectionCard>
@@ -87,6 +93,7 @@ import {
   unarchiveEquipmentSparePart,
 } from '@/store/equipmentSparePartStore'
 import { calcPurchasePriceInclTax } from '@/utils/purchaseSuppliers'
+import { listSpareConsumptionSummary } from '@/utils/spareConsumptionQuery'
 
 const LIST_PATH = '/equipment/spare-parts'
 const route = useRoute()
@@ -115,6 +122,7 @@ const basicFields = computed(() => {
     { key: 'name', label: '备件名称', value: display(row.name) },
     { key: 'category', label: '备件类型', value: display(row.category) },
     { key: 'spec', label: '规格型号', value: display(row.spec) },
+    { key: 'material', label: '材质', value: display(row.material) },
     { key: 'unit', label: '单位', value: display(row.unit) },
     {
       key: 'defaultWarehouse',
@@ -181,6 +189,44 @@ function displayQty(v) {
 function displayMoney(v) {
   if (v == null || v === '' || Number.isNaN(Number(v))) return '—'
   return Number(v).toFixed(2)
+}
+
+const stockFields = computed(() => {
+  const row = record.value
+  if (!row) return []
+  const hit = listSpareConsumptionSummary().find((item) => item.id === row.id)
+  return [
+    {
+      key: 'warehouse',
+      label: '默认仓库',
+      value: display(hit?.warehouse || row.defaultWarehouseName),
+    },
+    { key: 'onHand', label: '仓库现存量', value: displayQty(hit?.onHand ?? 0) },
+    { key: 'spareTotal', label: '备仓合计', value: displayQty(hit?.spareTotal ?? 0) },
+    { key: 'issuedQty', label: '已申领出库', value: displayQty(hit?.issuedQty ?? 0) },
+    { key: 'pendingQty', label: '申领待出库', value: displayQty(hit?.pendingQty ?? 0) },
+    { key: 'repairQty', label: '维修登记消耗', value: displayQty(hit?.repairQty ?? 0) },
+  ]
+})
+
+function goStockDetail() {
+  const row = record.value
+  if (!row) return
+  const query = new URLSearchParams({
+    itemCode: row.code || '',
+    warehouse: row.defaultWarehouseName || '备件仓',
+  })
+  const path = `/inventory/stock-detail?${query.toString()}`
+  openTab(path, '库存明细')
+  router.push(path)
+}
+
+function goConsumption() {
+  const row = record.value
+  if (!row?.code) return
+  const path = `/equipment/spare-consumption?keyword=${encodeURIComponent(row.code)}`
+  openTab(path, '备件消耗情况')
+  router.push(path)
 }
 
 function loadRecord() {

@@ -1761,6 +1761,24 @@ watch(
   },
   { immediate: true },
 )
+
+watch(
+  () => [route.query.itemCode, route.query.itemName, route.query.warehouse],
+  ([code, name, warehouse]) => {
+    if (code == null && name == null && warehouse == null) return
+    viewTab.value = 'ledger'
+    if (code != null) filters.itemCode = String(code)
+    if (name != null) filters.itemName = String(name)
+    if (warehouse != null) {
+      filters.warehouse = String(warehouse)
+      if (!warehouseOpts.some((opt) => opt.value === filters.warehouse)) {
+        warehouseOpts.push({ label: filters.warehouse, value: filters.warehouse })
+      }
+    }
+    handleSearch()
+  },
+  { immediate: true },
+)
 </script>
 
 <style scoped>

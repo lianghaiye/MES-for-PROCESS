@@ -13,7 +13,7 @@
       :filter-option="false"
       :options="displayOptions"
       :max-tag-count="0"
-      :max-tag-placeholder="() => ''"
+      :max-tag-placeholder="countPlaceholder"
       option-filter-prop="label"
       @search="onSearch"
       @dropdown-visible-change="onDropdownVisibleChange"
@@ -76,12 +76,20 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   /** 兼容旧用法；已选一律在下方标签展示 */
   compact: { type: Boolean, default: false },
+  /** 有已选项时，选择框内显示「已选 N 台」 */
+  countUnit: { type: String, default: '' },
   maxTagCount: { type: [Number, String], default: 3 },
   excludeScrapped: { type: Boolean, default: true },
   pickerTitle: { type: String, default: '选择适用设备' },
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
+
+function countPlaceholder() {
+  const n = (props.modelValue || []).length
+  if (!props.countUnit || !n) return ''
+  return `已选 ${n} ${props.countUnit}`
+}
 
 const pickerOpen = ref(false)
 const searchKeyword = ref('')

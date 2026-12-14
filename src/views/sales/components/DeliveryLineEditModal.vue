@@ -32,8 +32,8 @@
               <span>{{ draft.specModel || '—' }}</span>
             </div>
             <div class="preview-row">
-              <span class="preview-label">价档</span>
-              <span>{{ draft.priceTierName || '—' }}</span>
+              <span class="preview-label">价档/含量</span>
+              <span>{{ priceTierOrContentText || '—' }}</span>
             </div>
             <div class="preview-row">
               <span class="preview-label">包装规格</span>
@@ -130,31 +130,13 @@
           </a-form-item>
         </a-col>
         <a-col :span="8">
-          <a-form-item label="单价（不含税）" required>
-            <a-input-number
-              v-model:value="draft.unitPriceExTax"
-              size="small"
-              :min="0"
-              :precision="4"
-              :formatter="deliveryDecimalFormatter"
-              :parser="deliveryDecimalParser"
-              style="width: 100%"
-              @change="onUnitPriceExTaxEdit"
-            />
+          <a-form-item label="本次发货单价（不含税）">
+            <span>{{ formatDeliveryPrice(draft.unitPriceExTax) }}</span>
           </a-form-item>
         </a-col>
         <a-col :span="8">
-          <a-form-item label="单价（含税）" required>
-            <a-input-number
-              v-model:value="draft.unitPriceInTax"
-              size="small"
-              :min="0"
-              :precision="4"
-              :formatter="deliveryDecimalFormatter"
-              :parser="deliveryDecimalParser"
-              style="width: 100%"
-              @change="onUnitPriceInTaxEdit"
-            />
+          <a-form-item label="本次发货单价（含税）">
+            <span>{{ formatDeliveryPrice(draft.unitPriceInTax) }}</span>
           </a-form-item>
         </a-col>
         <a-col :span="24">
@@ -194,7 +176,11 @@ import {
   resolveDeliveryVariantAttr,
 } from '@/utils/deliveryLine'
 import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
-import { formatPricingRule, isContentPricing } from '@/utils/salesContentPricing'
+import {
+  formatPriceTierOrContentCell,
+  formatPricingRule,
+  isContentPricing,
+} from '@/utils/salesContentPricing'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -237,6 +223,10 @@ const maxShipQty = computed(() => {
 
 const contentPricing = computed(() => isContentPricing(draft))
 const pricingRuleText = computed(() => formatPricingRule(draft))
+const priceTierOrContentText = computed(() => {
+  const text = formatPriceTierOrContentCell(draft)
+  return text && text !== '—' ? text : ''
+})
 const settlementLotsHint = computed(() => {
   const text = String(draft.settlementText || '').trim()
   return text ? `已出库返写：${text}` : ''
@@ -325,24 +315,6 @@ function refreshPreviewStock() {
 
 function recalcPreview() {
   recalcDeliveryLine(draft)
-}
-
-function onUnitPriceExTaxEdit() {
-  draft.priceManuallyEdited = true
-  const tax = Number(draft.taxRate) || 0
-  draft.unitPriceInTax = roundDeliveryDecimal(
-    (Number(draft.unitPriceExTax) || 0) * (1 + tax / 100),
-    4,
-  )
-  recalcPreview()
-}
-
-function onUnitPriceInTaxEdit() {
-  draft.priceManuallyEdited = true
-  const tax = Number(draft.taxRate) || 0
-  const inTax = Number(draft.unitPriceInTax) || 0
-  draft.unitPriceExTax = roundDeliveryDecimal(tax > 0 ? inTax / (1 + tax / 100) : inTax, 4)
-  recalcPreview()
 }
 
 function handleCancel() {

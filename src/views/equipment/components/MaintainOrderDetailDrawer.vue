@@ -78,6 +78,7 @@ import {
   MAINTAIN_ORDER_STATUS,
   SCHEDULE_ASSIGN_TYPE,
   displayEquipmentOrderStatus,
+  displayMaintainLineStatus,
 } from '@/mock/equipmentSeed'
 import { getMaintainOrderById } from '@/store/equipmentStore'
 import EquipmentOperationLogCard from './EquipmentOperationLogCard.vue'
@@ -135,11 +136,7 @@ function displayOrderStatus(status) {
 }
 
 function displayLineStatus(status) {
-  if (!status || status === MAINTAIN_ORDER_STATUS.PENDING) return '待执行'
-  if (status === MAINTAIN_ORDER_STATUS.DONE || status === MAINTAIN_ORDER_STATUS.ABNORMAL) {
-    return '已完成'
-  }
-  return status
+  return displayMaintainLineStatus(status)
 }
 
 function statusColor(status) {
@@ -150,8 +147,8 @@ function statusColor(status) {
 }
 
 function lineStatusColor(status) {
-  if (status === MAINTAIN_ORDER_STATUS.DONE) return 'success'
-  if (status === MAINTAIN_ORDER_STATUS.ABNORMAL) return 'error'
+  const shown = displayMaintainLineStatus(status)
+  if (shown === MAINTAIN_ORDER_STATUS.DONE) return 'success'
   if (status === MAINTAIN_ORDER_STATUS.OVERDUE) return 'warning'
   return 'processing'
 }

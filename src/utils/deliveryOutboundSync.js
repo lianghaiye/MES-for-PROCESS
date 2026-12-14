@@ -1,7 +1,12 @@
 import { deliveryOrderState, updateDeliveryOrder } from '@/store/deliveryOrderStore'
 import { salesOrderState } from '@/store/salesOrderStore'
 import { findLinkedSalesOutbound, sumOutboundLineQty } from '@/utils/deliveryOutbound'
-import { calcApplyShipQty } from '@/utils/deliveryOrder'
+import {
+  calcApplyShipQty,
+  calcDeliveryAmountExTax,
+  calcDeliveryAmountInTax,
+  calcShipWeight,
+} from '@/utils/deliveryOrder'
 import { recalcDeliveryLine } from '@/utils/deliveryLine'
 import { sumSelectedShipQty } from '@/utils/shipEbom'
 import { getBatchById } from '@/store/stockBatchStore'
@@ -82,8 +87,10 @@ function writeActualQtyToDeliveryLines(delivery, outbound) {
   }
 
   for (const li of delivery.lineItems || []) {
+    ensureApplyShipQtySnapshot(li)
     const code = li.productCode || li.itemCode || ''
-    const applyQty = Number(li.shipQty) || 0
+    // 先按物料汇总占位；含量拆批后的精确实发由 writeSettlementFromOutbound 覆盖
+    const applyQty = Number(li.applyShipQty ?? li.shipQty) || 0
     li.actualShipQty = takeQty(code, applyQty)
   }
 
@@ -110,32 +117,52 @@ function writeActualQtyToDeliveryLines(delivery, outbound) {
   }
 }
 
+function ensureApplyShipQtySnapshot(li) {
+  if (!li) return 0
+  if (li.applyShipQty == null || li.applyShipQty === '') {
+    li.applyShipQty = Number(li.shipQty) || 0
+  }
+  // 本次发货数量始终等于申请量，不被实发覆盖
+  li.shipQty = Number(li.applyShipQty) || 0
+  return li.shipQty
+}
+
+function sumOutboundShipQty(ols = []) {
+  return ols.reduce((s, ol) => s + (Number(ol.shipQty) || 0), 0)
+}
+
 /**
  * 出库确认后：批次/含量/过磅返写发货明细；
  * 含量计价可带建议结算价（已手改价不覆盖）；一口价只返写实物不改价；手工定价不因含量改价。
+ * 同一发货行对应多条出库行（按含量拆批）时合并结算批；shipQty 保持申请量。
  */
 function writeSettlementFromOutbound(delivery, outbound) {
   if (!delivery || !outbound) return
+  const groups = new Map()
   for (const ol of outbound.lineItems || []) {
     const li = matchDeliveryLine(delivery, ol)
     if (!li) continue
-    const allocs = Array.isArray(ol.batchAllocations)
-      ? ol.batchAllocations.map((a) => ({ ...a }))
-      : []
-    li.batchAllocations = allocs
-    const lots = buildSettlementLotsFromOutboundLine(ol)
-    li.settlementLots = lots
+    const key = li.id
+    if (!groups.has(key)) groups.set(key, { li, ols: [] })
+    groups.get(key).ols.push(ol)
+  }
 
-    if (isManualPricing(li) || isManualPricing(ol)) {
-      // 手工：只记批次/数量痕迹，不按含量改价
-      const weighSum = lots.reduce((s, lot) => s + (Number(lot.weighQty) || 0), 0)
-      if (weighSum > 0) {
-        li.shipQty = weighSum
-        li.shipWeight = weighSum
-        li.actualShipQty = weighSum
-      } else if (Number(ol.shipQty) > 0) {
-        li.shipQty = Number(ol.shipQty)
-        li.actualShipQty = Number(ol.shipQty)
+  for (const { li, ols } of groups.values()) {
+    ensureApplyShipQtySnapshot(li)
+    const allocs = ols.flatMap((ol) =>
+      Array.isArray(ol.batchAllocations) ? ol.batchAllocations.map((a) => ({ ...a })) : [],
+    )
+    li.batchAllocations = allocs
+    const lots = ols.flatMap((ol) => buildSettlementLotsFromOutboundLine(ol))
+    li.settlementLots = lots
+    const weighSum = lots.reduce((s, lot) => s + (Number(lot.weighQty) || 0), 0)
+    const outboundSum = sumOutboundShipQty(ols)
+    const actual = weighSum > 0 ? weighSum : outboundSum
+
+    if (isManualPricing(li) || ols.some((ol) => isManualPricing(ol))) {
+      if (actual > 0) {
+        li.shipWeight = actual
+        li.actualShipQty = actual
       }
       li.settlementText = lots
         .map((lot) => {
@@ -147,29 +174,29 @@ function writeSettlementFromOutbound(delivery, outbound) {
       continue
     }
 
-    if (isContentPricing(li) || isContentPricing(ol)) {
-      // 确保结算规则字段齐全（出库行可能带了一份）
-      if (ol.baseContent != null && li.baseContent == null) li.baseContent = ol.baseContent
-      if (ol.contentStep != null && li.contentStep == null) li.contentStep = ol.contentStep
-      if (ol.priceStepUp != null && li.priceStepUp == null) li.priceStepUp = ol.priceStepUp
-      if (ol.priceStepDown != null && li.priceStepDown == null) li.priceStepDown = ol.priceStepDown
-      if (ol.baseUnitPriceExTax != null && li.baseUnitPriceExTax == null) {
-        li.baseUnitPriceExTax = ol.baseUnitPriceExTax
+    if (isContentPricing(li) || ols.some((ol) => isContentPricing(ol))) {
+      const ruleSrc = ols.find((ol) => isContentPricing(ol)) || ols[0]
+      if (ruleSrc?.baseContent != null && li.baseContent == null)
+        li.baseContent = ruleSrc.baseContent
+      if (ruleSrc?.contentStep != null && li.contentStep == null)
+        li.contentStep = ruleSrc.contentStep
+      if (ruleSrc?.priceStepUp != null && li.priceStepUp == null)
+        li.priceStepUp = ruleSrc.priceStepUp
+      if (ruleSrc?.priceStepDown != null && li.priceStepDown == null) {
+        li.priceStepDown = ruleSrc.priceStepDown
       }
+      if (ruleSrc?.baseUnitPriceExTax != null && li.baseUnitPriceExTax == null) {
+        li.baseUnitPriceExTax = ruleSrc.baseUnitPriceExTax
+      }
+      if (actual > 0) li.actualShipQty = actual
       recalcDeliveryLine(li)
-      li.actualShipQty = Number(li.shipQty) || li.actualShipQty
       continue
     }
 
-    // 一口价：返写批次与数量，不按含量改价/改档
-    const weighSum = lots.reduce((s, lot) => s + (Number(lot.weighQty) || 0), 0)
-    if (weighSum > 0) {
-      li.shipQty = weighSum
-      li.shipWeight = weighSum
-      li.actualShipQty = weighSum
-    } else if (Number(ol.shipQty) > 0) {
-      li.shipQty = Number(ol.shipQty)
-      li.actualShipQty = Number(ol.shipQty)
+    // 一口价：返写批次与实发数量，不按含量改价/改档，不改申请量
+    if (actual > 0) {
+      li.shipWeight = actual
+      li.actualShipQty = actual
     }
     li.settlementText = lots
       .map((lot) => {
@@ -195,6 +222,13 @@ export function syncDeliveryAfterOutboundConfirm(outbound) {
 
   writeActualQtyToDeliveryLines(delivery, outbound)
   writeSettlementFromOutbound(delivery, outbound)
+  // 出库行补齐申请量，供详情「申请出库数量」合并展示
+  for (const ol of outbound.lineItems || []) {
+    const li = matchDeliveryLine(delivery, ol)
+    if (!li) continue
+    const apply = Number(li.applyShipQty ?? li.shipQty) || 0
+    if (apply > 0) ol.applyQty = apply
+  }
 
   const actualQty = sumOutboundLineQty(outbound)
   // 明细 actualShipQty 已原地写回；此处只更新状态，避免「已出库不可改数量」拦截
@@ -204,9 +238,15 @@ export function syncDeliveryAfterOutboundConfirm(outbound) {
   // 不可把 lineItems 再塞进 updateDeliveryOrder：出库确认后会拦截「改数量」
   delivery.deliveryStatus = nextStatus
   delivery.actualOutboundQty = actualQty
+  delivery.totalAmountExTax = calcDeliveryAmountExTax(delivery)
+  delivery.totalAmountInTax = calcDeliveryAmountInTax(delivery)
+  delivery.shipWeight = calcShipWeight(delivery)
   updateDeliveryOrder(delivery.id, {
     deliveryStatus: nextStatus,
     actualOutboundQty: actualQty,
+    totalAmountExTax: delivery.totalAmountExTax,
+    totalAmountInTax: delivery.totalAmountInTax,
+    shipWeight: delivery.shipWeight,
   })
 
   const so = salesOrderState.orders.find(
@@ -252,6 +292,9 @@ export function refreshDeliveryMetrics(row) {
   if (ob?.status === '已出库') {
     row.actualOutboundQty = sumOutboundLineQty(ob)
     row.deliveryStatus = received ? '已收货' : '已发货'
+    // 演示 seed / 刷新：已出库时补齐含量拆批结算批，便于发货详情展示
+    writeActualQtyToDeliveryLines(row, ob)
+    writeSettlementFromOutbound(row, ob)
   } else if (row.applyOutbound && ob) {
     if (!received) row.deliveryStatus = '待出库'
   } else if (received) {

@@ -29,6 +29,8 @@ import {
   CHECK_ITEM_CONCLUSION,
   CHECK_SHEET_CONCLUSION,
   MAINTAIN_ORDER_STATUS,
+  MAINTAIN_SHEET_CONCLUSION,
+  displayMaintainLineStatus,
   EQUIPMENT_ORDER_STATUS,
   CHECK_ORDER_SOURCE,
   REPAIR_STATUS,
@@ -1525,7 +1527,11 @@ export function getMonthCalendarTaskOverlay(month = dayjs()) {
       ) {
         return
       }
-      if (st === INSPECTION_TASK_STATUS.ABNORMAL || st === MAINTAIN_ORDER_STATUS.ABNORMAL) {
+      if (
+        st === INSPECTION_TASK_STATUS.ABNORMAL ||
+        st === MAINTAIN_ORDER_STATUS.ABNORMAL ||
+        String(l.sheetConclusion || '').startsWith('异常')
+      ) {
         row.doneCount += 1
         if (l.deviceId) row.abnormalDeviceIds.add(l.deviceId)
       } else if (
@@ -2431,10 +2437,15 @@ export function listMaintainOrderLines(orderId) {
 /** 保养明细结论（与列表「保养结论」列一致） */
 export function resolveMaintainLineConclusion(row = {}) {
   const st = row.lineStatus || row.status
-  if (!st || st === MAINTAIN_ORDER_STATUS.PENDING) return ''
-  if (st === MAINTAIN_ORDER_STATUS.VOIDED) return '作废'
+  if (!st || st === MAINTAIN_ORDER_STATUS.PENDING || st === MAINTAIN_ORDER_STATUS.VOIDED) return ''
+  const saved = String(row.sheetConclusion || '').trim()
+  if (saved) return saved
+  const transferred = row.disposition === 'repair' || row.repairOrderNo
+  if (transferred) return MAINTAIN_SHEET_CONCLUSION.REPAIR
+  if (row.disposition === 'watch') return MAINTAIN_SHEET_CONCLUSION.WATCH
+  if (row.disposition === 'handled') return MAINTAIN_SHEET_CONCLUSION.HANDLED
   if (st === MAINTAIN_ORDER_STATUS.ABNORMAL) return '异常'
-  if (st === MAINTAIN_ORDER_STATUS.DONE) return '已完成'
+  if (st === MAINTAIN_ORDER_STATUS.DONE) return MAINTAIN_SHEET_CONCLUSION.DONE
   return ''
 }
 
@@ -2444,7 +2455,9 @@ export function filterMaintainOrderLines(filters = {}) {
   const conclusion = String(filters.sheetConclusion || filters.conclusion || '').trim()
   return listMaintainOrderLines().filter((row) => {
     if (filters.status && row.orderStatus !== filters.status) return false
-    if (filters.lineStatus && row.lineStatus !== filters.lineStatus) return false
+    if (filters.lineStatus && displayMaintainLineStatus(row.lineStatus) !== filters.lineStatus) {
+      return false
+    }
     if (filters.maintainType && row.maintainType !== filters.maintainType) return false
     if (filters.planDate && row.planDate !== filters.planDate) return false
     if (conclusion && resolveMaintainLineConclusion(row) !== conclusion) return false
@@ -2597,6 +2610,14 @@ export function executeMaintainOrder(id, payload = {}, operator = 'admin1') {
   ) {
     return { ok: false, message: '明细已执行' }
   }
+  const sheetConclusion =
+    payload.sheetConclusion ||
+    (payload.createRepair ? MAINTAIN_SHEET_CONCLUSION.REPAIR : MAINTAIN_SHEET_CONCLUSION.DONE)
+  const createRepair = sheetConclusion === MAINTAIN_SHEET_CONCLUSION.REPAIR
+  const faultDesc = String(payload.faultDesc || payload.abnormalDesc || '').trim()
+  if (createRepair && !faultDesc) {
+    return { ok: false, message: '异常-转维修时请填写异常现状' }
+  }
   const doneMap = payload.doneMap || {}
   line.items = (line.items || []).map((it) => ({
     ...it,
@@ -2606,13 +2627,8 @@ export function executeMaintainOrder(id, payload = {}, operator = 'admin1') {
   line.executedAt = nowText()
   line.remark = payload.remark || line.remark
 
-  const createRepair = !!payload.createRepair
-  const faultDesc = String(payload.faultDesc || '').trim()
   let repair = null
   if (createRepair) {
-    if (!faultDesc) {
-      return { ok: false, message: '转维修时请填写故障描述' }
-    }
     const res = addRepairOrder(
       {
         deviceId: line.deviceId,
@@ -2627,19 +2643,30 @@ export function executeMaintainOrder(id, payload = {}, operator = 'admin1') {
     )
     if (!res.ok) return res
     repair = res.order
-    line.status = MAINTAIN_ORDER_STATUS.ABNORMAL
     line.disposition = 'repair'
     line.repairOrderId = repair.id
     line.repairOrderNo = repair.orderNo
+  } else if (sheetConclusion === MAINTAIN_SHEET_CONCLUSION.WATCH) {
+    line.disposition = 'watch'
+    line.repairOrderId = ''
+    line.repairOrderNo = ''
+  } else if (sheetConclusion === MAINTAIN_SHEET_CONCLUSION.HANDLED) {
+    line.disposition = 'handled'
+    line.repairOrderId = ''
+    line.repairOrderNo = ''
   } else {
-    line.status = MAINTAIN_ORDER_STATUS.DONE
     line.disposition = ''
+    line.repairOrderId = ''
+    line.repairOrderNo = ''
   }
+  line.status = MAINTAIN_ORDER_STATUS.DONE
+  line.sheetConclusion = sheetConclusion
+  line.abnormalDesc = faultDesc
   syncMaintainOrderHeader(order)
   logOp(
     order,
     '执行',
-    `${line.deviceCode || line.deviceName || '设备'} ${line.status || ''}`.trim(),
+    `${line.deviceCode || line.deviceName || '设备'} ${line.sheetConclusion || line.status || ''}`.trim(),
     operator,
   )
   return {
@@ -2654,8 +2681,19 @@ export function executeMaintainOrder(id, payload = {}, operator = 'admin1') {
 export function createRepairFromMaintainLine(lineId, operator = 'admin1') {
   const meta = getMaintainOrderLineById(lineId)
   if (!meta) return { ok: false, message: '明细不存在' }
-  if (meta.status !== MAINTAIN_ORDER_STATUS.ABNORMAL) {
-    return { ok: false, message: '仅异常明细可转报修' }
+  if (
+    meta.status === MAINTAIN_ORDER_STATUS.PENDING ||
+    meta.status === MAINTAIN_ORDER_STATUS.VOIDED
+  ) {
+    return { ok: false, message: '未执行或已作废的明细不能转报修' }
+  }
+  const conclusion = resolveMaintainLineConclusion(meta)
+  const canTransfer =
+    conclusion === MAINTAIN_SHEET_CONCLUSION.WATCH ||
+    conclusion === '异常' ||
+    meta.status === MAINTAIN_ORDER_STATUS.ABNORMAL
+  if (!canTransfer || conclusion === MAINTAIN_SHEET_CONCLUSION.REPAIR) {
+    return { ok: false, message: '仅观察跟进、且尚未转维修的明细可转报修' }
   }
   const existed = findOpenRepairForCheckLine(lineId)
   if (existed) {
@@ -2664,6 +2702,8 @@ export function createRepairFromMaintainLine(lineId, operator = 'admin1') {
       line.repairOrderId = existed.id
       line.repairOrderNo = existed.orderNo
       line.disposition = 'repair'
+      line.status = MAINTAIN_ORDER_STATUS.DONE
+      line.sheetConclusion = MAINTAIN_SHEET_CONCLUSION.REPAIR
     }
     return { ok: true, order: existed, existed: true }
   }
@@ -2673,7 +2713,9 @@ export function createRepairFromMaintainLine(lineId, operator = 'admin1') {
       source: '保养异常',
       sourceOrderNo: meta.orderNo || '',
       faultDesc:
-        meta.remark || `保养 ${meta.orderNo || ''} / ${meta.deviceCode || ''} 异常，见保养结果`,
+        meta.abnormalDesc ||
+        meta.remark ||
+        `保养 ${meta.orderNo || ''} / ${meta.deviceCode || ''} 异常，见保养结果`,
       reporter: meta.executor || operator,
       checkLineId: lineId,
       checkOrderId: meta.orderId,
@@ -2686,6 +2728,8 @@ export function createRepairFromMaintainLine(lineId, operator = 'admin1') {
       line.repairOrderId = res.order.id
       line.repairOrderNo = res.order.orderNo
       line.disposition = 'repair'
+      line.status = MAINTAIN_ORDER_STATUS.DONE
+      line.sheetConclusion = MAINTAIN_SHEET_CONCLUSION.REPAIR
     }
   }
   return res
@@ -2912,6 +2956,9 @@ export function finishRepairOrder(id, payload = {}, operator = 'admin1') {
           sparePartId: u.sparePartId || '',
           qty: u.qty != null && u.qty !== '' ? Number(u.qty) : null,
           name: u.name || '',
+          unit: u.unit || '',
+          spec: u.spec || '',
+          material: u.material || '',
         }))
         .filter((u) => u.sparePartId)
     : []

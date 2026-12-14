@@ -47,6 +47,16 @@
                 <a-input v-model:value="filters.spec" allow-clear size="small" placeholder="模糊" />
               </a-form-item>
             </template>
+            <template #material>
+              <a-form-item label="材质">
+                <a-input
+                  v-model:value="filters.material"
+                  allow-clear
+                  size="small"
+                  placeholder="模糊"
+                />
+              </a-form-item>
+            </template>
           </ListFilterFields>
         </ListFilterBar>
       </a-form>
@@ -183,6 +193,7 @@ const filters = reactive({
   name: '',
   category: '',
   spec: '',
+  material: '',
 })
 const statusOpts = [
   { label: '启用', value: '启用' },
@@ -195,6 +206,7 @@ const filterFieldDefs = [
   { key: 'name', label: '备件名称', defaultVisible: true, clearTo: '' },
   { key: 'category', label: '备件类型', defaultVisible: true, clearTo: '' },
   { key: 'spec', label: '规格型号', defaultVisible: true, clearTo: '' },
+  { key: 'material', label: '材质', defaultVisible: true, clearTo: '' },
 ]
 
 const {
@@ -205,7 +217,7 @@ const {
   visibleFilterCount,
   applyFilterSettings,
   openFilterSetting,
-} = useListFilterSettings('equipment-spare-part-list-filter-v3', filterFieldDefs, { filters })
+} = useListFilterSettings('equipment-spare-part-list-filter-v4', filterFieldDefs, { filters })
 
 const applied = ref({ ...filters })
 const tick = ref(0)
@@ -217,6 +229,7 @@ const baseColumns = [
   { title: '备件名称', dataIndex: 'name', width: 140 },
   { title: '备件类型', dataIndex: 'category', width: 120 },
   { title: '规格型号', dataIndex: 'spec', width: 120, ellipsis: true },
+  { title: '材质', dataIndex: 'material', width: 100, ellipsis: true },
   { title: '单位', dataIndex: 'unit', width: 72 },
   { title: '默认仓库', dataIndex: 'defaultWarehouseName', width: 120, ellipsis: true },
   { title: '库存预警', key: 'stockAlert', width: 120, align: 'right' },
@@ -229,7 +242,7 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('equipment-spare-part-cols-v3', baseColumns, { minScrollX: 1500 })
+  useTableColumnSettings('equipment-spare-part-cols-v4', baseColumns, { minScrollX: 1600 })
 
 const listTab = ref('active')
 
@@ -262,6 +275,7 @@ function handleReset() {
   filters.name = ''
   filters.category = ''
   filters.spec = ''
+  filters.material = ''
   handleSearch()
 }
 

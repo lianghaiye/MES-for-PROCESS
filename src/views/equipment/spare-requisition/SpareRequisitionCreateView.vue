@@ -17,12 +17,12 @@
       <div class="section-title">基本信息</div>
       <a-form layout="inline" class="header-form horizontal-form" :model="form">
         <a-row :gutter="[12, 12]" style="width: 100%">
-          <a-col :span="8">
+          <a-col :span="12">
             <a-form-item label="申请部门">
               <a-input v-model:value="form.dept" size="small" placeholder="如：设备部" />
             </a-form-item>
           </a-col>
-          <a-col :span="8">
+          <a-col :span="12">
             <a-form-item label="发货仓库">
               <a-select
                 v-model:value="form.warehouse"
@@ -37,22 +37,24 @@
               />
             </a-form-item>
           </a-col>
-          <a-col :span="8">
+          <a-col :span="12">
             <a-form-item label="关联设备">
               <EquipmentDeviceMultiSelect
                 v-model="form.equipmentIds"
                 compact
+                count-unit="台"
                 picker-title="选择关联设备"
-                placeholder="搜索编码/名称，可多选"
+                placeholder="选择设备"
               />
             </a-form-item>
           </a-col>
-          <a-col :span="8">
+          <a-col :span="12">
             <a-form-item label="关联工单">
               <EquipmentOrderMultiSelect
                 v-model="form.relatedOrderKeys"
                 compact
-                placeholder="搜索维修/保养工单，可多选"
+                count-unit="单"
+                placeholder="选择工单"
               />
             </a-form-item>
           </a-col>
@@ -202,6 +204,8 @@ function createEmptyLine() {
 function addLine() {
   form.lines.push(createEmptyLine())
 }
+
+addLine()
 
 function removeLine(record) {
   const idx = form.lines.findIndex((l) => l.id === record.id)

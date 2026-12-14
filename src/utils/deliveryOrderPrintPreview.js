@@ -4,6 +4,7 @@
 
 import { getSalesOrderById } from '@/store/salesOrderStore'
 import { enrichDeliveryLineForDisplay, recalcDeliveryLine } from '@/utils/deliveryLine'
+import { formatPriceTierOrContentCell } from '@/utils/salesContentPricing'
 
 const STORAGE_PREFIX = 'delivery-order-print-preview:'
 
@@ -50,7 +51,7 @@ export function buildDeliveryOrderPrintPayload(row, options = {}) {
       unit: formatPrintFieldValue(enriched.unit),
       shipQty: formatPrintQty(enriched.shipQty),
       shipWarehouse: formatPrintFieldValue(enriched.shipWarehouse || row.outboundWarehouse),
-      priceTier: formatPrintFieldValue(enriched.priceTierName),
+      priceTier: formatPrintFieldValue(formatPriceTierOrContentCell(enriched)),
       packSpecText: formatPrintFieldValue(
         enriched.packSpecText || enriched.packSpecName || enriched.packagingForm || '散装',
       ),

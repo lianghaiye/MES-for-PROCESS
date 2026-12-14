@@ -4,7 +4,8 @@
     :title="title"
     :confirm-loading="saving"
     destroy-on-close
-    :width="mode === 'finish' ? 720 : 520"
+    :width="mode === 'finish' ? 860 : 520"
+    :ok-text="mode === 'finish' ? '确认' : '确定'"
     @ok="handleOk"
     @cancel="emit('update:open', false)"
   >
@@ -34,36 +35,56 @@
           <a-row :gutter="[12, 8]" style="width: 100%">
             <a-col :span="24">
               <a-form-item label="处理结果" required class="remark-item">
+                <div class="result-presets">
+                  <a-button
+                    v-for="label in REPAIR_RESULT_PRESETS"
+                    :key="label"
+                    size="small"
+                    html-type="button"
+                    :type="selectedResults.includes(label) ? 'primary' : 'default'"
+                    @click="onToggleResult(label)"
+                  >
+                    {{ label }}
+                  </a-button>
+                </div>
                 <a-textarea
                   v-model:value="result"
                   :rows="3"
                   size="small"
-                  placeholder="更换部件/调整参数等"
+                  placeholder="可点选上方结果，也可直接填写"
                 />
               </a-form-item>
             </a-col>
             <a-col :span="24">
               <a-form-item label="备件消耗" class="remark-item">
                 <div class="spare-lines">
-                  <div v-for="(row, idx) in spareUsages" :key="row._key" class="spare-line">
-                    <SparePartSelect
-                      v-model="row.ids"
-                      size="small"
-                      class="spare-pick"
-                      :mode-single="true"
-                      placeholder="选择备件"
-                    />
-                    <a-input-number
-                      v-model:value="row.qty"
-                      size="small"
-                      class="spare-qty"
-                      :min="0"
-                      :precision="2"
-                      placeholder="用量"
-                    />
-                    <a-button type="link" size="small" danger @click="removeSpareRow(idx)">
-                      删除
-                    </a-button>
+                  <div v-for="(row, idx) in spareUsages" :key="row._key" class="spare-line-block">
+                    <div class="spare-line">
+                      <SparePartSelect
+                        v-model="row.ids"
+                        size="small"
+                        class="spare-pick"
+                        show-more
+                        :mode-single="true"
+                        placeholder="输入编码、名称或规格搜索"
+                      />
+                      <a-input-number
+                        v-model:value="row.qty"
+                        size="small"
+                        class="spare-qty"
+                        :min="0"
+                        :precision="2"
+                        placeholder="用量"
+                      />
+                      <span class="spare-unit">{{ spareUnit(row) }}</span>
+                      <a-button type="link" size="small" danger @click="removeSpareRow(idx)">
+                        删除
+                      </a-button>
+                    </div>
+                    <div v-if="sparePartOf(row)" class="spare-meta">
+                      <span>规格型号：{{ spareSpec(row) }}</span>
+                      <span>材质：{{ spareMaterial(row) }}</span>
+                    </div>
                   </div>
                   <a-button type="dashed" size="small" block @click="addSpareRow">
                     + 添加备件
@@ -103,8 +124,14 @@ import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { acceptRepairOrder, dispatchRepairOrder, finishRepairOrder } from '@/store/equipmentStore'
 import { getEquipmentSparePartById, resolveSpareDisplayText } from '@/store/equipmentSparePartStore'
+import { formatSpareUsageLine } from '@/mock/equipmentSpareParts'
 import SparePartSelect from '@/views/equipment/spare-parts/components/SparePartSelect.vue'
 import WorkOrderOwnerSelect from '@/views/production/components/WorkOrderOwnerSelect.vue'
+import {
+  REPAIR_RESULT_PRESETS,
+  detectRepairResultPresets,
+  toggleRepairResultPreset,
+} from '@/mock/repairResultPresets'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -116,6 +143,7 @@ const emit = defineEmits(['update:open', 'saved'])
 const saving = ref(false)
 const handlers = ref([])
 const result = ref('')
+const selectedResults = ref([])
 const spareUsages = ref([])
 const remark = ref('')
 const generateRecheck = ref(true)
@@ -135,6 +163,36 @@ function newSpareRow(sparePartId = '', qty = 1) {
     qty: qty == null || qty === '' ? null : Number(qty),
   }
 }
+
+function sparePartOf(row) {
+  const id = Array.isArray(row?.ids) ? row.ids[0] : ''
+  if (!id) return null
+  return getEquipmentSparePartById(id)
+}
+
+function spareUnit(row) {
+  return sparePartOf(row)?.unit || ''
+}
+
+function spareSpec(row) {
+  const spec = sparePartOf(row)?.spec
+  return spec != null && String(spec).trim() !== '' ? String(spec) : '—'
+}
+
+function spareMaterial(row) {
+  const material = sparePartOf(row)?.material
+  return material != null && String(material).trim() !== '' ? String(material) : '—'
+}
+
+function onToggleResult(label) {
+  const next = toggleRepairResultPreset(result.value, label, selectedResults.value)
+  result.value = next.text
+  selectedResults.value = next.selected
+}
+
+watch(result, (text) => {
+  selectedResults.value = detectRepairResultPresets(text)
+})
 
 function addSpareRow() {
   spareUsages.value.push(newSpareRow())
@@ -182,12 +240,22 @@ function buildSparePayload() {
       if (!id) return null
       const part = getEquipmentSparePartById(id)
       const name = part?.name || resolveSpareDisplayText([id], '') || id
+      const unit = part?.unit || ''
+      const spec = part?.spec || ''
+      const material = part?.material || ''
       const qty = row.qty != null && row.qty !== '' ? Number(row.qty) : null
-      return { sparePartId: id, name, qty: Number.isFinite(qty) ? qty : null }
+      return {
+        sparePartId: id,
+        name,
+        unit,
+        spec,
+        material,
+        qty: Number.isFinite(qty) ? qty : null,
+      }
     })
     .filter(Boolean)
   const snap = rows
-    .map((r) => (r.qty != null ? `${r.name}×${r.qty}` : r.name))
+    .map((r) => formatSpareUsageLine(r))
     .filter(Boolean)
     .join('；')
   return { spareUsages: rows, spareParts: snap }
@@ -263,6 +331,17 @@ async function handleOk() {
   flex-direction: column;
   gap: 8px;
 }
+.result-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.spare-line-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .spare-line {
   display: flex;
   align-items: center;
@@ -273,7 +352,21 @@ async function handleOk() {
   min-width: 0;
 }
 .spare-qty {
-  width: 120px;
+  width: 96px;
+}
+.spare-unit {
+  flex: 0 0 36px;
+  color: #4e5969;
+  font-size: 14px;
+  line-height: 32px;
+}
+.spare-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  line-height: 22px;
+  color: #4e5969;
 }
 .recheck-hint {
   margin-top: 6px;

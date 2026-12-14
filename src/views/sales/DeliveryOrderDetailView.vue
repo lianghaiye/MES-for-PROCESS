@@ -82,7 +82,9 @@
                     </a-tag>
                   </template>
                   <template v-else-if="column.key === 'priceTier'">
-                    {{ line.priceTierName || '—' }}
+                    <span :title="priceTierOrContentText(line) || undefined">{{
+                      priceTierOrContentText(line) || '—'
+                    }}</span>
                   </template>
                   <template v-else-if="column.key === 'packSpec'">
                     {{ line.packSpecText || line.packSpecName || '散装' }}
@@ -97,7 +99,20 @@
                     {{ formatDeliveryPrice(line.unitPriceInTax) }}
                   </template>
                   <template v-else-if="column.key === 'shipQty'">
-                    {{ formatOrderQtyWithUnit({ ...line, orderQty: line.shipQty }) }}
+                    {{
+                      formatOrderQtyWithUnit({
+                        ...line,
+                        orderQty: line.applyShipQty ?? line.shipQty,
+                      })
+                    }}
+                  </template>
+                  <template v-else-if="column.key === 'actualShipQty'">
+                    {{
+                      formatOrderQtyWithUnit({
+                        ...line,
+                        orderQty: line.actualShipQty,
+                      })
+                    }}
                   </template>
                   <template v-else-if="column.key === 'deliveryAmountExTax'">
                     {{ formatDeliveryPrice(line.deliveryAmountExTax) }}
@@ -111,6 +126,45 @@
                 </template>
               </a-table>
             </DetailSectionCard>
+
+            <DetailSectionCard v-if="contentSettlementRows.length" title="含量结算明细">
+              <a-table
+                class="delivery-line-table"
+                :columns="contentSettlementColumns"
+                :data-source="contentSettlementRows"
+                row-key="id"
+                size="small"
+                bordered
+                :pagination="false"
+                :scroll="{ x: 1100 }"
+              >
+                <template #bodyCell="{ column, record: row, index }">
+                  <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                  <template v-else-if="column.key === 'content'">
+                    {{ row.content != null ? `${row.content}%` : '—' }}
+                  </template>
+                  <template v-else-if="column.key === 'weighQty'">
+                    {{ formatQtyWithUnit(row.weighQty, row.unit) }}
+                  </template>
+                  <template v-else-if="column.key === 'settleQty'">
+                    {{ formatQtyWithUnit(row.settleQty, row.unit) }}
+                  </template>
+                  <template v-else-if="column.key === 'unitPriceExTax'">
+                    {{ formatDeliveryPrice(row.unitPriceExTax) }}
+                  </template>
+                  <template v-else-if="column.key === 'amountExTax'">
+                    {{ formatDeliveryPrice(row.amountExTax) }}
+                  </template>
+                  <template v-else-if="column.key === 'amountInTax'">
+                    {{ formatDeliveryPrice(row.amountInTax) }}
+                  </template>
+                  <template v-else>
+                    {{ row[column.dataIndex] || '—' }}
+                  </template>
+                </template>
+              </a-table>
+            </DetailSectionCard>
+
             <DetailSectionCard v-if="record.shipAttachments?.length" title="发货附件">
               <a-table
                 :columns="shipAttachmentColumns"
@@ -243,10 +297,18 @@
                     <span v-else>—</span>
                   </template>
                   <template v-else-if="column.key === 'applyQty'">
-                    {{ formatOutboundQtyInt(row.applyQty) }}
+                    <span v-if="(row.applyQtyRowSpan ?? 1) > 0">
+                      {{ formatOutboundQtyInt(row.applyQty) }}
+                    </span>
                   </template>
                   <template v-else-if="column.key === 'actualQty'">
                     {{ formatOutboundQtyInt(row.actualQty) }}
+                  </template>
+                  <template v-else-if="column.key === 'content'">
+                    {{ row.contentText || '—' }}
+                  </template>
+                  <template v-else-if="column.key === 'batchAttrs'">
+                    {{ row.batchAttrsText || '—' }}
                   </template>
                   <template v-else>
                     {{ row[column.dataIndex] || '—' }}
@@ -281,11 +343,13 @@ import {
   flattenOutboundOrdersToIssueLines,
   createOutboundIssueLineColumns,
   getOutboundIssueLineScrollX,
+  withDeliveryApplyQtyMerge,
 } from '@/utils/outboundIssueLines'
 import { getDeliveryOrderById, refreshOutboundQtyAll } from '@/store/deliveryOrderStore'
 import { getSalesOrderById, salesOrderState } from '@/store/salesOrderStore'
 import { productInfoState } from '@/store/productInfoStore'
 import { outboundState } from '@/store/outboundStore'
+import { businessRuleState } from '@/store/businessRuleStore'
 import { deliveryStatusColor, formatOutboundQtyInt } from '@/utils/deliveryOrder'
 import {
   enrichDeliveryLineForDisplay,
@@ -296,7 +360,13 @@ import {
   lineShipStatusColor,
   recalcDeliveryLine,
 } from '@/utils/deliveryLine'
-import { isContentPricing, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import {
+  formatPriceTierOrContentCell,
+  isContentPricing,
+  PRICE_TIER_CONTENT_COLUMN_TITLE,
+  settleContentLots,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
 import { attachmentShipStatusColor, formatAttachmentShipProgress } from '@/utils/shipBomAttachments'
 import DeliveryOrderPrintModal from './components/DeliveryOrderPrintModal.vue'
 import DeliveryOrderBasicInfoSection from './components/DeliveryOrderBasicInfoSection.vue'
@@ -331,13 +401,19 @@ const lineColumns = [
   { title: '规格型号', dataIndex: 'specModel', width: 100, ellipsis: true },
   { title: '变体属性', dataIndex: 'variantAttr', width: 140, ellipsis: true },
   { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
-  { title: '价档', key: 'priceTier', dataIndex: 'priceTierName', width: 120, ellipsis: true },
+  {
+    title: PRICE_TIER_CONTENT_COLUMN_TITLE,
+    key: 'priceTier',
+    width: 220,
+    ellipsis: true,
+  },
   { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
-  { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
-  { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
   { title: '出库仓库', dataIndex: 'shipWarehouse', width: 120 },
   { title: '本次发货数量', key: 'shipQty', width: 120, align: 'right' },
+  { title: '实际出库数量', key: 'actualShipQty', width: 120, align: 'right' },
+  { title: '本次发货单价（不含税）', key: 'unitPriceExTax', width: 148, align: 'right' },
+  { title: '本次发货单价（含税）', key: 'unitPriceInTax', width: 136, align: 'right' },
   { title: '发货总额（不含税）', key: 'deliveryAmountExTax', width: 148, align: 'right' },
   {
     title: '发货总额（含税）',
@@ -350,6 +426,19 @@ const lineColumns = [
 ]
 
 const lineTableScrollX = lineColumns.reduce((sum, col) => sum + (col.width || 100), 0)
+
+const contentSettlementColumns = [
+  { title: '序号', key: 'index', width: 56, align: 'center' },
+  { title: '产品名称', dataIndex: 'productName', width: 140, ellipsis: true },
+  { title: '产品编码', dataIndex: 'productCode', width: 120, ellipsis: true },
+  { title: '批次号', dataIndex: 'batchNo', width: 140, ellipsis: true },
+  { title: '含量', key: 'content', width: 88, align: 'right' },
+  { title: '过磅数量', key: 'weighQty', width: 110, align: 'right' },
+  { title: '结算数量', key: 'settleQty', width: 110, align: 'right' },
+  { title: '结算单价（不含税）', key: 'unitPriceExTax', width: 140, align: 'right' },
+  { title: '结算金额（不含税）', key: 'amountExTax', width: 140, align: 'right' },
+  { title: '结算金额（含税）', key: 'amountInTax', width: 130, align: 'right' },
+]
 
 const shipAttachmentColumns = [
   { title: '#', key: 'index', width: 48 },
@@ -365,8 +454,22 @@ const shipAttachmentColumns = [
   { title: '纳入本单', key: 'selected', width: 80 },
 ]
 
-const outboundColumns = createOutboundIssueLineColumns()
-const outboundTableScrollX = getOutboundIssueLineScrollX(outboundColumns)
+const outboundColumns = computed(() => {
+  // 依赖核算方式，列头「有效含量/水分/浓度」随业务规格变化
+  void businessRuleState.rules.basisCalcMode
+  const cols = createOutboundIssueLineColumns()
+  return cols.map((col) => {
+    if (col.key !== 'applyQty') return col
+    return {
+      ...col,
+      customCell: (record) => ({
+        rowSpan: record.applyQtyRowSpan ?? 1,
+        style: { verticalAlign: 'middle' },
+      }),
+    }
+  })
+})
+const outboundTableScrollX = computed(() => getOutboundIssueLineScrollX(outboundColumns.value))
 
 const factoryQcColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center' },
@@ -387,10 +490,38 @@ const outboundRows = computed(() => {
   void outboundState.orders
   if (!record.value) return []
   const ob = findLinkedSalesOutbound(record.value)
-  return ob ? flattenOutboundOrdersToIssueLines([ob]) : []
+  if (!ob) return []
+  return withDeliveryApplyQtyMerge(flattenOutboundOrdersToIssueLines([ob]), record.value)
 })
 
 const outboundList = outboundRows
+
+/** 含量计价：按实发批次含量结算明细（基本信息区展示） */
+const contentSettlementRows = computed(() => {
+  const rows = []
+  for (const line of deliveryLineRows.value || []) {
+    if (!isContentPricing(line)) continue
+    const lots = Array.isArray(line.settlementLots) ? line.settlementLots : []
+    if (!lots.length) continue
+    const settled = settleContentLots(line, lots)
+    settled.rows.forEach((lot, idx) => {
+      rows.push({
+        id: `${line.id || line.productCode || 'line'}-lot-${idx}`,
+        productName: line.productName || '',
+        productCode: line.productCode || '',
+        batchNo: lot.batchNo || '—',
+        content: lot.content,
+        weighQty: lot.weighQty,
+        settleQty: lot.settleQty,
+        unit: line.unit || '',
+        unitPriceExTax: lot.unitPriceExTax,
+        amountExTax: lot.amountExTax,
+        amountInTax: lot.amountInTax,
+      })
+    })
+  }
+  return rows
+})
 
 const factoryQcList = computed(() => {
   void outboundState.orders
@@ -428,16 +559,25 @@ const deliveryLineRows = computed(() => {
   })
 })
 
+function formatQtyWithUnit(value, unit) {
+  const qty = formatDeliveryQty(value)
+  if (qty === '-' || qty === '—') return qty
+  const u = String(unit || '').trim()
+  return u ? `${qty} ${u}` : qty
+}
+
 function formatOrderQtyWithUnit(line) {
-  const qty = formatDeliveryQty(line.orderQty)
-  if (qty === '-') return qty
-  const unit = String(line.unit || '').trim()
-  return unit ? `${qty} ${unit}` : qty
+  return formatQtyWithUnit(line.orderQty, line.unit)
 }
 
 function pricingModeLabel(line) {
   const mode = line?.pricingMode
   return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
+}
+
+function priceTierOrContentText(line) {
+  const text = formatPriceTierOrContentCell(line)
+  return text && text !== '—' ? text : ''
 }
 
 function displayLineCell(line, column) {

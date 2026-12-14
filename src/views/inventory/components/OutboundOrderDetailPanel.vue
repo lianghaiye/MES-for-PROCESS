@@ -21,7 +21,7 @@
           审批
         </a-button>
         <a-button v-if="showEditTab" size="small" @click="handleSaveEdit">保存</a-button>
-        <a-button v-if="canConfirm" type="primary" size="small" @click="emit('confirm')">
+        <a-button v-if="canConfirm" type="primary" size="small" @click="handleConfirmClick">
           确认出库
         </a-button>
         <a-button v-if="canRefuseOutbound(record)" size="small" danger @click="emit('refuse')">
@@ -111,6 +111,13 @@
                 </template>
                 <template v-else-if="column.key === 'locationNo'">
                   {{ formatOutboundLocationNoText(line, order?.warehouse) }}
+                </template>
+                <template v-else-if="column.key === 'applyQty'">
+                  {{
+                    Number(line.applyQty) > 0
+                      ? formatQtyWithUnit(line.applyQty, resolveOutboundStockUnit(line))
+                      : '—'
+                  }}
                 </template>
                 <template v-else-if="column.key === 'shipQty'">
                   {{ formatQtyWithUnit(line.shipQty, resolveOutboundStockUnit(line)) }}
@@ -685,7 +692,7 @@
 
 <script setup>
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { InfoCircleOutlined, PrinterOutlined } from '@ant-design/icons-vue'
 import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
@@ -797,6 +804,22 @@ function handleSaveEdit() {
     return
   }
   form.save()
+}
+
+/** 确认出库：编辑页可能有未保存明细，须先落盘再扣库存（否则仍按发货原数量拦截） */
+function handleConfirmClick() {
+  if (showEditTab.value && editFormRef.value?.saveAndConfirm) {
+    if (activeTab.value !== 'edit') {
+      activeTab.value = 'edit'
+      nextTick(() => {
+        editFormRef.value?.saveAndConfirm?.()
+      })
+      return
+    }
+    editFormRef.value.saveAndConfirm()
+    return
+  }
+  emit('confirm')
 }
 
 watch(

@@ -13,7 +13,7 @@
       :filter-option="false"
       :options="displayOptions"
       :max-tag-count="0"
-      :max-tag-placeholder="() => ''"
+      :max-tag-placeholder="countPlaceholder"
       @search="onSearch"
       @dropdown-visible-change="onDropdownVisibleChange"
       @change="onSelectChange"
@@ -74,10 +74,18 @@ const props = defineProps({
   size: { type: String, default: 'small' },
   disabled: { type: Boolean, default: false },
   compact: { type: Boolean, default: false },
+  /** 有已选项时，选择框内显示「已选 N 单」 */
+  countUnit: { type: String, default: '' },
   maxTagCount: { type: [Number, String], default: 2 },
 })
 
 const emit = defineEmits(['update:modelValue', 'change'])
+
+function countPlaceholder() {
+  const n = (props.modelValue || []).length
+  if (!props.countUnit || !n) return ''
+  return `已选 ${n} ${props.countUnit}`
+}
 
 const pickerOpen = ref(false)
 const searchKeyword = ref('')

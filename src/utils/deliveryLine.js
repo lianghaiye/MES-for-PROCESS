@@ -263,16 +263,16 @@ export function recalcDeliveryLine(line) {
       line.settlementLots = settled.rows
       line.settlementText = settled.text
       line.shipWeight = settled.weighSum
-      // 出库返写后：过磅合计回写发货数量
-      line.shipQty = settled.weighSum
+      // 实发/过磅写入 actualShipQty；本次发货数量(shipQty)保持申请量
+      line.actualShipQty = settled.weighSum
       if (!line.priceManuallyEdited) {
         line.unitPriceExTax = settled.unitEx
         line.unitPriceInTax = settled.unitIn
       }
       line.deliveryUnitPriceExTax = line.unitPriceExTax
       line.deliveryUnitPriceInTax = line.unitPriceInTax
-      line.deliveryAmountExTax = calcDeliveryAmount(line.shipQty, line.unitPriceExTax)
-      line.deliveryAmountInTax = calcDeliveryAmount(line.shipQty, line.unitPriceInTax)
+      line.deliveryAmountExTax = settled.amountEx
+      line.deliveryAmountInTax = settled.amountIn
       return
     }
     // 尚未出库返写：数量手填；未手改价时用基准价估算
@@ -367,6 +367,13 @@ export function enrichDeliveryLineForDisplay(line, salesOrder, header = {}) {
     fillBlank(row, 'pricingMode', salesLine.pricingMode)
     fillBlank(row, 'priceTierId', salesLine.priceTierId)
     fillBlank(row, 'priceTierName', salesLine.priceTierName)
+    fillBlank(row, 'baseContent', salesLine.baseContent)
+    fillBlank(row, 'contentStep', salesLine.contentStep)
+    fillBlank(row, 'priceStepUp', salesLine.priceStepUp)
+    fillBlank(row, 'priceStepDown', salesLine.priceStepDown)
+    fillBlank(row, 'declaredContent', salesLine.declaredContent)
+    fillBlank(row, 'baseUnitPriceExTax', salesLine.baseUnitPriceExTax)
+    fillBlank(row, 'baseUnitPriceInTax', salesLine.baseUnitPriceInTax)
     fillBlank(row, 'inventoryQty', salesLine.inventoryQty)
     fillBlank(row, 'inventoryUnit', salesLine.inventoryUnit)
     fillBlank(row, 'variantSummary', salesLine.variantSummary)
@@ -389,15 +396,33 @@ export function enrichDeliveryLineForDisplay(line, salesOrder, header = {}) {
   }
   row.variantAttr = resolveDeliveryVariantAttr(row)
   if (salesLine && salesOrder) {
-    const orderQty = Number(row.orderQty ?? salesLine.salesQty ?? salesLine.qty) || 0
-    const confirmed = calcSalesLineShippedQty(salesOrder, salesLine)
-    const applied = calcSalesLineAppliedShipQty(salesOrder, salesLine)
-    row.orderQty = orderQty
-    row.confirmedOutboundQty = confirmed
-    row.appliedShipQty = applied
-    row.lineShipStatus = calcLineShipStatus(confirmed, orderQty, applied)
+    syncDeliveryLineOccupyMetrics(row, salesOrder, salesLine, {
+      excludeIds: header.excludeDeliveryIds,
+    })
   }
   refreshDeliveryLineStock(row)
+  return row
+}
+
+/**
+ * 刷新发货行占用/可发/锁定：编辑本单时须 excludeIds 排除本发货单，避免把自己的申请量算成「已占满」误锁灰。
+ */
+export function syncDeliveryLineOccupyMetrics(row, salesOrder, salesLine, opts = {}) {
+  if (!row || !salesOrder) return row
+  const line = salesLine || row
+  const excludeIds = opts.excludeIds || []
+  const orderQty = Number(row.orderQty ?? line.salesQty ?? line.qty ?? line.orderQty) || 0
+  const confirmed = calcSalesLineShippedQty(salesOrder, line, { excludeIds })
+  const applied = calcSalesLineAppliedShipQty(salesOrder, line, { excludeIds })
+  const remain = Math.max(0, orderQty - applied)
+  row.orderQty = orderQty
+  row.confirmedOutboundQty = confirmed
+  row.shippedQty = confirmed
+  row.appliedShipQty = applied
+  row.occupiedShipQty = applied
+  row.remainShipQty = remain
+  row.shipLocked = orderQty > 0 && remain <= 1e-9
+  row.lineShipStatus = calcLineShipStatus(confirmed, orderQty, applied)
   return row
 }
 

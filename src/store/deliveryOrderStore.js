@@ -11,6 +11,7 @@ import {
   calcDeliveryAmountInTax,
   calcShipWeight,
   mapApplicationToDeliveryOrder,
+  stampApplyShipQtyOnLines,
 } from '@/utils/deliveryOrder'
 import { buildDeliveryOrderSeed } from '@/mock/deliveryOrderSeed'
 import {
@@ -25,8 +26,8 @@ import { sumSelectedShipQty } from '@/utils/shipEbom'
 import { persistJson } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_delivery_orders'
-/** v9：清空离散泵/散件发货演示，改为流程涂料/工碳发货种子 */
-const DATA_VERSION = 9
+/** v12：SH-PROC-CONTENT-DONE-001 树脂液/回收稀料按含量拆批已出库 */
+const DATA_VERSION = 12
 
 function migrateOrders(orders) {
   return (orders || []).map((o) => {
@@ -43,7 +44,17 @@ function migrateOrders(orders) {
     if (row.returnReceipts.length && row.deliveryStatus === '已发货') {
       row.deliveryStatus = '已收货'
     }
+    // 锁定申请量：已有 applyShipQty 则恢复 shipQty；否则用当前 shipQty 快照
+    row.lineItems = (row.lineItems || []).map((li) => {
+      if (!li || typeof li !== 'object') return li
+      const apply =
+        li.applyShipQty != null && li.applyShipQty !== ''
+          ? Number(li.applyShipQty) || 0
+          : Number(li.shipQty) || 0
+      return { ...li, applyShipQty: apply, shipQty: apply }
+    })
     refreshDeliveryMetrics(row)
+    row.applyShipQty = calcApplyShipQty(row)
     row.actualOutboundQty = row.actualOutboundQty ?? 0
     row.totalAmountExTax = calcDeliveryAmountExTax(row)
     row.totalAmountInTax = calcDeliveryAmountInTax(row)
@@ -234,7 +245,7 @@ export function createDeliveryOrder(payload) {
     deliveryType: payload.deliveryType || '',
     deliveryKind: payload.deliveryKind || 'normal',
     accessoryReshipReason: payload.accessoryReshipReason || '',
-    lineItems: payload.lineItems || [],
+    lineItems: stampApplyShipQtyOnLines(payload.lineItems || []),
     scatterShipments: payload.scatterShipments || [],
     shipAttachments: payload.shipAttachments || [],
     salesOrderId: so?.id || payload.salesOrderId,
@@ -285,6 +296,9 @@ export function updateDeliveryOrder(id, patch) {
 
   Object.assign(deliveryOrderState.orders[idx], patch)
   const row = deliveryOrderState.orders[idx]
+  if (patch.lineItems != null) {
+    row.lineItems = stampApplyShipQtyOnLines(row.lineItems)
+  }
   row.operator = patch.operator || patch.updater || row.operator || row.creator || 'admin1'
   row.operatedAt = patch.operatedAt || patch.updatedAt || dayjs().format('YYYY-MM-DD HH:mm')
   row.applyShipQty = calcApplyShipQty(row)

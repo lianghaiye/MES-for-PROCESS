@@ -451,12 +451,30 @@ export const EQUIPMENT_ORDER_STATUS_FILTER_OPTIONS = [
   { label: EQUIPMENT_ORDER_STATUS.VOIDED, value: EQUIPMENT_ORDER_STATUS.VOIDED },
 ]
 
+/** 保养结论。执行状态不再使用「异常」，异常写在结论上。 */
+export const MAINTAIN_SHEET_CONCLUSION = {
+  DONE: '保养完成',
+  HANDLED: '异常-已现场处理',
+  WATCH: '异常-观察跟进',
+  REPAIR: '异常-转维修',
+}
+
 /** 保养结论筛选项 */
 export const MAINTAIN_CONCLUSION_FILTER_OPTIONS = [
-  { label: '已完成', value: '已完成' },
-  { label: '异常', value: '异常' },
-  { label: '作废', value: '作废' },
+  { label: MAINTAIN_SHEET_CONCLUSION.DONE, value: MAINTAIN_SHEET_CONCLUSION.DONE },
+  { label: MAINTAIN_SHEET_CONCLUSION.HANDLED, value: MAINTAIN_SHEET_CONCLUSION.HANDLED },
+  { label: MAINTAIN_SHEET_CONCLUSION.WATCH, value: MAINTAIN_SHEET_CONCLUSION.WATCH },
+  { label: MAINTAIN_SHEET_CONCLUSION.REPAIR, value: MAINTAIN_SHEET_CONCLUSION.REPAIR },
 ]
+
+/** 列表执行状态：历史「异常」并入已完成，异常见保养结论 */
+export function displayMaintainLineStatus(status) {
+  if (!status || status === MAINTAIN_ORDER_STATUS.PENDING) return MAINTAIN_ORDER_STATUS.PENDING
+  if (status === MAINTAIN_ORDER_STATUS.DONE || status === MAINTAIN_ORDER_STATUS.ABNORMAL) {
+    return MAINTAIN_ORDER_STATUS.DONE
+  }
+  return status
+}
 
 /** 列表用：明细执行状态 */
 export const CHECK_LINE_EXEC_STATUS = {

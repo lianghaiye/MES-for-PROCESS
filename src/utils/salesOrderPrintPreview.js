@@ -4,6 +4,7 @@
 
 import { DISCOUNT_STRATEGY_LABELS } from '@/utils/salesOrderPricing'
 import { isSalesOrderDiscountEnabled } from '@/store/functionParamStore'
+import { formatPriceTierOrContentCell } from '@/utils/salesContentPricing'
 
 const STORAGE_PREFIX = 'sales-order-print-preview:'
 
@@ -54,7 +55,7 @@ export function buildSalesOrderPrintPayload(order, options = {}) {
     drawingNo: formatPrintFieldValue(line.drawingNo),
     salesQty: formatPrintQty(line.salesQty ?? line.qty),
     unit: formatPrintFieldValue(line.unit),
-    priceTier: formatPrintFieldValue(line.priceTierName),
+    priceTier: formatPrintFieldValue(formatPriceTierOrContentCell(line)),
     unitPriceExTax: formatPrintMoney(line.unitPriceExTax),
     unitPriceInTax: formatPrintMoney(line.unitPriceInTax),
     taxRate: formatPrintTaxRate(line.taxRate),

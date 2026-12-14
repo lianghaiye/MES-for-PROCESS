@@ -40,8 +40,8 @@ import {
 
 const STORAGE_KEY = 'i_doms_outbound_orders'
 const SEED_VERSION_KEY = 'i_doms_outbound_orders_seed_v'
-/** v16：销售出库对齐流程发货单（涂料/工碳） */
-const CURRENT_SEED_VERSION = '16'
+/** v17：SH-PROC-CONTENT-DONE-001 含量拆批已出库 */
+const CURRENT_SEED_VERSION = '17'
 
 /** 领料/发料出库不再审批：历史「待处理」升为「待出库」；拒绝领料→已拒绝；来源归一 */
 function migrateSkipApprovalStatuses(orders) {
@@ -448,12 +448,17 @@ export function confirmOutbound(ids, { operator = 'admin1' } = {}) {
       warnings.push(...check.warnings.map((w) => `${order?.docNo || id}：${w}`))
     }
 
+    // 拆行历史数据可能缺 id：确认前补齐，避免多行 id 为空时只标中第一行
+    ;(order.lineItems || []).forEach((l) => {
+      if (l && (l.id == null || l.id === '')) {
+        l.id = `ob-line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      }
+    })
     const pendingLines = (order.lineItems || []).filter((l) => {
       const st = l.lineStatus || '待出库'
       return st !== '已出库' && st !== '已拒绝'
     })
-    const pendingIds = pendingLines.map((l) => l.id)
-    if (!pendingIds.length) {
+    if (!pendingLines.length) {
       recomputeOutboundOrderStatus(order)
       order.auditor = operator
       order.auditDate = dayjs().format('YYYY-MM-DD HH:mm:ss')
@@ -466,15 +471,15 @@ export function confirmOutbound(ids, { operator = 'admin1' } = {}) {
       return
     }
 
+    const pendingIds = pendingLines.map((l) => l.id)
     const stockCheck = applyOutboundStockMovements(order, { lineIds: pendingIds })
     if (!stockCheck.ok) {
       blocked.push({ docNo: order.docNo, message: stockCheck.message })
       return
     }
 
-    pendingIds.forEach((lineId) => {
-      const line = order.lineItems.find((l) => l.id === lineId)
-      if (line) line.lineStatus = '已出库'
+    pendingLines.forEach((line) => {
+      line.lineStatus = '已出库'
     })
 
     const transfer = transferOutboundToReceiveWarehouse(order, { lineIds: pendingIds, operator })

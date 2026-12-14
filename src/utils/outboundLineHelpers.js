@@ -559,10 +559,8 @@ export function applyPickerItemToOutboundLine(line, item, defaultWarehouse = '')
 }
 
 export function cloneOutboundLine(line) {
-  return enrichOutboundLine(
-    createOutboundLine({
-      ...line,
-      id: undefined,
-    }),
-  )
+  // 拆行必须新 id：勿传 id: undefined（会覆盖 createOutboundLine 的默认 id）
+  const { id: _omitId, ...rest } = line || {}
+  void _omitId
+  return enrichOutboundLine(createOutboundLine(rest))
 }

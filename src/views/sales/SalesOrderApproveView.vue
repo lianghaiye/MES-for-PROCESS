@@ -42,8 +42,23 @@
               <template v-else-if="column.key === 'businessType'">
                 {{ line.businessType || '—' }}
               </template>
-              <template v-else-if="column.key === 'pricingRule'">
-                {{ formatPricingRule(line) }}
+              <template v-else-if="column.key === 'pricingMode'">
+                <a-tag
+                  :color="
+                    line.pricingMode === 'content'
+                      ? 'purple'
+                      : line.pricingMode === 'manual'
+                        ? 'blue'
+                        : 'default'
+                  "
+                >
+                  {{ pricingModeLabel(line) }}
+                </a-tag>
+              </template>
+              <template v-else-if="column.key === 'priceTierContent'">
+                <span :title="priceTierOrContentText(line) || undefined">{{
+                  priceTierOrContentText(line) || '—'
+                }}</span>
               </template>
               <template v-else-if="column.key === 'inventoryQty'">
                 {{ formatInventoryQtyCell(line) }}
@@ -161,7 +176,10 @@ import {
   buildSalesOrderApprovalTimeline,
 } from '@/utils/salesApprovalDisplay'
 import { salesOrderDetailLineColumns } from '@/utils/salesOrderLineColumns'
-import { formatPricingRule } from '@/utils/salesContentPricing'
+import {
+  formatPriceTierOrContentCell,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
 import {
   functionParamState,
   isSalesOrderDiscountEnabled,
@@ -201,6 +219,16 @@ const moneyKeys = new Set([
   'totalPriceInTax',
   'lineDiscountAmount',
 ])
+
+function pricingModeLabel(line) {
+  const mode = line?.pricingMode
+  return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
+}
+
+function priceTierOrContentText(line) {
+  const text = formatPriceTierOrContentCell(line)
+  return text && text !== '—' ? text : ''
+}
 
 const record = computed(() => getSalesOrderById(route.params.id))
 const canApprove = computed(() => record.value && canApproveSalesOrder(record.value))

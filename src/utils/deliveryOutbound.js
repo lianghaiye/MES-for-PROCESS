@@ -29,7 +29,7 @@ export function buildOutboundLinesFromDelivery(delivery) {
   const lines = []
   for (const li of delivery.lineItems || []) {
     if (li.selected === false) continue
-    const qty = Number(li.shipQty) || 0
+    const qty = Number(li.applyShipQty ?? li.shipQty) || 0
     if (qty <= 0) continue
     const allocations = Array.isArray(li.batchAllocations) ? li.batchAllocations : []
     const hasAlloc = allocations.length > 0
@@ -41,6 +41,8 @@ export function buildOutboundLinesFromDelivery(delivery) {
           itemType: li.itemType || '产品',
           specModel: li.specModel || '',
           shipQty: qty,
+          /** 发货申请量：含量拆批后仍按此合并展示「申请出库数量」 */
+          applyQty: qty,
           weight: li.shipWeight ?? null,
           shipWarehouse: li.shipWarehouse || headerWarehouse || '成品仓',
           unit: li.unit || '件',

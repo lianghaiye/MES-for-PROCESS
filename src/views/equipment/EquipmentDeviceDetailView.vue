@@ -25,13 +25,104 @@
               <a-button size="small" @click="handleBack">返回列表</a-button>
             </a-space>
           </div>
+          <div class="detail-tabs-wrap">
+            <a-tabs
+              v-model:active-key="activeTab"
+              class="detail-tabs detail-tabs-pill detail-tabs-pill--nav-only"
+            >
+              <a-tab-pane key="basic" tab="基本信息" />
+              <a-tab-pane key="maintain" :tab="`保养记录 (${maintainRows.length})`" />
+              <a-tab-pane key="repair" :tab="`维修记录 (${repairRows.length})`" />
+            </a-tabs>
+          </div>
         </div>
 
         <div class="tab-body">
-          <DetailSectionCard title="基本信息">
-            <DetailInfoGrid :meta-items="metaItems" :fields="basicFields" flush />
+          <template v-if="activeTab === 'basic'">
+            <DetailSectionCard title="基本信息">
+              <DetailInfoGrid :meta-items="metaItems" :fields="basicFields" flush />
+            </DetailSectionCard>
+            <EquipmentOperationLogCard :record="record" />
+          </template>
+
+          <DetailSectionCard v-else-if="activeTab === 'maintain'" title="保养记录">
+            <a-table
+              :columns="maintainColumns"
+              :data-source="maintainRows"
+              row-key="id"
+              size="small"
+              :pagination="false"
+              :scroll="{ x: 1280 }"
+              :locale="{ emptyText: '暂无保养记录' }"
+            >
+              <template #bodyCell="{ column, record: row, index }">
+                <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                <template v-else-if="column.key === 'orderStatus'">
+                  <a-tag :color="orderStatusColor(row.orderStatus)">
+                    {{ displayEquipmentOrderStatus(row.orderStatus) }}
+                  </a-tag>
+                </template>
+                <template v-else-if="column.key === 'orderNo'">
+                  <a-button type="link" size="small" class="link-code" @click="openMaintain(row)">
+                    {{ row.orderNo || '—' }}
+                  </a-button>
+                </template>
+                <template v-else-if="column.key === 'lineStatus'">
+                  <a-tag v-if="row.lineStatus" :color="lineStatusColor(row.lineStatus)">
+                    {{ displayMaintainLineStatus(row.lineStatus) }}
+                  </a-tag>
+                  <span v-else>—</span>
+                </template>
+                <template v-else-if="column.key === 'conclusion'">
+                  <a-tag
+                    v-if="maintainConclusion(row)"
+                    :color="conclusionColor(maintainConclusion(row))"
+                  >
+                    {{ maintainConclusion(row) }}
+                  </a-tag>
+                  <span v-else>—</span>
+                </template>
+                <template v-else-if="column.key === 'repairOrderNo'">
+                  <a-button
+                    v-if="row.repairOrderId"
+                    type="link"
+                    size="small"
+                    class="link-code"
+                    @click="openRepairById(row.repairOrderId, row.repairOrderNo)"
+                  >
+                    {{ row.repairOrderNo }}
+                  </a-button>
+                  <span v-else>—</span>
+                </template>
+                <template v-else>{{ display(row[column.dataIndex]) }}</template>
+              </template>
+            </a-table>
           </DetailSectionCard>
-          <EquipmentOperationLogCard :record="record" />
+
+          <DetailSectionCard v-else title="维修记录">
+            <a-table
+              :columns="repairColumns"
+              :data-source="repairRows"
+              row-key="id"
+              size="small"
+              :pagination="false"
+              :scroll="{ x: 1200 }"
+              :locale="{ emptyText: '暂无维修记录' }"
+            >
+              <template #bodyCell="{ column, record: row, index }">
+                <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                <template v-else-if="column.key === 'status'">
+                  <a-tag :color="repairStatusColor(row.status)">{{ row.status || '—' }}</a-tag>
+                </template>
+                <template v-else-if="column.key === 'orderNo'">
+                  <a-button type="link" size="small" class="link-code" @click="openRepair(row)">
+                    {{ row.orderNo || '—' }}
+                  </a-button>
+                </template>
+                <template v-else>{{ display(row[column.dataIndex]) }}</template>
+              </template>
+            </a-table>
+          </DetailSectionCard>
         </div>
       </template>
     </a-spin>
@@ -53,8 +144,23 @@ import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import DetailInfoGrid from '@/views/product-process/components/DetailInfoGrid.vue'
 import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
-import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
-import { archiveDevice, getDeviceById, unarchiveDevice } from '@/store/equipmentStore'
+import {
+  EQUIPMENT_ORDER_STATUS,
+  EQUIPMENT_STATUS,
+  MAINTAIN_ORDER_STATUS,
+  REPAIR_STATUS,
+  displayEquipmentOrderStatus,
+  displayMaintainLineStatus,
+} from '@/mock/equipmentSeed'
+import {
+  archiveDevice,
+  equipmentState,
+  getDeviceById,
+  listMaintainOrderLines,
+  listRepairOrders,
+  resolveMaintainLineConclusion,
+  unarchiveDevice,
+} from '@/store/equipmentStore'
 import { itemLabel } from '@/store/processFormulaStore'
 import { formatWorkCenterLabel } from '@/store/workCenterStore'
 import DeviceQrModal from './components/DeviceQrModal.vue'
@@ -68,6 +174,55 @@ const { openTab, closeTab } = useTabs()
 const loading = ref(false)
 const record = ref(null)
 const qrOpen = ref(false)
+const activeTab = ref('basic')
+
+const maintainColumns = [
+  { title: '序号', key: 'index', width: 64, align: 'center' },
+  { title: '工单状态', key: 'orderStatus', width: 100 },
+  { title: '工单号', key: 'orderNo', width: 150 },
+  { title: '计划日期', dataIndex: 'planDate', width: 110 },
+  { title: '派工', dataIndex: 'assignText', width: 110, ellipsis: true },
+  { title: '执行状态', key: 'lineStatus', width: 96 },
+  { title: '保养结论', key: 'conclusion', width: 96 },
+  { title: '保养类型', dataIndex: 'maintainType', width: 100 },
+  { title: '方案', dataIndex: 'planName', width: 140, ellipsis: true },
+  { title: '执行时间', dataIndex: 'executedAt', width: 160 },
+  { title: '维修工单号', key: 'repairOrderNo', width: 150 },
+]
+
+const repairColumns = [
+  { title: '序号', key: 'index', width: 64, align: 'center' },
+  { title: '状态', key: 'status', width: 90 },
+  { title: '维修单号', key: 'orderNo', width: 150 },
+  { title: '来源类型', dataIndex: 'source', width: 100 },
+  { title: '来源单号', dataIndex: 'sourceOrderNo', width: 150 },
+  { title: '故障描述', dataIndex: 'faultDesc', width: 220, ellipsis: true },
+  { title: '处理结果', dataIndex: 'result', width: 180, ellipsis: true },
+  { title: '维修人', dataIndex: 'handler', width: 90 },
+  { title: '维修时间', dataIndex: 'finishedAt', width: 160 },
+  { title: '报修人', dataIndex: 'reporter', width: 90 },
+  { title: '报修时间', dataIndex: 'reportedAt', width: 160 },
+]
+
+const maintainRows = computed(() => {
+  const id = record.value?.id
+  if (!id) return []
+  void equipmentState.maintainOrders.length
+  return listMaintainOrderLines()
+    .filter((row) => row.deviceId === id)
+    .sort((a, b) =>
+      String(b.planDate || b.createdAt || '').localeCompare(
+        String(a.planDate || a.createdAt || ''),
+      ),
+    )
+})
+
+const repairRows = computed(() => {
+  const id = record.value?.id
+  if (!id) return []
+  void equipmentState.repairOrders.length
+  return listRepairOrders({}).filter((row) => row.deviceId === id)
+})
 
 const metaItems = computed(() => {
   const row = record.value
@@ -128,6 +283,59 @@ function statusColor(status) {
   if (status === EQUIPMENT_STATUS.FAULT) return 'magenta'
   if (status === EQUIPMENT_STATUS.IDLE) return 'warning'
   return 'default'
+}
+
+function orderStatusColor(status) {
+  const label = displayEquipmentOrderStatus(status)
+  if (label === EQUIPMENT_ORDER_STATUS.VOIDED) return 'default'
+  if (label === EQUIPMENT_ORDER_STATUS.DONE) return 'success'
+  if (label === EQUIPMENT_ORDER_STATUS.ABNORMAL) return 'error'
+  if (label === EQUIPMENT_ORDER_STATUS.PARTIAL) return 'warning'
+  return 'processing'
+}
+
+function lineStatusColor(status) {
+  const shown = displayMaintainLineStatus(status)
+  if (shown === MAINTAIN_ORDER_STATUS.VOIDED) return 'default'
+  if (shown === MAINTAIN_ORDER_STATUS.DONE) return 'success'
+  if (status === MAINTAIN_ORDER_STATUS.OVERDUE) return 'warning'
+  return 'processing'
+}
+
+function maintainConclusion(row) {
+  return resolveMaintainLineConclusion(row)
+}
+
+function conclusionColor(text) {
+  if (text === '保养完成' || text === '已完成') return 'success'
+  if (String(text || '').startsWith('异常')) return 'error'
+  return 'default'
+}
+
+function repairStatusColor(status) {
+  if (status === REPAIR_STATUS.CLOSED) return 'success'
+  if (status === REPAIR_STATUS.PENDING) return 'warning'
+  if (status === REPAIR_STATUS.DOING) return 'processing'
+  if (status === REPAIR_STATUS.ACCEPT) return 'blue'
+  return 'default'
+}
+
+function openMaintain(row) {
+  if (!row?.orderId) return
+  const path = `/equipment/maintain-orders/${row.orderId}`
+  openTab(path, `保养详情 ${row.orderNo || ''}`.trim())
+  router.push(path)
+}
+
+function openRepair(row) {
+  openRepairById(row?.id, row?.orderNo)
+}
+
+function openRepairById(id, orderNo) {
+  if (!id) return
+  const path = `/equipment/repair-orders/${id}`
+  openTab(path, `维修详情 ${orderNo || ''}`.trim())
+  router.push(path)
 }
 
 function loadRecord() {
@@ -205,7 +413,10 @@ function openQr() {
 onMounted(loadRecord)
 watch(
   () => route.params.id,
-  () => loadRecord(),
+  () => {
+    activeTab.value = 'basic'
+    loadRecord()
+  },
 )
 </script>
 
@@ -268,6 +479,11 @@ watch(
 .device-name {
   font-size: 14px;
   color: rgba(0, 0, 0, 0.65);
+}
+
+.link-code {
+  padding: 0;
+  height: auto;
 }
 
 .tab-body {

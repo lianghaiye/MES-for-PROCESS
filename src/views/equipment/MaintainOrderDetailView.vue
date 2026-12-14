@@ -68,6 +68,7 @@
               }}</a-tag>
               <span class="muted">方案：{{ display(line.planName) }}</span>
               <span class="muted">保养类型：{{ display(line.maintainType) }}</span>
+              <span class="muted">保养结论：{{ maintainConclusion(line) || '—' }}</span>
               <span class="muted">执行人：{{ display(line.executor) }}</span>
               <span class="muted">执行时间：{{ display(line.executedAt) }}</span>
             </a-space>
@@ -107,6 +108,7 @@
             </div>
           </div>
           <a-empty v-else description="暂无保养项目" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
+          <div v-if="line.abnormalDesc" class="line-remark">异常现状：{{ line.abnormalDesc }}</div>
           <div v-if="idx >= 0 && line.remark" class="line-remark">备注：{{ line.remark }}</div>
         </DetailSectionCard>
         <EquipmentOperationLogCard :record="order" />
@@ -139,8 +141,14 @@ import {
   MAINTAIN_ORDER_STATUS,
   SCHEDULE_ASSIGN_TYPE,
   displayEquipmentOrderStatus,
+  displayMaintainLineStatus,
 } from '@/mock/equipmentSeed'
-import { equipmentState, getMaintainOrderById, voidMaintainOrder } from '@/store/equipmentStore'
+import {
+  equipmentState,
+  getMaintainOrderById,
+  resolveMaintainLineConclusion,
+  voidMaintainOrder,
+} from '@/store/equipmentStore'
 import EquipmentOrderHeaderEditModal from './components/EquipmentOrderHeaderEditModal.vue'
 
 const LIST_PATH = '/equipment/maintain-orders'
@@ -204,11 +212,11 @@ function lineItems(line) {
 }
 
 function displayLineStatus(status) {
-  if (!status || status === MAINTAIN_ORDER_STATUS.PENDING) return '待执行'
-  if (status === MAINTAIN_ORDER_STATUS.DONE || status === MAINTAIN_ORDER_STATUS.ABNORMAL) {
-    return '已完成'
-  }
-  return status
+  return displayMaintainLineStatus(status)
+}
+
+function maintainConclusion(line) {
+  return resolveMaintainLineConclusion(line)
 }
 
 function orderStatusColor(status) {
@@ -220,8 +228,8 @@ function orderStatusColor(status) {
 }
 
 function lineStatusColor(status) {
-  if (status === MAINTAIN_ORDER_STATUS.DONE) return 'success'
-  if (status === MAINTAIN_ORDER_STATUS.ABNORMAL) return 'error'
+  const shown = displayMaintainLineStatus(status)
+  if (shown === MAINTAIN_ORDER_STATUS.DONE) return 'success'
   if (status === MAINTAIN_ORDER_STATUS.OVERDUE) return 'warning'
   return 'processing'
 }

@@ -1,3 +1,5 @@
+import { PRICE_TIER_CONTENT_COLUMN_TITLE } from '@/utils/salesContentPricing'
+
 /** 销售订单详情 — 销售明细列（与新增/编辑销售订单明细字段对齐，只读） */
 export const salesOrderDetailLineColumns = [
   { key: 'index', title: '序号', width: 56, align: 'center', fixed: 'left' },
@@ -57,7 +59,13 @@ export const salesOrderDetailLineColumns = [
     width: 100,
   },
   { key: 'deliveryDate', title: '交货日期', dataIndex: 'deliveryDate', width: 110 },
-  { key: 'pricingRule', title: '计价方式', width: 220, ellipsis: true },
+  { key: 'pricingMode', title: '计价方式', width: 120, align: 'center' },
+  {
+    key: 'priceTierContent',
+    title: PRICE_TIER_CONTENT_COLUMN_TITLE,
+    width: 220,
+    ellipsis: true,
+  },
   {
     key: 'unitPriceExTax',
     title: '单价（不含税）',

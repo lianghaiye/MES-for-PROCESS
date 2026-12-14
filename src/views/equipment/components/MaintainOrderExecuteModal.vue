@@ -57,16 +57,30 @@
         </a-col>
         <a-col :span="24">
           <div class="fault-box">
-            <a-checkbox v-model:checked="createRepair">发现故障，转维修工单</a-checkbox>
-            <div class="fault-hint">默认不转维修；仅保养中发现故障时勾选</div>
-            <a-textarea
-              v-if="createRepair"
-              v-model:value="faultDesc"
-              :rows="2"
-              size="small"
-              placeholder="请描述故障现象（必填）"
-              style="margin-top: 8px; width: 100%"
-            />
+            <div class="result-title">保养结果</div>
+            <a-radio-group v-model:value="foundAbnormal">
+              <a-radio :value="false">保养完成</a-radio>
+              <a-radio :value="true">发现异常</a-radio>
+            </a-radio-group>
+            <template v-if="foundAbnormal">
+              <div class="fault-hint">请选择异常处置（可不转维修）</div>
+              <a-radio-group v-model:value="abnormalDisposition">
+                <a-radio value="handled">异常-已现场处理</a-radio>
+                <a-radio value="watch">异常-观察跟进</a-radio>
+                <a-radio value="repair">异常-转维修</a-radio>
+              </a-radio-group>
+              <a-textarea
+                v-model:value="faultDesc"
+                :rows="2"
+                size="small"
+                :placeholder="
+                  abnormalDisposition === 'repair'
+                    ? '请描述异常现状（必填）'
+                    : '请描述异常现象（选填）'
+                "
+                style="margin-top: 8px; width: 100%"
+              />
+            </template>
           </div>
         </a-col>
       </a-row>
@@ -79,7 +93,7 @@ import { reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { getEmployeeGroupById } from '@/store/employeeGroupStore'
 import { executeMaintainOrder } from '@/store/equipmentStore'
-import { SCHEDULE_ASSIGN_TYPE } from '@/mock/equipmentSeed'
+import { SCHEDULE_ASSIGN_TYPE, MAINTAIN_SHEET_CONCLUSION } from '@/mock/equipmentSeed'
 import WorkOrderOwnerSelect from '@/views/production/components/WorkOrderOwnerSelect.vue'
 
 const props = defineProps({
@@ -91,7 +105,8 @@ const emit = defineEmits(['update:open', 'saved'])
 const saving = ref(false)
 const executor = ref([])
 const remark = ref('')
-const createRepair = ref(false)
+const foundAbnormal = ref(false)
+const abnormalDisposition = ref('handled')
 const faultDesc = ref('')
 const items = ref([])
 const doneMap = reactive({})
@@ -123,7 +138,8 @@ watch(
     if (!open || !props.order) return
     executor.value = defaultExecutors(props.order)
     remark.value = props.order.remark || ''
-    createRepair.value = false
+    foundAbnormal.value = false
+    abnormalDisposition.value = 'handled'
     faultDesc.value = ''
     items.value = (props.order.items || []).map((it) => ({ ...it }))
     Object.keys(doneMap).forEach((k) => delete doneMap[k])
@@ -139,8 +155,18 @@ async function handleSubmit() {
     message.warning('请选择执行人')
     return
   }
-  if (createRepair.value && !String(faultDesc.value || '').trim()) {
-    message.warning('转维修时请填写故障描述')
+  const sheetConclusion = !foundAbnormal.value
+    ? MAINTAIN_SHEET_CONCLUSION.DONE
+    : abnormalDisposition.value === 'watch'
+      ? MAINTAIN_SHEET_CONCLUSION.WATCH
+      : abnormalDisposition.value === 'repair'
+        ? MAINTAIN_SHEET_CONCLUSION.REPAIR
+        : MAINTAIN_SHEET_CONCLUSION.HANDLED
+  if (
+    sheetConclusion === MAINTAIN_SHEET_CONCLUSION.REPAIR &&
+    !String(faultDesc.value || '').trim()
+  ) {
+    message.warning('异常-转维修时请填写异常现状')
     return
   }
   saving.value = true
@@ -149,8 +175,8 @@ async function handleSubmit() {
       executor: names.join('、'),
       remark: remark.value,
       doneMap: { ...doneMap },
-      createRepair: createRepair.value,
-      faultDesc: faultDesc.value,
+      sheetConclusion,
+      faultDesc: foundAbnormal.value ? faultDesc.value : '',
     })
     if (!res.ok) {
       message.warning(res.message)
@@ -198,10 +224,18 @@ async function handleSubmit() {
 }
 .fault-box {
   margin-top: 4px;
-  padding: 10px 12px;
-  background: #fff7e6;
-  border: 1px solid #ffd591;
-  border-radius: 6px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+}
+.result-title {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fault-box :deep(.ant-radio-wrapper) {
+  margin-inline-end: 16px;
 }
 .fault-hint {
   margin-top: 4px;

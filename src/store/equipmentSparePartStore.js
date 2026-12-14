@@ -26,21 +26,34 @@ function logOp(record, action, remark, operator) {
 }
 
 const SEED_KEY = 'i_doms_equipment_spare_parts_v'
-const SEED_VERSION = '4'
+const SEED_VERSION = '5'
 const DATA_KEY = 'i_doms_equipment_spare_parts_data_v1'
 
 function nowText() {
   return dayjs().format('YYYY-MM-DD HH:mm:ss')
 }
 
-/** 读本地；版本不一致则重种 */
+/** 读本地；版本不一致时保留已有台账，只给缺材质的演示备件补字段 */
 function loadParts() {
   try {
+    const seed = createEquipmentSparePartSeed()
     if (localStorage.getItem(SEED_KEY) !== SEED_VERSION) {
-      const seed = createEquipmentSparePartSeed()
+      let next = seed
+      const raw = localStorage.getItem(DATA_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed) && parsed.length) {
+          const byId = new Map(seed.map((p) => [p.id, p]))
+          next = parsed.map((row) => {
+            if (row.material != null && String(row.material).trim() !== '') return row
+            const demo = byId.get(row.id)
+            return { ...row, material: demo?.material || '' }
+          })
+        }
+      }
       localStorage.setItem(SEED_KEY, SEED_VERSION)
-      localStorage.setItem(DATA_KEY, JSON.stringify(seed))
-      return seed
+      localStorage.setItem(DATA_KEY, JSON.stringify(next))
+      return next
     }
     const raw = localStorage.getItem(DATA_KEY)
     if (raw) {
@@ -86,9 +99,11 @@ export function listEquipmentSpareParts(filters = {}) {
       if (name && !(row.name || '').includes(name)) return false
       if (category && !(row.category || '').includes(category)) return false
       if (spec && !(row.spec || '').includes(spec)) return false
+      const material = String(filters.material || '').trim()
+      if (material && !(row.material || '').includes(material)) return false
       if (keyword) {
         const hay =
-          `${row.code || ''} ${row.name || ''} ${row.spec || ''} ${row.category || ''}`.toLowerCase()
+          `${row.code || ''} ${row.name || ''} ${row.spec || ''} ${row.material || ''} ${row.category || ''}`.toLowerCase()
         if (!hay.includes(keyword)) return false
       }
       return true
@@ -175,6 +190,7 @@ export function addEquipmentSparePart(payload = {}, operator = 'admin1') {
     code,
     name,
     spec: String(payload.spec || '').trim(),
+    material: String(payload.material || '').trim(),
     unit,
     categoryId: String(payload.categoryId || '').trim(),
     category: String(payload.category || payload.categoryName || '').trim(),
@@ -266,6 +282,7 @@ export function updateEquipmentSparePart(id, payload = {}, operator = 'admin1') 
     ...prev,
     name,
     spec: payload.spec != null ? String(payload.spec).trim() : prev.spec,
+    material: payload.material != null ? String(payload.material).trim() : prev.material || '',
     unit,
     categoryId:
       payload.categoryId != null ? String(payload.categoryId).trim() : prev.categoryId || '',

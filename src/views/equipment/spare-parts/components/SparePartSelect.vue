@@ -29,6 +29,7 @@
     v-if="showMore"
     v-model:open="pickerOpen"
     :selected-ids="extraIds"
+    :single="modeSingle"
     @confirm="onPickedFromModal"
   />
 </template>
@@ -84,20 +85,22 @@ const allOptions = computed(() => {
   return listEnabledSparePartOptions(extraIds.value)
 })
 
+function optionMatches(opt, kw) {
+  const part = opt.part
+  const blob = [opt.label, part?.code, part?.name, part?.spec, part?.material, part?.category]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  return blob.includes(kw)
+}
+
 const displayOptions = computed(() => {
-  if (!props.showMore) {
-    return allOptions.value
-  }
   const kw = searchKeyword.value.trim().toLowerCase()
   let list = allOptions.value
-  if (kw) {
-    list = list.filter((opt) =>
-      String(opt.label || '')
-        .toLowerCase()
-        .includes(kw),
-    )
-  }
-  const sliced = kw ? list.slice(0, SEARCH_LIMIT) : list.slice(0, QUICK_LIMIT)
+  if (kw) list = list.filter((opt) => optionMatches(opt, kw))
+  let sliced = list
+  if (kw) sliced = list.slice(0, SEARCH_LIMIT)
+  else if (props.showMore) sliced = list.slice(0, QUICK_LIMIT)
   const ensure = []
   extraIds.value.forEach((id) => {
     if (sliced.some((opt) => opt.value === id)) return
@@ -107,7 +110,7 @@ const displayOptions = computed(() => {
       return
     }
     const part = getEquipmentSparePartById(id)
-    if (part) ensure.push({ value: part.id, label: formatSparePartLabel(part) })
+    if (part) ensure.push({ value: part.id, label: formatSparePartLabel(part), part })
   })
   return [...ensure, ...sliced]
 })

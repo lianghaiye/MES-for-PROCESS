@@ -273,8 +273,23 @@
                   <template v-else-if="column.key === 'businessType'">
                     {{ resolveLineBusinessType(line, order) }}
                   </template>
-                  <template v-else-if="column.key === 'pricingRule'">
-                    {{ formatPricingRule(line) }}
+                  <template v-else-if="column.key === 'pricingMode'">
+                    <a-tag
+                      :color="
+                        line.pricingMode === 'content'
+                          ? 'purple'
+                          : line.pricingMode === 'manual'
+                            ? 'blue'
+                            : 'default'
+                      "
+                    >
+                      {{ pricingModeLabel(line) }}
+                    </a-tag>
+                  </template>
+                  <template v-else-if="column.key === 'priceTierContent'">
+                    <span :title="priceTierOrContentText(line) || undefined">{{
+                      priceTierOrContentText(line) || '—'
+                    }}</span>
                   </template>
                   <template v-else-if="column.key === 'shipAccessories'">
                     <a-tooltip
@@ -492,6 +507,12 @@
                   </template>
                   <template v-else-if="column.key === 'barcodeBatchNo'">
                     <span :title="row.barcodeBatchNo || ''">{{ row.barcodeBatchNo || '—' }}</span>
+                  </template>
+                  <template v-else-if="column.key === 'content'">
+                    {{ row.contentText || '—' }}
+                  </template>
+                  <template v-else-if="column.key === 'batchAttrs'">
+                    {{ row.batchAttrsText || '—' }}
                   </template>
                   <template v-else>
                     {{ row[column.dataIndex] || '—' }}
@@ -1359,6 +1380,7 @@ import {
   withdrawSalesOrder,
   resubmitSalesOrder,
 } from '@/store/salesOrderStore'
+import { businessRuleState } from '@/store/businessRuleStore'
 import {
   canGenerateContractFromSalesOrder,
   getSalesContractByNo,
@@ -1444,7 +1466,10 @@ import {
 } from '@/utils/salesOrderShipAccessories'
 import IndustrialLabelQrMock from './components/IndustrialLabelQrMock.vue'
 import { salesOrderDetailLineColumns } from '@/utils/salesOrderLineColumns'
-import { formatPricingRule } from '@/utils/salesContentPricing'
+import {
+  formatPriceTierOrContentCell,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
 import { getUser } from '@/utils/auth'
 import {
   industrialLabelState,
@@ -1707,6 +1732,16 @@ const orderPricing = computed(() => {
 const hasContentPricing = computed(() =>
   (order.value?.lineItems || []).some((line) => line?.pricingMode === 'content'),
 )
+
+function pricingModeLabel(line) {
+  const mode = line?.pricingMode
+  return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
+}
+
+function priceTierOrContentText(line) {
+  const text = formatPriceTierOrContentCell(line)
+  return text && text !== '—' ? text : ''
+}
 
 const discountStrategyLabel = computed(() => {
   const strategy = order.value?.discountStrategy || DISCOUNT_STRATEGIES.LINE
@@ -2147,8 +2182,11 @@ const deliveryTableScrollX = computed(() =>
   deliveryColumns.reduce((sum, col) => sum + (col.width || 100), 0),
 )
 
-const outboundColumns = createOutboundIssueLineColumns()
-const outboundTableScrollX = getOutboundIssueLineScrollX(outboundColumns)
+const outboundColumns = computed(() => {
+  void businessRuleState.rules.basisCalcMode
+  return createOutboundIssueLineColumns()
+})
+const outboundTableScrollX = computed(() => getOutboundIssueLineScrollX(outboundColumns.value))
 
 const inboundLineColumns = createInboundInfoLineColumns({
   productName: true,

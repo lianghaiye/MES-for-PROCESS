@@ -233,7 +233,7 @@
               <template v-else-if="column.key === 'selected'">
                 <a-checkbox
                   :checked="isDeliveryLineIncluded(record)"
-                  :disabled="isDeliveryLineShipLocked(record)"
+                  :disabled="isOutboundConfirmedLocked() || isDeliveryLineShipLocked(record)"
                   @change="(e) => onDeliveryLineIncludeChange(record, e.target.checked)"
                 />
               </template>
@@ -265,28 +265,10 @@
                 {{ formatOrderQtyWithUnit(record) }}
               </template>
               <template v-else-if="column.key === 'unitPriceExTax'">
-                <a-input-number
-                  v-model:value="record.unitPriceExTax"
-                  size="small"
-                  :min="0"
-                  :precision="4"
-                  :formatter="deliveryDecimalFormatter"
-                  :parser="deliveryDecimalParser"
-                  style="width: 100%"
-                  @change="onDeliveryUnitPriceExTaxChange(record)"
-                />
+                {{ formatDeliveryPrice(record.unitPriceExTax) }}
               </template>
               <template v-else-if="column.key === 'unitPriceInTax'">
-                <a-input-number
-                  v-model:value="record.unitPriceInTax"
-                  size="small"
-                  :min="0"
-                  :precision="4"
-                  :formatter="deliveryDecimalFormatter"
-                  :parser="deliveryDecimalParser"
-                  style="width: 100%"
-                  @change="onDeliveryUnitPriceInTaxChange(record)"
-                />
+                {{ formatDeliveryPrice(record.unitPriceInTax) }}
               </template>
               <template v-else-if="column.key === 'variantAttr'">
                 <a-tooltip v-if="record.variantAttr" :title="record.variantAttr">
@@ -300,7 +282,9 @@
                 </a-tag>
               </template>
               <template v-else-if="column.key === 'priceTier'">
-                {{ record.priceTierName || '—' }}
+                <span :title="priceTierOrContentText(record) || undefined">{{
+                  priceTierOrContentText(record) || '—'
+                }}</span>
               </template>
               <template v-else-if="column.key === 'packSpec'">
                 {{ record.packSpecText || record.packSpecName || '散装' }}
@@ -354,7 +338,7 @@
               </template>
               <template v-else-if="column.key === 'action'">
                 <a-button
-                  v-if="!isDeliveryLineShipLocked(record)"
+                  v-if="!isOutboundConfirmedLocked() && !isDeliveryLineShipLocked(record)"
                   type="link"
                   size="small"
                   :disabled="!isDeliveryLineIncluded(record)"
@@ -437,6 +421,8 @@ import { createDeliveryOrder, updateDeliveryOrder } from '@/store/deliveryOrderS
 import { getPendingPriceChangeDeliveryBlock } from '@/store/salesPriceChangeStore'
 import {
   mapSalesLineToDeliveryLine,
+  enrichDeliveryLineForDisplay,
+  syncDeliveryLineOccupyMetrics,
   recalcDeliveryLine,
   formatDeliveryQty,
   formatDeliveryPrice,
@@ -450,7 +436,12 @@ import {
   resolveDeliveryVariantAttr,
   isDeliveryLineShipLocked,
 } from '@/utils/deliveryLine'
-import { isContentPricing, SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import {
+  formatPriceTierOrContentCell,
+  isContentPricing,
+  PRICE_TIER_CONTENT_COLUMN_TITLE,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
 import DeliveryLineEditModal from './DeliveryLineEditModal.vue'
 import SalesLineLongTextCell from './SalesLineLongTextCell.vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
@@ -530,15 +521,20 @@ const lineColumns = [
   { title: '规格型号', dataIndex: 'specModel', width: 100, ellipsis: true },
   { title: '变体属性', key: 'variantAttr', dataIndex: 'variantAttr', width: 140, ellipsis: true },
   { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
-  { title: '价档', key: 'priceTier', dataIndex: 'priceTierName', width: 120, ellipsis: true },
+  {
+    title: PRICE_TIER_CONTENT_COLUMN_TITLE,
+    key: 'priceTier',
+    width: 220,
+    ellipsis: true,
+  },
   { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
-  { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
-  { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
   { title: '出库仓库', key: 'shipWarehouse', width: 120 },
   { title: '库存数', key: 'stockQty', width: 100, align: 'right' },
   { title: '当前仓库数量', key: 'warehouseStockQty', width: 110, align: 'right' },
   { title: '本次发货数量', key: 'shipQty', width: 140, align: 'right' },
+  { title: '本次发货单价（不含税）', key: 'unitPriceExTax', width: 148, align: 'right' },
+  { title: '本次发货单价（含税）', key: 'unitPriceInTax', width: 136, align: 'right' },
   { title: '发货总额（不含税）', key: 'deliveryAmountExTax', width: 148, align: 'right' },
   { title: '发货总额（含税）', key: 'deliveryAmountInTax', width: 124, align: 'right' },
   { title: '备注', key: 'lineRemark', width: 140 },
@@ -814,15 +810,24 @@ function loadFromRecord(record) {
   form.driverPhone = record.driverPhone || ''
   form.plateNo = record.plateNo || ''
   form.remark = record.remark || ''
+  const soForEnrich = salesOrderState.orders.find((o) => o.id === record.salesOrderId) || null
+  const excludeIds = record.id ? [record.id] : []
   form.lineItems = JSON.parse(JSON.stringify(record.lineItems || [])).map((line) => {
-    if (line.selected == null) line.selected = true
-    line.shipWeight = roundDeliveryDecimal(line.shipWeight ?? line.itemWeightKg ?? 0, 4)
-    line.unitPriceInTax = roundDeliveryDecimal(line.unitPriceInTax ?? 0, 4)
-    if (!line.shipWarehouse) line.shipWarehouse = form.outboundWarehouse || ''
-    line.variantAttr = resolveDeliveryVariantAttr(line)
-    recalcDeliveryLine(line)
-    refreshDeliveryLineStock(line)
-    return line
+    // 保留本单已填 shipQty，勿被 enrich 占用重算冲掉
+    const keptShipQty = Number(line.shipQty)
+    const enriched = enrichDeliveryLineForDisplay(line, soForEnrich, {
+      outboundWarehouse: form.outboundWarehouse,
+      excludeDeliveryIds: excludeIds,
+    })
+    if (enriched.selected == null) enriched.selected = true
+    if (Number.isFinite(keptShipQty)) enriched.shipQty = keptShipQty
+    enriched.shipWeight = roundDeliveryDecimal(enriched.shipWeight ?? enriched.itemWeightKg ?? 0, 4)
+    enriched.unitPriceInTax = roundDeliveryDecimal(enriched.unitPriceInTax ?? 0, 4)
+    if (!enriched.shipWarehouse) enriched.shipWarehouse = form.outboundWarehouse || ''
+    enriched.variantAttr = resolveDeliveryVariantAttr(enriched)
+    recalcDeliveryLine(enriched)
+    refreshDeliveryLineStock(enriched)
+    return enriched
   })
   // 历史散件行并入发货清单，不再单独维护散件发运
   ;(record.scatterShipments || []).forEach((s) => {
@@ -835,6 +840,9 @@ function loadFromRecord(record) {
     line.unitPriceInTax = roundDeliveryDecimal(line.unitPriceInTax ?? 0, 4)
     if (!line.shipWarehouse) line.shipWarehouse = form.outboundWarehouse || ''
     line.variantAttr = resolveDeliveryVariantAttr(line)
+    if (soForEnrich) {
+      syncDeliveryLineOccupyMetrics(line, soForEnrich, null, { excludeIds })
+    }
     recalcDeliveryLine(line)
     refreshDeliveryLineStock(line)
     form.lineItems.push(line)
@@ -869,12 +877,23 @@ function isDeliveryLineIncluded(record) {
   return record?.selected !== false
 }
 
+/** 关联出库单已确认出库后，整单明细只读 */
+function isOutboundConfirmedLocked() {
+  if (!isEdit.value || !props.record) return false
+  const linked = findLinkedSalesOutbound(props.record)
+  return Boolean(linked && linked.status !== '待出库')
+}
+
 function isDeliveryLineFieldsDisabled(record) {
-  return isDeliveryLineShipLocked(record) || !isDeliveryLineIncluded(record)
+  return (
+    isOutboundConfirmedLocked() ||
+    isDeliveryLineShipLocked(record) ||
+    !isDeliveryLineIncluded(record)
+  )
 }
 
 function onDeliveryLineIncludeChange(record, checked) {
-  if (!record || isDeliveryLineShipLocked(record)) return
+  if (!record || isOutboundConfirmedLocked() || isDeliveryLineShipLocked(record)) return
   record.selected = checked
   pruneShipAttachmentsToCurrentDelivery()
 }
@@ -904,13 +923,18 @@ function currentDeliveryLinesForAttachments() {
 }
 
 function deliveryLineRowClassName(record) {
-  if (isDeliveryLineShipLocked(record) || !isDeliveryLineIncluded(record)) {
+  if (
+    isOutboundConfirmedLocked() ||
+    isDeliveryLineShipLocked(record) ||
+    !isDeliveryLineIncluded(record)
+  ) {
     return 'delivery-line-locked'
   }
   return ''
 }
 
 function deliveryLineLockedHint(record) {
+  if (isOutboundConfirmedLocked()) return '已出库'
   const confirmed = Number(record?.confirmedOutboundQty ?? record?.shippedQty) || 0
   const orderQty = Number(record?.orderQty) || 0
   if (orderQty > 0 && confirmed >= orderQty - 1e-9) return '已发完'
@@ -1030,6 +1054,11 @@ function pricingModeLabel(record) {
   return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
 }
 
+function priceTierOrContentText(record) {
+  const text = formatPriceTierOrContentCell(record)
+  return text && text !== '—' ? text : ''
+}
+
 function openLineEdit(record) {
   if (!isDeliveryLineIncluded(record) || isDeliveryLineShipLocked(record)) {
     message.info('该产品已发完或未纳入本单，不可编辑')
@@ -1067,26 +1096,6 @@ function onLineCalc(record) {
   recalcDeliveryLine(record)
   syncAttachmentKitSetsFromWholeLines()
   refreshLineBatchPreview(record)
-}
-
-function onDeliveryUnitPriceExTaxChange(record) {
-  if (!record) return
-  record.priceManuallyEdited = true
-  const tax = Number(record.taxRate) || 0
-  record.unitPriceInTax = roundDeliveryDecimal(
-    (Number(record.unitPriceExTax) || 0) * (1 + tax / 100),
-    4,
-  )
-  onLineCalc(record)
-}
-
-function onDeliveryUnitPriceInTaxChange(record) {
-  if (!record) return
-  record.priceManuallyEdited = true
-  const tax = Number(record.taxRate) || 0
-  const inTax = Number(record.unitPriceInTax) || 0
-  record.unitPriceExTax = roundDeliveryDecimal(tax > 0 ? inTax / (1 + tax / 100) : inTax, 4)
-  onLineCalc(record)
 }
 
 /** 申请/保存发货不因缺货拦截；有货时仅软预览批次，真正卡库存在出库确认 */

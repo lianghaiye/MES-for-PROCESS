@@ -96,6 +96,10 @@
           </div>
           <div v-else class="muted">无保养项目</div>
         </div>
+        <div v-if="line.sheetConclusion || line.abnormalDesc" class="result-remark">
+          保养结论：{{ line.sheetConclusion || '—' }}
+        </div>
+        <div v-if="line.abnormalDesc" class="result-remark">异常现状：{{ line.abnormalDesc }}</div>
         <div v-if="line.remark" class="result-remark">备注：{{ line.remark }}</div>
         <div v-if="line.repairOrderNo" class="result-remark">
           维修工单：{{ line.repairOrderNo }}
@@ -166,16 +170,30 @@
         </div>
 
         <div class="fault-box">
-          <a-checkbox v-model:checked="createRepair">发现故障，转维修工单</a-checkbox>
-          <div class="fault-hint">默认不转维修；仅保养中发现故障时勾选</div>
-          <a-textarea
-            v-if="createRepair"
-            v-model:value="faultDesc"
-            :rows="2"
-            size="small"
-            placeholder="请描述故障现象（必填）"
-            class="fault-desc"
-          />
+          <div class="result-title">保养结果</div>
+          <a-radio-group v-model:value="foundAbnormal">
+            <a-radio :value="false">保养完成</a-radio>
+            <a-radio :value="true">发现异常</a-radio>
+          </a-radio-group>
+          <template v-if="foundAbnormal">
+            <div class="fault-hint">请选择异常处置（可不转维修）</div>
+            <a-radio-group v-model:value="abnormalDisposition">
+              <a-radio value="handled">异常-已现场处理</a-radio>
+              <a-radio value="watch">异常-观察跟进</a-radio>
+              <a-radio value="repair">异常-转维修</a-radio>
+            </a-radio-group>
+            <a-textarea
+              v-model:value="faultDesc"
+              :rows="2"
+              size="small"
+              :placeholder="
+                abnormalDisposition === 'repair'
+                  ? '请描述异常现状（必填）'
+                  : '请描述异常现象（选填）'
+              "
+              class="fault-desc"
+            />
+          </template>
         </div>
       </div>
     </template>
@@ -192,7 +210,12 @@ import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
-import { MAINTAIN_ORDER_STATUS, SCHEDULE_ASSIGN_TYPE } from '@/mock/equipmentSeed'
+import {
+  MAINTAIN_ORDER_STATUS,
+  MAINTAIN_SHEET_CONCLUSION,
+  SCHEDULE_ASSIGN_TYPE,
+  displayMaintainLineStatus,
+} from '@/mock/equipmentSeed'
 import { getEmployeeGroupById } from '@/store/employeeGroupStore'
 import {
   getEquipmentMetricFieldById,
@@ -215,7 +238,8 @@ const saving = ref(false)
 const line = ref(null)
 const executors = ref([])
 const remark = ref('')
-const createRepair = ref(false)
+const foundAbnormal = ref(false)
+const abnormalDisposition = ref('handled')
 const faultDesc = ref('')
 const items = ref([])
 const doneMap = reactive({})
@@ -313,16 +337,12 @@ function spareText(item) {
 }
 
 function displayLineStatus(status) {
-  if (!status || status === MAINTAIN_ORDER_STATUS.PENDING) return '待执行'
-  if (status === MAINTAIN_ORDER_STATUS.DONE || status === MAINTAIN_ORDER_STATUS.ABNORMAL) {
-    return '已完成'
-  }
-  return status
+  return displayMaintainLineStatus(status)
 }
 
 function lineStatusColor(status) {
-  if (status === MAINTAIN_ORDER_STATUS.DONE) return 'success'
-  if (status === MAINTAIN_ORDER_STATUS.ABNORMAL) return 'error'
+  const shown = displayMaintainLineStatus(status)
+  if (shown === MAINTAIN_ORDER_STATUS.DONE) return 'success'
   if (status === MAINTAIN_ORDER_STATUS.OVERDUE) return 'warning'
   return 'processing'
 }
@@ -349,7 +369,8 @@ function loadLine() {
     }
     executors.value = defaultExecutors(line.value)
     remark.value = meta.remark || ''
-    createRepair.value = false
+    foundAbnormal.value = false
+    abnormalDisposition.value = 'handled'
     faultDesc.value = ''
     items.value = (meta.items || []).map((it) => ({ ...it }))
     Object.keys(doneMap).forEach((k) => delete doneMap[k])
@@ -374,8 +395,18 @@ async function handleSubmit() {
     message.warning('请选择执行人')
     return
   }
-  if (createRepair.value && !String(faultDesc.value || '').trim()) {
-    message.warning('转维修时请填写故障描述')
+  const sheetConclusion = !foundAbnormal.value
+    ? MAINTAIN_SHEET_CONCLUSION.DONE
+    : abnormalDisposition.value === 'watch'
+      ? MAINTAIN_SHEET_CONCLUSION.WATCH
+      : abnormalDisposition.value === 'repair'
+        ? MAINTAIN_SHEET_CONCLUSION.REPAIR
+        : MAINTAIN_SHEET_CONCLUSION.HANDLED
+  if (
+    sheetConclusion === MAINTAIN_SHEET_CONCLUSION.REPAIR &&
+    !String(faultDesc.value || '').trim()
+  ) {
+    message.warning('异常-转维修时请填写异常现状')
     return
   }
   saving.value = true
@@ -384,8 +415,8 @@ async function handleSubmit() {
       executor: names.join('、'),
       remark: remark.value,
       doneMap: { ...doneMap },
-      createRepair: createRepair.value,
-      faultDesc: faultDesc.value,
+      sheetConclusion,
+      faultDesc: foundAbnormal.value ? faultDesc.value : '',
     })
     if (!res.ok) {
       message.warning(res.message || '提交失败')
@@ -568,10 +599,20 @@ async function handleSubmit() {
 }
 .fault-box {
   margin-top: 16px;
-  padding: 10px 12px;
-  background: #fff7e6;
-  border: 1px solid #ffd591;
-  border-radius: 6px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+}
+.result-title {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.fault-box :deep(.ant-radio-wrapper) {
+  margin-inline-end: 16px;
+  margin-bottom: 4px;
 }
 .fault-hint {
   margin-top: 4px;

@@ -172,6 +172,13 @@
                   <template v-else-if="column.key === 'locationNo'">
                     {{ formatOutboundLocationNoText(line, order.warehouse) }}
                   </template>
+                  <template v-else-if="column.key === 'applyQty'">
+                    {{
+                      Number(line.applyQty) > 0
+                        ? formatQtyWithUnit(line.applyQty, resolveOutboundStockUnit(line))
+                        : '—'
+                    }}
+                  </template>
                   <template v-else-if="column.key === 'shipQty'">
                     {{ formatQtyWithUnit(line.shipQty, resolveOutboundStockUnit(line)) }}
                   </template>

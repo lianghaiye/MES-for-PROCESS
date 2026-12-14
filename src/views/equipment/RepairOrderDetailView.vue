@@ -106,14 +106,10 @@
 
         <DetailSectionCard title="维修结果">
           <div class="basic-section">
-            <div class="info-grid">
+            <div class="info-grid result-fields">
               <div class="info-item info-item-full">
                 <span class="field-label">处理结果</span>
                 <span class="field-value">{{ order.result || '—' }}</span>
-              </div>
-              <div class="info-item info-item-full">
-                <span class="field-label">备件消耗</span>
-                <span class="field-value">{{ spareDisplay || '—' }}</span>
               </div>
               <div class="info-item info-item-full">
                 <span class="field-label">备注</span>
@@ -121,6 +117,23 @@
               </div>
             </div>
           </div>
+        </DetailSectionCard>
+        <DetailSectionCard title="备件消耗记录">
+          <div v-if="!spareUsageRows.length" class="empty-usage">暂无备件消耗记录</div>
+          <a-table
+            v-else
+            :columns="spareColumns"
+            :data-source="spareUsageRows"
+            row-key="id"
+            size="small"
+            :pagination="false"
+          >
+            <template #bodyCell="{ column, record, index }">
+              <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+              <template v-else-if="column.key === 'qty'">{{ record.qty ?? '—' }}</template>
+              <template v-else>{{ record[column.dataIndex] || '—' }}</template>
+            </template>
+          </a-table>
         </DetailSectionCard>
         <EquipmentOperationLogCard :record="order" />
       </template>
@@ -148,6 +161,7 @@ import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vu
 import { useTabs } from '@/composables/useTabs'
 import { REPAIR_STATUS } from '@/mock/equipmentSeed'
 import { equipmentState, getRepairOrderById, getRepairOrderByNo } from '@/store/equipmentStore'
+import { getEquipmentSparePartById } from '@/store/equipmentSparePartStore'
 import RepairHandleModal from './components/RepairHandleModal.vue'
 
 const LIST_PATH = '/equipment/repair-orders'
@@ -160,18 +174,32 @@ const order = ref(null)
 const handleOpen = ref(false)
 const handleMode = ref('dispatch')
 
-const spareDisplay = computed(() => {
+const spareColumns = [
+  { title: '序号', key: 'index', width: 64, align: 'center' },
+  { title: '备件编码', dataIndex: 'code', width: 110 },
+  { title: '备件名称', dataIndex: 'name', width: 140 },
+  { title: '规格型号', dataIndex: 'spec', width: 140 },
+  { title: '材质', dataIndex: 'material', width: 120 },
+  { title: '消耗数量', key: 'qty', width: 100, align: 'right' },
+  { title: '单位', dataIndex: 'unit', width: 72 },
+]
+
+const spareUsageRows = computed(() => {
   const o = order.value
-  if (!o) return ''
-  if (Array.isArray(o.spareUsages) && o.spareUsages.length) {
-    return o.spareUsages
-      .map((u) => {
-        const name = u.name || u.sparePartId || '备件'
-        return u.qty != null ? `${name}×${u.qty}` : name
-      })
-      .join('；')
-  }
-  return o.spareParts || ''
+  if (!o) return []
+  const usages = Array.isArray(o.spareUsages) ? o.spareUsages : []
+  return usages.map((u, index) => {
+    const part = getEquipmentSparePartById(u.sparePartId)
+    return {
+      id: `${u.sparePartId || 'row'}-${index}`,
+      code: part?.code || '',
+      name: u.name || part?.name || '',
+      spec: u.spec || part?.spec || '',
+      material: u.material || part?.material || '',
+      qty: u.qty,
+      unit: u.unit || part?.unit || '',
+    }
+  })
 })
 
 function statusColor(status) {
@@ -306,12 +334,20 @@ watch(
   align-items: flex-start;
   min-width: 0;
 }
+.empty-usage {
+  padding: 8px 0 4px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+}
 .info-item-full {
   grid-column: 1 / -1;
   .field-value {
     white-space: pre-wrap;
     word-break: break-word;
   }
+}
+.result-fields {
+  row-gap: 20px;
 }
 @media (max-width: 1200px) {
   .info-grid {

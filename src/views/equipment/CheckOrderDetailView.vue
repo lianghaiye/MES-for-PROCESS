@@ -121,6 +121,14 @@
                         <span class="device-name">{{ stop.deviceName || '' }}</span>
                       </div>
                       <a-space :size="6" wrap>
+                        <a-button
+                          v-if="canExecuteLine(stop.line)"
+                          type="primary"
+                          size="small"
+                          @click="openExecute(stop.line)"
+                        >
+                          执行
+                        </a-button>
                         <a-tag :color="stop.requireCheckItems ? 'blue' : 'default'">
                           {{ stop.requireCheckItems ? '填表' : '打卡' }}
                         </a-tag>
@@ -288,6 +296,16 @@
             :key="line.id"
             :title="lineSectionTitle(line, idx)"
           >
+            <template #actions>
+              <a-button
+                v-if="canExecuteLine(line)"
+                type="primary"
+                size="small"
+                @click="openExecute(line)"
+              >
+                执行
+              </a-button>
+            </template>
             <div class="line-summary">
               <a-space :size="8" wrap>
                 <a-tag :color="lineStatusColor(line.status)">
@@ -802,6 +820,19 @@ function handleVoidOrder() {
       loadOrder()
     },
   })
+}
+
+function canExecuteLine(line) {
+  if (!line) return false
+  return !line.status || line.status === INSPECTION_TASK_STATUS.PENDING
+}
+
+function openExecute(line) {
+  if (!canExecuteLine(line) || !line.id) return
+  const path = `/equipment/patrol-tasks/execute/${line.id}`
+  const device = line.deviceCode || line.deviceName || ''
+  openTab(path, `执行巡检${device ? ` ${device}` : ''}`.trim())
+  router.push(path)
 }
 
 function handleBack() {

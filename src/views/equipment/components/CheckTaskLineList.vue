@@ -157,7 +157,7 @@
           </template>
           <template v-else-if="column.key === 'sheetConclusion'">
             <template v-if="sheetConclusionText(record) === '—'">—</template>
-            <a-tag v-else :color="sheetConclusionColor(record)">{{
+            <a-tag v-else class="conclusion-tag" :color="sheetConclusionColor(record)">{{
               sheetConclusionText(record)
             }}</a-tag>
           </template>
@@ -408,7 +408,12 @@ const baseColumns = [
       ]
     : []),
   { title: '执行状态', key: 'lineStatus', width: 96 },
-  { title: '点巡结论', key: 'sheetConclusion', width: 120 },
+  {
+    title: '点巡结论',
+    key: 'sheetConclusion',
+    width: 180,
+    customCell: () => ({ class: 'conclusion-cell' }),
+  },
   { title: '设备名称', dataIndex: 'deviceName', width: 130, ellipsis: true },
   { title: '设备编码', dataIndex: 'deviceCode', width: 120 },
   { title: '设备类别', dataIndex: 'deviceCategory', width: 110, ellipsis: true },
@@ -778,6 +783,17 @@ function onScheduleSaved() {
 .link-code {
   padding: 0;
   height: auto;
+}
+:deep(td.conclusion-cell) {
+  overflow: hidden;
+}
+.conclusion-tag {
+  max-width: 100%;
+  height: auto;
+  margin-inline-end: 0;
+  white-space: normal;
+  line-height: 20px;
+  vertical-align: top;
 }
 .action-empty {
   color: #c9cdd4;

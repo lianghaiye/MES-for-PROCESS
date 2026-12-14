@@ -7,7 +7,8 @@ const STORAGE_KEY = 'i-doms-material-batch-v1'
 const SEED_VERSION_KEY = 'i-doms-material-batch-seed-v'
 /** v4：演示批带检验结论，便于投料展示 */
 /** v7：流程物料补 allowWorkshopStaging / allowRecycle；批次状态含待合并入库 */
-const CURRENT_SEED_VERSION = '8'
+/** v9：树脂液/回收稀料多含量批次，配合按含量计价演示 */
+const CURRENT_SEED_VERSION = '9'
 
 export const PROCESS_ITEMS = [
   {

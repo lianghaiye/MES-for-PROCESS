@@ -10,6 +10,7 @@ export const EQUIPMENT_SPARE_PART_SEED = [
     code: 'BJ001',
     name: '切削液',
     spec: '水溶性',
+    material: '水基',
     unit: 'L',
     categoryId: 'eq-spc-seal',
     category: '密封润滑',
@@ -29,6 +30,7 @@ export const EQUIPMENT_SPARE_PART_SEED = [
     code: 'BJ002',
     name: '导电嘴',
     spec: '1.0mm',
+    material: '紫铜',
     unit: '个',
     categoryId: 'eq-spc-wire',
     category: '焊接耗材',
@@ -48,6 +50,7 @@ export const EQUIPMENT_SPARE_PART_SEED = [
     code: 'BJ003',
     name: '锂基脂 EP2',
     spec: 'EP2',
+    material: '锂基',
     unit: 'kg',
     categoryId: 'eq-spc-seal',
     category: '密封润滑',
@@ -67,6 +70,7 @@ export const EQUIPMENT_SPARE_PART_SEED = [
     code: 'BJ004',
     name: '轴承',
     spec: '6205-2RS',
+    material: '轴承钢',
     unit: '套',
     categoryId: 'eq-spc-bearing',
     category: '轴承类',
@@ -86,6 +90,7 @@ export const EQUIPMENT_SPARE_PART_SEED = [
     code: 'BJ005',
     name: '液压油',
     spec: '46#',
+    material: '矿物油',
     unit: 'L',
     categoryId: 'eq-spc-seal',
     category: '密封润滑',
@@ -105,6 +110,7 @@ export const EQUIPMENT_SPARE_PART_SEED = [
     code: 'BJ006',
     name: '密封圈',
     spec: '通用',
+    material: '丁腈橡胶',
     unit: '个',
     categoryId: 'eq-spc-seal',
     category: '密封润滑',
@@ -132,6 +138,19 @@ export function createEquipmentSparePartSeed() {
     creator: '系统管理员',
     updater: '系统管理员',
   }))
+}
+
+/** 消耗行展示：名称×数量单位（规格型号 …，材质 …） */
+export function formatSpareUsageLine(usage = {}) {
+  const name = String(usage.name || '').trim() || '备件'
+  const unit = String(usage.unit || '').trim()
+  const head = usage.qty != null && usage.qty !== '' ? `${name}×${usage.qty}${unit}` : name
+  const extra = []
+  const spec = String(usage.spec || '').trim()
+  const material = String(usage.material || '').trim()
+  if (spec) extra.push(`规格型号 ${spec}`)
+  if (material) extra.push(`材质 ${material}`)
+  return extra.length ? `${head}（${extra.join('，')}）` : head
 }
 
 /** 展示标签：名称（规格） */

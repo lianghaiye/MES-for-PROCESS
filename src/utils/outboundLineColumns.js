@@ -3,7 +3,7 @@ import { formatContentPctText } from '@/utils/batchContent'
 import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 
 /** 仅销售出库展示的明细列 */
-export const OUTBOUND_SALES_ONLY_LINE_KEYS = ['packagingForm', 'deliveryRemark']
+export const OUTBOUND_SALES_ONLY_LINE_KEYS = ['applyQty', 'packagingForm', 'deliveryRemark']
 
 /** 销售出库不再单独隐藏离散列 */
 export const OUTBOUND_NON_SALES_LINE_KEYS = []
@@ -19,6 +19,8 @@ export const outboundFormLineColumns = [
   { title: '当前仓库数量', key: 'warehouseStockQty', width: 130, align: 'right' },
   { title: '出库位置', key: 'shipWarehouse', width: 120 },
   { title: '货位号', key: 'locationNo', dataIndex: 'locationNo', width: 110, ellipsis: true },
+  /** 销售出库：发货申请量（含量拆批后各行仍带原申请量，只读） */
+  { title: '申请出库数量', key: 'applyQty', width: 120, align: 'right' },
   /** 数量与单位合并展示，如「10 米」 */
   { title: '出库数量', key: 'shipQty', width: 120 },
   { title: '拣选批次', key: 'batchPick', width: 420 },

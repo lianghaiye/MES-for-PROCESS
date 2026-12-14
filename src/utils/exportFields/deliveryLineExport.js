@@ -1,6 +1,10 @@
 import { formatOutboundQtyInt, formatShipWeight, formatAmountExTax } from '@/utils/deliveryOrder'
 import { cell } from './exportFieldHelpers'
-import { SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import {
+  formatPriceTierOrContentCell,
+  PRICE_TIER_CONTENT_COLUMN_TITLE,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
 
 function pricingModeLabel(row) {
   const mode = row?.pricingMode
@@ -28,7 +32,11 @@ export const deliveryLineExportFields = [
   { key: 'specModel', title: '规格', getValue: (row) => cell(row, 'specModel') },
   { key: 'variantAttr', title: '变体属性', getValue: (row) => cell(row, 'variantAttr') },
   { key: 'pricingMode', title: '计价方式', getValue: (row) => pricingModeLabel(row) },
-  { key: 'priceTierName', title: '价档', getValue: (row) => cell(row, 'priceTierName') },
+  {
+    key: 'priceTierName',
+    title: PRICE_TIER_CONTENT_COLUMN_TITLE,
+    getValue: (row) => formatPriceTierOrContentCell(row),
+  },
   {
     key: 'packSpecText',
     title: '包装规格',
@@ -46,12 +54,12 @@ export const deliveryLineExportFields = [
   },
   {
     key: 'unitPriceExTax',
-    title: '单价（不含税）',
+    title: '本次发货单价（不含税）',
     getValue: (row) => formatAmountExTax(row.unitPriceExTax),
   },
   {
     key: 'unitPriceInTax',
-    title: '单价（含税）',
+    title: '本次发货单价（含税）',
     getValue: (row) => formatAmountExTax(row.unitPriceInTax),
   },
   { key: 'shipWarehouse', title: '出库仓库', getValue: (row) => cell(row, 'shipWarehouse') },

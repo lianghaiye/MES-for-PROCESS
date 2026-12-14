@@ -18,8 +18,8 @@ import {
 } from '@/utils/productStatus'
 
 const STORAGE_KEY = 'i_doms_product_info'
-/** v28：一口价多档价表（醇酸面漆演示）强制回种 */
-const DATA_VERSION = 28
+/** v30：醇酸树脂液/回收稀料按含量计价 + 可售强制回种 */
+const DATA_VERSION = 30
 
 export { PRODUCT_STATUS, isProductActive, isProductArchived, normalizeProductStatus }
 let codeSeq = 20000

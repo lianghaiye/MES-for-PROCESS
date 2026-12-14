@@ -3,8 +3,15 @@ import { OUTBOUND_SOURCE } from '@/mock/outboundOptions'
 import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 export function createOutboundLine(partial = {}) {
+  // 禁止 partial.id 为 undefined/null 时覆盖掉默认生成的 id（拆行 clone 曾因此产生多行无 id）
+  const incomingId = partial?.id
+  const rest = { ...partial }
+  delete rest.id
   return {
-    id: `ob-line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id:
+      incomingId != null && String(incomingId).trim()
+        ? incomingId
+        : `ob-line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     itemName: '',
     itemCode: '',
     itemType: '物料',
@@ -41,7 +48,7 @@ export function createOutboundLine(partial = {}) {
     blankArea: null,
     /** 明细出库状态 */
     lineStatus: '待出库',
-    ...partial,
+    ...rest,
   }
 }
 

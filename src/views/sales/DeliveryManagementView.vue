@@ -370,7 +370,9 @@
             </a-tag>
           </template>
           <template v-else-if="column.key === 'priceTier'">
-            {{ record.priceTierName || '—' }}
+            <span :title="priceTierOrContentText(record) || undefined">{{
+              priceTierOrContentText(record) || '—'
+            }}</span>
           </template>
           <template v-else-if="column.key === 'packSpec'">
             {{ record.packSpecText || record.packSpecName || '散装' }}
@@ -554,7 +556,11 @@ import {
   formatDeliveryShipQtyWithUnit,
   formatDeliveryLineMoney,
 } from '@/utils/deliveryOrderLineList'
-import { SALES_PRICING_MODE_OPTIONS } from '@/utils/salesContentPricing'
+import {
+  formatPriceTierOrContentCell,
+  PRICE_TIER_CONTENT_COLUMN_TITLE,
+  SALES_PRICING_MODE_OPTIONS,
+} from '@/utils/salesContentPricing'
 import { salesOutboundStatusColor } from '@/utils/salesOrderLineList'
 import DeliveryStatsPanel from './components/DeliveryStatsPanel.vue'
 import DeliveryOrderPrintModal from './components/DeliveryOrderPrintModal.vue'
@@ -686,12 +692,17 @@ const lineBaseColumns = [
   { title: '规格', key: 'specModel', dataIndex: 'specModel', width: 100, ellipsis: true },
   { title: '变体属性', key: 'variantAttr', dataIndex: 'variantAttr', width: 140, ellipsis: true },
   { title: '计价方式', key: 'pricingMode', width: 110, align: 'center' },
-  { title: '价档', key: 'priceTier', dataIndex: 'priceTierName', width: 120, ellipsis: true },
+  {
+    title: PRICE_TIER_CONTENT_COLUMN_TITLE,
+    key: 'priceTier',
+    width: 220,
+    ellipsis: true,
+  },
   { title: '包装规格', key: 'packSpec', dataIndex: 'packSpecText', width: 120, ellipsis: true },
   { title: '订单数量', key: 'orderQty', width: 110, align: 'right' },
   { title: '本次发货数量', key: 'shipQty', width: 120, align: 'right' },
-  { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
-  { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
+  { title: '本次发货单价（不含税）', key: 'unitPriceExTax', width: 148, align: 'right' },
+  { title: '本次发货单价（含税）', key: 'unitPriceInTax', width: 136, align: 'right' },
   { title: '出库仓库', key: 'shipWarehouse', dataIndex: 'shipWarehouse', width: 120 },
   { title: '发货总额（不含税）', key: 'deliveryAmountExTax', width: 148, align: 'right' },
   { title: '发货总额（含税）', key: 'deliveryAmountInTax', width: 148, align: 'right' },
@@ -1008,6 +1019,11 @@ function resolveDeliveryFromLine(record) {
 function pricingModeLabel(record) {
   const mode = record?.pricingMode
   return SALES_PRICING_MODE_OPTIONS.find((o) => o.value === mode)?.label || '按档次一口价'
+}
+
+function priceTierOrContentText(record) {
+  const text = formatPriceTierOrContentCell(record)
+  return text && text !== '—' ? text : ''
 }
 
 function displayLineCell(record, column) {

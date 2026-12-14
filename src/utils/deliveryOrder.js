@@ -11,12 +11,31 @@ export function hasReturnReceipts(row) {
 /** 申请发货数量 */
 export function calcApplyShipQty(application) {
   if (!application) return 0
-  const whole = (application.lineItems || []).reduce((s, l) => s + (Number(l.shipQty) || 0), 0)
+  const whole = (application.lineItems || []).reduce((s, l) => {
+    const qty = Number(l.applyShipQty ?? l.shipQty) || 0
+    return s + qty
+  }, 0)
   const scatter = (application.scatterShipments || []).reduce(
     (s, ship) => s + sumSelectedShipQty(ship),
     0,
   )
   return whole + scatter
+}
+
+/** 明细行锁定申请发货数量快照（本次发货数量口径） */
+export function stampApplyShipQtyOnLines(lines = []) {
+  return (lines || []).map((li) => {
+    if (!li || typeof li !== 'object') return li
+    const apply =
+      li.applyShipQty != null && li.applyShipQty !== ''
+        ? Number(li.applyShipQty) || 0
+        : Number(li.shipQty) || 0
+    return {
+      ...li,
+      applyShipQty: apply,
+      shipQty: apply,
+    }
+  })
 }
 
 /** 发货总金额（不含税） */
@@ -164,7 +183,7 @@ export function mapApplicationToDeliveryOrder(application, salesOrder) {
       application.updatedAt ||
       application.createdAt ||
       dayjs().format('YYYY-MM-DD HH:mm'),
-    lineItems: application.lineItems || [],
+    lineItems: stampApplyShipQtyOnLines(application.lineItems || []),
     scatterShipments: application.scatterShipments || [],
     shipAttachments: application.shipAttachments || [],
     deliveryType: application.deliveryType || '',
