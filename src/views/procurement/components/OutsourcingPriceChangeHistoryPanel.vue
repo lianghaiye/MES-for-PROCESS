@@ -8,13 +8,16 @@
       :data-source="records"
       :pagination="false"
       :locale="{ emptyText: '暂无订单变更记录' }"
-      :scroll="{ x: 1280 }"
+      :scroll="{ x: 1440 }"
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'status'">
           <a-tag :color="outsourcingPriceChangeStatusColor(record.status)">{{
             record.status
           }}</a-tag>
+        </template>
+        <template v-else-if="column.key === 'supplierChange'">
+          {{ formatSupplierChange(record) }}
         </template>
         <template v-else-if="column.key === 'deltaAmountExTax'">
           <span :class="deltaClass(record.deltaAmountExTax)">
@@ -44,12 +47,21 @@
           :columns="lineColumns"
           :data-source="record.lines || []"
           :pagination="false"
-          :scroll="{ x: 1200 }"
+          :scroll="{ x: 1560 }"
         >
           <template #bodyCell="{ column, record: line }">
             <template v-if="column.key === 'productName'">
               <span>{{ line.productName || '—' }}</span>
               <a-tag v-if="line.cancelled" color="default" class="cancelled-tag">已取消</a-tag>
+            </template>
+            <template v-else-if="column.key === 'qtyChange'">
+              {{ formatQtyChange(line) }}
+            </template>
+            <template v-else-if="column.key === 'planEndChange'">
+              {{ formatPlanEndChange(line) }}
+            </template>
+            <template v-else-if="column.key === 'processChange'">
+              {{ formatProcessChange(line) }}
             </template>
             <template v-else-if="isLineMoney(column.key)">
               {{ formatOutsourcingPriceChangeAbsMoney(line[column.key]) }}
@@ -80,6 +92,7 @@ export default { name: 'OutsourcingPriceChangeHistoryPanel' }
 
 <script setup>
 import { computed } from 'vue'
+import { formatNumber } from '@/utils/numberFormat'
 import {
   listOutsourcingPriceChangesByOrderId,
   outsourcingPriceChangeState,
@@ -87,6 +100,7 @@ import {
 import {
   formatOutsourcingPriceChangeAbsMoney,
   formatOutsourcingPriceChangeMoney,
+  isOutsourcingPriceChangeSupplierChanged,
   normalizeOutsourcingPriceChangeRecord,
   outsourcingPriceChangeStatusColor,
 } from '@/utils/outsourcingPriceChange'
@@ -105,6 +119,7 @@ const records = computed(() => {
 const columns = [
   { title: '变更单号', dataIndex: 'changeNo', width: 160 },
   { title: '状态', key: 'status', width: 88 },
+  { title: '供应商', key: 'supplierChange', width: 160, ellipsis: true },
   { title: '原因', dataIndex: 'reasonType', width: 100 },
   { title: '说明', dataIndex: 'reason', ellipsis: true },
   { title: '变更后（不含税）', key: 'newAmountExTax', width: 148, align: 'right' },
@@ -129,18 +144,51 @@ function isLineMoney(key) {
 }
 
 const lineColumns = [
-  { title: '物料名称', key: 'productName', dataIndex: 'productName', width: 168, ellipsis: true },
-  { title: '物料编码', dataIndex: 'productCode', width: 120, ellipsis: true },
-  { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '计费方式', dataIndex: 'billingMethod', width: 100 },
-  { title: '计价数量', dataIndex: 'qty', width: 88, align: 'right' },
-  { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 122, align: 'right' },
-  { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 110, align: 'right' },
-  { title: '新单价（不含税）', key: 'newUnitPriceExTax', width: 122, align: 'right' },
-  { title: '新单价（含税）', key: 'newUnitPriceInTax', width: 110, align: 'right' },
-  { title: '差额（不含税）', key: 'deltaAmountExTax', width: 118, align: 'right' },
-  { title: '差额（含税）', key: 'deltaAmountInTax', width: 110, align: 'right' },
+  { title: '物料名称', key: 'productName', dataIndex: 'productName', width: 160, ellipsis: true },
+  { title: '物料编码', dataIndex: 'productCode', width: 116, ellipsis: true },
+  { title: '数量', key: 'qtyChange', width: 120 },
+  { title: '交期', key: 'planEndChange', width: 180, ellipsis: true },
+  { title: '工序', key: 'processChange', width: 160, ellipsis: true },
+  { title: '计费方式', dataIndex: 'billingMethod', width: 96 },
+  { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 118, align: 'right' },
+  { title: '新单价（不含税）', key: 'newUnitPriceExTax', width: 118, align: 'right' },
+  { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 108, align: 'right' },
+  { title: '新单价（含税）', key: 'newUnitPriceInTax', width: 108, align: 'right' },
+  { title: '差额（不含税）', key: 'deltaAmountExTax', width: 112, align: 'right' },
+  { title: '差额（含税）', key: 'deltaAmountInTax', width: 104, align: 'right' },
 ]
+
+/** 头供应商变更摘要 */
+function formatSupplierChange(record) {
+  if (!isOutsourcingPriceChangeSupplierChanged(record)) {
+    return record.oldSupplierName || record.supplierName || '—'
+  }
+  const from = record.oldSupplierName || record.supplierName || '—'
+  const to = record.newSupplierName || record.newSupplierId || '—'
+  return `${from} → ${to}`
+}
+
+function formatQtyChange(line) {
+  if (line.cancelled && !line.oldCancelled) return '取消行'
+  const oldQ = formatNumber(line.oldQty)
+  const newQ = formatNumber(line.newQty)
+  if (oldQ === newQ) return oldQ || '—'
+  return `${oldQ} → ${newQ}`
+}
+
+function formatPlanEndChange(line) {
+  const oldD = line.oldPlanEndDate || '—'
+  const newD = line.newPlanEndDate || '—'
+  if (oldD === newD) return oldD
+  return `${oldD} → ${newD}`
+}
+
+function formatProcessChange(line) {
+  const oldP = line.oldSourceProcessName || line.oldSourceProcessCode || '—'
+  const newP = line.newSourceProcessName || line.newSourceProcessCode || '—'
+  if (oldP === newP) return oldP
+  return `${oldP} → ${newP}`
+}
 
 function deltaClass(val) {
   const n = Number(val) || 0

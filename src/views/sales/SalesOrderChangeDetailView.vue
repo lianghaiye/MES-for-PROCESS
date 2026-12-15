@@ -21,6 +21,7 @@
             class="detail-tabs detail-tabs-pill detail-tabs-pill--nav-only"
           >
             <a-tab-pane key="basic" tab="基本信息" />
+            <a-tab-pane key="diff" :tab="`变更对比 (${diffRows.length})`" />
             <a-tab-pane key="approval" tab="审批信息" />
             <a-tab-pane key="operationLog" :tab="`操作日志 (${operationLogCount})`" />
           </a-tabs>
@@ -37,6 +38,24 @@
             :sales-order="salesOrder"
             :pending-change="changeRecord"
           />
+        </div>
+        <div v-if="activeTab === 'diff'">
+          <DetailSectionCard title="变更对比">
+            <a-table
+              :columns="diffColumns"
+              :data-source="diffRows"
+              row-key="field"
+              size="small"
+              bordered
+              :pagination="false"
+            />
+            <a-empty
+              v-if="!diffRows.length"
+              :image="false"
+              description="变更前后无差异"
+              style="margin-top: 16px"
+            />
+          </DetailSectionCard>
         </div>
         <div v-show="activeTab === 'approval'" class="section-gap">
           <SalesApprovalInfoPanel
@@ -68,8 +87,13 @@ export default { name: 'SalesOrderChangeDetailView' }
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DetailOperationLogTab from '@/components/DetailOperationLogTab.vue'
+import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import { ensureDocumentOperationLogs } from '@/utils/documentOperationLog'
-import { buildPriceChangeApprovalGroups, priceChangeStatusColor } from '@/utils/salesPriceChange'
+import {
+  buildPriceChangeApprovalGroups,
+  buildSalesOrderChangeDiffRows,
+  priceChangeStatusColor,
+} from '@/utils/salesPriceChange'
 import { getPriceChangeById, salesPriceChangeState } from '@/store/salesPriceChangeStore'
 import { getSalesOrderById } from '@/store/salesOrderStore'
 import SalesApprovalInfoPanel from './components/SalesApprovalInfoPanel.vue'
@@ -92,6 +116,16 @@ const approvalGroups = computed(() =>
 const activeTab = ref('basic')
 const operationLogCount = computed(
   () => ensureDocumentOperationLogs(changeRecord.value, { docLabel: '销售订单变更' }).length,
+)
+
+const diffColumns = [
+  { title: '字段', dataIndex: 'label', width: 220 },
+  { title: '变更前', dataIndex: 'beforeText' },
+  { title: '变更后', dataIndex: 'afterText' },
+]
+
+const diffRows = computed(() =>
+  changeRecord.value ? buildSalesOrderChangeDiffRows(changeRecord.value) : [],
 )
 
 function handleBack() {

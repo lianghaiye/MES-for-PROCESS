@@ -31,14 +31,7 @@
 
       <template v-if="activeOrder || (readOnly && activePending)">
         <a-alert
-          v-if="readOnly && activePending"
-          type="info"
-          show-icon
-          class="pending-alert"
-          :message="readOnlyStatusMessage"
-        />
-        <a-alert
-          v-else-if="isReview"
+          v-if="isReview"
           type="warning"
           show-icon
           class="pending-alert"
@@ -721,13 +714,6 @@ const isLocked = computed(() => props.readOnly || isReview.value)
 const needPickOrder = computed(
   () => props.pageMode && !props.pendingChange && !activeOrder.value && !props.readOnly,
 )
-const readOnlyStatusMessage = computed(() => {
-  const change = activePending.value
-  if (!change) return '变更单详情'
-  const orderNo = change.salesOrderNo || activeOrder.value?.orderNo || '—'
-  return `变更单状态：${change.status || '—'}；关联销售单 ${orderNo}`
-})
-
 const {
   shellTitle,
   handleCancel: shellCancel,

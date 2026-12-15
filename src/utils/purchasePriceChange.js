@@ -1,16 +1,31 @@
 /**
- * 采购订单价格变更：状态、重算、汇总、审批展示
- * 交互对齐销售订单价格变更；采购无行折扣，仅改单价；支持「取消行」。
+ * 采购订单变更：状态、重算、汇总、审批展示
+ * 支持调价、取消行、改数量/交期、整单换供应商（Mock）
  */
 import { formatNumber, roundNumber } from '@/utils/numberFormat'
-import { resolvePricingQty } from '@/utils/settleUnit'
-import { poLineHasReceiptOrInboundDoc } from '@/utils/purchaseLineInbound'
+import { hasSettleUnit, resolvePricingQty } from '@/utils/settleUnit'
+import {
+  calcPoLineInboundSettleQty,
+  calcPoLineReceivedQty,
+  poLineHasReceiptOrInboundDoc,
+} from '@/utils/purchaseLineInbound'
 
 export const PURCHASE_PRICE_CHANGE_STATUS = {
+  DRAFT: '草稿',
   PENDING: '待审核',
   APPROVED: '已通过',
   REJECTED: '已驳回',
+  CANCELLED: '已作废',
 }
+
+/** 列表筛选项（对标销售订单变更） */
+export const purchasePriceChangeStatusOptions = [
+  { label: PURCHASE_PRICE_CHANGE_STATUS.DRAFT, value: PURCHASE_PRICE_CHANGE_STATUS.DRAFT },
+  { label: PURCHASE_PRICE_CHANGE_STATUS.PENDING, value: PURCHASE_PRICE_CHANGE_STATUS.PENDING },
+  { label: PURCHASE_PRICE_CHANGE_STATUS.APPROVED, value: PURCHASE_PRICE_CHANGE_STATUS.APPROVED },
+  { label: PURCHASE_PRICE_CHANGE_STATUS.REJECTED, value: PURCHASE_PRICE_CHANGE_STATUS.REJECTED },
+  { label: PURCHASE_PRICE_CHANGE_STATUS.CANCELLED, value: PURCHASE_PRICE_CHANGE_STATUS.CANCELLED },
+]
 
 export const PURCHASE_PRICE_CHANGE_REASON_OPTIONS = [
   { value: '供应商调价', label: '供应商调价' },
@@ -27,7 +42,15 @@ export function purchasePriceChangeStatusColor(status) {
   if (status === PURCHASE_PRICE_CHANGE_STATUS.APPROVED) return 'success'
   if (status === PURCHASE_PRICE_CHANGE_STATUS.REJECTED) return 'error'
   if (status === PURCHASE_PRICE_CHANGE_STATUS.PENDING) return 'warning'
+  if (status === PURCHASE_PRICE_CHANGE_STATUS.DRAFT) return 'default'
+  if (status === PURCHASE_PRICE_CHANGE_STATUS.CANCELLED) return 'default'
   return 'default'
+}
+
+/** 变更原因展示（采购为单选字符串） */
+export function formatPurchasePriceChangeReason(reasonType) {
+  const text = String(reasonType || '').trim()
+  return text || '—'
 }
 
 /** 采购订单列表「变更状态」展示文案 */
@@ -64,6 +87,56 @@ function deriveExTax(inc, taxRate) {
   return rate >= 0 ? round2(inTax / (1 + rate / 100)) : round2(inTax)
 }
 
+/** 行上已收货 / 已入库数量（发起时快照，用于数量下限校验） */
+export function calcPoLineReceivedOrInboundQty(order, line) {
+  const received = calcPoLineReceivedQty(order, line)
+  const inbound = calcPoLineInboundSettleQty(order, line)
+  return Math.max(received, inbound)
+}
+
+/** 订单任一明细已有收货/入库则禁止整单换供应商 */
+export function purchaseOrderHasAnyReceiptOrInbound(order) {
+  for (const line of order?.lineItems || []) {
+    if (poLineHasReceiptOrInboundDoc(order, line)) return true
+    if (calcPoLineReceivedOrInboundQty(order, line) > 1e-9) return true
+  }
+  return false
+}
+
+/** 头供应商是否变更：newSupplierId 有值且不等于 oldSupplierId */
+export function isPurchasePriceChangeSupplierChanged(record = {}) {
+  const oldId = String(record.oldSupplierId || record.supplierName || '').trim()
+  const newId = String(record.newSupplierId || '').trim()
+  return Boolean(newId) && newId !== oldId
+}
+
+/** 从采购订单解析供应商快照（Mock 用供应商名称作 id） */
+export function resolvePurchasePriceChangeSupplierFields(order) {
+  const name = String(order?.supplier || '').trim()
+  return {
+    supplierName: name,
+    oldSupplierId: name,
+    oldSupplierName: name,
+    newSupplierId: '',
+    newSupplierName: '',
+  }
+}
+
+/** 行交期：行无则取头 deliveryDate */
+function resolveLineDeliveryDate(order, line) {
+  return String(line?.deliveryDate || order?.deliveryDate || '').trim() || ''
+}
+
+/** 未取消行行交期的最晚值，用于回写订单头 deliveryDate */
+export function resolveLatestDeliveryDateFromLines(lines = []) {
+  const dates = (lines || [])
+    .filter((row) => !row.cancelled)
+    .map((row) => String(row.newDeliveryDate || row.deliveryDate || '').trim())
+    .filter(Boolean)
+  if (!dates.length) return ''
+  return [...dates].sort().pop()
+}
+
 /** 未生成收货/入库单时才可「取消行」 */
 export function canCancelPurchasePriceChangeLine(row) {
   if (!row || row.cancelled || row.oldCancelled) return false
@@ -73,12 +146,18 @@ export function canCancelPurchasePriceChangeLine(row) {
 export function isPurchasePriceChangeLineChanged(row) {
   if (!row) return false
   if (Boolean(row.cancelled) !== Boolean(row.oldCancelled)) return true
-  const checks = [
+  const numericChecks = [
     [row.newUnitPriceExTax, row.oldUnitPriceExTax],
     [row.newUnitPriceInTax, row.oldUnitPriceInTax],
     [row.newQty, row.oldQty],
   ]
-  return checks.some(([a, b]) => Math.abs((Number(a) || 0) - (Number(b) || 0)) > 1e-9)
+  if (numericChecks.some(([a, b]) => Math.abs((Number(a) || 0) - (Number(b) || 0)) > 1e-9)) {
+    return true
+  }
+  const oldDate = String(row.oldDeliveryDate || '').trim()
+  const newDate = String(row.newDeliveryDate || '').trim()
+  if (oldDate !== newDate) return true
+  return false
 }
 
 export function buildPurchasePriceChangeDraftLines(order) {
@@ -92,6 +171,8 @@ export function buildPurchasePriceChangeDraftLines(order) {
         Number(line.unitPriceInTax) || deriveInTax(oldUnitPriceExTax, taxRate),
       )
       const alreadyCancelled = Boolean(line.cancelled)
+      const receivedOrInboundQty = calcPoLineReceivedOrInboundQty(order, line)
+      const deliveryDate = resolveLineDeliveryDate(order, line)
       const row = {
         poLineId: line.id,
         productCode: line.productCode || line.itemCode || '',
@@ -105,6 +186,9 @@ export function buildPurchasePriceChangeDraftLines(order) {
         purchaseQty: Number(line.purchaseQty) || 0,
         oldPurchaseQty: Number(line.purchaseQty) || 0,
         newPurchaseQty: Number(line.purchaseQty) || 0,
+        receivedOrInboundQty,
+        oldDeliveryDate: deliveryDate,
+        newDeliveryDate: deliveryDate,
         settleUnit: line.settleUnit || '',
         taxRate,
         oldCancelled: alreadyCancelled,
@@ -127,6 +211,17 @@ export function recalcPurchasePriceChangeLine(row, options = {}) {
   const oldPurchaseQty = Number(row.oldPurchaseQty ?? row.purchaseQty) || 0
   let newPurchaseQty = Number(row.newPurchaseQty ?? row.purchaseQty) || 0
   if (row.cancelled) newPurchaseQty = 0
+  // 改计价数量时按比例同步采购数量（有结算单位时采购量与结算量可能不同）
+  if (!row.cancelled && Number.isFinite(Number(row.newQty))) {
+    if (hasSettleUnit(row)) {
+      newPurchaseQty =
+        oldPurchaseQty > 0 && oldQty > 0
+          ? round2(oldPurchaseQty * (newQty / oldQty))
+          : newPurchaseQty
+    } else {
+      newPurchaseQty = newQty
+    }
+  }
   const taxRate = Number(row.taxRate) || 0
   row.taxRate = taxRate
   row.oldQty = oldQty
@@ -191,6 +286,9 @@ export function normalizePurchasePriceChangeLine(row, taxModeExcluding = true) {
   if (next.newQty == null) next.newQty = Number(next.qty) || 0
   if (next.oldPurchaseQty == null) next.oldPurchaseQty = Number(next.purchaseQty) || 0
   if (next.newPurchaseQty == null) next.newPurchaseQty = Number(next.purchaseQty) || 0
+  if (next.receivedOrInboundQty == null) next.receivedOrInboundQty = 0
+  if (next.oldDeliveryDate == null) next.oldDeliveryDate = ''
+  if (next.newDeliveryDate == null) next.newDeliveryDate = next.oldDeliveryDate || ''
   if (next.oldCancelled == null) next.oldCancelled = false
   if (next.cancelled == null) next.cancelled = Boolean(next.oldCancelled)
   if (next.hasReceiptOrInbound == null) next.hasReceiptOrInbound = false
@@ -204,9 +302,17 @@ export function normalizePurchasePriceChangeRecord(record) {
     normalizePurchasePriceChangeLine(row, taxModeExcluding),
   )
   const summary = summarizePurchasePriceChangeLines(lines)
+  const supplierName = String(record.supplierName || record.oldSupplierName || '').trim()
+  const oldSupplierId = String(record.oldSupplierId || supplierName).trim()
+  const oldSupplierName = String(record.oldSupplierName || supplierName).trim()
   return {
     ...record,
     taxModeExcluding,
+    supplierName: supplierName || oldSupplierName,
+    oldSupplierId,
+    oldSupplierName,
+    newSupplierId: String(record.newSupplierId || '').trim(),
+    newSupplierName: String(record.newSupplierName || record.newSupplierId || '').trim(),
     lines,
     oldAmountExTax: summary.oldAmountExTax,
     newAmountExTax: summary.newAmountExTax,
@@ -246,7 +352,7 @@ export function buildPurchasePriceChangeApprovalGroups(changes = []) {
     const items = [
       {
         name: change.submitter || change.creator || '—',
-        role: '价格变更申请',
+        role: '订单变更申请',
         result: '已提交',
         time: change.submittedAt || change.createdAt || '—',
         opinion: [change.reasonType, change.reason].filter(Boolean).join('：'),
@@ -258,7 +364,7 @@ export function buildPurchasePriceChangeApprovalGroups(changes = []) {
     ) {
       items.push({
         name: change.approver || '—',
-        role: change.autoApproved ? '系统自动审批' : '价格变更审核',
+        role: change.autoApproved ? '系统自动审批' : '订单变更审核',
         result: change.status === PURCHASE_PRICE_CHANGE_STATUS.APPROVED ? '已通过' : '已驳回',
         time: change.approvedAt || '—',
         opinion: change.opinion || '',
@@ -266,7 +372,7 @@ export function buildPurchasePriceChangeApprovalGroups(changes = []) {
     } else {
       items.push({
         name: '—',
-        role: '价格变更审核',
+        role: '订单变更审核',
         result: '待审核',
         time: '',
         opinion: '',

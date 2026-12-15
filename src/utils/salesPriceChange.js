@@ -115,6 +115,157 @@ export function listOrderChangeHeaderDiffs(oldHeader = {}, newHeader = {}) {
   }))
 }
 
+function formatDiffMoney(val) {
+  if (val == null || val === '') return '—'
+  const n = Number(val)
+  if (!Number.isFinite(n)) return '—'
+  return `￥${n.toFixed(2)}`
+}
+
+function formatDiffQty(val, unit = '') {
+  if (val == null || val === '') return '—'
+  const n = Number(val)
+  if (!Number.isFinite(n)) return '—'
+  const text = formatNumber(n)
+  return unit ? `${text} ${unit}` : text
+}
+
+function formatDiffDiscount(val) {
+  if (val == null || val === '') return '—'
+  return formatDiscountRatePercent(normalizeDiscountRate(val, 1))
+}
+
+function lineDiffProductLabel(row = {}, index = 0) {
+  const name = String(row.productName || row.productCode || '').trim()
+  if (name) return name
+  return `明细${index + 1}`
+}
+
+function pushLineFieldDiff(rows, row, index, field, label, beforeText, afterText) {
+  if (String(beforeText ?? '') === String(afterText ?? '')) return
+  const product = lineDiffProductLabel(row, index)
+  rows.push({
+    field: `line:${row.salesLineId || index}:${field}`,
+    label: `明细 · ${product} · ${label}`,
+    beforeText: beforeText || '—',
+    afterText: afterText || '—',
+  })
+}
+
+/**
+ * 订单变更单 → 变更对比行（对齐合同变更：字段 / 变更前 / 变更后）
+ * 含基本信息头字段 + 有差异的明细字段。
+ */
+export function buildSalesOrderChangeDiffRows(change = {}) {
+  const rows = []
+  const headerDiffs = listOrderChangeHeaderDiffs(change.headerOld || {}, change.headerNew || {})
+  headerDiffs.forEach((d) => {
+    rows.push({
+      field: `header:${d.key}`,
+      label: d.label,
+      beforeText: d.oldValue,
+      afterText: d.newValue,
+    })
+  })
+
+  const lines = change.lines || []
+  lines.forEach((raw, index) => {
+    const row = normalizePriceChangeLine(raw, change.taxModeExcluding !== false)
+    if (!isPriceChangeLineChanged(row)) return
+
+    const unit = row.unit || row.oldUnit || ''
+
+    if (isNewPriceChangeLine(row)) {
+      rows.push({
+        field: `line:${row.salesLineId || index}:new`,
+        label: `明细 · ${lineDiffProductLabel(row, index)}`,
+        beforeText: '—',
+        afterText: row.cancelled ? '新增后取消' : `新增（数量 ${formatDiffQty(row.newQty, unit)}）`,
+      })
+      return
+    }
+
+    if (Boolean(row.cancelled) !== Boolean(row.oldCancelled)) {
+      pushLineFieldDiff(
+        rows,
+        row,
+        index,
+        'cancelled',
+        '行状态',
+        row.oldCancelled ? '已取消' : '正常',
+        row.cancelled ? '已取消' : '正常',
+      )
+    }
+
+    pushLineFieldDiff(
+      rows,
+      row,
+      index,
+      'qty',
+      '数量',
+      formatDiffQty(row.oldQty, unit),
+      formatDiffQty(row.newQty, unit),
+    )
+    pushLineFieldDiff(
+      rows,
+      row,
+      index,
+      'deliveryDate',
+      '交期',
+      row.oldDeliveryDate || '—',
+      row.newDeliveryDate || '—',
+    )
+    pushLineFieldDiff(
+      rows,
+      row,
+      index,
+      'taxRate',
+      '税率(%)',
+      row.oldTaxRate == null || row.oldTaxRate === '' ? '—' : String(Number(row.oldTaxRate)),
+      row.newTaxRate == null || row.newTaxRate === '' ? '—' : String(Number(row.newTaxRate)),
+    )
+    pushLineFieldDiff(
+      rows,
+      row,
+      index,
+      'unitPriceExTax',
+      '单价(不含税)',
+      formatDiffMoney(row.oldUnitPriceExTax),
+      formatDiffMoney(row.newUnitPriceExTax),
+    )
+    pushLineFieldDiff(
+      rows,
+      row,
+      index,
+      'unitPriceInTax',
+      '单价(含税)',
+      formatDiffMoney(row.oldUnitPriceInTax),
+      formatDiffMoney(row.newUnitPriceInTax),
+    )
+    pushLineFieldDiff(
+      rows,
+      row,
+      index,
+      'lineDiscountRate',
+      '行折扣',
+      formatDiffDiscount(row.oldLineDiscountRate),
+      formatDiffDiscount(row.newLineDiscountRate),
+    )
+    pushLineFieldDiff(
+      rows,
+      row,
+      index,
+      'packSpec',
+      '包装规格',
+      row.oldPackSpecText || row.oldPackSpecName || '—',
+      row.newPackSpecText || row.newPackSpecName || '—',
+    )
+    pushLineFieldDiff(rows, row, index, 'unit', '单位', row.oldUnit || '—', row.unit || '—')
+  })
+
+  return rows
+}
+
 export function formatOrderChangeHeaderValue(key, value) {
   return formatHeaderDiffValue(key, value)
 }

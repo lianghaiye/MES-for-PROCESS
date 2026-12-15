@@ -1196,6 +1196,36 @@ const routes = [
         meta: { title: '采购订单详情' },
       },
       {
+        path: 'procurement/order-changes',
+        name: 'procurement-order-changes',
+        component: () => import('@/views/procurement/PurchaseOrderChangeView.vue'),
+        meta: { title: '采购变更管理' },
+      },
+      {
+        path: 'procurement/order-changes/new',
+        name: 'procurement-order-changes-new',
+        component: () => import('@/views/procurement/PurchaseOrderChangeCreateView.vue'),
+        meta: { title: '发起订单变更', listPath: '/procurement/order-changes' },
+      },
+      {
+        path: 'procurement/order-changes/:id/edit',
+        name: 'procurement-order-change-edit',
+        component: () => import('@/views/procurement/PurchaseOrderChangeEditView.vue'),
+        meta: { title: '编辑订单变更', listPath: '/procurement/order-changes' },
+      },
+      {
+        path: 'procurement/order-changes/:id/approve',
+        name: 'procurement-order-change-approve',
+        component: () => import('@/views/procurement/PurchaseOrderChangeApproveView.vue'),
+        meta: { title: '审核订单变更', listPath: '/procurement/order-changes' },
+      },
+      {
+        path: 'procurement/order-changes/:id',
+        name: 'procurement-order-change-detail',
+        component: () => import('@/views/procurement/PurchaseOrderChangeDetailView.vue'),
+        meta: { title: '变更单详情', listPath: '/procurement/order-changes' },
+      },
+      {
         path: 'procurement/purchase-receipts',
         name: 'procurement-purchase-receipts',
         component: () => import('@/views/procurement/PurchaseReceiptView.vue'),
@@ -1312,6 +1342,36 @@ const routes = [
         name: 'procurement-outsourcing-orders-detail',
         component: () => import('@/views/procurement/OutsourcingOrderDetailView.vue'),
         meta: { title: '外协订单详情' },
+      },
+      {
+        path: 'procurement/outsourcing-order-changes',
+        name: 'procurement-outsourcing-order-changes',
+        component: () => import('@/views/procurement/OutsourcingOrderChangeView.vue'),
+        meta: { title: '外协变更管理' },
+      },
+      {
+        path: 'procurement/outsourcing-order-changes/new',
+        name: 'procurement-outsourcing-order-changes-new',
+        component: () => import('@/views/procurement/OutsourcingOrderChangeCreateView.vue'),
+        meta: { title: '发起外协变更', listPath: '/procurement/outsourcing-order-changes' },
+      },
+      {
+        path: 'procurement/outsourcing-order-changes/:id/edit',
+        name: 'procurement-outsourcing-order-change-edit',
+        component: () => import('@/views/procurement/OutsourcingOrderChangeEditView.vue'),
+        meta: { title: '编辑外协变更', listPath: '/procurement/outsourcing-order-changes' },
+      },
+      {
+        path: 'procurement/outsourcing-order-changes/:id/approve',
+        name: 'procurement-outsourcing-order-change-approve',
+        component: () => import('@/views/procurement/OutsourcingOrderChangeApproveView.vue'),
+        meta: { title: '审核外协变更', listPath: '/procurement/outsourcing-order-changes' },
+      },
+      {
+        path: 'procurement/outsourcing-order-changes/:id',
+        name: 'procurement-outsourcing-order-change-detail',
+        component: () => import('@/views/procurement/OutsourcingOrderChangeDetailView.vue'),
+        meta: { title: '变更单详情', listPath: '/procurement/outsourcing-order-changes' },
       },
       {
         path: 'procurement/outsourcing-issue',
