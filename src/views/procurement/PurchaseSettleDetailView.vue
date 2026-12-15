@@ -1416,7 +1416,6 @@ function enrichLine(row) {
     itemName,
     itemInfoText: `${itemCode} ${itemName}`.trim() || '—',
     specModel: isFee ? '—' : inboundLine?.specModel || poLine?.specModel || '—',
-    material: isFee ? '—' : inboundLine?.material || poLine?.material || '—',
     orderSizeText: isFee ? '—' : inboundLine?.orderSizeText || poLine?.orderSizeText || '—',
     settleQtyText: isFee ? '1 项' : formatSettleQtyText(row, inboundLine),
     disputeScope: row.disputeStatus ? getLineDisputeScope(row) : '',
@@ -1485,7 +1484,6 @@ const columns = [
   { title: '单据日期', key: 'docDate', width: 110 },
   { title: '物料信息', key: 'itemInfo', width: 180, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', key: 'material', width: 90, ellipsis: true },
   {
     title: '订货换算',
     dataIndex: 'orderSizeText',

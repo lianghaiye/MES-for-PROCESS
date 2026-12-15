@@ -32,14 +32,6 @@
               <span>{{ draft.specModel || '—' }}</span>
             </div>
             <div class="preview-row">
-              <span class="preview-label">材质</span>
-              <span>{{ draft.material || '—' }}</span>
-            </div>
-            <div class="preview-row">
-              <span class="preview-label">图号</span>
-              <span>{{ draft.drawingNo || '—' }}</span>
-            </div>
-            <div class="preview-row">
               <span class="preview-label">单位用量</span>
               <span>{{ formatQty(draft.unitUsage) }}</span>
             </div>

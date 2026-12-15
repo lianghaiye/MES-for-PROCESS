@@ -18,6 +18,7 @@ import { addOutsourcingReceipt } from '@/store/outsourcingReceiptStore'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import { normalizeOutsourceMode } from '@/utils/outsourcingMode'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
+import { ensureExecTrackingDemoOutsourcingOrders } from '@/mock/execTrackingPurchaseOutsourceDemoSeed'
 
 const STORAGE_KEY = 'i_doms_outsourcing_orders'
 const SEED_VERSION_KEY = 'i_doms_outsourcing_orders_seed_v'
@@ -97,7 +98,7 @@ function normalizeOrder(row) {
 
 function initOrders() {
   const list = shouldReseed() ? [] : loadFromStorage() || []
-  return list.map(normalizeOrder)
+  return ensureExecTrackingDemoOutsourcingOrders(list.map(normalizeOrder))
 }
 
 export const outsourcingOrderState = reactive({

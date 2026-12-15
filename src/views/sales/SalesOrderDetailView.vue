@@ -76,6 +76,7 @@
                 生成合同
               </a-button>
               <a-button size="small" @click="openPrint">打印</a-button>
+              <a-button size="small" @click="openExecutionTracking">执行跟踪</a-button>
               <a-button size="small" @click="handleBack">返回列表</a-button>
             </a-space>
           </div>
@@ -486,7 +487,7 @@
                 :pagination="false"
                 :scroll="{ x: 900 }"
                 class="sub-table"
-                :locale="{ emptyText: '暂无流程型排产需求（审核后有配方缺口才入池）' }"
+                :locale="{ emptyText: '暂无流程型排产需求（审核后自制缺口才入池）' }"
               >
                 <template #bodyCell="{ column, record: row }">
                   <template v-if="column.key === 'status'">
@@ -1894,6 +1895,16 @@ function previewFile(file) {
 
 function openPrint() {
   printModalOpen.value = true
+}
+
+/** 打开销售「订单执行跟踪」，带本单号便于定位合同行 */
+function openExecutionTracking() {
+  if (!order.value) return
+  const query = { salesOrderNo: order.value.orderNo || '' }
+  if (order.value.contractNo) query.contractNo = order.value.contractNo
+  const path = '/sales/order-execution'
+  openTab(path, '订单执行跟踪')
+  router.push({ path, query })
 }
 
 function reloadOrder() {

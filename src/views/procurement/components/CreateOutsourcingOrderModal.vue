@@ -332,6 +332,7 @@
       title="添加产品/物料"
       :multiple="true"
       picker-default-item-type="产品"
+      hide-material-drawing
       @selected="onProductsSelected"
     />
 
@@ -634,8 +635,6 @@ const lineColumns = [
   { title: '编号', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '变体属性', dataIndex: 'variantSummary', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 80, ellipsis: true },
-  { title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
   { title: '当前库存数', key: 'stockQty', width: 110, align: 'right' },
   { title: '计划数量', key: 'planQty', width: 110, required: true },
   { title: '单位', key: 'unit', width: 90, required: true },

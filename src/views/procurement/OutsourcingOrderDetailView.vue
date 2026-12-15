@@ -643,7 +643,6 @@ const lineColumns = [
   { title: '产品名称', key: 'productName', dataIndex: 'productName', width: 140, ellipsis: true },
   { title: '编号', key: 'productCode', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 90, ellipsis: true },
   {
     title: '变体属性',
     dataIndex: 'variantSummary',
@@ -651,7 +650,6 @@ const lineColumns = [
     width: 140,
     ellipsis: true,
   },
-  { title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
   { title: '计划数量', key: 'planQty', width: 120, align: 'right' },
   { title: '出货仓库', dataIndex: 'shipWarehouse', width: 110, ellipsis: true },
   { title: '计费方式', dataIndex: 'billingMethod', width: 90 },

@@ -3,6 +3,8 @@
  */
 
 import { formatNumber } from '@/utils/numberFormat'
+import { normalizePurchaseReqUrgency } from '@/constants/purchaseRequisition'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 
 const STORAGE_PREFIX = 'purchase-requisition-print-preview:'
 
@@ -58,6 +60,10 @@ export function buildPurchaseRequisitionPrintPayload(requisition, options = {}) 
     totalPriceExTax: formatPrintMoney(line.totalPriceExTax),
     totalPriceInTax: formatPrintMoney(line.totalPriceInTax),
     supplierName: formatPrintFieldValue(line.supplierName),
+    receivingLocationType: formatReceivingLocationLabel(
+      line.receivingLocationType || requisition.receivingLocationType,
+      line.receivingWarehouse || requisition.receivingWarehouse,
+    ),
     receivingWarehouse: formatPrintFieldValue(line.receivingWarehouse) || headerWarehouse,
     salesOrderNo: formatPrintFieldValue(line.salesOrderNo || requisition.salesOrderNo),
     remark: formatPrintFieldValue(line.remark),
@@ -65,12 +71,21 @@ export function buildPurchaseRequisitionPrintPayload(requisition, options = {}) 
 
   const basicFields = [
     { label: '单据状态', value: requisition.docStatus },
-    { label: '紧急度', value: requisition.urgency },
+    { label: '采购类型', value: requisition.purchaseType },
+    { label: '紧急度', value: normalizePurchaseReqUrgency(requisition.urgency) },
     { label: '销售单号', value: requisition.salesOrderNo },
     { label: '采购单号', value: requisition.purchaseOrderNo },
     { label: '来源', value: requisition.source },
     { label: '交货日期', value: requisition.deliveryDate },
     { label: '期望到货日期', value: requisition.estimatedArrivalDate },
+    {
+      label: '收货位置',
+      value: formatReceivingLocationLabel(
+        requisition.receivingLocationType,
+        requisition.receivingWarehouse,
+      ),
+    },
+    { label: '收货仓库', value: requisition.receivingWarehouse },
     { label: '逾期状态', value: requisition.overdueStatus },
     { label: '创建人', value: requisition.creator },
     { label: '创建时间', value: requisition.createdAt },

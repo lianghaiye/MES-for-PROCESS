@@ -61,6 +61,7 @@ const SEEDS = [
     flow: '一次净化 → 二次净化 → 沉锂 → 脱碳 → 除磷 → MVR；氟渣、钙镁渣洗涤的洗液汇入脱碳罐',
     remark:
       '按沉锂作业指导书。一次净化滤液进二次净化，渣去氟渣洗涤；二次净化滤液进沉锂，渣去钙镁渣洗涤。两路洗液和沉锂尾水都进脱碳罐，脱碳开槽只按尾水一槽定。浆洗、离心、包装在沉锂配方里。母液跨槽回一次净化，不在本路线里绕回去。',
+    receiveTankId: 'eq-handoff-refined',
     creator: '系统管理员',
     createdAt: '2026-12-11 11:00',
     updater: '系统管理员',
@@ -156,7 +157,7 @@ function load() {
         createdAt: prev.createdAt || next.createdAt,
         updater: prev.updater || next.updater,
         updatedAt: prev.updatedAt || next.updatedAt,
-        receiveTankId: prev.receiveTankId ?? next.receiveTankId,
+        receiveTankId: String(prev.receiveTankId || '').trim() || next.receiveTankId || '',
         deliverTankId: prev.deliverTankId ?? next.deliverTankId,
         operationLogs: prev.operationLogs?.length ? prev.operationLogs : next.operationLogs,
       })

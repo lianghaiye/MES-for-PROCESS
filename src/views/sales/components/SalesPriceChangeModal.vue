@@ -1,16 +1,11 @@
 <template>
-  <FormCreateShell
-    :page-mode="pageMode"
-    :open="open"
-    :title="shellTitle"
-    width="96%"
-    :mask-closable="false"
-    destroy-on-close
-    class="price-change-form-shell"
+  <component
+    :is="contentOnly ? 'div' : FormCreateShell"
+    v-bind="shellBind"
     @cancel="handleCancel"
     @update:open="(val) => emit('update:open', val)"
   >
-    <div class="price-change-body" :class="{ 'is-review': isReview }">
+    <div class="price-change-body" :class="{ 'is-review': isLocked }">
       <div v-if="needPickOrder" class="section-block pick-order-block">
         <div class="section-title-row">
           <span class="section-title">选择销售订单</span>
@@ -34,20 +29,27 @@
         </a-form>
       </div>
 
-      <template v-if="activeOrder">
+      <template v-if="activeOrder || (readOnly && activePending)">
         <a-alert
-          v-if="isReview"
+          v-if="readOnly && activePending"
+          type="info"
+          show-icon
+          class="pending-alert"
+          :message="readOnlyStatusMessage"
+        />
+        <a-alert
+          v-else-if="isReview"
           type="warning"
           show-icon
           class="pending-alert"
-          message="待审核：通过后将回写基本信息与销售明细（数量、交期、税率、单价、折扣、取消行）。后续发货按变更后数量与单价计算。"
+          message="待审核：通过后将回写基本信息与销售明细（含新增行、数量、交期、税率、单价、折扣、取消行）。后续发货按变更后数量与单价计算。"
         />
 
         <div class="section-block reason-block">
           <div class="section-title-row">
             <span class="section-title">变更原因</span>
           </div>
-          <div v-if="isReview" class="meta-display reason-meta">
+          <div v-if="isLocked" class="meta-display reason-meta">
             <div class="header-display-item">
               <span class="field-name">变更原因：</span>
               <span class="field-value">{{ formatReasonTypes(form.reasonType) }}</span>
@@ -92,7 +94,7 @@
               {{ basicInfoCollapsed ? '展开' : '收起' }}
             </a-button>
           </div>
-          <div v-show="!basicInfoCollapsed && isReview" class="header-display">
+          <div v-show="!basicInfoCollapsed && isLocked" class="header-display">
             <div
               v-for="field in headerDisplayFields"
               :key="field.key"
@@ -106,7 +108,7 @@
               <FieldChangeHint :diff="field.diff" />
             </div>
           </div>
-          <a-form v-show="!basicInfoCollapsed && !isReview" layout="inline" class="header-form">
+          <a-form v-show="!basicInfoCollapsed && !isLocked" layout="inline" class="header-form">
             <a-row :gutter="[12, 8]" style="width: 100%">
               <a-col :span="6">
                 <a-form-item label="销售单号">
@@ -268,6 +270,15 @@
           </div>
           <div class="table-toolbar">
             <div class="toolbar-left">
+              <a-button
+                v-if="!isLocked"
+                type="primary"
+                size="small"
+                :disabled="!activeOrder"
+                @click="openProductPicker"
+              >
+                选择产品
+              </a-button>
               <a-button size="small" class="tax-toggle-btn" @click="toggleTaxMode">
                 切换为：{{ taxModeExcluding ? '计算含税' : '计算不含税' }}
               </a-button>
@@ -294,6 +305,7 @@
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'productName'">
                 <span>{{ record.productName || '—' }}</span>
+                <a-tag v-if="record.isNewLine" color="blue" class="cancelled-tag">新增</a-tag>
                 <a-tag v-if="record.cancelled" color="default" class="cancelled-tag">已取消</a-tag>
               </template>
               <template v-else-if="isMoneyKey(column.key)">
@@ -307,7 +319,7 @@
               </template>
               <template v-else-if="column.key === 'packSpec'">
                 <a-select
-                  v-if="!isReview && !record.cancelled"
+                  v-if="!isLocked && !record.cancelled"
                   :value="packSpecSelectValue(record)"
                   size="small"
                   style="width: 100%"
@@ -327,7 +339,7 @@
               </template>
               <template v-else-if="column.key === 'newQty'">
                 <a-input-number
-                  v-if="!isReview && !record.cancelled"
+                  v-if="!isLocked && !record.cancelled"
                   v-model:value="record.newQty"
                   :min="Number(record.appliedShipQty) || 0"
                   :precision="4"
@@ -345,7 +357,7 @@
               </template>
               <template v-else-if="column.key === 'newDeliveryDate'">
                 <a-date-picker
-                  v-if="!isReview"
+                  v-if="!isLocked"
                   :value="record.newDeliveryDate ? dayjs(record.newDeliveryDate) : null"
                   size="small"
                   style="width: 100%"
@@ -356,7 +368,7 @@
               </template>
               <template v-else-if="column.key === 'newTaxRate'">
                 <a-input-number
-                  v-if="!isReview"
+                  v-if="!isLocked"
                   v-model:value="record.newTaxRate"
                   :min="0"
                   :max="100"
@@ -373,7 +385,7 @@
               </template>
               <template v-else-if="column.key === 'newPricingMode'">
                 <a-select
-                  v-if="!isReview"
+                  v-if="!isLocked"
                   :value="record.newPricingMode || 'manual'"
                   size="small"
                   style="width: 100%"
@@ -388,7 +400,7 @@
               </template>
               <template v-else-if="column.key === 'newPriceTier'">
                 <a-select
-                  v-if="!isReview && lineHasPriceTiers(record)"
+                  v-if="!isLocked && lineHasPriceTiers(record)"
                   :value="record.newPriceTierId || undefined"
                   size="small"
                   style="width: 100%"
@@ -404,7 +416,7 @@
               </template>
               <template v-else-if="column.key === 'newUnitPriceExTax'">
                 <a-input-number
-                  v-if="!isReview && taxModeExcluding"
+                  v-if="!isLocked && taxModeExcluding"
                   v-model:value="record.newUnitPriceExTax"
                   :min="0"
                   :precision="2"
@@ -422,7 +434,7 @@
               </template>
               <template v-else-if="column.key === 'newUnitPriceInTax'">
                 <a-input-number
-                  v-if="!isReview && !taxModeExcluding"
+                  v-if="!isLocked && !taxModeExcluding"
                   v-model:value="record.newUnitPriceInTax"
                   :min="0"
                   :precision="2"
@@ -462,27 +474,53 @@
                 </span>
               </template>
               <template v-else-if="column.key === 'action'">
-                <template v-if="isReview">
-                  <a-tag v-if="record.cancelled" color="default">已取消</a-tag>
+                <template v-if="isLocked">
+                  <a-tag v-if="record.isNewLine" color="blue">新增</a-tag>
+                  <a-tag v-else-if="record.cancelled" color="default">已取消</a-tag>
                   <span v-else>—</span>
                 </template>
-                <a-button
-                  v-else-if="record.cancelled"
-                  type="link"
-                  size="small"
-                  @click="toggleCancelLine(record)"
-                >
-                  恢复
-                </a-button>
-                <a-tooltip
-                  v-else-if="!canCancelPriceChangeLine(record)"
-                  title="该明细已全部占用发货，无法取消未发部分"
-                >
-                  <a-button type="link" size="small" disabled>取消行</a-button>
-                </a-tooltip>
-                <a-button v-else type="link" size="small" danger @click="toggleCancelLine(record)">
-                  取消行
-                </a-button>
+                <a-space v-else :size="0">
+                  <a-button
+                    type="link"
+                    size="small"
+                    :disabled="record.cancelled"
+                    @click="copyLine(record)"
+                  >
+                    复制
+                  </a-button>
+                  <a-button
+                    v-if="record.isNewLine"
+                    type="link"
+                    size="small"
+                    danger
+                    @click="removeNewLine(record)"
+                  >
+                    删除
+                  </a-button>
+                  <a-button
+                    v-else-if="record.cancelled"
+                    type="link"
+                    size="small"
+                    @click="toggleCancelLine(record)"
+                  >
+                    恢复
+                  </a-button>
+                  <a-tooltip
+                    v-else-if="!canCancelPriceChangeLine(record)"
+                    title="该明细已全部占用发货，无法取消未发部分"
+                  >
+                    <a-button type="link" size="small" disabled>取消行</a-button>
+                  </a-tooltip>
+                  <a-button
+                    v-else
+                    type="link"
+                    size="small"
+                    danger
+                    @click="toggleCancelLine(record)"
+                  >
+                    取消行
+                  </a-button>
+                </a-space>
               </template>
               <template v-else>
                 {{ record[column.dataIndex] ?? '—' }}
@@ -516,25 +554,40 @@
             <span>已改 {{ summary.changedCount }} 行</span>
           </div>
           <p class="hint">
-            「取消行」保留明细履历，未发部分不再交付；已占用发货的数量不能再往下调。改单价仅互算含税/不含税金额，不联动行折扣；改折扣会按标准价反算含税/不含税单价。
+            可「选择产品」新增明细，或「复制」已有行再改数量/交期/单价。「取消行」保留履历，未发部分不再交付；新增行可直接删除。已占用发货的数量不能再往下调。改单价仅互算含税/不含税金额，不联动行折扣；改折扣会按标准价反算含税/不含税单价。
           </p>
         </div>
       </template>
     </div>
 
-    <template #footer>
-      <a-button size="small" @click="handleCancel">取消</a-button>
+    <SelectBomMaterialModal
+      v-model:open="productPickerOpen"
+      title="添加产品"
+      :multiple="true"
+      picker-default-item-type="产品"
+      :include-spu-templates="false"
+      @selected="onProductsSelected"
+    />
+
+    <template v-if="!contentOnly" #footer>
+      <a-button size="small" @click="handleCancel">{{ readOnly ? '返回' : '取消' }}</a-button>
       <template v-if="isReview">
         <a-button size="small" danger :disabled="!activeOrder" @click="handleReject">驳回</a-button>
         <a-button type="primary" size="small" :disabled="!activeOrder" @click="handleApprove">
           通过
         </a-button>
       </template>
-      <a-button v-else type="primary" size="small" :disabled="!activeOrder" @click="handleSubmit">
+      <a-button
+        v-else-if="!readOnly"
+        type="primary"
+        size="small"
+        :disabled="!activeOrder"
+        @click="handleSubmit"
+      >
         提交审核
       </a-button>
     </template>
-  </FormCreateShell>
+  </component>
 </template>
 
 <script>
@@ -558,8 +611,10 @@ import {
   ORDER_CHANGE_HEADER_LABELS,
   PRICE_CHANGE_REASON_OPTIONS,
   PRICE_CHANGE_STATUS,
+  buildPriceChangeDraftLineFromOrderLine,
   buildPriceChangeDraftLines,
   canCancelPriceChangeLine,
+  copyPriceChangeDraftLine,
   formatOrderChangeHeaderValue,
   formatPriceChangeAbsMoney,
   formatPriceChangeDiscount,
@@ -573,6 +628,12 @@ import {
   snapshotOrderChangeHeader,
   summarizePriceChangeLines,
 } from '@/utils/salesPriceChange'
+import { createLineItem } from '@/mock/salesOrders'
+import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
+import { resolveSalesListPrice } from '@/utils/tradePrice'
+import { resolveSalesLinePrice } from '@/utils/customerPrice'
+import { getCustomerByName, getCustomerOptions } from '@/store/customerStore'
+import { getSalesContractByNo } from '@/store/salesContractStore'
 import {
   approveSalesPriceChange,
   canApplySalesPriceChange,
@@ -595,6 +656,7 @@ import {
   hasMultiFlatPriceTiers,
   normalizeFlatPriceTiers,
   normalizeSalesPricingMode,
+  readProductSalesPricingDefaults,
 } from '@/utils/salesContentPricing'
 import {
   PACK_SPEC_NONE_LABEL,
@@ -603,7 +665,6 @@ import {
   buildPackSpecSelectOptions,
 } from '@/utils/packSpec'
 import { formatNumber } from '@/utils/numberFormat'
-import { getCustomerOptions } from '@/store/customerStore'
 import {
   contractTypeOptions,
   orderTypeOptions,
@@ -635,11 +696,15 @@ const FieldChangeHint = defineComponent({
 const props = defineProps({
   open: { type: Boolean, default: false },
   pageMode: { type: Boolean, default: false },
+  /** 详情 Tab 内嵌：不重复页头（对齐销售订单详情） */
+  contentOnly: { type: Boolean, default: false },
   listPath: { type: String, default: '/sales/order-changes' },
   salesOrder: { type: Object, default: null },
   pendingChange: { type: Object, default: null },
   /** 新建页预选销售订单 id */
   initialSalesOrderId: { type: String, default: '' },
+  /** 变更单独立详情：只读展示 */
+  readOnly: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:open', 'done'])
@@ -649,8 +714,19 @@ const pickedOrder = ref(null)
 
 const activeOrder = computed(() => props.salesOrder || pickedOrder.value)
 const activePending = computed(() => props.pendingChange || null)
-const isReview = computed(() => activePending.value?.status === PRICE_CHANGE_STATUS.PENDING)
-const needPickOrder = computed(() => props.pageMode && !props.pendingChange && !activeOrder.value)
+const isReview = computed(
+  () => !props.readOnly && activePending.value?.status === PRICE_CHANGE_STATUS.PENDING,
+)
+const isLocked = computed(() => props.readOnly || isReview.value)
+const needPickOrder = computed(
+  () => props.pageMode && !props.pendingChange && !activeOrder.value && !props.readOnly,
+)
+const readOnlyStatusMessage = computed(() => {
+  const change = activePending.value
+  if (!change) return '变更单详情'
+  const orderNo = change.salesOrderNo || activeOrder.value?.orderNo || '—'
+  return `变更单状态：${change.status || '—'}；关联销售单 ${orderNo}`
+})
 
 const {
   shellTitle,
@@ -659,12 +735,31 @@ const {
 } = useFormCreateModal(props, emit, {
   listPath: props.listPath,
   getTitle: () => {
+    if (props.readOnly && activePending.value?.changeNo) {
+      return `变更单详情 · ${activePending.value.changeNo}`
+    }
     if (isReview.value && activePending.value?.changeNo) {
       return `审核订单变更 · ${activePending.value.changeNo}`
     }
     if (activeOrder.value?.orderNo) return `订单变更 · ${activeOrder.value.orderNo}`
     return '发起订单变更'
   },
+})
+
+/** 详情内嵌用普通 div，避免 FormCreateShell contentOnly 整页白底 */
+const shellBind = computed(() => {
+  if (props.contentOnly) {
+    return { class: 'price-change-detail-embed' }
+  }
+  return {
+    pageMode: props.pageMode,
+    open: props.open,
+    title: shellTitle.value,
+    width: '96%',
+    maskClosable: false,
+    destroyOnClose: true,
+    class: 'price-change-form-shell',
+  }
 })
 
 const orderSelectOptions = computed(() => {
@@ -686,6 +781,7 @@ const orderSelectOptions = computed(() => {
 const taxModeExcluding = ref(true)
 const columnDisplayMode = ref('all')
 const basicInfoCollapsed = ref(false)
+const productPickerOpen = ref(false)
 const exTaxColumnKeys = new Set([
   'oldUnitPriceExTax',
   'oldAmountExTax',
@@ -716,7 +812,7 @@ const taxModeHint = computed(() =>
 const canEditDiscount = computed(
   () =>
     isSalesOrderDiscountEnabled() &&
-    !isReview.value &&
+    !isLocked.value &&
     !isLineDiscountDisabled(activeOrder.value?.discountStrategy),
 )
 
@@ -1033,7 +1129,7 @@ const allColumns = [
   { title: '新行优惠', key: 'newLineDiscountAmount', width: 100, align: 'right' },
   { title: '差额（不含税）', key: 'deltaAmountExTax', width: 118, align: 'right' },
   { title: '差额（含税）', key: 'deltaAmountInTax', width: 110, align: 'right' },
-  { title: '操作', key: 'action', width: 88, align: 'center', fixed: 'right' },
+  { title: '操作', key: 'action', width: 140, align: 'center', fixed: 'right' },
 ]
 
 const showExTaxColumns = computed(() => columnDisplayMode.value !== 'inTax')
@@ -1215,6 +1311,129 @@ function toggleCancelLine(record) {
   message.info('已标记取消行：未发部分不再交付，明细仍保留在订单履历，审核通过后生效。')
 }
 
+function openProductPicker() {
+  if (!activeOrder.value) {
+    message.warning('请先选择销售订单')
+    return
+  }
+  productPickerOpen.value = true
+}
+
+function mapPickerToChangeDraft(payload) {
+  const order = activeOrder.value
+  const master =
+    (payload.itemType === '产品'
+      ? productInfoState.products.find((p) => p.id === payload.id)
+      : materialInfoState.materials.find((m) => m.id === payload.id)) || null
+  const inventoryUnit = payload.inventoryUnit || master?.inventoryUnit || 'kg'
+  const pricingDefaults = readProductSalesPricingDefaults(master)
+  const listPrice =
+    resolveSalesListPrice(master, { packSpecId: '', priceTierId: '' }).price ||
+    Number(payload.unitPrice) ||
+    0
+  const customer = getCustomerByName(form.header.customerName || form.newCustomerName)
+  const contractNo = form.header.contractNo || order?.contractNo
+  const contract = contractNo ? getSalesContractByNo(contractNo) : null
+  const contractPriceHit = (contract?.priceItems || []).find(
+    (item) =>
+      (payload.id && item.productId === payload.id) ||
+      (payload.code && item.productCode === payload.code),
+  )
+  const taxRate =
+    contractPriceHit?.taxRate != null
+      ? Number(contractPriceHit.taxRate)
+      : (master?.outputTaxRate ?? 13)
+  const pricing = resolveSalesLinePrice({
+    customer,
+    contract,
+    productId: payload.id,
+    productCode: payload.code,
+    listPriceFromProduct: listPrice,
+  })
+  const line = createLineItem({
+    productId: payload.id,
+    businessType: '自产销售',
+    isManualLine: false,
+    productAttr: master?.productAttribute || payload.materialType || '',
+    productName: payload.name,
+    productCode: payload.code,
+    specModel: payload.specModel,
+    material: payload.material,
+    drawingNo: payload.drawingNo || '',
+    category: payload.categoryName || master?.categoryName || '',
+    unit: inventoryUnit,
+    inventoryUnit,
+    packSpecId: '',
+    packSpecName: PACK_SPEC_NONE_LABEL,
+    packSpecText: PACK_SPEC_NONE_LABEL,
+    salesQty: 1,
+    taxRate,
+    listUnitPriceExTax: pricing.listUnitPriceExTax,
+    lineDiscountRate: pricing.lineDiscountRate,
+    priceSource: pricing.priceSource,
+    unitPriceExTax: round2(
+      (Number(pricing.listUnitPriceExTax) || 0) *
+        normalizeDiscountRate(pricing.lineDiscountRate, 1),
+    ),
+    deliveryDate:
+      String(form.header.reminderDate || order?.reminderDate || '').slice(0, 10) ||
+      dayjs().format('YYYY-MM-DD'),
+    pricingMode: pricingDefaults.pricingMode,
+  })
+  applyPackSpecToSalesLine(line, master, PACK_SPEC_NONE_VALUE)
+  if (line.pricingMode === SALES_PRICING_MODE.CONTENT) {
+    applyProductContentPricingToLine(line, master, { force: true })
+  } else if (line.pricingMode === SALES_PRICING_MODE.FLAT && pricing.priceSource !== 'contract') {
+    applyFlatPriceTierToLine(line, master, { force: true })
+  }
+  return buildPriceChangeDraftLineFromOrderLine(order, line, {
+    asNewLine: true,
+    resolveMaster: () => master,
+  })
+}
+
+function onProductsSelected(rows) {
+  const list = (Array.isArray(rows) ? rows : [rows]).filter((r) => r && r.pickType !== 'spu')
+  if (!list.length) {
+    message.warning('请选择产品 SKU')
+    return
+  }
+  let added = 0
+  list.forEach((payload) => {
+    const code = payload.code || ''
+    if (!code) return
+    // 允许与原单同码再加「新增」行；仅挡本次草稿里未取消的同码新增行
+    if (form.lines.some((line) => line.isNewLine && line.productCode === code && !line.cancelled)) {
+      return
+    }
+    const draft = mapPickerToChangeDraft(payload)
+    draft._newDiscountPercent = round2(normalizeDiscountRate(draft.newLineDiscountRate, 1) * 100)
+    form.lines.push(draft)
+    added += 1
+  })
+  if (!added) {
+    message.info('所选产品已在本次变更的新增明细中，未重复添加')
+    return
+  }
+  message.success(`已新增 ${added} 行明细`)
+}
+
+function copyLine(record) {
+  if (!record || record.cancelled) return
+  const draft = copyPriceChangeDraftLine(record)
+  if (!draft) return
+  draft._newDiscountPercent = round2(normalizeDiscountRate(draft.newLineDiscountRate, 1) * 100)
+  form.lines.push(draft)
+  message.success(`已复制「${draft.productName || draft.productCode || '明细'}」为新增行`)
+}
+
+function removeNewLine(record) {
+  if (!record?.isNewLine) return
+  const idx = form.lines.findIndex((row) => row.salesLineId === record.salesLineId)
+  if (idx < 0) return
+  form.lines.splice(idx, 1)
+}
+
 watch(columnDisplayMode, (mode) => {
   if (mode === 'inTax') taxModeExcluding.value = false
   if (mode === 'exTax') taxModeExcluding.value = true
@@ -1317,15 +1536,19 @@ function handleReject() {
 </script>
 
 <style lang="less" scoped>
+.price-change-detail-embed {
+  background: transparent;
+}
+
 .price-change-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
 
-  /* 压过 FormCreateShell / 全局 .modal-basic-card 的 margin，间距只用 gap */
+  /* 间距只用 gap:8px，压过全局 .modal-basic-card 的 margin-bottom:16px */
   .section-block,
   .section-block.modal-basic-card {
-    margin-bottom: 0;
+    margin-bottom: 0 !important;
   }
 }
 
@@ -1360,9 +1583,9 @@ function handleReject() {
 
 .section-block {
   padding: 8px 12px 12px;
-  border: 1px solid #f0f0f0;
-  border-radius: 6px;
-  background: #fafafa;
+  border: 1px solid var(--divider, #e5e6eb);
+  border-radius: 8px;
+  background: #fff;
 }
 
 .section-title-row {

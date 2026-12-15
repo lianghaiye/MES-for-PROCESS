@@ -111,6 +111,14 @@
                   <template v-else-if="column.key === 'receiptQty'">
                     {{ formatQty(line.receiptQty) }}
                   </template>
+                  <template v-else-if="column.key === 'receivingLocationType'">
+                    {{
+                      formatReceivingLocationLabel(
+                        line.receivingLocationType,
+                        line.receivingWarehouse,
+                      )
+                    }}
+                  </template>
                   <template v-else>
                     {{ line[column.dataIndex] || '—' }}
                   </template>
@@ -238,6 +246,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { formatQty } from '@/utils/numberFormat'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 import { calcReceiptQtySummary } from '@/mock/purchaseReceipts'
 import {
   getPurchaseReceiptById,
@@ -291,13 +300,18 @@ const lineColumns = [
   { title: '产品名称', key: 'productName', width: 140, ellipsis: true },
   { title: '产品编号', key: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 80, ellipsis: true },
   { title: '变体属性', dataIndex: 'variantSummary', width: 140, ellipsis: true },
-  { title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
   { title: '采购数量', key: 'purchaseQty', width: 100, align: 'right' },
   { title: '收货数量', key: 'receiptQty', width: 100, align: 'right' },
   { title: '单位', dataIndex: 'unit', width: 70 },
-  { title: '收货仓库', dataIndex: 'receivingWarehouse', width: 110, ellipsis: true },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
+  {
+    title: '收货仓库',
+    dataIndex: 'receivingWarehouse',
+    key: 'receivingWarehouse',
+    width: 110,
+    ellipsis: true,
+  },
   { title: '收货模式', dataIndex: 'receivingMode', width: 100 },
   { title: '备注', dataIndex: 'remark', width: 120, ellipsis: true },
 ]

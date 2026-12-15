@@ -6,7 +6,6 @@ export const purchaseRequisitionFormLineColumns = [
   { title: '产品名称', dataIndex: 'productName', key: 'productName', width: 140, ellipsis: true },
   { title: '产品编码', dataIndex: 'productCode', key: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', key: 'material', width: 90, ellipsis: true },
   {
     title: '变体属性',
     dataIndex: 'variantSummary',
@@ -14,7 +13,6 @@ export const purchaseRequisitionFormLineColumns = [
     width: 140,
     ellipsis: true,
   },
-  { title: '图号', dataIndex: 'drawingNo', key: 'drawingNo', width: 100, ellipsis: true },
   { title: '采购单位', dataIndex: 'unit', key: 'unit', width: 80 },
   {
     title: '订货换算',
@@ -30,6 +28,7 @@ export const purchaseRequisitionFormLineColumns = [
   { title: '结算单位', dataIndex: 'settleUnit', key: 'settleUnit', width: 80 },
   { title: '预计结算数量', dataIndex: 'settleQty', key: 'settleQty', width: 110, align: 'right' },
   { title: '供应商', key: 'supplierName', width: 160 },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
   { title: '收货仓库', key: 'receivingWarehouse', width: 130 },
   { title: '销售单号', dataIndex: 'salesOrderNo', key: 'salesOrderNo', width: 140, ellipsis: true },
   { title: '备注', key: 'remark', width: 140, ellipsis: true },

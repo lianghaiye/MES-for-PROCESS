@@ -267,8 +267,6 @@ const productSetColumns = [
   { title: '产品', dataIndex: 'productName', key: 'productName', width: 140, ellipsis: true },
   { title: '编号', dataIndex: 'productCode', key: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', key: 'material', width: 90, ellipsis: true },
-  { title: '图号', dataIndex: 'drawingNo', key: 'drawingNo', width: 100, ellipsis: true },
   { title: '关联BOM', dataIndex: 'bom', key: 'bom', width: 140, ellipsis: true },
   { title: '计划数量', key: 'planQty', width: 90, align: 'right' },
   { title: '已申请', key: 'appliedIssueQty', width: 90, align: 'right' },
@@ -286,8 +284,6 @@ const materialColumns = [
   { title: '物料名称', dataIndex: 'productName', key: 'productName', width: 140, ellipsis: true },
   { title: '编号', dataIndex: 'productCode', key: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', key: 'material', width: 90, ellipsis: true },
-  { title: '图号', dataIndex: 'drawingNo', key: 'drawingNo', width: 100, ellipsis: true },
   {
     title: '下料尺寸',
     dataIndex: 'blankSizeText',

@@ -24,7 +24,7 @@ import {
   STOCK_FULFILLMENT_MODE,
   normalizeStockFulfillmentMode,
 } from '@/utils/salesStockFulfillment'
-import { normalizeUrgency } from '@/constants/urgency'
+import { normalizePurchaseReqUrgency } from '@/constants/purchaseRequisition'
 
 function round4(n) {
   return Math.round((Number(n) || 0) * 10000) / 10000
@@ -313,7 +313,8 @@ export function buildRequisitionFromShipAccessoryGaps(salesOrder, accessories, o
     sourceSalesOrderId: salesOrder?.id || '',
     docStatus: '待处理',
     overdueStatus: '未逾期',
-    urgency: normalizeUrgency(salesOrder?.urgency),
+    purchaseType: '生产采购',
+    urgency: normalizePurchaseReqUrgency(salesOrder?.urgency),
     orderDate: dayjs().format('YYYY-MM-DD'),
     deliveryDate,
     estimatedArrivalDate: deliveryDate,

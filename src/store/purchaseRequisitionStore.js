@@ -15,11 +15,17 @@ import {
 import { writeDefaultSuppliersFromMergedLines } from '@/utils/defaultSupplierWriteback'
 import { materialInfoState } from '@/store/materialInfoStore'
 import { convertStockDemandToPurchase } from '@/utils/purchaseUomConvert'
+import { INBOUND_LOCATION_TYPE, coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 
-function mapSalesUrgency(urgency) {
-  const { normalizeUrgency } = require('@/constants/urgency')
-  return normalizeUrgency(urgency)
+function mapReqUrgency(urgency) {
+  const { normalizePurchaseReqUrgency } = require('@/constants/purchaseRequisition')
+  return normalizePurchaseReqUrgency(urgency)
+}
+
+function mapReqPurchaseType(form, source) {
+  const { normalizePurchaseReqType } = require('@/constants/purchaseRequisition')
+  return normalizePurchaseReqType(form?.purchaseType, source) || '生产采购'
 }
 
 function resolveEarliestDeliveryDate(lineItems, fallback) {
@@ -278,6 +284,7 @@ function mapPlanMaterialToLineItem(
   estimatedArrivalDate,
   receivingWarehouse,
   salesOrderNo = '',
+  receivingLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE,
 ) {
   const demandQty = m.demandQty ?? m.gapQty ?? m.planQty ?? 0
   const master = materialInfoState.materials.find((row) => row.code === m.code) || m
@@ -308,6 +315,7 @@ function mapPlanMaterialToLineItem(
     designatedSupplier: Boolean(m.designateSupplier || m.supplier),
     expectedArrivalDate: estimatedArrivalDate,
     deliveryDate,
+    receivingLocationType: coerceReceivingLocationType(receivingLocationType, receivingWarehouse),
     receivingWarehouse,
     salesOrderNo: salesOrderNo || '',
   })
@@ -323,10 +331,12 @@ export function buildRequisitionFromPlanRows(rows, sourceOrder, form = {}) {
     now.format('YYYY-MM-DD')
   const estimatedArrivalDate = form.estimatedArrivalDate || deliveryDate
   const receivingWarehouse = form.receivingWarehouse || ''
+  const receivingLocationType = coerceReceivingLocationType(
+    form.receivingLocationType,
+    receivingWarehouse,
+  )
   const salesOrderNo = sourceOrder.orderNo || ''
-  const urgency = form.urgency
-    ? mapSalesUrgency(form.urgency)
-    : mapSalesUrgency(sourceOrder.urgency)
+  const urgency = mapReqUrgency(form.urgency || sourceOrder.urgency)
   const lineItems = rows.map((row) => {
     const master = materialInfoState.materials.find((m) => m.code === row.code) || null
     const stockDemand = Number(row.demandQty ?? row.planQty ?? row.gapQty) || 0
@@ -368,6 +378,7 @@ export function buildRequisitionFromPlanRows(rows, sourceOrder, form = {}) {
       supplierName: row.supplier || '',
       expectedArrivalDate: estimatedArrivalDate,
       deliveryDate,
+      receivingLocationType,
       receivingWarehouse,
       salesOrderNo,
       remark: row.remark || '',
@@ -380,10 +391,12 @@ export function buildRequisitionFromPlanRows(rows, sourceOrder, form = {}) {
     salesOrderNo,
     docStatus: '待处理',
     overdueStatus: '未逾期',
+    purchaseType: mapReqPurchaseType(form, '生产计划'),
     urgency,
     orderDate: now.format('YYYY-MM-DD'),
     deliveryDate,
     estimatedArrivalDate,
+    receivingLocationType,
     receivingWarehouse,
     source: '生产计划',
     sourceOrderNo: salesOrderNo || sourceOrder.orderNo || '',
@@ -408,11 +421,19 @@ export function buildRequisitionFromMaterials(materials, sourceOrder, form = {})
     now.format('YYYY-MM-DD')
   const estimatedArrivalDate = form.estimatedArrivalDate || deliveryDate
   const receivingWarehouse = form.receivingWarehouse || ''
+  const receivingLocationType = coerceReceivingLocationType(
+    form.receivingLocationType,
+    receivingWarehouse,
+  )
   const salesOrderNo = sourceOrder.orderNo || ''
   const lineItems = (form.lineItems || materials).map((m) =>
     m.inventoryCode
       ? {
           ...m,
+          receivingLocationType: coerceReceivingLocationType(
+            m.receivingLocationType || receivingLocationType,
+            m.receivingWarehouse || receivingWarehouse,
+          ),
           receivingWarehouse: m.receivingWarehouse || receivingWarehouse,
           salesOrderNo: m.salesOrderNo || salesOrderNo,
         }
@@ -422,6 +443,7 @@ export function buildRequisitionFromMaterials(materials, sourceOrder, form = {})
           estimatedArrivalDate,
           receivingWarehouse,
           salesOrderNo,
+          receivingLocationType,
         ),
   )
 
@@ -431,10 +453,12 @@ export function buildRequisitionFromMaterials(materials, sourceOrder, form = {})
     salesOrderNo,
     docStatus: '待处理',
     overdueStatus: '未逾期',
-    urgency: mapSalesUrgency(sourceOrder.urgency),
+    purchaseType: mapReqPurchaseType(form, '生产计划'),
+    urgency: mapReqUrgency(form.urgency || sourceOrder.urgency),
     orderDate: now.format('YYYY-MM-DD'),
     deliveryDate,
     estimatedArrivalDate,
+    receivingLocationType,
     receivingWarehouse,
     source: '生产计划',
     sourceOrderNo: salesOrderNo || sourceOrder.orderNo || '',
@@ -490,7 +514,8 @@ export function buildRequisitionFromSalesOrder(salesOrder) {
     sourceSalesOrderId: salesOrder.id,
     docStatus: '待处理',
     overdueStatus: '未逾期',
-    urgency: mapSalesUrgency(salesOrder.urgency),
+    purchaseType: '生产采购',
+    urgency: mapReqUrgency(salesOrder.urgency),
     orderDate: now.format('YYYY-MM-DD'),
     deliveryDate,
     estimatedArrivalDate: deliveryDate,

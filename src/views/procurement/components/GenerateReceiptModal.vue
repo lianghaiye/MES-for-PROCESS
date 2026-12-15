@@ -135,13 +135,23 @@
               <span v-if="record.unit" class="unit-suffix">{{ record.unit }}</span>
             </span>
           </template>
+          <template v-else-if="column.key === 'receivingLocationType'">
+            <a-select
+              v-model:value="record.receivingLocationType"
+              size="small"
+              style="width: 100%"
+              :options="inboundLocationTypeOptions"
+              :disabled="record.locked"
+              @change="onLineLocationTypeChange(record)"
+            />
+          </template>
           <template v-else-if="column.key === 'receivingWarehouse'">
             <a-select
               v-model:value="record.receivingWarehouse"
               size="small"
               style="width: 100%"
-              placeholder="请选择"
-              :options="warehouseOpts"
+              :placeholder="receivingPlacePlaceholder(record.receivingLocationType)"
+              :options="lineLocationOpts(record)"
               :disabled="record.locked"
               :status="warehouseStatus(record)"
             />
@@ -285,12 +295,24 @@
             </a-form-item>
           </a-col>
           <a-col :span="8">
+            <a-form-item label="收货位置">
+              <a-select
+                v-model:value="lineEditDraft.receivingLocationType"
+                size="small"
+                style="width: 100%"
+                :options="inboundLocationTypeOptions"
+                @change="onLineLocationTypeChange(lineEditDraft)"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
             <a-form-item label="收货仓库" required>
               <a-select
                 v-model:value="lineEditDraft.receivingWarehouse"
+                size="small"
                 style="width: 100%"
-                placeholder="请选择收货仓库"
-                :options="warehouseOpts"
+                :placeholder="receivingPlacePlaceholder(lineEditDraft.receivingLocationType)"
+                :options="lineLocationOpts(lineEditDraft)"
               />
             </a-form-item>
           </a-col>
@@ -341,7 +363,15 @@ import { submitReceipt } from '@/store/purchaseOrderStore'
 import { getPendingPurchasePriceChangeBlock } from '@/store/purchasePriceChangeStore'
 import { createIncomingQcFromReceipt } from '@/store/qcTaskStore'
 import { attachReceiptQcSheet } from '@/store/purchaseReceiptStore'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import {
   calcPoLineAppliedOccupyQty,
@@ -435,10 +465,16 @@ const lineEditId = ref('')
 const remarkEdit = reactive({ open: false, record: null, draft: '' })
 
 const receivingModeOpts = RECEIPT_MODE_OPTIONS.map((v) => ({ label: v, value: v }))
-const warehouseOpts = computed(() => {
+function lineLocationOpts(line) {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
-})
+  return locationOptionsForType(line?.receivingLocationType)
+}
+
+function onLineLocationTypeChange(line) {
+  if (!line) return
+  line.receivingWarehouse =
+    clearLocationIfTypeMismatch(line.receivingWarehouse, line.receivingLocationType) || undefined
+}
 
 const columns = computed(() => {
   // 与「生成入库单」明细列对齐；差异：入库进度紧跟序号，点收数量前加采购数量
@@ -459,7 +495,6 @@ const columns = computed(() => {
     { title: '物品编码', key: 'itemCode', dataIndex: 'itemCode', width: 120, ellipsis: true },
     { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 220, ellipsis: true },
     { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
-    { title: '材质', dataIndex: 'material', key: 'material', width: 80, ellipsis: true },
     {
       title: '变体属性',
       dataIndex: 'variantSummary',
@@ -467,11 +502,11 @@ const columns = computed(() => {
       width: 140,
       ellipsis: true,
     },
-    { title: '图号', dataIndex: 'drawingNo', key: 'drawingNo', width: 90, ellipsis: true },
     { title: '条码类型', dataIndex: 'barcodeType', key: 'barcodeType', width: 96 },
     { title: '采购数量', key: 'purchaseQty', width: 110, align: 'right' },
     { title: '点收数量', key: 'receiptQty', width: 120 },
     { title: '结算数量', key: 'settleQty', width: 120 },
+    { title: '收货位置', key: 'receivingLocationType', width: 90 },
     { title: '收货仓库', key: 'receivingWarehouse', width: 120 },
     { title: '入库质检要求', key: 'inboundQcRequirement', width: 120 },
     { title: '单价', key: 'unitPrice', width: 96, align: 'right' },
@@ -510,6 +545,15 @@ function buildLine(po, line) {
   const appliedOccupyQty = calcPoLineAppliedOccupyQty(po, line)
   const remainingQty = calcPoLineRemainInboundQty(po, line)
   const locked = isPoLineOccupyFull(po, line)
+  const receivingLocationType = coerceReceivingLocationType(
+    line.receivingLocationType || po.receivingLocationType,
+    line.receivingWarehouse,
+  )
+  const receivingWarehouse =
+    line.receivingWarehouse ||
+    (receivingLocationType === INBOUND_LOCATION_TYPE.TANK
+      ? undefined
+      : resolveDefaultWarehouseByMaterialCode(line.productCode || line.itemCode) || undefined)
   return {
     rowKey: `${po.id}__${line.id}`,
     id: line.id,
@@ -539,10 +583,8 @@ function buildLine(po, line) {
       : undefined,
     standardUnitWeight: line.standardUnitWeight,
     receivingMode: line.receivingMode === '直发现场' ? '直发现场' : '正常收货',
-    receivingWarehouse:
-      line.receivingWarehouse ||
-      resolveDefaultWarehouseByMaterialCode(line.productCode || line.itemCode) ||
-      undefined,
+    receivingLocationType,
+    receivingWarehouse,
     receiptQty: locked ? 0 : remainingQty,
     remainingQty,
     receivedQty,
@@ -640,6 +682,7 @@ function applyLineEdit() {
   const target = receiptLines.value.find((r) => r.rowKey === lineEditId.value)
   if (target) {
     Object.assign(target, {
+      receivingLocationType: draft.receivingLocationType,
       receivingWarehouse: draft.receivingWarehouse,
       receiptQty: draft.receiptQty,
       settleQty: draft.settleQty,

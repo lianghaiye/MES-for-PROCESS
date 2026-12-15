@@ -146,12 +146,23 @@
           </a-form-item>
         </a-col>
         <a-col :span="8">
+          <a-form-item label="收货位置">
+            <a-select
+              v-model:value="draft.receivingLocationType"
+              size="small"
+              :options="inboundLocationTypeOptions"
+              @change="onDraftLocationTypeChange"
+            />
+          </a-form-item>
+        </a-col>
+        <a-col :span="8">
           <a-form-item label="收货仓库">
             <a-select
               v-model:value="draft.receivingWarehouse"
               allow-clear
-              placeholder="请选择收货仓库"
-              :options="warehouseOpts"
+              size="small"
+              :placeholder="receivingPlacePlaceholder(draft.receivingLocationType)"
+              :options="placeOpts"
             />
           </a-form-item>
         </a-col>
@@ -182,12 +193,19 @@ import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { recalcPoLine } from '@/store/purchaseOrderStore'
 import { getPurchaseUnitOptions, unitState } from '@/store/unitStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
   open: Boolean,
   line: { type: Object, default: null },
   taxModeExcluding: { type: Boolean, default: true },
-  warehouseOpts: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['update:open', 'save'])
@@ -201,6 +219,20 @@ const purchaseUnitOpts = computed(() => {
 
 function filterUnitOption(input, option) {
   return (option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
+}
+
+const placeOpts = computed(() => {
+  void warehouseState.warehouses
+  return locationOptionsForType(draft.value?.receivingLocationType)
+})
+
+function onDraftLocationTypeChange() {
+  if (!draft.value) return
+  draft.value.receivingWarehouse =
+    clearLocationIfTypeMismatch(
+      draft.value.receivingWarehouse,
+      draft.value.receivingLocationType,
+    ) || ''
 }
 
 function onUnitChange() {
@@ -219,7 +251,15 @@ watch(
       draft.value = null
       return
     }
-    draft.value = props.line ? { ...props.line } : null
+    draft.value = props.line
+      ? {
+          ...props.line,
+          receivingLocationType: coerceReceivingLocationType(
+            props.line.receivingLocationType,
+            props.line.receivingWarehouse,
+          ),
+        }
+      : null
     if (draft.value) recalcDraft()
   },
 )

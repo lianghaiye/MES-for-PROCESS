@@ -97,14 +97,6 @@ export const createPageRegistry = [
     keepAlive: 'DisassemblyWorkOrderCreateView',
   },
   {
-    listPath: '/planning/design-task',
-    newPath: '/planning/design-task/new',
-    title: '新增设计任务',
-    name: 'planning-design-task-new',
-    view: () => import('@/views/planning/DesignTaskCreateView.vue'),
-    keepAlive: 'DesignTaskCreateView',
-  },
-  {
     listPath: '/inventory/inbound',
     newPath: '/inventory/inbound/new',
     title: '新增入库单',

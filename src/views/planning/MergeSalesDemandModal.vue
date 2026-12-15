@@ -76,7 +76,10 @@
                 v-model:value="form.formulaId"
                 size="small"
                 :options="formulaOptions"
-                placeholder="请选择"
+                :placeholder="formulaOptions.length ? '请选择生效配方' : '该产品暂无生效配方'"
+                :not-found-content="
+                  formulaOptions.length ? undefined : '请先在配方管理维护并发布生效配方'
+                "
                 style="width: 100%"
               />
             </a-form-item>

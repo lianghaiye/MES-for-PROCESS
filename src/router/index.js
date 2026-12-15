@@ -412,10 +412,28 @@ const routes = [
         meta: { title: '审核订单变更', listPath: '/sales/order-changes' },
       },
       {
+        path: 'sales/order-changes/:id',
+        name: 'sales-order-change-detail',
+        component: () => import('@/views/sales/SalesOrderChangeDetailView.vue'),
+        meta: { title: '变更单详情', listPath: '/sales/order-changes' },
+      },
+      {
         path: 'sales/sales-lines',
         name: 'sales-sales-lines',
         component: () => import('@/views/sales/SalesOrderLineListView.vue'),
         meta: { title: '销售明细' },
+      },
+      {
+        path: 'sales/order-execution',
+        name: 'sales-order-execution',
+        component: () => import('@/views/sales/SalesOrderExecutionTrackingView.vue'),
+        meta: { title: '订单执行跟踪' },
+      },
+      {
+        path: 'sales/pending-ship',
+        name: 'sales-pending-ship',
+        component: () => import('@/views/sales/PendingShipListView.vue'),
+        meta: { title: '待发货列表' },
       },
       {
         path: 'sales/delivery',
@@ -558,12 +576,6 @@ const routes = [
         redirect: '/production/kit-supply',
       },
       {
-        path: 'planning/design-task',
-        name: 'planning-design-task',
-        component: () => import('@/views/planning/DesignTaskView.vue'),
-        meta: { title: '设计任务' },
-      },
-      {
         path: 'planning/replenish-center',
         name: 'planning-replenish-center',
         component: () => import('@/views/planning/ReplenishCenterView.vue'),
@@ -575,17 +587,14 @@ const routes = [
         component: () => import('@/views/planning/ReplenishLedgerView.vue'),
         meta: { title: '补货台账' },
       },
+      /* 一期不做：设计任务 / EBOM 设计从路由拿掉，旧链接回生产计划 */
       {
-        path: 'planning/design-task/:id/detail',
-        name: 'planning-design-task-detail',
-        component: () => import('@/views/planning/DesignTaskDetailView.vue'),
-        meta: { title: '设计任务详情' },
+        path: 'planning/design-task',
+        redirect: '/planning/production-plan',
       },
       {
-        path: 'planning/design-task/:taskId/ebom',
-        name: 'planning-ebom-design',
-        component: () => import('@/views/planning/EbomDesignView.vue'),
-        meta: { title: 'EBOM设计' },
+        path: 'planning/design-task/:pathMatch(.*)*',
+        redirect: '/planning/production-plan',
       },
       {
         path: 'production/work-orders',
@@ -1137,6 +1146,12 @@ const routes = [
         name: 'procurement-purchase-req',
         component: () => import('@/views/procurement/PurchaseRequisitionView.vue'),
         meta: { title: '采购申请' },
+      },
+      {
+        path: 'procurement/pending-purchase',
+        name: 'procurement-pending-purchase',
+        component: () => import('@/views/procurement/PendingPurchaseListView.vue'),
+        meta: { title: '待采购清单' },
       },
       {
         path: 'procurement/purchase-req/generate-po',

@@ -33,6 +33,7 @@
 <script setup>
 import { computed } from 'vue'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -80,6 +81,11 @@ const fields = computed(() => [
     format: (o) => (o.leadTimeDays != null && o.leadTimeDays !== '' ? String(o.leadTimeDays) : '—'),
   },
   { key: 'deliveryDate', label: '交货日期' },
+  {
+    key: 'receivingLocationType',
+    label: '收货位置',
+    format: (o) => formatReceivingLocationLabel(o.receivingLocationType, o.receivingWarehouse),
+  },
   { key: 'receivingWarehouse', label: '收货仓库' },
   { key: 'shippingAddress', label: '交货地址' },
   { key: 'contactPerson', label: '联系人' },

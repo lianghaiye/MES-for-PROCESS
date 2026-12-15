@@ -73,6 +73,7 @@ import {
 } from '@/utils/salesOrderStatus'
 import { persistJson } from '@/utils/safeStorage'
 import { ensureProcessDemandDemoSalesOrders } from '@/mock/salesDemandPoolSeed'
+import { ensureExecTrackingDemoSalesOrders } from '@/mock/execTrackingPurchaseOutsourceDemoSeed'
 import { salesLineInventoryNeed } from '@/utils/packSpec'
 
 const STORAGE_KEY = 'i_doms_sales_orders'
@@ -145,7 +146,8 @@ function loadInitialSalesOrders() {
   const stored = loadFromStorage() || []
   const orders = stored.filter((order) => !isMockSalesOrder(order))
   const withProcessPool = ensureProcessDemandDemoSalesOrders(orders)
-  return hydrateApprovedSelfProdOrders(migrateSalesOrderStatuses(withProcessPool))
+  const withExecTrack = ensureExecTrackingDemoSalesOrders(withProcessPool)
+  return hydrateApprovedSelfProdOrders(migrateSalesOrderStatuses(withExecTrack))
 }
 
 function touchOrder(order) {

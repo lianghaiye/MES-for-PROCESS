@@ -207,8 +207,13 @@ function deriveExTax(inc, taxRate) {
   return rate >= 0 ? round2(inTax / (1 + rate / 100)) : round2(inTax)
 }
 
+export function isNewPriceChangeLine(row) {
+  return Boolean(row?.isNewLine)
+}
+
 export function isPriceChangeLineChanged(row) {
   if (!row) return false
+  if (isNewPriceChangeLine(row)) return !row.cancelled
   if (Boolean(row.cancelled) !== Boolean(row.oldCancelled)) return true
   if (String(row.newDeliveryDate || '') !== String(row.oldDeliveryDate || '')) return true
   if (String(row.newPriceTierId || '') !== String(row.oldPriceTierId || '')) return true
@@ -224,89 +229,165 @@ export function isPriceChangeLineChanged(row) {
   return checks.some(([a, b]) => Math.abs((Number(a) || 0) - (Number(b) || 0)) > 1e-9)
 }
 
-export function buildPriceChangeDraftLines(order, options = {}) {
+function nextChangeLineId() {
+  return `line-chg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+/**
+ * 单条订单明细 → 变更草稿行。
+ * @param {object} order
+ * @param {object} line
+ * @param {{ resolveMaster?: Function, asNewLine?: boolean }} options
+ */
+export function buildPriceChangeDraftLineFromOrderLine(order, line, options = {}) {
   const resolveMaster =
     typeof options.resolveMaster === 'function' ? options.resolveMaster : () => null
+  const asNewLine = Boolean(options.asNewLine)
+  const qty = Number(line.salesQty ?? line.qty) || 0
+  const taxRate = Number(line.taxRate) || 0
+  const deliveryDate = line.deliveryDate ? String(line.deliveryDate).slice(0, 10) : ''
+  const appliedShipQty = asNewLine ? 0 : calcSalesLineAppliedShipQty(order, line)
+  const unitPriceExTax = round2(Number(line.unitPriceExTax) || 0)
+  const unitPriceInTax = round2(Number(line.unitPriceInTax) || deriveInTax(unitPriceExTax, taxRate))
+  const listUnitPriceExTax = round2(Number(line.listUnitPriceExTax) || unitPriceExTax)
+  const lineDiscountRate = normalizeDiscountRate(line.lineDiscountRate, 1)
+  const alreadyCancelled = asNewLine ? false : Boolean(line.cancelled)
+  const priceTierId = line.priceTierId || ''
+  const priceTierName = line.priceTierName || ''
+  const pricingMode = line.pricingMode || 'flat'
+  const master = resolveMaster(line)
+  const tierSource =
+    Array.isArray(line.salesFlatPriceTiers) && line.salesFlatPriceTiers.length
+      ? line.salesFlatPriceTiers
+      : master?.salesFlatPriceTiers
+  const row = {
+    salesLineId: line.id || nextChangeLineId(),
+    isNewLine: asNewLine,
+    copiedFromLineId: options.copiedFromLineId || '',
+    businessType: line.businessType || '自产销售',
+    isManualLine: Boolean(line.isManualLine),
+    productAttr: line.productAttr || '',
+    productId: line.productId || '',
+    productCode: line.productCode || '',
+    productName: line.productName || '',
+    specModel: line.specModel || '',
+    variantSummary: line.variantSummary || '',
+    material: line.material || '',
+    drawingNo: line.drawingNo || '',
+    category: line.category || '',
+    spuId: line.spuId || '',
+    spuName: line.spuName || '',
+    isSpuLine: Boolean(line.isSpuLine),
+    variantValues: line.variantValues ? { ...line.variantValues } : {},
+    oldPackSpecId: asNewLine ? '' : line.packSpecId || '',
+    oldPackSpecName: asNewLine ? '' : line.packSpecName || '',
+    oldPackSpecText: asNewLine ? '散装' : line.packSpecText || line.packSpecName || '散装',
+    newPackSpecId: line.packSpecId || '',
+    newPackSpecName: line.packSpecName || '',
+    newPackSpecText: line.packSpecText || line.packSpecName || '散装',
+    packConvertText: line.packConvertText || '',
+    packContentQty: line.packContentQty ?? null,
+    inventoryQty: line.inventoryQty ?? null,
+    inventoryUnit: line.inventoryUnit || '',
+    oldUnit: asNewLine ? '' : line.unit || '',
+    unit: line.unit || '',
+    oldPricingMode: asNewLine ? '' : pricingMode,
+    newPricingMode: pricingMode,
+    pricingMode,
+    salesFlatPriceTiers: Array.isArray(tierSource) ? tierSource.map((tier) => ({ ...tier })) : [],
+    oldPriceTierId: asNewLine ? '' : priceTierId,
+    oldPriceTierName: asNewLine ? '' : priceTierName,
+    newPriceTierId: priceTierId,
+    newPriceTierName: priceTierName,
+    baseContent: line.baseContent ?? null,
+    contentStep: line.contentStep ?? null,
+    priceStepUp: line.priceStepUp ?? null,
+    priceStepDown: line.priceStepDown ?? null,
+    qty: asNewLine ? qty || 1 : qty,
+    oldQty: asNewLine ? 0 : qty,
+    newQty: asNewLine ? qty || 1 : qty,
+    appliedShipQty,
+    oldDeliveryDate: asNewLine ? '' : deliveryDate,
+    newDeliveryDate: deliveryDate,
+    oldTaxRate: asNewLine ? 0 : taxRate,
+    newTaxRate: taxRate || 13,
+    taxRate: taxRate || 13,
+    oldCancelled: alreadyCancelled,
+    cancelled: alreadyCancelled,
+    listUnitPriceExTax,
+    oldUnitPriceExTax: asNewLine ? 0 : unitPriceExTax,
+    oldUnitPriceInTax: asNewLine ? 0 : unitPriceInTax,
+    newUnitPriceExTax: unitPriceExTax,
+    newUnitPriceInTax: unitPriceInTax,
+    oldLineDiscountRate: asNewLine ? 1 : lineDiscountRate,
+    newLineDiscountRate: lineDiscountRate,
+    oldLineDiscountAmount: asNewLine ? 0 : round2(Number(line.lineDiscountAmount) || 0),
+    newLineDiscountAmount: round2(Number(line.lineDiscountAmount) || 0),
+  }
+  return recalcPriceChangeLine(row, { taxModeExcluding: true, editMode: 'unitPrice' })
+}
+
+export function buildPriceChangeDraftLines(order, options = {}) {
   return (order?.lineItems || [])
     .filter((line) => line.productName || line.productCode)
-    .map((line) => {
-      const qty = Number(line.salesQty ?? line.qty) || 0
-      const taxRate = Number(line.taxRate) || 0
-      const deliveryDate = line.deliveryDate ? String(line.deliveryDate).slice(0, 10) : ''
-      const appliedShipQty = calcSalesLineAppliedShipQty(order, line)
-      const oldUnitPriceExTax = round2(Number(line.unitPriceExTax) || 0)
-      const oldUnitPriceInTax = round2(
-        Number(line.unitPriceInTax) || deriveInTax(oldUnitPriceExTax, taxRate),
-      )
-      const listUnitPriceExTax = round2(Number(line.listUnitPriceExTax) || oldUnitPriceExTax)
-      const oldLineDiscountRate = normalizeDiscountRate(line.lineDiscountRate, 1)
-      const alreadyCancelled = Boolean(line.cancelled)
-      const priceTierId = line.priceTierId || ''
-      const priceTierName = line.priceTierName || ''
-      const pricingMode = line.pricingMode || 'flat'
-      const master = resolveMaster(line)
-      const tierSource =
-        Array.isArray(line.salesFlatPriceTiers) && line.salesFlatPriceTiers.length
-          ? line.salesFlatPriceTiers
-          : master?.salesFlatPriceTiers
-      const row = {
-        salesLineId: line.id,
-        productId: line.productId || '',
-        productCode: line.productCode || '',
-        productName: line.productName || '',
-        specModel: line.specModel || '',
-        variantSummary: line.variantSummary || '',
-        material: line.material || '',
-        oldPackSpecId: line.packSpecId || '',
-        oldPackSpecName: line.packSpecName || '',
-        oldPackSpecText: line.packSpecText || line.packSpecName || '散装',
-        newPackSpecId: line.packSpecId || '',
-        newPackSpecName: line.packSpecName || '',
-        newPackSpecText: line.packSpecText || line.packSpecName || '散装',
-        packConvertText: line.packConvertText || '',
-        packContentQty: line.packContentQty ?? null,
-        inventoryQty: line.inventoryQty ?? null,
-        inventoryUnit: line.inventoryUnit || '',
-        oldUnit: line.unit || '',
-        unit: line.unit || '',
-        oldPricingMode: pricingMode,
-        newPricingMode: pricingMode,
-        /** 与 newPricingMode 同步，便于复用 isFlatPricing 等工具 */
-        pricingMode,
-        salesFlatPriceTiers: Array.isArray(tierSource)
-          ? tierSource.map((tier) => ({ ...tier }))
-          : [],
-        oldPriceTierId: priceTierId,
-        oldPriceTierName: priceTierName,
-        newPriceTierId: priceTierId,
-        newPriceTierName: priceTierName,
-        baseContent: line.baseContent ?? null,
-        contentStep: line.contentStep ?? null,
-        priceStepUp: line.priceStepUp ?? null,
-        priceStepDown: line.priceStepDown ?? null,
-        qty,
-        oldQty: qty,
-        newQty: qty,
-        appliedShipQty,
-        oldDeliveryDate: deliveryDate,
-        newDeliveryDate: deliveryDate,
-        oldTaxRate: taxRate,
-        newTaxRate: taxRate,
-        taxRate,
-        oldCancelled: alreadyCancelled,
-        cancelled: alreadyCancelled,
-        listUnitPriceExTax,
-        oldUnitPriceExTax,
-        oldUnitPriceInTax,
-        newUnitPriceExTax: oldUnitPriceExTax,
-        newUnitPriceInTax: oldUnitPriceInTax,
-        oldLineDiscountRate,
-        newLineDiscountRate: oldLineDiscountRate,
-        oldLineDiscountAmount: round2(Number(line.lineDiscountAmount) || 0),
-        newLineDiscountAmount: round2(Number(line.lineDiscountAmount) || 0),
-      }
-      return recalcPriceChangeLine(row, { taxModeExcluding: true, editMode: 'unitPrice' })
-    })
+    .map((line) => buildPriceChangeDraftLineFromOrderLine(order, line, options))
+}
+
+/** 复制已有变更行 → 新增行（原数量/金额为 0，差额记全额新增） */
+export function copyPriceChangeDraftLine(row) {
+  if (!row) return null
+  const qty = Math.max(Number(row.newQty) || 0, 1)
+  const taxRate = Number(row.newTaxRate ?? row.taxRate) || 13
+  const unitPriceExTax = round2(Number(row.newUnitPriceExTax) || 0)
+  const unitPriceInTax = round2(
+    Number(row.newUnitPriceInTax) || deriveInTax(unitPriceExTax, taxRate),
+  )
+  const next = {
+    ...row,
+    salesLineId: nextChangeLineId(),
+    isNewLine: true,
+    copiedFromLineId: row.salesLineId || '',
+    oldQty: 0,
+    newQty: qty,
+    qty,
+    appliedShipQty: 0,
+    oldCancelled: false,
+    cancelled: false,
+    oldDeliveryDate: '',
+    newDeliveryDate: row.newDeliveryDate || '',
+    oldTaxRate: 0,
+    newTaxRate: taxRate,
+    taxRate,
+    oldPackSpecId: '',
+    oldPackSpecName: '',
+    oldPackSpecText: '散装',
+    newPackSpecId: row.newPackSpecId || '',
+    newPackSpecName: row.newPackSpecName || '',
+    newPackSpecText: row.newPackSpecText || row.newPackSpecName || '散装',
+    oldUnit: '',
+    unit: row.unit || row.oldUnit || '',
+    oldPricingMode: '',
+    newPricingMode: row.newPricingMode || row.pricingMode || 'flat',
+    pricingMode: row.newPricingMode || row.pricingMode || 'flat',
+    oldPriceTierId: '',
+    oldPriceTierName: '',
+    newPriceTierId: row.newPriceTierId || '',
+    newPriceTierName: row.newPriceTierName || '',
+    salesFlatPriceTiers: Array.isArray(row.salesFlatPriceTiers)
+      ? row.salesFlatPriceTiers.map((tier) => ({ ...tier }))
+      : [],
+    variantValues: row.variantValues ? { ...row.variantValues } : {},
+    listUnitPriceExTax: round2(Number(row.listUnitPriceExTax) || unitPriceExTax),
+    oldUnitPriceExTax: 0,
+    oldUnitPriceInTax: 0,
+    newUnitPriceExTax: unitPriceExTax,
+    newUnitPriceInTax: unitPriceInTax,
+    oldLineDiscountRate: 1,
+    newLineDiscountRate: normalizeDiscountRate(row.newLineDiscountRate, 1),
+    oldLineDiscountAmount: 0,
+    newLineDiscountAmount: round2(Number(row.newLineDiscountAmount) || 0),
+  }
+  return recalcPriceChangeLine(next, { taxModeExcluding: true, editMode: 'unitPrice' })
 }
 
 export function recalcPriceChangeLine(row, options = {}) {

@@ -4,6 +4,7 @@
 
 import { computePurchaseOrderOverdueStatus } from '@/mock/purchaseOrders'
 import { formatNumber } from '@/utils/numberFormat'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 
 const STORAGE_PREFIX = 'purchase-order-print-preview:'
 
@@ -59,6 +60,10 @@ export function buildPurchaseOrderPrintPayload(order, options = {}) {
     totalPriceExTax: formatPrintMoney(line.totalPriceExTax),
     totalPriceInTax: formatPrintMoney(line.totalPriceInTax),
     deliveryDate: formatPrintFieldValue(line.deliveryDate),
+    receivingLocationType: formatReceivingLocationLabel(
+      line.receivingLocationType || order.receivingLocationType,
+      line.receivingWarehouse || order.receivingWarehouse,
+    ),
     receivingWarehouse: formatPrintFieldValue(line.receivingWarehouse) || headerWarehouse,
     remark: formatPrintFieldValue(line.remark),
   }))
@@ -84,6 +89,10 @@ export function buildPurchaseOrderPrintPayload(order, options = {}) {
     { label: '联系人', value: order.contactPerson },
     { label: '联系方式', value: order.contactPhone },
     { label: '交货日期', value: order.deliveryDate },
+    {
+      label: '收货位置',
+      value: formatReceivingLocationLabel(order.receivingLocationType, order.receivingWarehouse),
+    },
     { label: '收货仓库', value: order.receivingWarehouse },
     { label: '采购员', value: order.purchaser },
     { label: '创建人', value: order.creator },

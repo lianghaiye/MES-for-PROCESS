@@ -1,4 +1,5 @@
 import { cell } from './exportFieldHelpers'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 import {
   formatPurchaseDetailDate,
   formatPurchaseDetailMoney,
@@ -11,8 +12,6 @@ export const purchaseDetailExportFields = [
   { key: 'supplier', title: '供应商', getValue: (row) => cell(row, 'supplier') },
   { key: 'productName', title: '产品名称', getValue: (row) => cell(row, 'productName') },
   { key: 'specModel', title: '规格型号', getValue: (row) => cell(row, 'specModel') },
-  { key: 'material', title: '材质', getValue: (row) => cell(row, 'material') },
-  { key: 'drawingNo', title: '图号', getValue: (row) => cell(row, 'drawingNo') },
   {
     key: 'purchaseQty',
     title: '采购数量',
@@ -42,6 +41,12 @@ export const purchaseDetailExportFields = [
     key: 'totalPriceExTax',
     title: '总价（不含税）',
     getValue: (row) => formatPurchaseDetailMoney(row.totalPriceExTax),
+  },
+  {
+    key: 'receivingLocationType',
+    title: '收货位置',
+    getValue: (row) =>
+      formatReceivingLocationLabel(row.receivingLocationType, row.receivingWarehouse),
   },
   {
     key: 'receivingWarehouse',

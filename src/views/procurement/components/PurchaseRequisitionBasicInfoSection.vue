@@ -25,6 +25,8 @@
 import { computed } from 'vue'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
 import { normalizeProcurementDocSource } from '@/constants/procurementDocSource'
+import { normalizePurchaseReqUrgency } from '@/constants/purchaseRequisition'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -71,10 +73,20 @@ const fields = computed(() => {
     )
   }
   list.push(
-    { key: 'urgency', label: '紧急度' },
+    { key: 'purchaseType', label: '采购类型' },
+    {
+      key: 'urgency',
+      label: '紧急度',
+      format: (row) => normalizePurchaseReqUrgency(row.urgency),
+    },
     { key: 'orderDate', label: '订单日期' },
     { key: 'estimatedArrivalDate', label: '期望到货日期' },
     { key: 'deliveryDate', label: '交货日期' },
+    {
+      key: 'receivingLocationType',
+      label: '收货位置',
+      format: () => formatReceivingLocationLabel(r.receivingLocationType, r.receivingWarehouse),
+    },
     {
       key: 'receivingWarehouse',
       label: '收货仓库',

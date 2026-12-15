@@ -282,7 +282,6 @@ const allColumns = [
   },
   { title: '物料编码', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 88, ellipsis: true },
   { title: '计价数量', key: 'qty', dataIndex: 'qty', width: 88, align: 'right' },
   { title: '单位', dataIndex: 'unit', width: 64 },
   { title: '税率(%)', key: 'taxRate', width: 72, align: 'right' },

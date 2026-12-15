@@ -245,7 +245,6 @@ const columns = computed(() => [
   { title: '产品名称', key: 'productName', width: 140, ellipsis: true },
   { title: '产品编号', key: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 80, ellipsis: true },
   { title: '变体属性', dataIndex: 'variantSummary', width: 140, ellipsis: true },
   {
     title: isOutsourcing.value ? '计划数量' : '采购数量',
@@ -371,7 +370,6 @@ function formatQcProductInfo(record = {}) {
     record.itemCode,
     record.itemName && record.itemName !== '—' ? record.itemName : '',
     record.specModel,
-    record.material,
   ]
     .map((v) => String(v || '').trim())
     .filter(Boolean)

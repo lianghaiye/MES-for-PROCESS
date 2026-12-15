@@ -2,6 +2,8 @@
  * 采购收货单打印预览：与采购订单打印同款 sessionStorage + 新窗口预览逻辑
  */
 
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
+
 const STORAGE_PREFIX = 'purchase-receipt-print-preview:'
 
 function formatPrintFieldValue(value) {
@@ -32,6 +34,10 @@ export function buildPurchaseReceiptPrintPayload(receipt, options = {}) {
     purchaseQty: formatPrintQty(line.purchaseQty),
     receiptQty: formatPrintQty(line.receiptQty),
     unit: formatPrintFieldValue(line.unit || line.purchaseUnit),
+    receivingLocationType: formatReceivingLocationLabel(
+      line.receivingLocationType,
+      line.receivingWarehouse,
+    ),
     receivingWarehouse: formatPrintFieldValue(line.receivingWarehouse),
     receivingMode: formatPrintFieldValue(line.receivingMode),
     remark: formatPrintFieldValue(line.remark),

@@ -171,13 +171,25 @@
                 </a-form-item>
               </a-col>
               <a-col :span="6">
+                <a-form-item label="收货位置">
+                  <a-select
+                    v-model:value="form.receivingLocationType"
+                    size="small"
+                    :options="inboundLocationTypeOptions"
+                    @change="onHeaderLocationTypeChange"
+                  />
+                </a-form-item>
+              </a-col>
+              <a-col :span="6">
                 <a-form-item label="收货仓库">
                   <a-select
                     v-model:value="form.receivingWarehouse"
                     size="small"
                     allow-clear
-                    placeholder="请选择 收货仓库"
-                    :options="warehouseOpts"
+                    show-search
+                    :placeholder="receivingPlacePlaceholder(form.receivingLocationType)"
+                    :options="headerLocationOpts"
+                    :filter-option="filterWarehouseOption"
                     @change="onHeaderReceivingWarehouseChange"
                   />
                 </a-form-item>
@@ -263,16 +275,6 @@
                       {{ record.specModel || '点击配置' }}
                     </a>
                     <span v-else>{{ record.specModel || '—' }}</span>
-                  </template>
-                  <template v-else-if="column.key === 'material'">
-                    <a
-                      v-if="isSpuLine(record)"
-                      class="variant-field-link"
-                      @click.prevent="openVariantConfig(record)"
-                    >
-                      {{ record.material || '点击配置' }}
-                    </a>
-                    <span v-else>{{ record.material || '—' }}</span>
                   </template>
                   <template v-else-if="column.key === 'variantAttr'">
                     <a
@@ -529,12 +531,47 @@
                       </template>
                     </InventoryLineEditableCell>
                   </template>
+                  <template v-else-if="column.key === 'receivingLocationType'">
+                    <InventoryLineEditableCell
+                      :active="isLineCellEditing(record.id, 'receivingLocationType')"
+                      :display="
+                        inboundLocationTypeLabel(
+                          coerceReceivingLocationType(
+                            record.receivingLocationType,
+                            record.receivingWarehouse,
+                          ),
+                        )
+                      "
+                      placeholder="请选择"
+                      @activate="
+                        startLineCellEdit(record.id, 'receivingLocationType', { select: true })
+                      "
+                      @end="endLineCellEdit"
+                    >
+                      <template #edit="{ endEdit }">
+                        <a-select
+                          v-model:value="record.receivingLocationType"
+                          size="small"
+                          style="width: 100%"
+                          :options="inboundLocationTypeOptions"
+                          :open="lineCellSelectOpen"
+                          @dropdownVisibleChange="onLineCellSelectOpenChange"
+                          @change="
+                            () => {
+                              onLineLocationTypeChange(record)
+                              endEdit()
+                            }
+                          "
+                        />
+                      </template>
+                    </InventoryLineEditableCell>
+                  </template>
                   <template v-else-if="column.key === 'receivingWarehouse'">
                     <InventoryLineEditableCell
                       :active="isLineCellEditing(record.id, 'receivingWarehouse')"
                       :display="record.receivingWarehouse || '—'"
                       :empty="!record.receivingWarehouse"
-                      placeholder="请选择"
+                      :placeholder="receivingPlacePlaceholder(record.receivingLocationType)"
                       @activate="
                         startLineCellEdit(record.id, 'receivingWarehouse', { select: true })
                       "
@@ -545,10 +582,10 @@
                           v-model:value="record.receivingWarehouse"
                           allow-clear
                           size="small"
-                          placeholder="请选择"
+                          :placeholder="receivingPlacePlaceholder(record.receivingLocationType)"
                           style="width: 100%"
                           :open="lineCellSelectOpen"
-                          :options="warehouseOpts"
+                          :options="lineLocationOpts(record)"
                           @dropdownVisibleChange="onLineCellSelectOpenChange"
                           @change="endEdit"
                         />
@@ -638,6 +675,7 @@
     :multiple="true"
     picker-default-item-type="产品"
     :include-spu-templates="true"
+    hide-material-drawing
     @selected="onSalesProductsSelected"
   />
 
@@ -653,7 +691,6 @@
     v-model:open="lineEditOpen"
     :line="lineEditTarget"
     :tax-mode-excluding="taxModeExcluding"
-    :warehouse-opts="warehouseOpts"
     @save="onLineEditSave"
   />
 
@@ -820,10 +857,19 @@ import {
   deliveryMethodOptions,
   contactOptions,
   purchaserOptions,
-  warehouseOptions,
   applyTypeOptions,
 } from '@/mock/purchaseOrderOptions'
 import { getUrgencyOptions } from '@/constants/urgency'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeLabel,
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
+import { warehouseState } from '@/store/warehouseStore'
 import { mockInventory } from '@/mock/inventory'
 import { createPoLineItem } from '@/mock/purchaseOrders'
 import { productInfoState } from '@/store/productInfoStore'
@@ -970,7 +1016,19 @@ const deliveryMethodOpts = deliveryMethodOptions.map((v) => ({ label: v, value: 
 const applyTypeOpts = applyTypeOptions.map((v) => ({ label: v, value: v }))
 const purchaserOpts = purchaserOptions.map((v) => ({ label: v, value: v }))
 const contactOpts = contactOptions.map((c) => ({ label: c.label, value: c.value, phone: c.phone }))
-const warehouseOpts = warehouseOptions
+const headerLocationOpts = computed(() => {
+  void warehouseState.warehouses
+  return locationOptionsForType(form.receivingLocationType)
+})
+
+function lineLocationOpts(line) {
+  void warehouseState.warehouses
+  return locationOptionsForType(line?.receivingLocationType)
+}
+
+function filterWarehouseOption(input, option) {
+  return (option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
+}
 const urgencyOpts = getUrgencyOptions()
 
 const taxModeHint = computed(() =>
@@ -989,7 +1047,7 @@ function filterUnitOption(input, option) {
 }
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-order-form-lines-v8', purchaseOrderFormLineColumns, {
+  useTableColumnSettings('purchase-order-form-lines-v9', purchaseOrderFormLineColumns, {
     minScrollX: 2450,
     pinEdgeColumns: false,
     pinActionColumn: true,
@@ -1014,6 +1072,7 @@ const form = reactive({
   contactPhone: '',
   contractNo: '',
   shippingAddress: '',
+  receivingLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   receivingWarehouse: undefined,
   purchaser: 'admin1',
   remark: '',
@@ -1102,6 +1161,10 @@ function normalizeLineItems(items) {
     deliveryDate: line.deliveryDate || '',
     salesOrderNo: line.salesOrderNo || '',
     urgency: line.urgency || '正常',
+    receivingLocationType: coerceReceivingLocationType(
+      line.receivingLocationType,
+      line.receivingWarehouse,
+    ),
     receivingWarehouse: line.receivingWarehouse || '',
     remark: line.remark || '',
   }))
@@ -1130,6 +1193,7 @@ function resetForm() {
   form.contactPhone = ''
   form.contractNo = ''
   form.shippingAddress = ''
+  form.receivingLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
   form.receivingWarehouse = undefined
   form.purchaser = 'admin1'
   form.remark = ''
@@ -1156,6 +1220,10 @@ function loadEditForm(record) {
   form.contactPhone = record.contactPhone || ''
   form.contractNo = record.contractNo || ''
   form.shippingAddress = record.shippingAddress || ''
+  form.receivingLocationType = coerceReceivingLocationType(
+    record.receivingLocationType,
+    record.receivingWarehouse,
+  )
   form.receivingWarehouse = record.receivingWarehouse || undefined
   form.purchaser = record.purchaser
   form.remark = record.remark || ''
@@ -1252,6 +1320,7 @@ function mapContractLineToPoLine(cl, contract) {
     taxRate,
     deliveryDate: cl.deliveryDate || headerDeliveryDateStr(),
     salesOrderNo: form.salesOrderNo || '',
+    receivingLocationType: form.receivingLocationType,
     receivingWarehouse: form.receivingWarehouse || '',
     urgency: '正常',
     priceSource: 'contract',
@@ -1459,6 +1528,7 @@ function mapPickerToPoLine(payload) {
     taxRate,
     deliveryDate: headerDeliveryDateStr(),
     salesOrderNo: form.salesOrderNo || '',
+    receivingLocationType: form.receivingLocationType,
     receivingWarehouse: form.receivingWarehouse || '',
     urgency: '正常',
     remark: '',
@@ -1517,6 +1587,7 @@ function onSpuDraftSelected(rows) {
       purchaseQty: 1,
       deliveryDate: headerDeliveryDateStr(),
       salesOrderNo: form.salesOrderNo || '',
+      receivingLocationType: form.receivingLocationType,
       receivingWarehouse: form.receivingWarehouse || '',
       remark: '',
     })
@@ -1528,7 +1599,7 @@ function onSpuDraftSelected(rows) {
     message.info('所选产品族已在明细中（待配置变体），未重复添加')
     return
   }
-  message.success(`已添加 ${added} 个产品族，请点击规格型号 / 材质 / 变体属性完成配置`)
+  message.success(`已添加 ${added} 个产品族，请点击规格型号 / 变体属性完成配置`)
 }
 
 function onVariantConfigConfirm(payload) {
@@ -1626,6 +1697,7 @@ function addBlankLine() {
   const line = createPoLineItem({
     deliveryDate: headerDeliveryDateStr(),
     salesOrderNo: form.salesOrderNo || '',
+    receivingLocationType: form.receivingLocationType,
     receivingWarehouse: form.receivingWarehouse || '',
   })
   recalcLineWithMode(line)
@@ -1688,8 +1760,37 @@ function onHeaderDeliveryDateChange(date) {
 
 function syncLineReceivingWarehouses(warehouse) {
   form.lineItems.forEach((line) => {
+    line.receivingLocationType = form.receivingLocationType
     line.receivingWarehouse = warehouse || ''
   })
+}
+
+function onHeaderLocationTypeChange() {
+  const next = clearLocationIfTypeMismatch(form.receivingWarehouse, form.receivingLocationType)
+  form.receivingWarehouse = next
+  prevHeaderReceivingWarehouse.value = next
+  if (!form.lineItems.length) return
+  Modal.confirm({
+    title: '收货位置已修改，是否同步修改明细收货位置？',
+    okText: '是',
+    cancelText: '否',
+    onOk: () => {
+      form.lineItems.forEach((line) => {
+        line.receivingLocationType = form.receivingLocationType
+        const kept = clearLocationIfTypeMismatch(
+          line.receivingWarehouse,
+          form.receivingLocationType,
+        )
+        line.receivingWarehouse = kept || form.receivingWarehouse || ''
+      })
+    },
+  })
+}
+
+function onLineLocationTypeChange(line) {
+  if (!line) return
+  line.receivingWarehouse =
+    clearLocationIfTypeMismatch(line.receivingWarehouse, line.receivingLocationType) || ''
 }
 
 function onHeaderReceivingWarehouseChange(newVal) {
@@ -1701,7 +1802,10 @@ function onHeaderReceivingWarehouseChange(newVal) {
 
   if (!oldVal && newVal) {
     form.lineItems.forEach((line) => {
-      if (!line.receivingWarehouse) line.receivingWarehouse = newVal
+      if (!line.receivingWarehouse) {
+        line.receivingLocationType = form.receivingLocationType
+        line.receivingWarehouse = newVal
+      }
     })
     return
   }
@@ -1778,8 +1882,10 @@ function buildSavePayload() {
     if (!line.deliveryDate) {
       line.deliveryDate = headerDeliveryDateStr()
     }
+    if (!line.receivingLocationType) line.receivingLocationType = form.receivingLocationType
     if (!line.receivingWarehouse && form.receivingWarehouse) {
       line.receivingWarehouse = form.receivingWarehouse
+      line.receivingLocationType = form.receivingLocationType
     }
   })
 
@@ -1790,6 +1896,7 @@ function buildSavePayload() {
     reqNo: props.editRecord?.reqNo || '',
     deliveryDate: form.deliveryDate ? form.deliveryDate.format('YYYY-MM-DD') : '',
     reminderDate: '',
+    receivingLocationType: form.receivingLocationType,
     receivingWarehouse: form.receivingWarehouse || '',
     documentDate: props.editRecord?.documentDate || dayjs().format('YYYY-MM-DD'),
     orderSource: props.editRecord?.orderSource || '新增',

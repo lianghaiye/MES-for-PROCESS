@@ -332,8 +332,9 @@
                 <span>还可开 {{ card.readyCharges }} 槽</span>
               </div>
               <p class="route-charge-hint">
-                领用罐在生产路线上配置，这里只带出来，不能改。期初手填，默认
-                0。本期登记进这只罐的产出记在已入罐，不改期初。结存 = 期初 + 已入罐 − 已放行槽数 ×
+                领用罐在生产路线上配置，这里只带出来，不能改。期初手填，默认 0，只参与结存 /
+                等罐计算，不生成库存批次；罐内实料请在库存做入库建批后再投料。本期登记进这只罐的产出记在已入罐，不改期初。结存
+                = 期初 + 已入罐 − 已放行槽数 ×
                 一槽吃进。结存够一槽，入口段才能去掉等罐。程序不会把结存写成下一期期初。
               </p>
             </div>
@@ -362,7 +363,8 @@
             </a-table>
             <p class="route-charge-hint">
               可开批数就是这一段的指令张数，一批一张。不够一批为
-              0，不开指令。期初余量是这一段没凑满一批、留到下一期的那一种料，格子上写的是料名：浆化是含锂浆料，一次酸浸也是含锂浆料，中和是粗卤水。不是池子里所有的料，也不是整条路线的主产品。上面的领用罐才是跨车间那一只罐。
+              0，不开指令。表内「期初余量」只参与可开批数 /
+              不满一批计算，不生成库存批次。格子上写的是料名：浆化是含锂浆料，一次酸浸也是含锂浆料，中和是粗卤水。不是池子里所有的料，也不是整条路线的主产品。上面的领用罐才是跨车间那一只罐。
             </p>
           </a-col>
           <a-col v-else :span="24">
@@ -630,7 +632,8 @@ const routePreviewColumns = [
 const routePreviewRows = computed(() => {
   if (form.planMode !== 'route' || !form.productionRouteId || !form.anchorStageId) return []
   const route = getProductionRoute(form.productionRouteId)
-  if (!route || !(Number(form.targetQty) > 0)) return []
+  if (!route) return []
+  // 选路线后即展开各段配方；锚点数量未填时按 0 预览（目标量 / 可开批数为 0）
   const ready = {
     ...route,
     stages: route.stages.map((stage) => ({ ...stage, formula: getFormula(stage.formulaId) })),
@@ -639,7 +642,7 @@ const routePreviewRows = computed(() => {
     ready,
     form.anchorStageId,
     form.anchorMode,
-    form.targetQty,
+    Number(form.targetQty) > 0 ? form.targetQty : 0,
     { isTankFeed: isSharedTankFeed },
   )
   const start = draftPeriod.value?.start || ''

@@ -47,7 +47,6 @@
                     <th>产品名称</th>
                     <th>产品编号</th>
                     <th>规格型号</th>
-                    <th>材质</th>
                     <th>订货换算</th>
                     <th>计划采购数</th>
                     <th>单位</th>
@@ -55,6 +54,7 @@
                     <th>含税单价</th>
                     <th>不含税单价</th>
                     <th>供应商</th>
+                    <th>收货位置</th>
                     <th>收货仓库</th>
                     <th>销售单号</th>
                     <th>备注</th>
@@ -66,7 +66,6 @@
                     <td>{{ row.productName }}</td>
                     <td>{{ row.productCode }}</td>
                     <td>{{ row.specModel }}</td>
-                    <td>{{ row.material }}</td>
                     <td>{{ row.orderSizeText }}</td>
                     <td class="cell-num">{{ row.planPurchaseQty }}</td>
                     <td>{{ row.unit }}</td>
@@ -74,6 +73,7 @@
                     <td class="cell-num">{{ row.unitPriceInTax }}</td>
                     <td class="cell-num">{{ row.unitPriceExTax }}</td>
                     <td>{{ row.supplierName }}</td>
+                    <td>{{ row.receivingLocationType }}</td>
                     <td>{{ row.receivingWarehouse }}</td>
                     <td>{{ row.salesOrderNo }}</td>
                     <td>{{ row.remark }}</td>

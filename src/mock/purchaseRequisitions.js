@@ -1,5 +1,9 @@
 import dayjs from 'dayjs'
 import { ensureOrderSizeDefaults } from '@/utils/orderSize'
+import {
+  normalizePurchaseReqType,
+  normalizePurchaseReqUrgency,
+} from '@/constants/purchaseRequisition'
 
 export function createLineItem(partial = {}) {
   const planPurchaseQty = partial.planPurchaseQty ?? partial.demandQty ?? 1
@@ -118,6 +122,9 @@ function createRequisition(partial) {
   ) {
     requisition.sourceOrderNo = requisition.salesOrderNo
   }
+  requisition.purchaseType = normalizePurchaseReqType(requisition.purchaseType, requisition.source)
+  if (!requisition.purchaseType) requisition.purchaseType = '生产采购'
+  requisition.urgency = normalizePurchaseReqUrgency(requisition.urgency)
   return stampRequisitionLineSalesOrderNos(requisition)
 }
 
@@ -645,6 +652,7 @@ export const mockPurchaseRequisitions = [
     reqNo: 'CGSQ-20260807-0099',
     salesOrderNo: 'SO-20260807-099',
     docStatus: '待处理',
+    purchaseType: '备件采购',
     urgency: '正常',
     estimatedArrivalDate: '2026-08-25',
     orderDate: '2026-08-07',
@@ -748,7 +756,13 @@ export function filterPurchaseRequisitions(list, filters) {
       const no = String(item.sourceOrderNo || item.sourceWorkOrderNo || '').trim()
       if (!no.includes(q)) return false
     }
-    if (filters.urgency && item.urgency !== filters.urgency) return false
+    if (filters.purchaseType && item.purchaseType !== filters.purchaseType) return false
+    if (
+      filters.urgency &&
+      normalizePurchaseReqUrgency(item.urgency) !== normalizePurchaseReqUrgency(filters.urgency)
+    ) {
+      return false
+    }
     if (filters.docStatus && item.docStatus !== filters.docStatus) return false
     if (filters.overdueStatus && item.overdueStatus !== filters.overdueStatus) return false
     if (filters.operator && item.operator !== filters.operator) return false

@@ -62,17 +62,9 @@
                 <span class="tank-label">领用罐：</span>
                 <span class="tank-value">{{ card.name || '—' }}</span>
               </span>
-              <span class="tank-field">
-                <span class="tank-label">期初</span>
-                <a-input-number
-                  :value="card.opening"
-                  size="small"
-                  :min="0"
-                  :step="0.001"
-                  addon-after="kg"
-                  style="width: 160px"
-                  @change="(value) => onTankOpeningChange(card.itemId, value)"
-                />
+              <span class="tank-kv">
+                <span class="tank-label">期初：</span>
+                <span class="tank-value">{{ formatQty(card.opening) }} kg</span>
               </span>
               <span>已入罐 {{ card.postedText }}</span>
               <span>已放行 {{ card.released }} 槽</span>
@@ -80,8 +72,10 @@
               <span>还可开 {{ card.readyCharges }} 槽</span>
             </div>
             <p class="route-charge-hint">
-              领用罐在生产路线上配置，这里只带出来，不能改。期初手填，默认
-              0。本期登记进这只罐的产出记在已入罐，不改期初。结存 = 期初 + 已入罐 − 已放行槽数 ×
+              领用罐在生产路线上配置，这里只带出来，不能改。期初在编辑页手填，详情只读；默认
+              0，只参与结存 /
+              等罐计算，不生成库存批次；罐内实料请在库存做入库建批后再投料。本期登记进这只罐的产出记在已入罐，不改期初。结存
+              = 期初 + 已入罐 − 已放行槽数 ×
               一槽吃进。结存够一槽，入口段才能去掉等罐。程序不会把结存写成下一期期初。
             </p>
           </div>
@@ -94,7 +88,8 @@
           />
           <p class="route-charge-hint">
             可开批数就是这一段的指令张数，一批一张。不够一批为
-            0，不开指令。期初余量是这一段没凑满一批、留到下一期的那一种料，前面写着料名。不是池子里所有的料，也不是整条路线的主产品。上面的领用罐才是跨车间那一只罐。
+            0，不开指令。表内「期初余量」只参与可开批数 /
+            不满一批计算，不生成库存批次。前面写着料名。不是池子里所有的料，也不是整条路线的主产品。上面的领用罐才是跨车间那一只罐。
           </p>
         </DetailSectionCard>
 
@@ -485,12 +480,7 @@ import { useFormCreatePage } from '@/composables/useFormCreatePage'
 import { useTabs } from '@/composables/useTabs'
 import { getFormula, itemLabel, itemUnit, OUTPUT_ROLE_LABEL } from '@/store/processFormulaStore'
 import { getProductionRoute } from '@/store/productionRouteStore'
-import {
-  resolveStageTankHold,
-  setTankOpening,
-  tankBalance,
-  tanksForRoute,
-} from '@/store/handoffTankStore'
+import { resolveStageTankHold, tankBalance, tanksForRoute } from '@/store/handoffTankStore'
 import { formatWorkCenterLabel, normalizeOwnerNames } from '@/store/workCenterStore'
 import {
   ORDER_STATUS_LABEL,
@@ -498,7 +488,6 @@ import {
   ensureDemoPlanBranchOrders,
   getBatchOrder,
   listOrdersByFeedPlan,
-  releaseSharedTankHolds,
 } from '@/store/batchInstructionStore'
 import { batchOrderSourceLabel, resolveBatchOrderSourceType } from '@/utils/batchOrderSource'
 import {
@@ -822,11 +811,6 @@ const routeTankCards = computed(() => {
     }
   })
 })
-
-function onTankOpeningChange(itemId, value) {
-  setTankOpening(itemId, value)
-  releaseSharedTankHolds([itemId])
-}
 
 /** 多配方：按配方段对比；单配方：仍按直接子计划对比。 */
 const isRouteCompare = computed(() => Boolean(plan.value?.productionRouteId))

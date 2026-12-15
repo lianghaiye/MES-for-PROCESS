@@ -381,20 +381,8 @@
             </a-col>
             <a-col :span="12">
               <div class="preview-row">
-                <span class="preview-label">材质</span>
-                <span class="preview-value">{{ lineEditDraft.material || '—' }}</span>
-              </div>
-            </a-col>
-            <a-col :span="12">
-              <div class="preview-row">
                 <span class="preview-label">变体属性</span>
                 <span class="preview-value">{{ lineEditDraft.variantSummary || '—' }}</span>
-              </div>
-            </a-col>
-            <a-col :span="12">
-              <div class="preview-row">
-                <span class="preview-label">图号</span>
-                <span class="preview-value">{{ lineEditDraft.drawingNo || '—' }}</span>
               </div>
             </a-col>
             <a-col :span="12">
@@ -784,7 +772,6 @@ function formatQcProductInfo(record) {
     record.itemCode || record.productCode,
     record.itemName || record.productName,
     record.specModel,
-    record.material,
   ]
     .map((v) => String(v || '').trim())
     .filter(Boolean)

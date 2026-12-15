@@ -125,7 +125,17 @@ export const SALES_OVERDUE_STATUS_OPTIONS = [
 ]
 
 export function salesOverdueStatusColor(status) {
-  return status === SALES_OVERDUE_STATUS.OVERDUE ? 'error' : 'default'
+  return status === SALES_OVERDUE_STATUS.OVERDUE || status === '逾期' ? 'error' : 'default'
+}
+
+/** 与离散 MES 命名对齐：交付日已过且未出库完成 */
+export function isSalesOrderShipOverdue(order, now = dayjs()) {
+  return resolveSalesOrderOverdueStatus(order, now) === SALES_OVERDUE_STATUS.OVERDUE
+}
+
+/** 与离散 MES 命名对齐（同 salesOverdueStatusColor） */
+export function salesOrderOverdueStatusColor(status) {
+  return salesOverdueStatusColor(status)
 }
 
 function resolveSalesLineDueDate(order, line) {

@@ -45,6 +45,17 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :md="6">
+            <a-form-item label="采购类型">
+              <a-select
+                v-model:value="filters.purchaseType"
+                allow-clear
+                placeholder="请选择"
+                size="small"
+                :options="purchaseTypeOpts"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12" :md="6">
             <a-form-item label="紧急度">
               <a-select
                 v-model:value="filters.urgency"
@@ -181,6 +192,15 @@
           </template>
           <template v-else-if="column.key === 'docStatus'">
             <a-tag :color="docStatusColor(record.docStatus)">{{ record.docStatus }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'purchaseType'">
+            {{ record.purchaseType || '—' }}
+          </template>
+          <template v-else-if="column.key === 'urgency'">
+            <a-tag v-if="record.urgency" :color="purchaseReqUrgencyColor(record.urgency)">
+              {{ normalizePurchaseReqUrgency(record.urgency) }}
+            </a-tag>
+            <span v-else>—</span>
           </template>
           <template v-else-if="column.key === 'overdueStatus'">
             <span :class="{ overdue: record.overdueStatus === '已逾期' }">
@@ -335,7 +355,12 @@ import {
   overdueStatusOptions,
   operatorOptions,
 } from '@/mock/purchaseRequisitionOptions'
-import { getUrgencyOptions } from '@/constants/urgency'
+import {
+  PURCHASE_REQ_TYPE_OPTIONS,
+  PURCHASE_REQ_URGENCY_OPTIONS,
+  normalizePurchaseReqUrgency,
+  purchaseReqUrgencyColor,
+} from '@/constants/purchaseRequisition'
 import {
   PROCUREMENT_DOC_SOURCE_OPTIONS,
   normalizeProcurementDocSource,
@@ -362,6 +387,7 @@ const filters = reactive({
   salesOrderNo: '',
   source: undefined,
   sourceOrderNo: '',
+  purchaseType: undefined,
   urgency: undefined,
   docStatus: undefined,
   orderDateRange: null,
@@ -375,7 +401,8 @@ const pagination = reactive({ current: 1, pageSize: 10 })
 const printModalOpen = ref(false)
 const printTargets = ref([])
 
-const urgencyOpts = getUrgencyOptions()
+const purchaseTypeOpts = PURCHASE_REQ_TYPE_OPTIONS
+const urgencyOpts = PURCHASE_REQ_URGENCY_OPTIONS
 const docStatusOpts = docStatusOptions.map((v) => ({ label: v, value: v }))
 const overdueOpts = overdueStatusOptions.map((v) => ({ label: v, value: v }))
 const operatorOpts = operatorOptions.map((v) => ({ label: v, value: v }))
@@ -386,7 +413,8 @@ const baseColumns = [
   { title: '单据状态', key: 'docStatus', width: 90, fixed: 'left' },
   { title: '申请单号', key: 'reqNo', dataIndex: 'reqNo', width: 200, fixed: 'left' },
   { title: '逾期状态', key: 'overdueStatus', width: 90 },
-  { title: '紧急度', dataIndex: 'urgency', width: 80 },
+  { title: '采购类型', key: 'purchaseType', dataIndex: 'purchaseType', width: 100 },
+  { title: '紧急度', key: 'urgency', dataIndex: 'urgency', width: 80 },
   { title: '销售单号', dataIndex: 'salesOrderNo', width: 140, ellipsis: true },
   {
     title: '采购单号/草稿号',
@@ -448,6 +476,7 @@ const filteredList = computed(() => {
       if (!hitSource && !hitDraftNo) return false
     }
     if (f.docStatus && row.docStatus !== f.docStatus) return false
+    if (f.purchaseType || f.urgency) return false
     if (f.salesOrderNo && !String(row.salesOrderNo || '').includes(f.salesOrderNo)) return false
     if (f.operator && row.operator !== f.operator) return false
     return true
@@ -519,6 +548,7 @@ function handleReset() {
   filters.salesOrderNo = ''
   filters.source = undefined
   filters.sourceOrderNo = ''
+  filters.purchaseType = undefined
   filters.urgency = undefined
   filters.docStatus = undefined
   filters.orderDateRange = null

@@ -21,7 +21,6 @@ export const generatePurchaseOrderColumns = [
       String(a.materialCode || '').localeCompare(String(b.materialCode || ''), 'zh-CN'),
   },
   { title: '型号规格', key: 'specModel', dataIndex: 'specModel', width: 100 },
-  { title: '材质', key: 'material', dataIndex: 'material', width: 80 },
   {
     title: '变体属性',
     key: 'variantSummary',
@@ -44,6 +43,7 @@ export const generatePurchaseOrderColumns = [
   { title: '库存预警', key: 'stockAlert', width: 130 },
   { title: '指定供应商', key: 'designatedSupplier', width: 110 },
   { title: '供应商名称', key: 'supplierName', width: 160, required: true },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
   { title: '收货仓库', key: 'receivingWarehouse', width: 110 },
   { title: '紧急度', key: 'urgency', width: 90 },
   { title: '不含税单价', key: 'unitPriceExTax', width: 110 },

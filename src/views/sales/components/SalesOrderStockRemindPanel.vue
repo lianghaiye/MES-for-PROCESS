@@ -87,7 +87,7 @@ const MTS_WIP_COLUMN_TIP =
 const STOCK_TAKE_TIP =
   '按「有货现货」预估：审核通过后将从自由备货占用的数量（草稿单为预估，已审核单含已占用）。'
 const PLAN_POOL_TIP =
-  '按「无货入池」预估：需求扣减本单占用量后的缺口；有生效配方的流程型自制缺口审核后进入销售需求池，由计划合并排产。'
+  '按「无货入池」预估：需求扣减本单占用量后的缺口；自制缺口审核后进入销售需求池，由计划合并排产。生效配方在需求池转计划时再选择。'
 
 const numericKeys = new Set(['onHand', 'need', 'availableQty', 'stockTake', 'planPoolQty'])
 

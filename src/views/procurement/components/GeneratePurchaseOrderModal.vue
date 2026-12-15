@@ -158,13 +158,24 @@
           />
         </template>
 
+        <template v-else-if="column.key === 'receivingLocationType'">
+          <a-select
+            v-model:value="record.receivingLocationType"
+            size="small"
+            style="width: 100%"
+            :options="inboundLocationTypeOptions"
+            @change="onLineLocationTypeChange(record)"
+          />
+        </template>
+
         <template v-else-if="column.key === 'receivingWarehouse'">
           <a-select
             v-model:value="record.receivingWarehouse"
             size="small"
             allow-clear
             style="width: 100%"
-            :options="warehouseOpts"
+            :placeholder="receivingPlacePlaceholder(record.receivingLocationType)"
+            :options="lineLocationOpts(record)"
           />
         </template>
 
@@ -283,7 +294,15 @@ import {
   receivingModeOptions,
   designatedSupplierOptions,
 } from '@/mock/purchaseRequisitionOptions'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
 import { getPurchaseUnitOptions, unitState } from '@/store/unitStore'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import { formatQty, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
@@ -339,6 +358,7 @@ const editableKeys = [
   'receivingMode',
   'leadTimeDays',
   'deliveryDate',
+  'receivingLocationType',
   'receivingWarehouse',
   'remark',
 ]
@@ -362,10 +382,15 @@ const batchEditMeta = {
   },
   leadTimeDays: { label: '供货期/天', type: 'number', precision: 0 },
   deliveryDate: { label: '交货日期', type: 'date' },
+  receivingLocationType: {
+    label: '收货位置',
+    type: 'select',
+    options: inboundLocationTypeOptions,
+  },
   receivingWarehouse: {
     label: '收货仓库',
     type: 'select',
-    options: getWarehouseSelectOptions(),
+    options: [],
   },
   remark: { label: '备注', type: 'text' },
 }
@@ -406,7 +431,6 @@ const columns = [
   { title: '物料类型', key: 'materialType', dataIndex: 'materialType', width: 90 },
   { title: '物料编码', key: 'materialCode', dataIndex: 'materialCode', width: 120 },
   { title: '型号规格', key: 'specModel', dataIndex: 'specModel', width: 100 },
-  { title: '材质', key: 'material', dataIndex: 'material', width: 80 },
   { title: '需求量', key: 'demandQty', dataIndex: 'demandQty', width: 80, align: 'right' },
   { title: '采购单位', key: 'unit', dataIndex: 'unit', width: 80 },
   {
@@ -419,6 +443,7 @@ const columns = [
   { title: '计划采购量', key: 'planPurchaseQty', width: 100 },
   { title: '指定供应商', key: 'designatedSupplier', width: 100 },
   { title: '供应商名称', key: 'supplierName', width: 120 },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
   { title: '收货仓库', key: 'receivingWarehouse', width: 100 },
   { title: '结算类型', key: 'settlementType', width: 120 },
   { title: '不含税单价', key: 'unitPriceExTax', width: 100 },
@@ -446,8 +471,19 @@ const settlementOpts = settlementTypeOptions.map((v) => ({ label: v, value: v })
 const receivingModeOpts = receivingModeOptions.map((v) => ({ label: v, value: v }))
 const warehouseOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  return locationOptionsForType(INBOUND_LOCATION_TYPE.WAREHOUSE)
 })
+
+function lineLocationOpts(line) {
+  void warehouseState.warehouses
+  return locationOptionsForType(line?.receivingLocationType)
+}
+
+function onLineLocationTypeChange(line) {
+  if (!line) return
+  line.receivingWarehouse =
+    clearLocationIfTypeMismatch(line.receivingWarehouse, line.receivingLocationType) || undefined
+}
 const designatedOpts = designatedSupplierOptions
 
 const tableScrollX = computed(() => columns.reduce((s, c) => s + (c.width || 100), 0))
@@ -506,7 +542,11 @@ watch(
     rows.value = mergeRequisitionLines(props.requisitions).map((r) => {
       const row = { ...r }
       recalcMergedLine(row)
-      if (!row.receivingWarehouse) {
+      row.receivingLocationType = coerceReceivingLocationType(
+        row.receivingLocationType,
+        row.receivingWarehouse,
+      )
+      if (!row.receivingWarehouse && row.receivingLocationType !== INBOUND_LOCATION_TYPE.TANK) {
         row.receivingWarehouse =
           resolveDefaultWarehouseByMaterialCode(row.materialCode) || undefined
       }
@@ -540,6 +580,13 @@ function applyBatchEdit() {
   const key = batchEditKey.value
   rows.value.forEach((row) => {
     row[key] = batchEditValue.value
+    if (key === 'receivingLocationType') {
+      row.receivingWarehouse =
+        clearLocationIfTypeMismatch(row.receivingWarehouse, row.receivingLocationType) || undefined
+    }
+    if (key === 'receivingWarehouse' && row.receivingWarehouse) {
+      row.receivingLocationType = coerceReceivingLocationType(undefined, row.receivingWarehouse)
+    }
     if (['planPurchaseQty', 'unitPriceExTax', 'taxRate'].includes(key)) {
       recalcMergedLine(row)
     }

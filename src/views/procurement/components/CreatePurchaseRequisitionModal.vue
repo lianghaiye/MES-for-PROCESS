@@ -55,7 +55,17 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
-              <a-form-item label="紧急度">
+              <a-form-item label="采购类型" required>
+                <a-select
+                  v-model:value="form.purchaseType"
+                  size="small"
+                  placeholder="请选择"
+                  :options="purchaseTypeOpts"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="紧急度" required>
                 <a-select v-model:value="form.urgency" size="small" :options="urgencyOpts" />
               </a-form-item>
             </a-col>
@@ -70,13 +80,25 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
+              <a-form-item label="收货位置">
+                <a-select
+                  v-model:value="form.receivingLocationType"
+                  size="small"
+                  :options="inboundLocationTypeOptions"
+                  @change="onHeaderLocationTypeChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
               <a-form-item label="收货仓库">
                 <a-select
                   v-model:value="form.receivingWarehouse"
                   size="small"
                   allow-clear
-                  placeholder="请选择收货仓库"
-                  :options="warehouseOpts"
+                  show-search
+                  :placeholder="receivingPlacePlaceholder(form.receivingLocationType)"
+                  :options="headerLocationOpts"
+                  :filter-option="filterWarehouseOption"
                   @change="onHeaderReceivingWarehouseChange"
                 />
               </a-form-item>
@@ -149,16 +171,6 @@
                   </a>
                   <span v-else>{{ record.specModel || '—' }}</span>
                 </template>
-                <template v-else-if="column.key === 'material'">
-                  <a
-                    v-if="isSpuLine(record)"
-                    class="variant-field-link"
-                    @click.prevent="openVariantConfig(record)"
-                  >
-                    {{ record.material || '点击配置' }}
-                  </a>
-                  <span v-else>{{ record.material || '—' }}</span>
-                </template>
                 <template v-else-if="column.key === 'variantAttr'">
                   <a
                     v-if="isSpuLine(record)"
@@ -228,15 +240,24 @@
                     placeholder="请搜索或选择供应商"
                   />
                 </template>
+                <template v-else-if="column.key === 'receivingLocationType'">
+                  <a-select
+                    v-model:value="record.receivingLocationType"
+                    size="small"
+                    :options="inboundLocationTypeOptions"
+                    style="width: 100%"
+                    @change="onLineLocationTypeChange(record)"
+                  />
+                </template>
                 <template v-else-if="column.key === 'receivingWarehouse'">
                   <a-select
                     v-model:value="record.receivingWarehouse"
                     size="small"
                     allow-clear
                     show-search
-                    :options="warehouseOpts"
+                    :options="lineLocationOpts(record)"
                     :filter-option="filterWarehouseOption"
-                    placeholder="收货仓库"
+                    :placeholder="receivingPlacePlaceholder(record.receivingLocationType)"
                     style="width: 100%"
                   />
                 </template>
@@ -294,6 +315,7 @@
     title="添加产品/物料"
     :multiple="true"
     :include-spu-templates="true"
+    hide-material-drawing
     @selected="onSalesProductsSelected"
   />
 
@@ -325,10 +347,22 @@ import { formatQty, inputNumberFormatter, inputNumberParser } from '@/utils/numb
 import { computed, reactive, ref, watch, nextTick } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import { PlusOutlined, CheckOutlined, UpOutlined, DownOutlined } from '@ant-design/icons-vue'
-import { getUrgencyOptions } from '@/constants/urgency'
+import {
+  PURCHASE_REQ_TYPE_OPTIONS,
+  PURCHASE_REQ_URGENCY_OPTIONS,
+  normalizePurchaseReqUrgency,
+} from '@/constants/purchaseRequisition'
 import { salespersonOptions } from '@/mock/salesOrderOptions'
 import { mockInventory } from '@/mock/inventory'
 import { createLineItem } from '@/mock/purchaseRequisitions'
@@ -403,12 +437,13 @@ const {
   lineVariantDisplay,
 } = useSpuVariantConfig()
 
-const urgencyOpts = getUrgencyOptions()
+const purchaseTypeOpts = PURCHASE_REQ_TYPE_OPTIONS
+const urgencyOpts = PURCHASE_REQ_URGENCY_OPTIONS
 const salespersonOpts = salespersonOptions.map((v) => ({ label: v, value: v }))
 const CURRENT_USER = 'admin1'
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-req-form-lines-v7', purchaseRequisitionFormLineColumns, {
+  useTableColumnSettings('purchase-req-form-lines-v8', purchaseRequisitionFormLineColumns, {
     minScrollX: 1560,
     pinEdgeColumns: false,
     pinActionColumn: true,
@@ -416,17 +451,24 @@ const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultC
 
 const lineScrollX = tableScrollX
 
-const warehouseOpts = computed(() => {
+const headerLocationOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  return locationOptionsForType(form.receivingLocationType)
 })
+
+function lineLocationOpts(line) {
+  void warehouseState.warehouses
+  return locationOptionsForType(line?.receivingLocationType)
+}
 
 const form = reactive({
   reqNo: '',
   salesOrderNo: '',
+  purchaseType: '生产采购',
   urgency: '正常',
   deliveryDate: null,
   estimatedArrivalDate: null,
+  receivingLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   receivingWarehouse: undefined,
   salesperson: CURRENT_USER,
   remark: '',
@@ -494,15 +536,21 @@ function normalizeLineItems(items) {
     inventoryCode: line.inventoryCode || line.productCode || '',
     drawingNo: line.drawingNo || '',
     remark: line.remark || '',
+    receivingLocationType: coerceReceivingLocationType(
+      line.receivingLocationType,
+      line.receivingWarehouse,
+    ),
   }))
 }
 
 function resetForm() {
   form.reqNo = ''
   form.salesOrderNo = ''
+  form.purchaseType = '生产采购'
   form.urgency = '正常'
   form.deliveryDate = null
   form.estimatedArrivalDate = null
+  form.receivingLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
   form.receivingWarehouse = undefined
   form.salesperson = CURRENT_USER
   form.remark = ''
@@ -514,11 +562,16 @@ function resetForm() {
 function loadEditForm(record) {
   form.reqNo = record.reqNo
   form.salesOrderNo = record.salesOrderNo || ''
-  form.urgency = record.urgency
+  form.purchaseType = record.purchaseType || '生产采购'
+  form.urgency = normalizePurchaseReqUrgency(record.urgency)
   form.deliveryDate = record.deliveryDate ? dayjs(record.deliveryDate) : null
   form.estimatedArrivalDate = record.estimatedArrivalDate
     ? dayjs(record.estimatedArrivalDate)
     : null
+  form.receivingLocationType = coerceReceivingLocationType(
+    record.receivingLocationType,
+    record.receivingWarehouse,
+  )
   form.receivingWarehouse = record.receivingWarehouse || undefined
   form.salesperson = record.salesperson || CURRENT_USER
   form.remark = record.remark || ''
@@ -543,8 +596,37 @@ function onSalesOrderNoChange(orderNo) {
 
 function syncLineReceivingWarehouses(warehouse) {
   form.lineItems.forEach((line) => {
+    line.receivingLocationType = form.receivingLocationType
     line.receivingWarehouse = warehouse || ''
   })
+}
+
+function onHeaderLocationTypeChange() {
+  const next = clearLocationIfTypeMismatch(form.receivingWarehouse, form.receivingLocationType)
+  form.receivingWarehouse = next
+  prevHeaderReceivingWarehouse.value = next
+  if (!form.lineItems.length) return
+  Modal.confirm({
+    title: '收货位置已修改，是否同步修改明细收货位置？',
+    okText: '是',
+    cancelText: '否',
+    onOk: () => {
+      form.lineItems.forEach((line) => {
+        line.receivingLocationType = form.receivingLocationType
+        const kept = clearLocationIfTypeMismatch(
+          line.receivingWarehouse,
+          form.receivingLocationType,
+        )
+        line.receivingWarehouse = kept || form.receivingWarehouse || ''
+      })
+    },
+  })
+}
+
+function onLineLocationTypeChange(line) {
+  if (!line) return
+  line.receivingWarehouse =
+    clearLocationIfTypeMismatch(line.receivingWarehouse, line.receivingLocationType) || ''
 }
 
 function onHeaderReceivingWarehouseChange(newVal) {
@@ -556,7 +638,10 @@ function onHeaderReceivingWarehouseChange(newVal) {
 
   if (!oldVal && newVal) {
     form.lineItems.forEach((line) => {
-      if (!line.receivingWarehouse) line.receivingWarehouse = newVal
+      if (!line.receivingWarehouse) {
+        line.receivingLocationType = form.receivingLocationType
+        line.receivingWarehouse = newVal
+      }
     })
     return
   }
@@ -572,7 +657,9 @@ function onHeaderReceivingWarehouseChange(newVal) {
 }
 
 function resolveLineWarehouse(code) {
-  return form.receivingWarehouse || resolveDefaultWarehouseByMaterialCode(code) || ''
+  if (form.receivingWarehouse) return form.receivingWarehouse
+  if (form.receivingLocationType === INBOUND_LOCATION_TYPE.TANK) return ''
+  return resolveDefaultWarehouseByMaterialCode(code) || ''
 }
 
 function resolveStockQty(code) {
@@ -615,6 +702,7 @@ function mapPickerToLineItem(payload) {
     planPurchaseQty: Math.max(converted.planPurchaseQty, 1),
     supplierName: payload.defaultSupplier || '',
     designatedSupplier: Boolean(payload.defaultSupplier),
+    receivingLocationType: form.receivingLocationType,
     receivingWarehouse: resolveLineWarehouse(code),
     salesOrderNo: form.salesOrderNo || '',
     remark: '',
@@ -652,6 +740,7 @@ function onSpuDraftSelected(rows) {
         planPurchaseQty: 1,
         demandQty: 1,
         stockQty: 0,
+        receivingLocationType: form.receivingLocationType,
         receivingWarehouse: form.receivingWarehouse || '',
         salesOrderNo: form.salesOrderNo || '',
         remark: '',
@@ -663,7 +752,7 @@ function onSpuDraftSelected(rows) {
     message.info('所选产品族已在明细中（待配置变体），未重复添加')
     return
   }
-  message.success(`已添加 ${added} 个产品族，请点击规格型号 / 材质 / 变体属性完成配置`)
+  message.success(`已添加 ${added} 个产品族，请点击规格型号 / 变体属性完成配置`)
 }
 
 function onVariantConfigConfirm(payload) {
@@ -725,6 +814,7 @@ function addBlankLine() {
       inventoryName: '',
       inventoryCode: '',
       planPurchaseQty: 1,
+      receivingLocationType: form.receivingLocationType,
       receivingWarehouse: form.receivingWarehouse || '',
       salesOrderNo: form.salesOrderNo || '',
     }),
@@ -814,6 +904,14 @@ function onOrderSizeConfirm(payload) {
 }
 
 function handleSave() {
+  if (!form.purchaseType) {
+    message.warning('请选择采购类型')
+    return
+  }
+  if (!form.urgency) {
+    message.warning('请选择紧急度')
+    return
+  }
   if (!form.estimatedArrivalDate) {
     message.warning('请选择期望到货日期')
     return
@@ -859,6 +957,8 @@ function handleSave() {
     }
     next.deliveryDate = deliveryDate
     next.expectedArrivalDate = estimatedArrivalDate
+    next.receivingLocationType =
+      next.receivingLocationType || form.receivingLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE
     next.receivingWarehouse = next.receivingWarehouse || form.receivingWarehouse || ''
     next.productName = next.productName || next.inventoryName || ''
     next.productCode = next.productCode || next.inventoryCode || ''
@@ -870,9 +970,11 @@ function handleSave() {
 
   const payload = {
     reqNo,
+    purchaseType: form.purchaseType,
     urgency: form.urgency,
     deliveryDate,
     estimatedArrivalDate,
+    receivingLocationType: form.receivingLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE,
     receivingWarehouse: form.receivingWarehouse || '',
     salesperson: form.salesperson || CURRENT_USER,
     remark: form.remark?.trim() || '',

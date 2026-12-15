@@ -4,6 +4,7 @@ import { resolveOrderSizeFromPlan } from '@/utils/orderSize'
 import { hasSettleUnit, resolveSettleEstimateRate, resolveSettleUnit } from '@/utils/settleUnit'
 import { roundNumber } from '@/utils/numberFormat'
 import { normalizeUrgency, urgencyRank } from '@/constants/urgency'
+import { coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
 
 function roundQty(n) {
   const r = roundNumber(Number(n) || 0, 4)
@@ -164,6 +165,10 @@ export function mergeRequisitionLines(requisitions, options = {}) {
           leadTimeDays: line.leadTimeDays ?? 12,
           expectedArrivalDate: line.expectedArrivalDate || req.estimatedArrivalDate || '',
           deliveryDate: line.deliveryDate || req.deliveryDate || '',
+          receivingLocationType: coerceReceivingLocationType(
+            line.receivingLocationType || req.receivingLocationType,
+            line.receivingWarehouse || req.receivingWarehouse,
+          ),
           receivingWarehouse: line.receivingWarehouse || req.receivingWarehouse || '',
           urgency,
           unit: line.unit || line.purchaseUnit || '件',

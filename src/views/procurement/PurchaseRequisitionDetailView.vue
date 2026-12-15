@@ -8,8 +8,9 @@
               <span class="order-no">{{ record.reqNo }}</span>
               <a-tag :color="docStatusColor(record.docStatus)">{{ record.docStatus }}</a-tag>
               <a-tag v-if="activeDraft" color="purple"> 关联草稿 {{ activeDraft.orderNo }} </a-tag>
+              <a-tag v-if="record.purchaseType">{{ record.purchaseType }}</a-tag>
               <a-tag :color="urgencyColor(record.urgency)">{{
-                urgencyLabel(record.urgency)
+                normalizePurchaseReqUrgency(record.urgency)
               }}</a-tag>
               <a-tag v-if="record.overdueStatus" :color="overdueStatusColor(record.overdueStatus)">
                 {{ record.overdueStatus }}
@@ -117,6 +118,14 @@
                   <template v-else-if="column.key === 'supplierName'">
                     {{ line.supplierName || '—' }}
                   </template>
+                  <template v-else-if="column.key === 'receivingLocationType'">
+                    {{
+                      formatReceivingLocationLabel(
+                        line.receivingLocationType,
+                        line.receivingWarehouse,
+                      )
+                    }}
+                  </template>
                   <template v-else-if="column.key === 'receivingWarehouse'">
                     {{ lineReceivingWarehouse(line) }}
                   </template>
@@ -196,6 +205,7 @@ import { computed, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { CheckCircleOutlined, InfoCircleOutlined } from '@ant-design/icons-vue'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 import { calcRequisitionDetailSummary } from '@/mock/purchaseRequisitionDetail'
 import {
   getPurchaseRequisitionById,
@@ -214,7 +224,10 @@ import { tabStore, useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import PurchaseRequisitionBasicInfoSection from './components/PurchaseRequisitionBasicInfoSection.vue'
 import PurchaseRequisitionPrintModal from './components/PurchaseRequisitionPrintModal.vue'
-import { urgencyTagColor, urgencyLabel } from '@/constants/urgency'
+import {
+  normalizePurchaseReqUrgency,
+  purchaseReqUrgencyColor,
+} from '@/constants/purchaseRequisition'
 
 const route = useRoute()
 const router = useRouter()
@@ -358,7 +371,7 @@ function docStatusColor(status) {
 }
 
 function urgencyColor(urgency) {
-  return urgencyTagColor(urgency)
+  return purchaseReqUrgencyColor(urgency)
 }
 
 function overdueStatusColor(status) {

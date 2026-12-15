@@ -57,26 +57,6 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="材质">
-              <a-input
-                v-model:value="filters.material"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="图号">
-              <a-input
-                v-model:value="filters.drawingNo"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
             <a-form-item label="收货仓库">
               <a-select
                 v-model:value="filters.receivingWarehouse"
@@ -228,6 +208,11 @@
           <template v-else-if="column.key === 'inboundDate'">
             {{ record.inboundDate || '—' }}
           </template>
+          <template v-else-if="column.key === 'receivingLocationType'">
+            {{
+              formatReceivingLocationLabel(record.receivingLocationType, record.receivingWarehouse)
+            }}
+          </template>
         </template>
       </a-table>
 
@@ -272,7 +257,13 @@ import { useRouter } from 'vue-router'
 import { SearchOutlined, ReloadOutlined, DownOutlined } from '@ant-design/icons-vue'
 import { purchaseOrderState } from '@/store/purchaseOrderStore'
 import { inboundOrderState } from '@/store/inboundOrderStore'
-import { purchaserOptions, warehouseOptions, supplierOptions } from '@/mock/purchaseOrderOptions'
+import { purchaserOptions, supplierOptions } from '@/mock/purchaseOrderOptions'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  formatReceivingLocationLabel,
+  locationOptionsForType,
+} from '@/utils/inboundBatchDisplay'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import ExportExcelModal from '@/components/ExportExcelModal.vue'
@@ -301,8 +292,6 @@ const filters = reactive({
   productName: '',
   productCode: '',
   specModel: '',
-  material: '',
-  drawingNo: '',
   receivingWarehouse: undefined,
   deliveryDateRange: null,
   purchaser: undefined,
@@ -313,7 +302,18 @@ const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
 
-const warehouseOpts = warehouseOptions.map((w) => ({ label: w.label, value: w.value }))
+const warehouseOpts = computed(() => {
+  void warehouseState.warehouses
+  const seen = new Set()
+  return [
+    ...locationOptionsForType(INBOUND_LOCATION_TYPE.WAREHOUSE),
+    ...locationOptionsForType(INBOUND_LOCATION_TYPE.TANK),
+  ].filter((opt) => {
+    if (!opt?.value || seen.has(opt.value)) return false
+    seen.add(opt.value)
+    return true
+  })
+})
 const purchaserOpts = purchaserOptions.map((v) => ({ label: v, value: v }))
 const supplierOpts = supplierOptions
 
@@ -377,14 +377,13 @@ const baseColumns = [
   },
   { title: '产品名称', dataIndex: 'productName', width: 160, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 88 },
-  { title: '图号', dataIndex: 'drawingNo', width: 110, ellipsis: true },
   { title: '采购数量', key: 'purchaseQty', width: 96, align: 'right' },
   { title: '采购单价（不含税）', key: 'unitPriceExTax', width: 130, align: 'right' },
   { title: '税率', key: 'taxRate', width: 72, align: 'right' },
   { title: '采购单价（含税）', key: 'unitPriceInTax', width: 120, align: 'right' },
   { title: '总价（含税）', key: 'totalPriceInTax', width: 110, align: 'right' },
   { title: '总价（不含税）', key: 'totalPriceExTax', width: 120, align: 'right' },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
   { title: '收货仓库', dataIndex: 'receivingWarehouse', width: 100 },
   {
     title: '入库质检要求',
@@ -402,7 +401,7 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-detail-list-v5', baseColumns, { minScrollX: 3000 })
+  useTableColumnSettings('purchase-detail-list-v6', baseColumns, { minScrollX: 3000 })
 
 const pageOrderRowSpans = computed(() => buildPurchaseDetailLineRowSpans(pagedList.value))
 const orderMergeKeySet = new Set(PURCHASE_LINE_ORDER_MERGE_KEYS)
@@ -447,8 +446,6 @@ function handleReset() {
     productName: '',
     productCode: '',
     specModel: '',
-    material: '',
-    drawingNo: '',
     receivingWarehouse: undefined,
     deliveryDateRange: null,
     purchaser: undefined,

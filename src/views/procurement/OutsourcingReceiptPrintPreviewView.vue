@@ -52,7 +52,6 @@
                     <th>产品名称</th>
                     <th>产品编号</th>
                     <th>规格型号</th>
-                    <th>材质</th>
                     <th>计划数量</th>
                     <th>收货数量</th>
                     <th>单位</th>
@@ -67,7 +66,6 @@
                     <td>{{ row.productName }}</td>
                     <td>{{ row.productCode }}</td>
                     <td>{{ row.specModel }}</td>
-                    <td>{{ row.material }}</td>
                     <td class="cell-num">{{ row.planQty }}</td>
                     <td class="cell-num">{{ row.receiptQty }}</td>
                     <td>{{ row.unit }}</td>

@@ -134,10 +134,10 @@ function seedInbox() {
     row({
       id: 'msg-seed-3',
       typeCode: 'SO_CHANGE_PENDING',
-      title: '订单变更待审核 · JGBG20260515001',
-      body: '变更单 JGBG20260515001 待审核。',
-      linkPath: '/sales/order-changes/spc-seed-1/approve',
-      bizNo: 'JGBG20260515001',
+      title: '订单变更待审核 · JGBG20261203099',
+      body: '变更单 JGBG20261203099 待审核（关联 SO-PROC-POOL-001）。',
+      linkPath: '/sales/order-changes/spc-proc-pending-full/approve',
+      bizNo: 'JGBG20261203099',
       createdAt: at(55),
     }),
     row({
@@ -193,15 +193,6 @@ function seedInbox() {
       linkPath: '/sales/delivery/do-proc-pending-1',
       bizNo: 'SH-PROC-PEND-001',
       createdAt: at(4, 'hour'),
-    }),
-    row({
-      id: 'msg-seed-10',
-      typeCode: 'DESIGN_TASK_ASSIGNED',
-      title: '设计任务待处理 · SJ-2026-0001',
-      body: '设计任务 SJ-2026-0001 已分派给你。',
-      linkPath: '/planning/design-task/dt-seed-001/detail',
-      bizNo: 'SJ-2026-0001',
-      createdAt: at(5, 'hour'),
     }),
     row({
       id: 'msg-seed-11',

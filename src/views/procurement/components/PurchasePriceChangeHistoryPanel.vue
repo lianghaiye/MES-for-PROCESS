@@ -130,7 +130,6 @@ const lineColumns = [
   { title: '物料名称', key: 'productName', dataIndex: 'productName', width: 168, ellipsis: true },
   { title: '物料编码', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 88, ellipsis: true },
   { title: '计价数量', dataIndex: 'qty', width: 88, align: 'right' },
   { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 122, align: 'right' },
   { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 110, align: 'right' },

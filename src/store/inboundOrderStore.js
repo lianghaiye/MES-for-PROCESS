@@ -9,6 +9,7 @@ import {
 } from '@/store/purchaseOrderStore'
 import { calcPoLineRemainInboundQty } from '@/utils/purchaseLineInbound'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
+import { coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
 import { estimateSettleQty } from '@/utils/settleUnit'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 import { warehouseState } from '@/store/warehouseStore'
@@ -1115,6 +1116,7 @@ export function createInboundFromPurchaseOrder(purchaseOrderId, payload = {}) {
         stockUnit: line.stockUnit,
         purchaseUnit: line.purchaseUnit,
         unitPrice: line.unitPrice ?? null,
+        locationType: coerceReceivingLocationType(line.locationType, line.warehouse),
         warehouse: line.warehouse,
         qty: Number(line.qty),
         purchaseQty: line.purchaseQty,
@@ -1133,6 +1135,10 @@ export function createInboundFromPurchaseOrder(purchaseOrderId, payload = {}) {
       id: `ib-po-${Date.now()}-${index}`,
       inboundType: '采购入库',
       status: '待入库',
+      locationType: coerceReceivingLocationType(
+        groupLines[0]?.locationType || payload.locationType,
+        warehouse,
+      ),
       warehouse,
       warehouseKeeper: resolveWarehouseKeeper(warehouse),
       inboundDate: payload.inboundDate || dayjs().format('YYYY-MM-DD'),

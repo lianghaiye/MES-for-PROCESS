@@ -1,14 +1,19 @@
 import { reactive, watch } from 'vue'
 import { persistJson } from '@/utils/safeStorage'
 import dayjs from 'dayjs'
-import { getSalesOrderById, recalcOrderAmounts } from '@/store/salesOrderStore'
 import { syncIndustrialLabelsAfterOrderQtyChange } from '@/store/industrialLabelStore'
 import { AUTO_APPROVE_TYPES, isAutoApproveEnabled } from '@/store/functionParamStore'
 import { recalcSalesLinePricing } from '@/utils/salesOrderPricing'
+import { createLineItem } from '@/mock/salesOrders'
+import {
+  STOCK_FULFILLMENT_MODE,
+  buildLineStockFulfillmentPlan,
+} from '@/utils/salesStockFulfillment'
 import {
   ORDER_CHANGE_HEADER_KEYS,
   PRICE_CHANGE_STATUS,
   isCustomerChanged,
+  isNewPriceChangeLine,
   isOrderChangeHeaderChanged,
   isPriceChangeLineChanged,
   normalizePriceChangeRecord,
@@ -18,11 +23,24 @@ import {
   summarizePriceChangeLines,
 } from '@/utils/salesPriceChange'
 import { SALES_ORDER_STATUS, normalizeSalesOrderProgressStatus } from '@/utils/salesOrderStatus'
-import { ensureSalesApprovalDemoPriceChanges } from '@/mock/salesApprovalDemoSeed'
+import { ensureProcessSalesOrderChangeDemos } from '@/mock/salesOrderChangeDemoSeed'
+
+/** 运行时再取，避免与 salesOrderStore / deliveryLine 循环依赖 TDZ */
+function salesOrderApi() {
+  return require('@/store/salesOrderStore')
+}
+
+function demandPoolApi() {
+  return require('@/store/salesDemandPoolStore')
+}
+
+function stockAllocApi() {
+  return require('@/store/salesStockAllocationStore')
+}
 
 const STORAGE_KEY = 'i_doms_sales_price_changes'
-/** v5：变更原因改为流程口径；演示种子对齐工碳订单 */
-const DATA_VERSION = 5
+/** v6：流程 MES 变更演示挂 SO-PROC-*，去掉离散泵业/配件种子 */
+const DATA_VERSION = 6
 
 function loadFromStorage() {
   try {
@@ -46,53 +64,13 @@ function persist() {
   })
 }
 
-function buildSeed() {
-  return [
-    normalizePriceChangeRecord({
-      id: 'spc-seed-1',
-      changeNo: 'JGBG20261201001',
-      salesOrderId: 'so-proc-pool-3',
-      salesOrderNo: 'SO-PROC-POOL-003',
-      status: PRICE_CHANGE_STATUS.APPROVED,
-      reasonType: '原料涨价',
-      reason: '碳酸锂原料上涨，未发货部分按新基准单价执行。',
-      oldCustomerName: '锂电材料贸易',
-      newCustomerName: '锂电材料贸易',
-      taxModeExcluding: true,
-      lines: [
-        {
-          salesLineId: 'line-proc-pool-3b',
-          productCode: 'FG-LIC-IND',
-          productName: '工业级碳酸锂',
-          specModel: '工碳 Li2CO3≥98.5%',
-          unit: 'kg',
-          qty: 16000,
-          taxRate: 13,
-          listUnitPriceExTax: 90000,
-          oldUnitPriceExTax: 90000,
-          oldUnitPriceInTax: 101700,
-          newUnitPriceExTax: 92000,
-          newUnitPriceInTax: 103960,
-          oldLineDiscountRate: 1,
-          newLineDiscountRate: 1,
-          pricingMode: 'content',
-        },
-      ],
-      creator: '王芳',
-      createdAt: dayjs().subtract(8, 'day').format('YYYY-MM-DD 11:20'),
-      submitter: '王芳',
-      submittedAt: dayjs().subtract(8, 'day').format('YYYY-MM-DD 11:20'),
-      approver: 'admin1',
-      approvedAt: dayjs().subtract(8, 'day').format('YYYY-MM-DD 14:05'),
-      opinion: '同意按原料涨价调基准价',
-    }),
-  ]
+function loadInitialPriceChanges() {
+  // 演示种子自包含，勿在此 require salesOrderStore（会与 deliveryLine 形成循环依赖 TDZ）
+  return ensureProcessSalesOrderChangeDemos(loadFromStorage() || [])
 }
 
-const stored = loadFromStorage()
-
 export const salesPriceChangeState = reactive({
-  orders: ensureSalesApprovalDemoPriceChanges(stored || buildSeed()),
+  orders: loadInitialPriceChanges(),
 })
 
 watch(() => salesPriceChangeState.orders, persist, { deep: true })
@@ -150,6 +128,7 @@ export function resolveSalesOrderChangeStatus(salesOrderId) {
  * @param {object|string} orderOrId 销售订单或订单 id
  */
 export function resolveSalesOrderDisplayStatus(orderOrId) {
+  const { getSalesOrderById } = salesOrderApi()
   const order =
     orderOrId && typeof orderOrId === 'object' ? orderOrId : getSalesOrderById(orderOrId) || null
   const base = normalizeSalesOrderProgressStatus(order?.progressStatus)
@@ -159,6 +138,11 @@ export function resolveSalesOrderDisplayStatus(orderOrId) {
   const latest = listPriceChangesByOrderId(salesOrderId)[0]
   if (latest?.status === PRICE_CHANGE_STATUS.REJECTED) return '变更已拒绝'
   return base
+}
+
+/** 与离散 MES 命名对齐（同 resolveSalesOrderDisplayStatus） */
+export function resolveSalesOrderDisplayProgressStatus(orderOrId) {
+  return resolveSalesOrderDisplayStatus(orderOrId)
 }
 
 export function getPendingPriceChangeDeliveryBlock(salesOrderId) {
@@ -285,6 +269,9 @@ export function submitSalesPriceChange({
 }
 
 function applyApprovedPrices(change) {
+  const { getSalesOrderById, recalcOrderAmounts } = salesOrderApi()
+  const { isProcessManufacturedLine, upsertDemandsFromSalesOrder } = demandPoolApi()
+  const { getLineAllocatedQty } = stockAllocApi()
   const order = getSalesOrderById(change.salesOrderId)
   if (!order) return { ok: false, message: '销售订单不存在' }
   const lineMap = new Map((order.lineItems || []).map((l) => [l.id, l]))
@@ -298,9 +285,75 @@ function applyApprovedPrices(change) {
   } else if (isCustomerChanged(change)) {
     order.customerName = String(change.newCustomerName || '').trim()
   }
+  const addedProcessLines = []
   for (const row of change.lines || []) {
+    if (!isPriceChangeLineChanged(row)) continue
+
+    if (isNewPriceChangeLine(row)) {
+      if (row.cancelled) continue
+      const nextQty = Number(row.newQty) || 0
+      const line = createLineItem({
+        id: row.salesLineId,
+        businessType: row.businessType || '自产销售',
+        isManualLine: Boolean(row.isManualLine),
+        productAttr: row.productAttr || '',
+        productId: row.productId || '',
+        productCode: row.productCode || '',
+        productName: row.productName || '',
+        specModel: row.specModel || '',
+        material: row.material || '',
+        drawingNo: row.drawingNo || '',
+        category: row.category || '',
+        spuId: row.spuId || '',
+        spuName: row.spuName || '',
+        isSpuLine: Boolean(row.isSpuLine),
+        variantValues: row.variantValues ? { ...row.variantValues } : {},
+        variantSummary: row.variantSummary || '',
+        packSpecId: row.newPackSpecId || '',
+        packSpecName: row.newPackSpecName || '',
+        packSpecText: row.newPackSpecText || row.newPackSpecName || '散装',
+        packConvertText: row.packConvertText || '',
+        packContentQty: row.packContentQty ?? null,
+        inventoryQty: row.inventoryQty ?? null,
+        inventoryUnit: row.inventoryUnit || '',
+        unit: row.unit || 'kg',
+        salesQty: nextQty,
+        qty: nextQty,
+        deliveryDate: String(row.newDeliveryDate || '').slice(0, 10),
+        taxRate: Number(row.newTaxRate) || 0,
+        pricingMode: row.newPricingMode || 'flat',
+        listUnitPriceExTax: Number(row.listUnitPriceExTax) || 0,
+        lineDiscountRate: Number(row.newLineDiscountRate) || 1,
+        cancelled: false,
+      })
+      if (row.newPricingMode === 'content') {
+        line.baseContent = row.baseContent ?? null
+        line.contentStep = row.contentStep ?? null
+        line.priceStepUp = row.priceStepUp ?? null
+        line.priceStepDown = row.priceStepDown ?? null
+      } else if (row.newPricingMode === 'flat') {
+        line.priceTierId = row.newPriceTierId || ''
+        line.priceTierName = row.newPriceTierName || ''
+        if (Array.isArray(row.salesFlatPriceTiers) && row.salesFlatPriceTiers.length) {
+          line.salesFlatPriceTiers = row.salesFlatPriceTiers.map((tier) => ({ ...tier }))
+        }
+      }
+      if (taxModeExcluding) {
+        line.unitPriceExTax = Number(row.newUnitPriceExTax) || 0
+        recalcSalesLinePricing(line, { taxModeExcluding: true, editMode: 'unitPrice' })
+      } else {
+        line.unitPriceInTax = Number(row.newUnitPriceInTax) || 0
+        recalcSalesLinePricing(line, { taxModeExcluding: false, editMode: 'unitPrice' })
+      }
+      if (!Array.isArray(order.lineItems)) order.lineItems = []
+      order.lineItems.push(line)
+      lineMap.set(line.id, line)
+      if (isProcessManufacturedLine(line)) addedProcessLines.push(line)
+      continue
+    }
+
     const line = lineMap.get(row.salesLineId)
-    if (!line || !isPriceChangeLineChanged(row)) continue
+    if (!line) continue
     const nextQty = Number(row.newQty)
     if (Number.isFinite(nextQty)) {
       line.salesQty = nextQty
@@ -368,6 +421,30 @@ function applyApprovedPrices(change) {
       recalcSalesLinePricing(line, { taxModeExcluding: false, editMode: 'unitPrice' })
     }
   }
+
+  if (addedProcessLines.length) {
+    const fulfillment = buildLineStockFulfillmentPlan(
+      addedProcessLines.map((line) => ({
+        ...line,
+        stockFulfillmentMode: STOCK_FULFILLMENT_MODE.PREFER_STOCK,
+      })),
+      {
+        forceFullPlanLineIds: new Set(),
+        getAllocatedQty: (line) => getLineAllocatedQty(order.id, line.id),
+      },
+    )
+    const byId = new Map(fulfillment.map((r) => [r.lineId, r]))
+    for (const line of addedProcessLines) {
+      const row = byId.get(line.id)
+      line.stockTakeQty = row?.stockTake ?? 0
+      line.planProduceQty = row?.planQty ?? 0
+    }
+    upsertDemandsFromSalesOrder(
+      order,
+      addedProcessLines.filter((l) => (Number(l.planProduceQty) || 0) > 0),
+    )
+  }
+
   recalcOrderAmounts(order)
   return { ok: true, order }
 }

@@ -107,7 +107,7 @@
         <div class="section-card">
           <div class="section-title">库存提醒</div>
           <p class="stock-remind-tip">
-            按「有货现货、无货入池」预估：本单占用量审核后占用自由备货；计划入池量为缺口，有生效配方的流程型自制进入销售需求池，由计划合并排产（不按一单建生产计划）。
+            按「有货现货、无货入池」预估：本单占用量审核后占用自由备货；计划入池量为缺口，自制缺口进入销售需求池，由计划合并排产（不按一单建生产计划）。生效配方在需求池转计划时再选择。
           </p>
           <SalesOrderStockRemindPanel :order="record" />
         </div>

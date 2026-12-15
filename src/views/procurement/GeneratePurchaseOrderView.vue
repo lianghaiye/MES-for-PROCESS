@@ -31,15 +31,23 @@
           style="width: 160px"
           @change="onHeaderDeliveryDateChange"
         />
+        <span class="toolbar-label">收货位置</span>
+        <a-select
+          :value="headerReceivingLocationType"
+          size="small"
+          style="width: 100px"
+          :options="inboundLocationTypeOptions"
+          @change="onHeaderLocationTypeChange"
+        />
         <span class="toolbar-label">收货仓库</span>
         <a-select
           :value="headerReceivingWarehouse"
           size="small"
           allow-clear
           show-search
-          placeholder="请选择收货仓库"
+          :placeholder="receivingPlacePlaceholder(headerReceivingLocationType)"
           style="width: 180px"
-          :options="warehouseOpts"
+          :options="headerLocationOpts"
           :filter-option="filterWarehouseOption"
           @change="onHeaderReceivingWarehouseChange"
         />
@@ -249,13 +257,24 @@
           />
         </template>
 
+        <template v-else-if="column.key === 'receivingLocationType'">
+          <a-select
+            v-model:value="record.receivingLocationType"
+            size="small"
+            style="width: 100%"
+            :options="inboundLocationTypeOptions"
+            @change="onLineLocationTypeChange(record)"
+          />
+        </template>
+
         <template v-else-if="column.key === 'receivingWarehouse'">
           <a-select
             v-model:value="record.receivingWarehouse"
             size="small"
             allow-clear
             style="width: 100%"
-            :options="warehouseOpts"
+            :placeholder="receivingPlacePlaceholder(record.receivingLocationType)"
+            :options="lineLocationOpts(record)"
           />
         </template>
 
@@ -324,11 +343,6 @@
           <a-col :span="8">
             <a-form-item label="规格型号">
               <a-input :value="lineEditDraft.specModel || '—'" disabled />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="材质">
-              <a-input :value="lineEditDraft.material || '—'" disabled />
             </a-form-item>
           </a-col>
           <a-col :span="8">
@@ -483,12 +497,23 @@
             </a-form-item>
           </a-col>
           <a-col :span="8">
+            <a-form-item label="收货位置">
+              <a-select
+                v-model:value="lineEditDraft.receivingLocationType"
+                style="width: 100%"
+                :options="inboundLocationTypeOptions"
+                @change="onLineLocationTypeChange(lineEditDraft)"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="8">
             <a-form-item label="收货仓库">
               <a-select
                 v-model:value="lineEditDraft.receivingWarehouse"
                 allow-clear
                 style="width: 100%"
-                :options="warehouseOpts"
+                :placeholder="receivingPlacePlaceholder(lineEditDraft.receivingLocationType)"
+                :options="lineLocationOpts(lineEditDraft)"
               />
             </a-form-item>
           </a-col>
@@ -552,7 +577,15 @@ import {
   designatedSupplierOptions,
 } from '@/mock/purchaseRequisitionOptions'
 import { getUrgencyOptions } from '@/constants/urgency'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
 import { getPurchaseUnitOptions, unitState } from '@/store/unitStore'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import {
@@ -592,6 +625,7 @@ const lineEditDraft = ref(null)
 const lineEditKey = ref('')
 const headerDeliveryDate = ref(null)
 const prevHeaderDeliveryDate = ref(undefined)
+const headerReceivingLocationType = ref(INBOUND_LOCATION_TYPE.WAREHOUSE)
 const headerReceivingWarehouse = ref(undefined)
 const prevHeaderReceivingWarehouse = ref(undefined)
 const remarkEdit = reactive({
@@ -646,7 +680,7 @@ const purchaseUnitOpts = computed(() => {
 })
 
 const { columnSettings, columnDrawerOpen, displayColumns, defaultColumnSettings } =
-  useTableColumnSettings('generate-purchase-order-lines-v7', generatePurchaseOrderColumns, {
+  useTableColumnSettings('generate-purchase-order-lines-v8', generatePurchaseOrderColumns, {
     minScrollX: 3200,
     pinEdgeColumns: false,
     pinIndexColumn: true,
@@ -689,10 +723,15 @@ const taxModeHint = computed(() =>
 
 const settlementOpts = settlementTypeOptions.map((v) => ({ label: v, value: v }))
 const receivingModeOpts = receivingModeOptions.map((v) => ({ label: v, value: v }))
-const warehouseOpts = computed(() => {
+const headerLocationOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  return locationOptionsForType(headerReceivingLocationType.value)
 })
+
+function lineLocationOpts(line) {
+  void warehouseState.warehouses
+  return locationOptionsForType(line?.receivingLocationType)
+}
 const designatedOpts = designatedSupplierOptions
 
 const sourceReqLabel = computed(() => {
@@ -740,6 +779,15 @@ function syncHeaderDeliveryFromRows() {
 }
 
 function syncHeaderReceivingFromRows() {
+  const types = [
+    ...new Set(
+      rows.value.map((row) =>
+        coerceReceivingLocationType(row.receivingLocationType, row.receivingWarehouse),
+      ),
+    ),
+  ]
+  headerReceivingLocationType.value =
+    types.length === 1 ? types[0] : INBOUND_LOCATION_TYPE.WAREHOUSE
   const warehouses = [...new Set(rows.value.map((r) => r.receivingWarehouse).filter(Boolean))]
   if (warehouses.length === 1) {
     headerReceivingWarehouse.value = warehouses[0]
@@ -748,6 +796,38 @@ function syncHeaderReceivingFromRows() {
     headerReceivingWarehouse.value = undefined
     prevHeaderReceivingWarehouse.value = undefined
   }
+}
+
+function onHeaderLocationTypeChange(nextType) {
+  headerReceivingLocationType.value = nextType || INBOUND_LOCATION_TYPE.WAREHOUSE
+  const next = clearLocationIfTypeMismatch(
+    headerReceivingWarehouse.value,
+    headerReceivingLocationType.value,
+  )
+  headerReceivingWarehouse.value = next
+  prevHeaderReceivingWarehouse.value = next
+  if (!rows.value.length) return
+  Modal.confirm({
+    title: '收货位置已修改，是否同步修改明细收货位置？',
+    okText: '是',
+    cancelText: '否',
+    onOk: () => {
+      rows.value.forEach((row) => {
+        row.receivingLocationType = headerReceivingLocationType.value
+        const kept = clearLocationIfTypeMismatch(
+          row.receivingWarehouse,
+          headerReceivingLocationType.value,
+        )
+        row.receivingWarehouse = kept || headerReceivingWarehouse.value || undefined
+      })
+    },
+  })
+}
+
+function onLineLocationTypeChange(line) {
+  if (!line) return
+  line.receivingWarehouse =
+    clearLocationIfTypeMismatch(line.receivingWarehouse, line.receivingLocationType) || undefined
 }
 
 function filterWarehouseOption(input, option) {
@@ -799,7 +879,11 @@ function loadFromQuery() {
   rows.value = mergeRequisitionLines(requisitions, { onlyPending: true }).map((r) => {
     const row = decorateRow({ ...r })
     recalcRow(row)
-    if (!row.receivingWarehouse) {
+    row.receivingLocationType = coerceReceivingLocationType(
+      row.receivingLocationType,
+      row.receivingWarehouse,
+    )
+    if (!row.receivingWarehouse && row.receivingLocationType !== INBOUND_LOCATION_TYPE.TANK) {
       row.receivingWarehouse = resolveDefaultWarehouseByMaterialCode(row.materialCode) || undefined
     }
     return row
@@ -867,6 +951,7 @@ function onHeaderReceivingWarehouseChange(newVal) {
     cancelText: '否',
     onOk: () => {
       rows.value.forEach((row) => {
+        row.receivingLocationType = headerReceivingLocationType.value
         row.receivingWarehouse = next
       })
     },

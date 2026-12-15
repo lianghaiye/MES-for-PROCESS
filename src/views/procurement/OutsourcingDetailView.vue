@@ -47,26 +47,6 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="材质">
-              <a-input
-                v-model:value="filters.material"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="图号">
-              <a-input
-                v-model:value="filters.drawingNo"
-                allow-clear
-                placeholder="请输入"
-                size="small"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
             <a-form-item label="收货仓库">
               <a-select
                 v-model:value="filters.receivingWarehouse"
@@ -299,8 +279,6 @@ const filters = reactive({
   supplier: undefined,
   productName: '',
   specModel: '',
-  material: '',
-  drawingNo: '',
   receivingWarehouse: undefined,
   documentDateRange: null,
   contactPerson: undefined,
@@ -376,8 +354,6 @@ const baseColumns = [
   },
   { title: '产品名称', dataIndex: 'productName', width: 160, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 88 },
-  { title: '图号', dataIndex: 'drawingNo', width: 110, ellipsis: true },
   { title: '计划数量', key: 'planQty', width: 96, align: 'right' },
   { title: '单价（不含税）', key: 'unitPriceExTax', width: 130, align: 'right' },
   { title: '税率', key: 'taxRate', width: 72, align: 'right' },
@@ -440,8 +416,6 @@ function handleReset() {
     supplier: undefined,
     productName: '',
     specModel: '',
-    material: '',
-    drawingNo: '',
     receivingWarehouse: undefined,
     documentDateRange: null,
     contactPerson: undefined,

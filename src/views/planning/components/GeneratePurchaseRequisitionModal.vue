@@ -36,13 +36,24 @@
     <a-form layout="inline" class="header-form">
       <a-row :gutter="[12, 8]" style="width: 100%">
         <a-col :span="6">
+          <a-form-item label="收货位置">
+            <a-select
+              v-model:value="headerForm.receivingLocationType"
+              size="small"
+              style="width: 100%"
+              :options="inboundLocationTypeOptions"
+              @change="onHeaderLocationTypeChange"
+            />
+          </a-form-item>
+        </a-col>
+        <a-col :span="6">
           <a-form-item label="预入仓库" required>
             <a-select
               v-model:value="headerForm.receivingWarehouse"
               size="small"
               show-search
               allow-clear
-              placeholder="请选择"
+              :placeholder="receivingPlacePlaceholder(headerForm.receivingLocationType)"
               style="width: 100%"
               :options="warehouseOpts"
               :filter-option="filterSelectOption"
@@ -56,6 +67,17 @@
               size="small"
               style="width: 100%"
               placeholder="请选择"
+            />
+          </a-form-item>
+        </a-col>
+        <a-col :span="6">
+          <a-form-item label="采购类型" required>
+            <a-select
+              v-model:value="headerForm.purchaseType"
+              size="small"
+              style="width: 100%"
+              placeholder="请选择"
+              :options="purchaseTypeOpts"
             />
           </a-form-item>
         </a-col>
@@ -279,9 +301,21 @@ import { computed, reactive, ref, watch, nextTick } from 'vue'
 import { InfoCircleOutlined, SettingOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
-import { getUrgencyOptions } from '@/constants/urgency'
+import {
+  PURCHASE_REQ_TYPE_OPTIONS,
+  PURCHASE_REQ_URGENCY_OPTIONS,
+  normalizePurchaseReqUrgency,
+} from '@/constants/purchaseRequisition'
 import { salespersonOptions } from '@/mock/salesOrderOptions'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
 import { getPurchaseUnitOptions, unitState } from '@/store/unitStore'
 import { getAllSupplierOptions, SUPPLIER_SELECT_PLACEHOLDER } from '@/utils/supplierSelect'
 import { buildPurchaseRequisitionRows, resolveAssemblyDate } from '@/utils/material'
@@ -344,8 +378,10 @@ const columnDefs = computed(() => [
 ])
 
 const headerForm = reactive({
+  receivingLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   receivingWarehouse: undefined,
   expectedArrivalDate: null,
+  purchaseType: '生产采购',
   urgency: '正常',
   salesperson: 'admin1',
   remark: '',
@@ -380,15 +416,23 @@ const supplierOpts = getAllSupplierOptions()
 
 const warehouseOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  return locationOptionsForType(headerForm.receivingLocationType)
 })
+
+function onHeaderLocationTypeChange() {
+  headerForm.receivingWarehouse = clearLocationIfTypeMismatch(
+    headerForm.receivingWarehouse,
+    headerForm.receivingLocationType,
+  )
+}
 
 const purchaseUnitOpts = computed(() => {
   void unitState.units
   return getPurchaseUnitOptions()
 })
 
-const urgencyOpts = getUrgencyOptions()
+const purchaseTypeOpts = PURCHASE_REQ_TYPE_OPTIONS
+const urgencyOpts = PURCHASE_REQ_URGENCY_OPTIONS
 const salespersonOpts = salespersonOptions.map((v) => ({ label: v, value: v }))
 const CURRENT_USER = 'admin1'
 
@@ -440,11 +484,16 @@ const summary = computed(() => {
 
 function resetHeaderForm(order, materials) {
   const defaultArrival = resolveAssemblyDate(order) || dayjs().add(14, 'day').format('YYYY-MM-DD')
+  const namedWarehouse = materials.map((m) => m.warehouse).find(Boolean)
+  headerForm.receivingLocationType = coerceReceivingLocationType(undefined, namedWarehouse)
   const defaultWarehouse =
-    materials.map((m) => m.warehouse).find(Boolean) || warehouseOpts.value[0]?.value || undefined
+    namedWarehouse ||
+    locationOptionsForType(headerForm.receivingLocationType)[0]?.value ||
+    undefined
   headerForm.receivingWarehouse = defaultWarehouse
   headerForm.expectedArrivalDate = dayjs(defaultArrival)
-  headerForm.urgency = order?.urgency || '正常'
+  headerForm.purchaseType = '生产采购'
+  headerForm.urgency = normalizePurchaseReqUrgency(order?.urgency)
   headerForm.salesperson = order?.salesperson || CURRENT_USER
   headerForm.remark = order?.remark || ''
 }
@@ -631,6 +680,10 @@ function handleSave() {
     message.warning('请选择期望到货时间')
     return
   }
+  if (!headerForm.purchaseType) {
+    message.warning('请选择采购类型')
+    return
+  }
   if (!headerForm.urgency) {
     message.warning('请选择紧急度')
     return
@@ -641,8 +694,10 @@ function handleSave() {
   }
 
   const requisition = buildRequisitionFromPlanRows(rows.value, props.order, {
+    receivingLocationType: headerForm.receivingLocationType,
     receivingWarehouse: headerForm.receivingWarehouse,
     estimatedArrivalDate: headerForm.expectedArrivalDate.format('YYYY-MM-DD'),
+    purchaseType: headerForm.purchaseType,
     urgency: headerForm.urgency,
     salesperson: headerForm.salesperson,
     remark: headerForm.remark,

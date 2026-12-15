@@ -51,8 +51,6 @@
                     <th>产品名称</th>
                     <th>编号</th>
                     <th>规格型号</th>
-                    <th>材质</th>
-                    <th>图号</th>
                     <th>计划数量</th>
                     <th>单位</th>
                     <th>计费方式</th>
@@ -67,8 +65,6 @@
                     <td>{{ row.productName }}</td>
                     <td>{{ row.productCode }}</td>
                     <td>{{ row.specModel }}</td>
-                    <td>{{ row.material }}</td>
-                    <td>{{ row.drawingNo }}</td>
                     <td class="cell-num">{{ row.planQty }}</td>
                     <td>{{ row.unit }}</td>
                     <td>{{ row.billingMethod }}</td>
@@ -99,8 +95,6 @@
                     <th>物料名称</th>
                     <th>编号</th>
                     <th>规格型号</th>
-                    <th>材质</th>
-                    <th>图号</th>
                     <th>计划数量</th>
                     <th>发料数量</th>
                     <th>单位</th>
@@ -114,8 +108,6 @@
                     <td>{{ row.productName }}</td>
                     <td>{{ row.productCode }}</td>
                     <td>{{ row.specModel }}</td>
-                    <td>{{ row.material }}</td>
-                    <td>{{ row.drawingNo }}</td>
                     <td class="cell-num">{{ row.planQty }}</td>
                     <td class="cell-num">{{ row.issueQty }}</td>
                     <td>{{ row.unit }}</td>

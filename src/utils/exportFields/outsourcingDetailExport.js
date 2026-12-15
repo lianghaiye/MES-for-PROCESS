@@ -12,8 +12,6 @@ export const outsourcingDetailExportFields = [
   { key: 'inboundProgress', title: '入库进度', getValue: (row) => cell(row, 'inboundProgress') },
   { key: 'productName', title: '产品名称', getValue: (row) => cell(row, 'productName') },
   { key: 'specModel', title: '规格型号', getValue: (row) => cell(row, 'specModel') },
-  { key: 'material', title: '材质', getValue: (row) => cell(row, 'material') },
-  { key: 'drawingNo', title: '图号', getValue: (row) => cell(row, 'drawingNo') },
   {
     key: 'planQty',
     title: '计划数量',

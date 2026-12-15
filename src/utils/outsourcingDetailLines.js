@@ -113,12 +113,6 @@ export function filterOutsourcingDetailLines(rows, filters = {}) {
     if (filters.specModel && !String(row.specModel).includes(String(filters.specModel).trim())) {
       return false
     }
-    if (filters.material && !String(row.material).includes(String(filters.material).trim())) {
-      return false
-    }
-    if (filters.drawingNo && !String(row.drawingNo).includes(String(filters.drawingNo).trim())) {
-      return false
-    }
     if (filters.receivingWarehouse && row.receivingWarehouse !== filters.receivingWarehouse) {
       return false
     }

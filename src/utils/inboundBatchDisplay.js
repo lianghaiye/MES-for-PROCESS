@@ -176,3 +176,39 @@ export function resolveInboundLocationType(locationName) {
 export function isTankLocationRef(value) {
   return resolveInboundLocationType(value) === INBOUND_LOCATION_TYPE.TANK
 }
+
+export function inboundLocationTypeLabel(type) {
+  return type === INBOUND_LOCATION_TYPE.TANK ? '储罐' : '仓库'
+}
+
+export function receivingPlacePlaceholder(type) {
+  return type === INBOUND_LOCATION_TYPE.TANK ? '请选择储罐' : '请选择仓库'
+}
+
+/** 已保存的类型优先；没有类型时按位置名称反推，空值视为仓库 */
+export function coerceReceivingLocationType(type, locationName) {
+  if (type === INBOUND_LOCATION_TYPE.TANK || type === INBOUND_LOCATION_TYPE.WAREHOUSE) {
+    return type
+  }
+  return resolveInboundLocationType(locationName)
+}
+
+export function locationOptionsForType(type) {
+  return getInboundLocationSelectOptions(
+    type === INBOUND_LOCATION_TYPE.TANK
+      ? INBOUND_LOCATION_TYPE.TANK
+      : INBOUND_LOCATION_TYPE.WAREHOUSE,
+  )
+}
+
+/** 当前位置与所选类型不一致时清空，避免仓库名留在储罐下拉里 */
+export function clearLocationIfTypeMismatch(name, type) {
+  const text = String(name || '').trim()
+  if (!text) return undefined
+  const allowed = new Set(locationOptionsForType(type).map((item) => item.value))
+  return allowed.has(text) ? text : undefined
+}
+
+export function formatReceivingLocationLabel(type, locationName) {
+  return inboundLocationTypeLabel(coerceReceivingLocationType(type, locationName))
+}

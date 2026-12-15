@@ -459,7 +459,6 @@ const columns = computed(() => {
     { title: '物品编码', key: 'itemCode', dataIndex: 'itemCode', width: 120, ellipsis: true },
     { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 220, ellipsis: true },
     { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
-    { title: '材质', dataIndex: 'material', key: 'material', width: 80, ellipsis: true },
     {
       title: '变体属性',
       dataIndex: 'variantSummary',
@@ -467,7 +466,6 @@ const columns = computed(() => {
       width: 140,
       ellipsis: true,
     },
-    { title: '图号', dataIndex: 'drawingNo', key: 'drawingNo', width: 90, ellipsis: true },
     { title: '条码类型', dataIndex: 'barcodeType', key: 'barcodeType', width: 96 },
     { title: '计划数量', key: 'planQty', width: 110, align: 'right' },
     { title: '点收数量', key: 'receiptQty', width: 120 },

@@ -5,7 +5,7 @@ import {
 } from '@/store/functionParamStore'
 import { normalizeStockFulfillmentMode } from '@/utils/salesStockFulfillment'
 
-function createLineItem(partial = {}) {
+export function createLineItem(partial = {}) {
   const salesQty = partial.salesQty ?? partial.qty ?? 1
   const hasExplicitMode = Object.prototype.hasOwnProperty.call(partial, 'stockFulfillmentMode')
   const stockFulfillmentMode = normalizeStockFulfillmentMode(
@@ -100,7 +100,7 @@ function createLineItem(partial = {}) {
   }
 }
 
-function createSalesOrder(partial) {
+export function createSalesOrder(partial) {
   const lineItems = partial.lineItems || []
   const totalQty = lineItems.reduce((s, i) => s + (Number(i.qty) || 0), 0)
   const amountExTax = lineItems.reduce((s, i) => s + (Number(i.totalPriceExTax) || 0), 0)
@@ -294,5 +294,3 @@ export function filterSalesOrders(list, filters) {
     return true
   })
 }
-
-export { createLineItem, createSalesOrder }

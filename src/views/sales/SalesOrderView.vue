@@ -1704,7 +1704,7 @@ function openParticipateScheduling() {
     }
   }
   if (!demandIds.length) {
-    message.warning('所选订单暂无待排流程需求（需已审核且有配方缺口）')
+    message.warning('所选订单暂无待排流程需求（需已审核且有自制缺口入池）')
     return
   }
   const salesOrderId = orderIds.length === 1 ? orderIds[0] : ''

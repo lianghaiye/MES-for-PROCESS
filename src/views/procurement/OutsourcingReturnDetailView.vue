@@ -180,8 +180,6 @@ const lineColumns = [
   { title: '编号', dataIndex: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '变体属性', dataIndex: 'variantSummary', width: 120, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 90, ellipsis: true },
-  { title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
   { title: '计划数量', key: 'planQty', width: 110 },
   { title: '已入库数量', key: 'receivedQty', width: 110 },
   { title: '处理数量', key: 'returnQty', width: 100, align: 'right' },

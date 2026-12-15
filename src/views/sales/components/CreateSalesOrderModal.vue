@@ -649,7 +649,7 @@
               </template>
             </a-table>
             <div class="fulfillment-hint">
-              包装规格默认「散装」时按库存单位下单；选定件装后销售数量按包装单位计，「折合库存数量」供履约与排产。有生效配方的流程型自制缺口进入销售需求池，由计划合并排产。
+              包装规格默认「散装」时按库存单位下单；选定件装后销售数量按包装单位计，「折合库存数量」供履约与排产。自制缺口进入销售需求池，由计划合并排产；生效配方在转计划时选择。
             </div>
           </div>
         </div>
@@ -1231,12 +1231,7 @@ const catalogBusinessTypeOpts = ['自产销售', '外购销售', CUSTOM_SALES_BU
   label: v,
   value: v,
 }))
-const manualBusinessTypeOpts = [
-  '外协销售',
-  '质检服务',
-  MAINTENANCE_SERVICE_BUSINESS_TYPE,
-  CUSTOM_SALES_BUSINESS_TYPE,
-].map((v) => ({ label: v, value: v }))
+const manualBusinessTypeOpts = ['外协销售'].map((v) => ({ label: v, value: v }))
 
 function onBusinessTypeChange(record, businessType) {
   record.businessType = businessType

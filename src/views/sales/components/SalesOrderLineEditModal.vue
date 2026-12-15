@@ -430,12 +430,7 @@ const catalogBusinessTypeOpts = ['自产销售', '外购销售'].map((v) => ({
   label: v,
   value: v,
 }))
-const manualBusinessTypeOpts = [
-  '外协销售',
-  '质检服务',
-  MAINTENANCE_SERVICE_BUSINESS_TYPE,
-  CUSTOM_SALES_BUSINESS_TYPE,
-].map((v) => ({ label: v, value: v }))
+const manualBusinessTypeOpts = ['外协销售'].map((v) => ({ label: v, value: v }))
 
 const draft = reactive(createDraft())
 

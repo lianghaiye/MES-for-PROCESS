@@ -164,6 +164,7 @@
           </template>
           <template v-else-if="column.key === 'actions'">
             <a-space :size="8" wrap>
+              <a @click="openChangeDetail(record)">详情</a>
               <a v-if="canApprove(record)" @click="openApprove(record)">审核</a>
               <a @click="openOrderDetail(record)">订单</a>
             </a-space>
@@ -367,12 +368,18 @@ function openApprove(record) {
   router.push(path)
 }
 
-function openChange(record) {
-  if (canApprove(record)) {
-    openApprove(record)
+function openChangeDetail(record) {
+  if (!record?.id) {
+    message.warning('变更单不存在')
     return
   }
-  openOrderDetail(record)
+  const path = `/sales/order-changes/${record.id}`
+  openTab(path, `变更单详情 ${record.changeNo || ''}`.trim())
+  router.push(path)
+}
+
+function openChange(record) {
+  openChangeDetail(record)
 }
 
 function openToolbarApprove() {

@@ -221,6 +221,14 @@
                   <template v-else-if="column.key === 'treatmentPlan'">
                     {{ lineTreatmentPlan(line) || '—' }}
                   </template>
+                  <template v-else-if="column.key === 'receivingLocationType'">
+                    {{
+                      formatReceivingLocationLabel(
+                        line.receivingLocationType,
+                        line.receivingWarehouse,
+                      )
+                    }}
+                  </template>
                   <template v-else-if="column.key === 'receivingWarehouse'">
                     {{ line.receivingWarehouse || '—' }}
                   </template>
@@ -521,6 +529,7 @@ import { computed, defineComponent, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { InfoCircleOutlined } from '@ant-design/icons-vue'
+import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 import { calcPurchaseOrderDetailSummary } from '@/mock/purchaseOrderDetail'
 import { computePurchaseOrderOverdueStatus } from '@/mock/purchaseOrders'
 import {
@@ -674,7 +683,6 @@ const lineColumns = [
   { title: '产品名称', key: 'productName', width: 140, ellipsis: true },
   { title: '产品编号', key: 'productCode', width: 120, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', width: 110, ellipsis: true },
-  { title: '材质', dataIndex: 'material', width: 80, ellipsis: true },
   {
     title: '变体属性',
     dataIndex: 'variantSummary',
@@ -682,7 +690,6 @@ const lineColumns = [
     width: 140,
     ellipsis: true,
   },
-  { title: '图号', dataIndex: 'drawingNo', width: 100, ellipsis: true },
   { title: '采购数量', key: 'purchaseQty', width: 120, align: 'right' },
   {
     title: '订货换算',
@@ -696,6 +703,7 @@ const lineColumns = [
   { title: '含税单价', key: 'unitPriceInTax', width: 100, align: 'right' },
   { title: '不含税总价', key: 'totalPriceExTax', width: 110, align: 'right' },
   { title: '含税总价', key: 'totalPriceInTax', width: 100, align: 'right' },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
   {
     title: '收货仓库',
     key: 'receivingWarehouse',

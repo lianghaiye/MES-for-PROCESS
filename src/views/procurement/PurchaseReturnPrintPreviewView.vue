@@ -51,7 +51,6 @@
                     <th>产品名称</th>
                     <th>产品编号</th>
                     <th>规格型号</th>
-                    <th>材质</th>
                     <th>采购数量</th>
                     <th>已入库数量</th>
                     <th>退货数量</th>
@@ -67,7 +66,6 @@
                     <td>{{ row.productName }}</td>
                     <td>{{ row.productCode }}</td>
                     <td>{{ row.specModel }}</td>
-                    <td>{{ row.material }}</td>
                     <td class="cell-num">{{ row.purchaseQty }}</td>
                     <td class="cell-num">{{ row.receivedQty }}</td>
                     <td class="cell-num">{{ row.returnQty }}</td>

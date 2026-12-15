@@ -89,18 +89,22 @@ function newId() {
   return `sd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 }
 
-/** 销售行 → 流程配方物料 id（有生效配方才算流程型自制）。 */
+/**
+ * 销售行 → 需求池物料 id。
+ * 入池不要求已有生效配方（流程 MES 无「设计加 BOM」链路）；配方在「需求池转计划」时校验。
+ */
 export function resolveProcessItemId(line) {
   if (!line) return ''
   const byId = String(line.productId || '').trim()
-  if (byId && getActiveFormulaByItem(byId)) return byId
+  if (byId) return byId
   const code = String(line.productCode || '').trim()
   if (!code) return ''
   const process = PROCESS_ITEMS.find((row) => row.code === code)
-  if (process && getActiveFormulaByItem(process.id)) return process.id
+  if (process) return process.id
   return ''
 }
 
+/** 能解析到产品物料的自制行 → 走销售需求池（不要求生效配方）。 */
 export function isProcessManufacturedLine(line) {
   return Boolean(resolveProcessItemId(line))
 }
@@ -162,7 +166,7 @@ export function listDemandsBySalesOrder(salesOrderId) {
 
 /**
  * 审核通过：把流程型自制缺口写入需求池（同一订单行覆盖刷新未纳入量）。
- * qty = planProduceQty（缺口），现货占用不进池。
+ * qty = planProduceQty（缺口），现货占用不进池。不要求行产品已有生效配方。
  */
 export function upsertDemandsFromSalesOrder(order, lines = []) {
   if (!order) return []
@@ -435,7 +439,9 @@ export function mergeDemandsIntoFeedPlan({
   }
   if (!(calc.demandQty > 0)) throw new Error('本次纳入量须大于 0')
   const formula = formulaId ? getFormula(formulaId) : calc.formula
-  if (!formula || formula.status !== 'active') throw new Error('请选择生效配方')
+  if (!formula || formula.status !== 'active') {
+    throw new Error('合并排产须选择该产品的生效配方；若尚无配方请先在配方管理中维护并发布')
+  }
   if (formula.itemId !== calc.itemId) throw new Error('配方主产品与需求产品不一致')
 
   const feedQty = Number(targetFeedQty)

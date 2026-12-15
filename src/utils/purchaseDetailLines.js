@@ -6,6 +6,7 @@ import {
 } from '@/utils/purchaseLineInbound'
 import { resolveLineInboundQcRequirement } from '@/utils/inboundQcRequirement'
 import { formatQty } from '@/utils/numberFormat'
+import { coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
 
 function lineProductName(line) {
   return line.productName || line.itemName || ''
@@ -70,6 +71,10 @@ export function buildPurchaseDetailLines(orders = [], inboundOrders = []) {
         unitPriceInTax: line.unitPriceInTax,
         totalPriceInTax: line.totalPriceInTax,
         totalPriceExTax: line.totalPriceExTax,
+        receivingLocationType: coerceReceivingLocationType(
+          line.receivingLocationType || order.receivingLocationType,
+          line.receivingWarehouse || order.receivingWarehouse,
+        ),
         receivingWarehouse: line.receivingWarehouse || order.receivingWarehouse || '',
         inboundQcRequirement: resolveLineInboundQcRequirement(line),
         receivedQty,
@@ -116,12 +121,6 @@ export function filterPurchaseDetailLines(rows, filters = {}) {
       return false
     }
     if (filters.specModel && !String(row.specModel).includes(String(filters.specModel).trim())) {
-      return false
-    }
-    if (filters.material && !String(row.material).includes(String(filters.material).trim())) {
-      return false
-    }
-    if (filters.drawingNo && !String(row.drawingNo).includes(String(filters.drawingNo).trim())) {
       return false
     }
     if (filters.receivingWarehouse && row.receivingWarehouse !== filters.receivingWarehouse) {

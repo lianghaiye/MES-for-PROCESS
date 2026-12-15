@@ -35,13 +35,23 @@
             </a-form-item>
           </a-col>
           <a-col :span="6">
+            <a-form-item label="入库位置">
+              <a-select
+                v-model:value="form.locationType"
+                size="small"
+                :options="inboundLocationTypeOptions"
+                @change="onHeaderLocationTypeChange"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="6">
             <a-form-item label="入库仓库">
               <a-select
                 v-model:value="form.warehouse"
                 allow-clear
                 size="small"
-                placeholder="请选择 入库仓库"
-                :options="warehouseOpts"
+                :placeholder="receivingPlacePlaceholder(form.locationType)"
+                :options="headerLocationOpts"
                 @change="onHeaderWarehouseChange"
               />
             </a-form-item>
@@ -266,15 +276,26 @@
               {{ formatInboundProductName(record) }}
             </span>
           </template>
+          <template v-else-if="column.key === 'locationType'">
+            <a-select
+              v-model:value="record.locationType"
+              size="small"
+              style="width: 100%"
+              :options="inboundLocationTypeOptions"
+              :disabled="isLineCompleted(record)"
+              @change="onLineLocationTypeChange(record)"
+            />
+          </template>
           <template v-else-if="column.key === 'warehouse'">
             <a-select
               v-model:value="record.warehouse"
               allow-clear
               size="small"
-              placeholder="请选择"
+              :placeholder="receivingPlacePlaceholder(record.locationType)"
               style="width: 100%"
-              :options="warehouseOpts"
+              :options="lineLocationOpts(record)"
               :disabled="isLineCompleted(record)"
+              @change="onLineWarehouseChange(record)"
             />
           </template>
           <template v-else-if="column.key === 'inboundQcRequirement'">
@@ -387,20 +408,8 @@
             </a-col>
             <a-col :span="12">
               <div class="preview-row">
-                <span class="preview-label">材质</span>
-                <span class="preview-value">{{ lineEditDraft.material || '—' }}</span>
-              </div>
-            </a-col>
-            <a-col :span="12">
-              <div class="preview-row">
                 <span class="preview-label">变体属性</span>
                 <span class="preview-value">{{ lineEditDraft.variantSummary || '—' }}</span>
-              </div>
-            </a-col>
-            <a-col :span="12">
-              <div class="preview-row">
-                <span class="preview-label">图号</span>
-                <span class="preview-value">{{ lineEditDraft.drawingNo || '—' }}</span>
               </div>
             </a-col>
             <a-col :span="12">
@@ -434,12 +443,24 @@
 
         <a-row :gutter="16">
           <a-col :span="12">
+            <a-form-item label="入库位置">
+              <a-select
+                v-model:value="lineEditDraft.locationType"
+                size="small"
+                style="width: 100%"
+                :options="inboundLocationTypeOptions"
+                @change="onLineLocationTypeChange(lineEditDraft)"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
             <a-form-item label="入库仓库" required>
               <a-select
                 v-model:value="lineEditDraft.warehouse"
+                size="small"
                 style="width: 100%"
-                placeholder="请选择入库仓库"
-                :options="warehouseOpts"
+                :placeholder="receivingPlacePlaceholder(lineEditDraft.locationType)"
+                :options="lineLocationOpts(lineEditDraft)"
               />
             </a-form-item>
           </a-col>
@@ -498,7 +519,15 @@ import { computed, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { InfoCircleOutlined } from '@ant-design/icons-vue'
-import { getWarehouseSelectOptions, warehouseState } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  clearLocationIfTypeMismatch,
+  coerceReceivingLocationType,
+  locationOptionsForType,
+  receivingPlacePlaceholder,
+} from '@/utils/inboundBatchDisplay'
 import { createInboundFromPurchaseOrder } from '@/store/inboundOrderStore'
 import { getPurchaseOrderById, submitReceipt } from '@/store/purchaseOrderStore'
 import { getPendingPurchasePriceChangeBlock } from '@/store/purchasePriceChangeStore'
@@ -652,7 +681,6 @@ function formatQcProductInfo(record = {}) {
     record.itemCode,
     record.itemName && record.itemName !== '—' ? record.itemName : '',
     record.specModel,
-    record.material,
   ].map((v) => String(v || '').trim())
   const text = parts.filter(Boolean).join('/')
   return text || '—'
@@ -763,13 +791,19 @@ const form = reactive({
   receiptDate: dayjs(),
   invoiceNo: '',
   remark: '',
+  locationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   warehouse: undefined,
 })
 
-const warehouseOpts = computed(() => {
+const headerLocationOpts = computed(() => {
   void warehouseState.warehouses
-  return getWarehouseSelectOptions()
+  return locationOptionsForType(form.locationType)
 })
+
+function lineLocationOpts(line) {
+  void warehouseState.warehouses
+  return locationOptionsForType(line?.locationType)
+}
 
 const inboundQcOpts = inboundQcOptions.map((v) => ({ label: v, value: v }))
 
@@ -793,6 +827,14 @@ const columns = computed(() => {
     itemNameIdx >= 0
       ? [...base.slice(0, itemNameIdx), progressCol, ...base.slice(itemNameIdx)]
       : [progressCol, ...base]
+  const placeIdx = withProgress.findIndex((c) => c.key === 'warehouse')
+  if (placeIdx >= 0) {
+    withProgress = [
+      ...withProgress.slice(0, placeIdx),
+      { title: '入库位置', key: 'locationType', width: 90 },
+      ...withProgress.slice(placeIdx),
+    ]
+  }
   // 入库仓库后插入「入库质检要求」
   const whIdx = withProgress.findIndex((c) => c.key === 'warehouse')
   const qcReqCol = {
@@ -893,6 +935,14 @@ watch(
       ...new Set(inboundLines.value.map((line) => line.warehouse).filter(Boolean)),
     ]
     form.warehouse = warehouses.length === 1 ? warehouses[0] : undefined
+    const placeTypes = [
+      ...new Set(
+        inboundLines.value.map((line) =>
+          coerceReceivingLocationType(line.locationType, line.warehouse),
+        ),
+      ),
+    ]
+    form.locationType = placeTypes.length === 1 ? placeTypes[0] : INBOUND_LOCATION_TYPE.WAREHOUSE
     prevHeaderWarehouse.value = form.warehouse
   },
 )
@@ -924,10 +974,15 @@ function buildPurchaseInboundLine(line, order) {
   const locked = isPoLineOccupyFull(order, line)
   const poPurchaseQty = Number(line.purchaseQty) || 0
   const purchaseUnit = line.unit || '个'
+  const locationType = coerceReceivingLocationType(
+    line.receivingLocationType || order.receivingLocationType,
+    line.receivingWarehouse,
+  )
   const warehouse =
     line.receivingWarehouse ||
-    resolveDefaultWarehouseByMaterialCode(line.itemCode || line.productCode) ||
-    undefined
+    (locationType === INBOUND_LOCATION_TYPE.TANK
+      ? undefined
+      : resolveDefaultWarehouseByMaterialCode(line.itemCode || line.productCode) || undefined)
   const settleUnit = String(line.settleUnit || '').trim()
   const next = {
     rowKey: `${order.id}__${line.id}`,
@@ -949,6 +1004,7 @@ function buildPurchaseInboundLine(line, order) {
     stockUnit: purchaseUnit,
     unitPrice: line.unitPriceInTax ?? line.unitPriceExTax ?? null,
     locationNo: '',
+    locationType,
     warehouse,
     qty: locked ? 0 : remaining,
     remainingQty: remaining,
@@ -1025,6 +1081,10 @@ function buildLinesFromPurchaseReceipt(order, receipt) {
     inbound.receiptNo = receipt.receiptNo || ''
     inbound.rowKey = `${receipt.id}__${order.id}__${poLine.id}`
     if (rLine.receivingWarehouse) inbound.warehouse = rLine.receivingWarehouse
+    inbound.locationType = coerceReceivingLocationType(
+      rLine.receivingLocationType || inbound.locationType,
+      inbound.warehouse,
+    )
     inbound.inboundQcRequirement =
       resolveEditableInboundQcRequirement(rLine) || inbound.inboundQcRequirement
     if (rLine.itemName || rLine.productName) {
@@ -1046,10 +1106,41 @@ function onLineSettleQtyChange(line) {
   syncInboundLineTotalFromUnit(line)
 }
 
+function onHeaderLocationTypeChange() {
+  const next = clearLocationIfTypeMismatch(form.warehouse, form.locationType)
+  form.warehouse = next
+  prevHeaderWarehouse.value = next
+  if (!inboundLines.value.length) return
+  Modal.confirm({
+    title: '入库位置已修改，是否同步修改明细？',
+    okText: '是',
+    cancelText: '否',
+    onOk: () => {
+      inboundLines.value.forEach((line) => {
+        if (isLineCompleted(line)) return
+        line.locationType = form.locationType
+        const kept = clearLocationIfTypeMismatch(line.warehouse, form.locationType)
+        line.warehouse = kept || form.warehouse || undefined
+      })
+    },
+  })
+}
+
+function onLineLocationTypeChange(line) {
+  if (!line) return
+  line.warehouse = clearLocationIfTypeMismatch(line.warehouse, line.locationType) || undefined
+}
+
+function onLineWarehouseChange(line) {
+  if (!line?.warehouse) return
+  line.locationType = coerceReceivingLocationType(undefined, line.warehouse)
+}
+
 function onHeaderWarehouseChange(newVal) {
   const oldVal = prevHeaderWarehouse.value
   const changed = newVal !== oldVal
   prevHeaderWarehouse.value = newVal
+  if (newVal) form.locationType = coerceReceivingLocationType(undefined, newVal)
 
   if (!changed || !newVal || !inboundLines.value.length) return
 
@@ -1059,7 +1150,9 @@ function onHeaderWarehouseChange(newVal) {
     cancelText: '否',
     onOk: () => {
       inboundLines.value.forEach((line) => {
-        if (!isLineCompleted(line)) line.warehouse = newVal
+        if (isLineCompleted(line)) return
+        line.locationType = form.locationType
+        line.warehouse = newVal
       })
     },
   })
@@ -1103,6 +1196,7 @@ function applyLineEdit() {
   const target = inboundLines.value.find((r) => r.rowKey === lineEditId.value)
   if (target) {
     Object.assign(target, {
+      locationType: draft.locationType,
       warehouse: draft.warehouse,
       qty: draft.qty,
       settleQty: draft.settleQty,
@@ -1138,6 +1232,7 @@ function mapSubmitLine(line) {
     unitPrice: line.unitPrice,
     totalPrice: line.totalPrice,
     locationNo: '',
+    locationType: coerceReceivingLocationType(line.locationType, line.warehouse),
     warehouse: line.warehouse,
     qty: Number(line.qty),
     isVariableLength: false,
@@ -1212,6 +1307,7 @@ function mapInboundLineToReceiptLine(line) {
     settleUnit: line.settleUnit || '',
     settleQty: line.settleQty,
     receivingMode: '正常收货',
+    receivingLocationType: coerceReceivingLocationType(line.locationType, line.warehouse),
     receivingWarehouse: line.warehouse,
     receiptQty: Number(line.qty) || 0,
     inboundQcRequirement: line.inboundQcRequirement || '',
@@ -1269,6 +1365,7 @@ function createInboundsForLines(submitLines) {
           form.remark?.trim() ||
           receiptRemark ||
           (order?.orderNo ? `采购单 ${order.orderNo} 生成` : ''),
+        locationType: form.locationType,
         warehouse: form.warehouse || '',
         purchaseReceiptId: receiptId,
         lineItems: lines.map(mapSubmitLine),
@@ -1296,6 +1393,7 @@ function createInboundsForLines(submitLines) {
         deliveryDate: form.receiptDate.format('YYYY-MM-DD'),
         invoiceNo: form.invoiceNo?.trim(),
         remark: form.remark?.trim() || (order?.orderNo ? `采购单 ${order.orderNo} 生成` : ''),
+        locationType: form.locationType,
         warehouse: form.warehouse || '',
         purchaseReceiptId: '',
         lineItems: lines.map(mapSubmitLine),

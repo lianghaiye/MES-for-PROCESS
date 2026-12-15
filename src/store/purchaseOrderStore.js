@@ -17,7 +17,9 @@ import { addPurchaseReceipt, purchaseReceiptState } from '@/store/purchaseReceip
 import { generateCodeByBusiness } from '@/store/codingRuleStore'
 import { estimateSettleQty, hasSettleUnit, resolvePricingQty } from '@/utils/settleUnit'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
+import { INBOUND_LOCATION_TYPE, coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
+import { ensureExecTrackingDemoPurchaseOrders } from '@/mock/execTrackingPurchaseOutsourceDemoSeed'
 
 /** 由 purchaseRequisitionStore 注册，避免循环依赖导致 bind 未生效 */
 let draftBindApi = {
@@ -63,7 +65,8 @@ function persist() {
 }
 
 function initPurchaseOrders() {
-  const orders = shouldReseed() ? [] : loadFromStorage() || []
+  const base = shouldReseed() ? [] : loadFromStorage() || []
+  const orders = ensureExecTrackingDemoPurchaseOrders(base)
   orders.forEach((order) => {
     if (!order || order.status === '草稿') {
       if (order) {
@@ -675,6 +678,10 @@ export function createPurchaseOrdersFromMergedLines(mergedLines, options = {}) {
         totalPriceExTax: line.totalPriceExTax,
         totalPriceInTax: line.totalPriceInTax,
         receivingMode: line.receivingMode || '正常收货',
+        receivingLocationType: coerceReceivingLocationType(
+          line.receivingLocationType,
+          line.receivingWarehouse,
+        ),
         receivingWarehouse: line.receivingWarehouse || '',
         deliveryDate: line.deliveryDate || '',
         urgency: line.urgency || '正常',
@@ -683,6 +690,12 @@ export function createPurchaseOrdersFromMergedLines(mergedLines, options = {}) {
       }),
     )
 
+    const placeTypes = [
+      ...new Set(lineItems.map((line) => line.receivingLocationType).filter(Boolean)),
+    ]
+    const placeNames = [
+      ...new Set(lineItems.map((line) => line.receivingWarehouse).filter(Boolean)),
+    ]
     const orderSource = salesNos.length ? '外购销售' : '采购申请'
     const order = {
       id: `po-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -707,6 +720,9 @@ export function createPurchaseOrdersFromMergedLines(mergedLines, options = {}) {
       createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
       draftRows: status === '草稿' ? JSON.parse(JSON.stringify(mergedLines)) : undefined,
       sourceReqIds: [...new Set(lines.flatMap((l) => l.sourceReqIds || []))],
+      receivingLocationType:
+        placeTypes.length === 1 ? placeTypes[0] : INBOUND_LOCATION_TYPE.WAREHOUSE,
+      receivingWarehouse: placeNames.length === 1 ? placeNames[0] : '',
       lineItems,
     }
     addPurchaseOrder(order)
@@ -1031,6 +1047,10 @@ export function submitReceipt(orderId, receiptLines, extra = {}) {
       purchaseQty: Number(rl.purchaseQty ?? line?.purchaseQty) || 0,
       unit: rl.unit || line?.unit || '',
       receivingMode: rl.receivingMode || '正常收货',
+      receivingLocationType: coerceReceivingLocationType(
+        rl.receivingLocationType || line?.receivingLocationType,
+        rl.receivingWarehouse || line?.receivingWarehouse,
+      ),
       receivingWarehouse: rl.receivingWarehouse || '',
       receiptQty: Number(rl.receiptQty) || 0,
       inboundQcRequirement: String(rl.inboundQcRequirement || '').trim(),
@@ -1208,6 +1228,10 @@ export function reassignPoLinesToSupplier(orderId, lineIds, newSupplier) {
       contactPhone: order.contactPhone || '',
       contractNo: order.contractNo || '',
       shippingAddress: order.shippingAddress || '',
+      receivingLocationType: coerceReceivingLocationType(
+        order.receivingLocationType,
+        order.receivingWarehouse,
+      ),
       receivingWarehouse: order.receivingWarehouse || '',
       lineItems: [],
     }
@@ -1289,6 +1313,10 @@ export function buildDefaultPurchaseReceiptLines(order) {
         line.receivingWarehouse ||
         resolveDefaultWarehouseByMaterialCode(line.itemCode || line.productCode) ||
         ''
+      const receivingLocationType = coerceReceivingLocationType(
+        line.receivingLocationType || order.receivingLocationType,
+        warehouse,
+      )
       const settleUnit = String(line.settleUnit || '').trim()
       return {
         id: line.id,
@@ -1302,6 +1330,7 @@ export function buildDefaultPurchaseReceiptLines(order) {
         purchaseQty: Number(line.purchaseQty) || 0,
         unit: line.unit || '',
         receivingMode: line.receivingMode === '直发现场' ? '直发现场' : '正常收货',
+        receivingLocationType,
         receivingWarehouse: warehouse,
         receiptQty: remainingQty,
         settleUnit,

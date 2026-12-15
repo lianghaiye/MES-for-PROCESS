@@ -118,7 +118,6 @@
                     <th>编码</th>
                     <th>品名</th>
                     <th>规格型号</th>
-                    <th>材质</th>
                     <th>数量</th>
                     <th>单价</th>
                     <th>金额</th>
@@ -132,7 +131,6 @@
                     <td>{{ row.itemCode }}</td>
                     <td>{{ row.itemName }}</td>
                     <td>{{ row.specModel }}</td>
-                    <td>{{ row.material }}</td>
                     <td class="cell-num">{{ row.qtyText }}</td>
                     <td class="cell-num">{{ row.unitPrice }}</td>
                     <td class="cell-num">{{ row.amount }}</td>

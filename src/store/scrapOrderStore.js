@@ -226,6 +226,7 @@ export function replenishScrapOrder(id, form) {
       reqNo: generateReqNo(),
       docStatus: '待处理',
       overdueStatus: '未逾期',
+      purchaseType: '生产采购',
       urgency: '正常',
       orderDate: dayjs().format('YYYY-MM-DD'),
       deliveryDate: line.deliveryDate,
