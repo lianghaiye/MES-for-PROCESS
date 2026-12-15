@@ -126,7 +126,7 @@
           审核
         </a-button>
         <a-button size="small" @click="handleBatchSubmit">批量提交</a-button>
-        <a-button size="small" @click="openToolbarPriceChangeApprove">审核订单变更</a-button>
+        <a-button size="small" @click="openToolbarPriceChange">订单变更</a-button>
         <a-button size="small" @click="openReceiptModal">
           <CheckCircleOutlined />
           生成收货单
@@ -135,44 +135,77 @@
           <InboxOutlined />
           生成入库单
         </a-button>
-        <a-button size="small" @click="openPurchaseReturnFromToolbar">采购退货</a-button>
-        <a-button size="small" @click="handleComplete">
-          <CheckOutlined />
-          完成
-        </a-button>
-        <a-button size="small" danger @click="handleTerminate">终结</a-button>
         <a-dropdown>
           <a-button size="small">
-            批量打印
+            更多操作
             <DownOutlined />
           </a-button>
           <template #overlay>
-            <a-menu @click="onPrintMenuClick">
+            <a-menu @click="onMoreMenuClick">
+              <a-menu-item key="采购退货">采购退货</a-menu-item>
+              <a-menu-item key="完成">完成</a-menu-item>
+              <a-menu-item key="终结" danger>终结</a-menu-item>
               <a-menu-item key="打印采购单">打印采购订单明细</a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown>
-        <a-dropdown>
-          <a-button size="small">
-            批量操作
-            <DownOutlined />
-          </a-button>
-          <template #overlay>
-            <a-menu @click="onBatchMenuClick">
-              <a-menu-item key="批量提交">批量提交</a-menu-item>
               <a-menu-item key="批量审核">批量审核</a-menu-item>
               <a-menu-item key="批量作废">批量作废</a-menu-item>
             </a-menu>
           </template>
         </a-dropdown>
       </a-space>
-      <a-space :size="4" class="toolbar-icons">
+      <a-space :size="8" class="toolbar-icons">
+        <a-space :size="0" class="view-switch">
+          <a-button
+            size="small"
+            :type="listViewMode === 'order' ? 'primary' : 'default'"
+            @click="listViewMode = 'order'"
+          >
+            单据视图
+          </a-button>
+          <a-button
+            size="small"
+            :type="listViewMode === 'line' ? 'primary' : 'default'"
+            @click="listViewMode = 'line'"
+          >
+            明细视图
+          </a-button>
+        </a-space>
+        <a-popover
+          v-model:open="defaultViewPopoverOpen"
+          trigger="click"
+          placement="bottomRight"
+          overlay-class-name="purchase-default-view-popover"
+        >
+          <template #title>默认视图设置</template>
+          <template #content>
+            <div class="default-view-setting">
+              <div class="default-view-hint">下次进入本页时默认展示：</div>
+              <a-radio-group
+                :value="defaultListViewMode"
+                size="small"
+                @change="onDefaultListViewChange"
+              >
+                <a-radio value="order">单据视图</a-radio>
+                <a-radio value="line">明细视图</a-radio>
+              </a-radio-group>
+            </div>
+          </template>
+          <a-tooltip :title="defaultViewPopoverOpen ? '' : '设置默认视图'">
+            <a-button
+              type="text"
+              size="small"
+              class="default-view-pin-btn"
+              :class="{ 'is-pinned': defaultListViewMode === listViewMode }"
+            >
+              <PushpinOutlined />
+            </a-button>
+          </a-tooltip>
+        </a-popover>
         <a-tooltip title="刷新">
           <a-button type="text" size="small" @click="handleSearch">
             <ReloadOutlined />
           </a-button>
         </a-tooltip>
-        <TableColumnSettingButton @click="columnDrawerOpen = true" />
+        <TableColumnSettingButton @click="openActiveColumnDrawer" />
       </a-space>
     </div>
 
@@ -181,16 +214,23 @@
         <span>
           当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项
           <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
-          共计 {{ filteredList.length }} 条数据，总计采购数量：{{
-            formatQty(summary.totalQty)
-          }}，总计采购金额含税：￥{{ formatQty(summary.amountInTax) }}元，不含税：￥{{
-            formatQty(summary.amountExTax)
-          }}元。
+          <template v-if="listViewMode === 'order'">
+            共计 {{ filteredList.length }} 条数据，总计采购数量：{{
+              formatQty(summary.totalQty)
+            }}，总计采购金额含税：￥{{ formatQty(summary.amountInTax) }}元，不含税：￥{{
+              formatQty(summary.amountExTax)
+            }}元。
+          </template>
+          <template v-else>
+            共计 {{ filteredLineRows.length }} 条明细，采购数量合计：{{
+              formatQty(lineSummary.totalQty)
+            }}，总价含税：￥{{ formatQty(lineSummary.amountInTax) }}元。
+          </template>
         </span>
       </template>
     </a-alert>
 
-    <div class="table-card">
+    <div v-if="listViewMode === 'order'" class="table-card">
       <a-table
         :columns="displayColumns"
         :data-source="pagedList"
@@ -210,13 +250,7 @@
             {{ formatPurchaseQty(record) }}
           </template>
           <template v-else-if="column.key === 'status'">
-            <a-tag :color="statusColor(record.status)">{{ record.status }}</a-tag>
-          </template>
-          <template v-else-if="column.key === 'changeStatus'">
-            <template v-if="resolveChangeStatus(record) === '-'">-</template>
-            <a-tag v-else :color="changeStatusColor(resolveChangeStatus(record))">
-              {{ resolveChangeStatus(record) }}
-            </a-tag>
+            <a-tag :color="statusColor(displayStatus(record))">{{ displayStatus(record) }}</a-tag>
           </template>
           <template v-else-if="column.key === 'inboundStatus'">
             <a-tag :color="inboundColor(record.inboundStatus)">{{ record.inboundStatus }}</a-tag>
@@ -323,14 +357,6 @@
                   入库
                 </a-button>
               </template>
-              <a-button
-                v-if="canApplyPurchasePriceChange(record)"
-                type="link"
-                size="small"
-                @click="openPriceChangeForOrder(record)"
-              >
-                {{ rowPriceChangeLabel(record) }}
-              </a-button>
               <span v-if="!hasRowActions(record)" class="action-disabled">-</span>
             </a-space>
           </template>
@@ -342,6 +368,70 @@
           v-model:current="pagination.current"
           v-model:page-size="pagination.pageSize"
           :total="filteredList.length"
+          size="small"
+          show-size-changer
+          :page-size-options="['10', '20', '50', '100']"
+          :show-total="(t) => `共 ${t} 条`"
+          show-quick-jumper
+        />
+      </div>
+    </div>
+
+    <div v-else class="table-card">
+      <a-table
+        :columns="lineDisplayColumns"
+        :data-source="pagedLineRows"
+        row-key="id"
+        size="small"
+        bordered
+        :scroll="{ x: lineTableScrollX }"
+        :pagination="false"
+        :row-selection="rowSelection"
+      >
+        <template #bodyCell="{ column, record, index }">
+          <template v-if="column.key === 'index'">{{ lineRowIndex(index) }}</template>
+          <template v-else-if="column.key === 'status'">
+            <a-tag :color="statusColor(displayStatus(record))">{{
+              displayStatus(record) || '—'
+            }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'orderNo'">
+            <a class="link-code" @click.prevent="openDetail(record)">{{ record.orderNo }}</a>
+          </template>
+          <template v-else-if="column.key === 'purchaseQty'">
+            {{ formatQty(record.purchaseQty) }}
+          </template>
+          <template v-else-if="column.key === 'unitPriceExTax'">
+            {{ formatQty(record.unitPriceExTax) }}
+          </template>
+          <template v-else-if="column.key === 'unitPriceInTax'">
+            {{ formatQty(record.unitPriceInTax) }}
+          </template>
+          <template v-else-if="column.key === 'totalPriceInTax'">
+            {{ formatQty(record.totalPriceInTax) }}
+          </template>
+          <template v-else-if="column.key === 'totalPriceExTax'">
+            {{ formatQty(record.totalPriceExTax) }}
+          </template>
+          <template v-else-if="column.key === 'receivingLocationType'">
+            {{ inboundLocationTypeLabel(record.receivingLocationType) || '—' }}
+          </template>
+          <template v-else-if="column.key === 'urgency'">
+            <a-tag v-if="record.urgency" :color="purchaseReqUrgencyColor(record.urgency)">
+              {{ record.urgency }}
+            </a-tag>
+            <span v-else>—</span>
+          </template>
+          <template v-else>
+            {{ record[column.dataIndex] || '—' }}
+          </template>
+        </template>
+      </a-table>
+      <div class="table-pagination">
+        <a-pagination
+          v-model:current="pagination.current"
+          v-model:page-size="pagination.pageSize"
+          :total="filteredLineRows.length"
           size="small"
           show-size-changer
           :page-size-options="['10', '20', '50', '100']"
@@ -373,9 +463,16 @@
     />
 
     <TableColumnSettingDrawer
+      v-if="listViewMode === 'order'"
       v-model:open="columnDrawerOpen"
       v-model:settings="columnSettings"
       :default-settings="defaultColumnSettings"
+    />
+    <TableColumnSettingDrawer
+      v-else
+      v-model:open="lineColumnDrawerOpen"
+      v-model:settings="lineColumnSettings"
+      :default-settings="defaultLineColumnSettings"
     />
   </div>
 </template>
@@ -393,6 +490,7 @@ import {
   PlusOutlined,
   SearchOutlined,
   ReloadOutlined,
+  PushpinOutlined,
   DownOutlined,
   CheckOutlined,
   CheckCircleOutlined,
@@ -441,19 +539,21 @@ import PurchasePriceChangeModal from './components/PurchasePriceChangeModal.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+import { useDocLineListView } from '@/composables/useDocLineListView'
 import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { findCreatePageByListPath } from '@/config/createPages'
 import { formatDateTimeMinute, resolveApprovalTime } from '@/utils/dateTimeDisplay'
 import { formatQty } from '@/utils/numberFormat'
+import { inboundLocationTypeLabel } from '@/utils/inboundBatchDisplay'
+import { purchaseReqUrgencyColor } from '@/constants/purchaseRequisition'
 import {
   canApplyPurchasePriceChange,
   getPendingPurchasePriceChange,
   getPendingPurchasePriceChangeBlock,
   purchasePriceChangeState,
-  resolvePurchaseOrderChangeStatus,
+  resolvePurchaseOrderDisplayStatus,
 } from '@/store/purchasePriceChangeStore'
-import { purchaseOrderChangeStatusColor } from '@/utils/purchasePriceChange'
 
 const route = useRoute()
 const router = useRouter()
@@ -472,6 +572,13 @@ const filters = reactive({
 })
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
+const {
+  listViewMode,
+  defaultListViewMode,
+  defaultViewPopoverOpen,
+  onDefaultListViewChange,
+  bindResetOnModeChange,
+} = useDocLineListView('i_doms_purchase_order_list_view_default', 'order')
 const receiptModalOpen = ref(false)
 const inboundModalOpen = ref(false)
 const printModalOpen = ref(false)
@@ -482,6 +589,11 @@ const priceChangeOpen = ref(false)
 const priceChangeOrder = ref(null)
 const priceChangePending = computed(() => getPendingPurchasePriceChange(priceChangeOrder.value?.id))
 const pagination = reactive({ current: 1, pageSize: 10 })
+
+bindResetOnModeChange(() => {
+  selectedRowKeys.value = []
+  pagination.current = 1
+})
 
 function applyFiltersFromRouteQuery() {
   const status = String(route.query.status || '').trim()
@@ -506,8 +618,7 @@ const accountStatusOpts = accountStatusOptions.map((v) => ({ label: v, value: v 
 
 const baseColumns = [
   { title: '#', key: 'index', width: 48, align: 'center', fixed: 'left' },
-  { title: '状态', key: 'status', width: 90, fixed: 'left' },
-  { title: '变更状态', key: 'changeStatus', width: 100 },
+  { title: '状态', key: 'status', width: 110, fixed: 'left' },
   { title: '采购单号', key: 'orderNo', dataIndex: 'orderNo', width: 140, fixed: 'left' },
   { title: '入库状态', key: 'inboundStatus', width: 90 },
   { title: '入账状态', key: 'accountStatus', width: 90 },
@@ -535,10 +646,46 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-order-list-v11', baseColumns)
+  useTableColumnSettings('purchase-order-list-v12', baseColumns)
+
+const lineBaseColumns = [
+  { title: '#', key: 'index', width: 48, align: 'center', fixed: 'left' },
+  { title: '状态', key: 'status', width: 110, fixed: 'left' },
+  { title: '采购单号', key: 'orderNo', dataIndex: 'orderNo', width: 140, fixed: 'left' },
+  { title: '供应商', dataIndex: 'supplier', width: 130, ellipsis: true },
+  { title: '产品名称', dataIndex: 'productName', width: 160, ellipsis: true },
+  { title: '产品编码', dataIndex: 'productCode', width: 120, ellipsis: true },
+  { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
+  { title: '采购数量', key: 'purchaseQty', width: 100, align: 'right' },
+  { title: '单位', dataIndex: 'unit', width: 72 },
+  { title: '不含税单价', key: 'unitPriceExTax', width: 110, align: 'right' },
+  { title: '税率(%)', dataIndex: 'taxRate', width: 80, align: 'right' },
+  { title: '含税单价', key: 'unitPriceInTax', width: 100, align: 'right' },
+  { title: '总价（含税）', key: 'totalPriceInTax', width: 110, align: 'right' },
+  { title: '总价（不含税）', key: 'totalPriceExTax', width: 120, align: 'right' },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
+  { title: '收货仓库', dataIndex: 'receivingWarehouse', width: 110, ellipsis: true },
+  { title: '交货日期', dataIndex: 'deliveryDate', width: 110 },
+  { title: '紧急度', key: 'urgency', width: 80 },
+  { title: '采购员', dataIndex: 'purchaser', width: 90 },
+]
+
+const {
+  columnSettings: lineColumnSettings,
+  columnDrawerOpen: lineColumnDrawerOpen,
+  displayColumns: lineDisplayColumns,
+  tableScrollX: lineTableScrollX,
+  defaultColumnSettings: defaultLineColumnSettings,
+} = useTableColumnSettings('purchase-order-list-line-v1', lineBaseColumns)
+
+function openActiveColumnDrawer() {
+  if (listViewMode.value === 'line') lineColumnDrawerOpen.value = true
+  else columnDrawerOpen.value = true
+}
 
 const filteredList = computed(() => {
-  const f = { ...appliedFilters.value }
+  void purchasePriceChangeState.orders
+  const f = { ...appliedFilters.value, resolveDisplayStatus: resolvePurchaseOrderDisplayStatus }
   if (f.documentDateRange?.length === 2) {
     f.documentDateRange = [
       f.documentDateRange[0].format('YYYY-MM-DD'),
@@ -573,6 +720,62 @@ const pagedList = computed(() => {
   return filteredList.value.slice(start, start + pagination.pageSize)
 })
 
+const filteredLineRows = computed(() => {
+  const rows = []
+  filteredList.value.forEach((order) => {
+    ;(order.lineItems || []).forEach((line, index) => {
+      rows.push({
+        id: line.id || `${order.id}-line-${index}`,
+        orderId: order.id,
+        status: order.status,
+        orderNo: order.orderNo,
+        supplier: order.supplier || '—',
+        productName: line.productName || line.itemName || '—',
+        productCode: line.productCode || line.itemCode || '—',
+        specModel: line.specModel || '—',
+        purchaseQty: line.purchaseQty,
+        unit: line.unit || '—',
+        unitPriceExTax: line.unitPriceExTax,
+        taxRate: line.taxRate,
+        unitPriceInTax: line.unitPriceInTax,
+        totalPriceInTax: line.totalPriceInTax,
+        totalPriceExTax: line.totalPriceExTax,
+        receivingLocationType: line.receivingLocationType || order.receivingLocationType,
+        receivingWarehouse: line.receivingWarehouse || order.receivingWarehouse || '—',
+        deliveryDate: line.deliveryDate || order.deliveryDate || '—',
+        urgency: line.urgency || '',
+        purchaser: order.purchaser || '—',
+      })
+    })
+  })
+  return rows
+})
+
+const pagedLineRows = computed(() => {
+  const start = (pagination.current - 1) * pagination.pageSize
+  return filteredLineRows.value.slice(start, start + pagination.pageSize)
+})
+
+const lineSummary = computed(() => ({
+  totalQty: filteredLineRows.value.reduce((sum, row) => sum + (Number(row.purchaseQty) || 0), 0),
+  amountInTax: filteredLineRows.value.reduce(
+    (sum, row) => sum + (Number(row.totalPriceInTax) || 0),
+    0,
+  ),
+}))
+
+function selectedOrders() {
+  if (listViewMode.value !== 'line') return getPurchaseOrdersByIds(selectedRowKeys.value)
+  const ids = []
+  const seen = new Set()
+  filteredLineRows.value.forEach((row) => {
+    if (!selectedRowKeys.value.includes(row.id) || !row.orderId || seen.has(row.orderId)) return
+    seen.add(row.orderId)
+    ids.push(row.orderId)
+  })
+  return getPurchaseOrdersByIds(ids)
+}
+
 const summary = computed(() => ({
   totalQty: filteredList.value.reduce((s, o) => s + (Number(o.totalQty) || 0), 0),
   amountInTax: filteredList.value.reduce((s, o) => s + (Number(o.amountInTax) || 0), 0),
@@ -599,6 +802,10 @@ function rowIndex(index) {
   return (pagination.current - 1) * pagination.pageSize + index + 1
 }
 
+function lineRowIndex(index) {
+  return rowIndex(index)
+}
+
 function statusColor(status) {
   const map = {
     草稿: 'processing',
@@ -609,8 +816,15 @@ function statusColor(status) {
     已完成: 'success',
     已终结: 'warning',
     已作废: 'default',
+    变更中: 'warning',
+    变更草稿: 'default',
+    变更已拒绝: 'error',
   }
   return map[status] || 'default'
+}
+
+function displayStatus(record) {
+  return resolvePurchaseOrderDisplayStatus(record?.orderId || record)
 }
 
 function inboundColor(status) {
@@ -640,7 +854,6 @@ function hasRowActions(record) {
     canVoidPurchaseOrder(record) ||
     canGenerateReceipt(record) ||
     canGenerateInbound(record) ||
-    canApplyPurchasePriceChange(record) ||
     canCompletePurchaseOrder(record) ||
     canTerminatePurchaseOrder(record)
   )
@@ -651,9 +864,10 @@ function openDetail(record) {
     continueDraft(record)
     return
   }
-  const path = `/procurement/purchase-orders/${record.id}`
+  const id = record.orderId || record.id
+  const path = `/procurement/purchase-orders/${id}`
   openTab(path, `采购订单 ${record.orderNo}`)
-  router.push({ name: 'procurement-purchase-orders-detail', params: { id: record.id } })
+  router.push({ name: 'procurement-purchase-orders-detail', params: { id } })
 }
 
 function continueDraft(record) {
@@ -688,26 +902,6 @@ onMounted(() => {
   refreshPurchaseOrderOverdueStatusAll()
 })
 
-function stubAction(name) {
-  message.info(`${name}功能开发中`)
-}
-
-function onBatchMenuClick({ key }) {
-  if (key === '批量提交') {
-    handleBatchSubmit()
-    return
-  }
-  if (key === '批量审核') {
-    handleBatchApprove()
-    return
-  }
-  if (key === '批量作废') {
-    handleBatchVoid()
-    return
-  }
-  stubAction(key)
-}
-
 function reportBatchResult({ ok, errors }, successLabel) {
   if (ok) message.success(`${successLabel} ${ok} 条`)
   if (errors?.length) {
@@ -721,7 +915,7 @@ function handleBatchSubmit() {
     message.warning('请先选择要提交的采购单')
     return
   }
-  const targets = getPurchaseOrdersByIds(selectedRowKeys.value).filter(
+  const targets = selectedOrders().filter(
     (o) => canSubmitPurchaseOrder(o) || canResubmitPurchaseOrder(o),
   )
   if (!targets.length) {
@@ -756,16 +950,12 @@ function openApproveForOrder(record) {
 }
 
 function openToolbarApprove() {
-  if (selectedRowKeys.value.length !== 1) {
+  const orders = selectedOrders()
+  if (orders.length !== 1) {
     message.warning('请勾选一条待审核的采购单后再审核')
     return
   }
-  const order = purchaseOrderState.orders.find((o) => o.id === selectedRowKeys.value[0])
-  if (!order) {
-    message.warning('未找到所选采购单')
-    return
-  }
-  openApproveForOrder(order)
+  openApproveForOrder(orders[0])
 }
 
 function openEdit(record) {
@@ -784,7 +974,7 @@ function openReceiptModal() {
     message.warning('请先勾选采购单后再生成收货单')
     return
   }
-  const selected = getPurchaseOrdersByIds(selectedRowKeys.value)
+  const selected = selectedOrders()
   const blocked = selected.find((o) => getPendingPurchasePriceChangeBlock(o.id, '生成收货单'))
   if (blocked) {
     message.warning(getPendingPurchasePriceChangeBlock(blocked.id, '生成收货单'))
@@ -807,7 +997,7 @@ function openInboundModal() {
     message.warning('请先勾选采购单后再生成入库单')
     return
   }
-  const selected = getPurchaseOrdersByIds(selectedRowKeys.value)
+  const selected = selectedOrders()
   const blocked = selected.find((o) => getPendingPurchasePriceChangeBlock(o.id, '生成入库单'))
   if (blocked) {
     message.warning(getPendingPurchasePriceChangeBlock(blocked.id, '生成入库单'))
@@ -853,19 +1043,6 @@ function openInboundForRow(record) {
   inboundModalOpen.value = true
 }
 
-function rowPriceChangeLabel(order) {
-  return getPendingPurchasePriceChange(order?.id) ? '审核订单变更' : '订单变更'
-}
-
-function resolveChangeStatus(order) {
-  void purchasePriceChangeState.orders
-  return resolvePurchaseOrderChangeStatus(order?.id)
-}
-
-function changeStatusColor(label) {
-  return purchaseOrderChangeStatusColor(label)
-}
-
 function openPriceChangeForOrder(order) {
   if (!canApplyPurchasePriceChange(order)) {
     message.warning('仅「进行中 / 已完成」的采购订单可申请订单变更')
@@ -875,22 +1052,39 @@ function openPriceChangeForOrder(order) {
   priceChangeOpen.value = true
 }
 
-function openToolbarPriceChangeApprove() {
-  if (selectedRowKeys.value.length !== 1) {
-    message.warning('请勾选一条待审核订单变更的采购订单')
+function openToolbarPriceChange() {
+  const orders = selectedOrders()
+  if (orders.length !== 1) {
+    message.warning('请勾选一条采购订单后再做订单变更')
     return
   }
-  const order = purchaseOrderState.orders.find((o) => o.id === selectedRowKeys.value[0])
-  if (!order) {
-    message.warning('未找到所选采购单')
+  openPriceChangeForOrder(orders[0])
+}
+
+function onMoreMenuClick({ key }) {
+  if (key === '采购退货') {
+    openPurchaseReturnFromToolbar()
     return
   }
-  if (!getPendingPurchasePriceChange(order.id)) {
-    message.warning('所选采购单没有待审核的订单变更')
+  if (key === '完成') {
+    handleComplete()
     return
   }
-  priceChangeOrder.value = order
-  priceChangeOpen.value = true
+  if (key === '终结') {
+    handleTerminate()
+    return
+  }
+  if (key === '打印采购单') {
+    openBatchPrint()
+    return
+  }
+  if (key === '批量审核') {
+    handleBatchApprove()
+    return
+  }
+  if (key === '批量作废') {
+    handleBatchVoid()
+  }
 }
 
 function onPriceChangeDone() {
@@ -907,11 +1101,12 @@ function openPurchaseReturnCreate(order) {
 }
 
 function openPurchaseReturnFromToolbar() {
-  if (selectedRowKeys.value.length !== 1) {
+  const orders = selectedOrders()
+  if (orders.length !== 1) {
     message.warning('请勾选一条进行中、已完成或已终结的采购单后再采购退货')
     return
   }
-  const order = purchaseOrderState.orders.find((o) => o.id === selectedRowKeys.value[0])
+  const order = orders[0]
   if (!order) {
     message.warning('未找到所选采购单')
     return
@@ -973,7 +1168,7 @@ function handleBatchApprove() {
     message.warning('请先选择要审核的采购单')
     return
   }
-  const targets = getPurchaseOrdersByIds(selectedRowKeys.value).filter(canApprovePurchaseOrder)
+  const targets = selectedOrders().filter(canApprovePurchaseOrder)
   if (!targets.length) {
     message.warning('所选采购单均不可审核')
     return
@@ -988,7 +1183,7 @@ function handleBatchVoid() {
     message.warning('请先选择要作废的采购单')
     return
   }
-  const targets = getPurchaseOrdersByIds(selectedRowKeys.value).filter(canVoidPurchaseOrder)
+  const targets = selectedOrders().filter(canVoidPurchaseOrder)
   if (!targets.length) {
     message.warning('所选采购单均不可作废')
     return
@@ -1005,18 +1200,12 @@ function handleBatchVoid() {
   })
 }
 
-function onPrintMenuClick({ key }) {
-  if (key === '打印采购单') {
-    openBatchPrint()
-  }
-}
-
 function openBatchPrint() {
   if (!selectedRowKeys.value.length) {
     message.warning('请先勾选要打印的采购订单')
     return
   }
-  printOrders.value = getPurchaseOrdersByIds(selectedRowKeys.value)
+  printOrders.value = selectedOrders()
   printModalOpen.value = true
 }
 
@@ -1025,7 +1214,7 @@ function handleComplete() {
     message.warning('请先选择要完成的采购单')
     return
   }
-  const selected = getPurchaseOrdersByIds(selectedRowKeys.value)
+  const selected = selectedOrders()
   const targets = selected.filter(canCompletePurchaseOrder)
   if (!targets.length) {
     // 尽量给出第一条不可完成原因
@@ -1105,7 +1294,7 @@ function handleTerminate() {
     message.warning('请先选择要终结的采购单')
     return
   }
-  const selected = getPurchaseOrdersByIds(selectedRowKeys.value)
+  const selected = selectedOrders()
   const targets = selected.filter(canTerminatePurchaseOrder)
   if (!targets.length) {
     const first = selected.find((o) => o.status === '进行中') || selected[0]
@@ -1219,6 +1408,40 @@ function onInboundSaved() {
   gap: 8px;
 }
 
+.view-switch {
+  :deep(.ant-btn:first-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  :deep(.ant-btn:last-child) {
+    margin-left: -1px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+}
+
+.default-view-pin-btn.is-pinned {
+  color: #307068;
+}
+
+.default-view-setting {
+  min-width: 168px;
+
+  .default-view-hint {
+    margin-bottom: 8px;
+    color: #4e5969;
+    font-size: 12px;
+    line-height: 20px;
+  }
+
+  :deep(.ant-radio-group) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
 .summary-bar {
   margin-bottom: 8px;
   padding: 6px 12px;
@@ -1256,5 +1479,13 @@ function onInboundSaved() {
   display: flex;
   justify-content: flex-end;
   margin-top: 12px;
+}
+</style>
+
+<style lang="less">
+.purchase-default-view-popover {
+  .ant-popover-title {
+    font-weight: 600;
+  }
 }
 </style>

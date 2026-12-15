@@ -53,15 +53,6 @@
           />
         </template>
 
-        <template v-else-if="column.key === 'orderSizeText'">
-          <span v-if="isOrderSizeReadonly(record)" title="来自生产计划的订货换算，不可修改">
-            {{ displayOrderSizeText(record) || '—' }}
-          </span>
-          <a v-else class="order-size-link" @click.prevent="openOrderSizeEdit(record)">
-            {{ displayOrderSizeText(record) || '填写订货换算' }}
-          </a>
-        </template>
-
         <template v-else-if="column.key === 'designatedSupplier'">
           <a-select
             v-model:value="record.designatedSupplier"
@@ -254,13 +245,6 @@
       </a-form>
     </a-modal>
 
-    <BomBlankSizeModal
-      v-model:open="orderSizeOpen"
-      purpose="order"
-      :line="orderSizeModalLine"
-      @confirm="onOrderSizeConfirm"
-    />
-
     <template #footer>
       <a-button @click="handleCancel">
         <CloseOutlined />
@@ -280,14 +264,7 @@ import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { EditOutlined, PlusOutlined, CloseOutlined } from '@ant-design/icons-vue'
 import { mergeRequisitionLines, recalcMergedLine } from '@/utils/purchaseMerge'
-import {
-  applyOrderSizeToLine,
-  displayOrderSizeText,
-  isOrderSizeReadonly,
-  toOrderSizeModalLine,
-} from '@/utils/orderSize'
 import { confirmGeneratePurchaseOrders } from '@/store/purchaseRequisitionStore'
-import BomBlankSizeModal from '@/views/product-process/components/BomBlankSizeModal.vue'
 import {
   supplierOptions,
   settlementTypeOptions,
@@ -318,34 +295,6 @@ const rows = ref([])
 const batchEditOpen = ref(false)
 const batchEditKey = ref('')
 const batchEditValue = ref(undefined)
-
-const orderSizeOpen = ref(false)
-const orderSizeTargetLine = ref(null)
-const orderSizeModalLine = computed(() => toOrderSizeModalLine(orderSizeTargetLine.value))
-
-function openOrderSizeEdit(record) {
-  if (isOrderSizeReadonly(record)) {
-    message.info('来自生产计划的订货换算不可修改')
-    return
-  }
-  orderSizeTargetLine.value = record
-  orderSizeOpen.value = true
-}
-
-function onOrderSizeConfirm(payload) {
-  const line = orderSizeTargetLine.value
-  if (!line || isOrderSizeReadonly(line)) return
-  applyOrderSizeToLine(line, payload?.blankSize ?? payload, {
-    mode: payload?.mode,
-    qty: payload?.qty,
-    density: payload?.density,
-    kg: payload?.kg,
-    text: payload?.text,
-  })
-  line.orderSizeFromPlan = false
-  line.orderSizeLocked = false
-  message.success(line.orderSizeText ? '订货换算已更新' : '已清空订货换算')
-}
 
 const editableKeys = [
   'planPurchaseQty',
@@ -433,13 +382,6 @@ const columns = [
   { title: '型号规格', key: 'specModel', dataIndex: 'specModel', width: 100 },
   { title: '需求量', key: 'demandQty', dataIndex: 'demandQty', width: 80, align: 'right' },
   { title: '采购单位', key: 'unit', dataIndex: 'unit', width: 80 },
-  {
-    title: '订货换算',
-    key: 'orderSizeText',
-    dataIndex: 'orderSizeText',
-    width: 160,
-    ellipsis: true,
-  },
   { title: '计划采购量', key: 'planPurchaseQty', width: 100 },
   { title: '指定供应商', key: 'designatedSupplier', width: 100 },
   { title: '供应商名称', key: 'supplierName', width: 120 },

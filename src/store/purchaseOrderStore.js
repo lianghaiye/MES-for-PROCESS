@@ -15,7 +15,7 @@ import {
 } from '@/utils/purchaseLineInbound'
 import { addPurchaseReceipt, purchaseReceiptState } from '@/store/purchaseReceiptStore'
 import { generateCodeByBusiness } from '@/store/codingRuleStore'
-import { estimateSettleQty, hasSettleUnit, resolvePricingQty } from '@/utils/settleUnit'
+import { estimateSettleQty, resolvePricingQty } from '@/utils/settleUnit'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import { INBOUND_LOCATION_TYPE, coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
@@ -1081,13 +1081,6 @@ export function submitReceipt(orderId, receiptLines, extra = {}) {
 }
 
 export function recalcPoLine(line) {
-  const purchaseQty = Number(line.purchaseQty) || 0
-  if (hasSettleUnit(line)) {
-    const estimated = estimateSettleQty(line, purchaseQty)
-    if (estimated != null && !(Number(line.settleQty) > 0)) {
-      line.settleQty = estimated
-    }
-  }
   const qty = resolvePricingQty(line)
   const ex = Number(line.unitPriceExTax) || 0
   const rate = Number(line.taxRate) || 0

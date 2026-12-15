@@ -279,8 +279,10 @@ import { formatQty } from '@/utils/numberFormat'
 import {
   BATCH_ORDER_SOURCE_OPTIONS,
   batchOrderSourceLabel,
+  isLightSourceType,
   resolveBatchOrderSourceType,
 } from '@/utils/batchOrderSource'
+import { isLightOrder, lightPlanQty } from '@/utils/lightInstruction'
 import GenerateBatchInstructionModal from '@/views/production/components/GenerateBatchInstructionModal.vue'
 import ConfirmReleaseBatchModal from '@/views/production/components/ConfirmReleaseBatchModal.vue'
 import PendingBatchEditModal from '@/views/production/components/PendingBatchEditModal.vue'
@@ -442,6 +444,11 @@ function statusColor(status) {
 }
 
 function qtyText(order) {
+  if (isLightOrder(order)) {
+    const plan = lightPlanQty(order)
+    if (plan.basis !== 'feed' || !(plan.qty > 0)) return '—'
+    return `${formatQty(plan.qty)} ${order.unit || ''}`.trim()
+  }
   if (order.qtyConfirmed === false || order.qty == null || order.qty === '') return '待确认'
   return `${formatQty(order.qty)} ${order.unit || ''}`.trim()
 }
@@ -517,8 +524,8 @@ function actionOrders(order) {
 
 function releaseTargets(order) {
   const pending = actionOrders(order).filter((row) => row.status === 'pending_release')
-  if (order.instructionRole !== 'route') return pending.filter((row) => !row.feedHold)
-  return pending.filter((row) => !row.tankHold)
+  // 等罐不拦下发；仅排除仍卡在等料（非等罐）的指令
+  return pending.filter((row) => !row.feedHold || row.tankHold)
 }
 
 function designatedReleaseTarget(order) {
@@ -590,6 +597,7 @@ const rows = computed(() => {
     if (order.formulaInstructionId) matched.add(order.formulaInstructionId)
   })
   const visible = orders.filter((order) => {
+    if (isLightOrder(order)) return isLightSourceType(applied.sourceType) && matched.has(order.id)
     if (order.instructionRole === 'charge' || order.instructionRole === 'formula') return false
     return matched.has(order.id)
   })
@@ -625,6 +633,12 @@ function resetSearch() {
 }
 
 function openDetail(record) {
+  if (isLightOrder(record)) {
+    const path = `/production/light-orders/${record.id}`
+    openTab(path, record.batchNo || '轻量指令')
+    router.push(path)
+    return
+  }
   if (record.instructionRole === 'formula' && record.routeInstructionId) {
     const path = `/production/work-orders/${record.routeInstructionId}`
     openTab(path, record.batchNo || '批次指令')

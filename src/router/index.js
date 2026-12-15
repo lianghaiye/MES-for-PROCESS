@@ -12,6 +12,17 @@ const emptyChild = (name, title) => ({
   meta: { title },
 })
 
+/** 轻量指令与批次指令同库存，详情走轻量页。 */
+async function redirectIfLightOrder(to) {
+  const id = to.params.id
+  if (!id) return true
+  const { getBatchOrder } = await import('@/store/batchInstructionStore')
+  const { isLightOrder } = await import('@/utils/lightInstruction')
+  const order = getBatchOrder(id)
+  if (!isLightOrder(order)) return true
+  return { path: `/production/light-orders/${id}`, replace: true }
+}
+
 /** 顶栏模块占位路径（如 /sales）重定向到侧栏首项，兼容旧版直接 push mod.path 的导航 */
 const moduleRedirectRoutes = [...topModules, ...moreModules]
   .map((mod) => {
@@ -412,6 +423,12 @@ const routes = [
         meta: { title: '审核订单变更', listPath: '/sales/order-changes' },
       },
       {
+        path: 'sales/order-changes/:id/edit',
+        name: 'sales-order-change-edit',
+        component: () => import('@/views/sales/SalesOrderChangeEditView.vue'),
+        meta: { title: '编辑订单变更', listPath: '/sales/order-changes' },
+      },
+      {
         path: 'sales/order-changes/:id',
         name: 'sales-order-change-detail',
         component: () => import('@/views/sales/SalesOrderChangeDetailView.vue'),
@@ -603,16 +620,30 @@ const routes = [
         meta: { title: '批次指令' },
       },
       {
+        path: 'production/light-orders',
+        name: 'production-light-orders',
+        component: () => import('@/views/production/LightInstructionListView.vue'),
+        meta: { title: '轻量指令' },
+      },
+      {
+        path: 'production/light-orders/:id',
+        name: 'production-light-order-detail',
+        component: () => import('@/views/production/LightInstructionDetailView.vue'),
+        meta: { title: '轻量指令详情', listPath: '/production/light-orders' },
+      },
+      {
         path: 'production/work-orders/:id/output-register',
         name: 'production-batch-output-register',
         component: () => import('@/views/production/BatchInstructionDetailView.vue'),
         meta: { title: '产出登记', listPath: '/production/work-orders' },
+        beforeEnter: redirectIfLightOrder,
       },
       {
         path: 'production/work-orders/:id',
         name: 'production-batch-instruction-detail',
         component: () => import('@/views/production/BatchInstructionDetailView.vue'),
         meta: { title: '批次指令详情', listPath: '/production/work-orders' },
+        beforeEnter: redirectIfLightOrder,
       },
       {
         path: 'production/line-board',

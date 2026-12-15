@@ -69,9 +69,6 @@
                     urgencyLabel(line.urgency)
                   }}</a-tag>
                 </template>
-                <template v-else-if="column.key === 'orderSizeText'">
-                  {{ line.orderSizeText || line.blankSizeText || '—' }}
-                </template>
                 <template v-else-if="column.key === 'sourceReqNo'">
                   {{ line.sourceReqNo || (line.sourceReqNos || []).join(',') || '—' }}
                 </template>
@@ -223,13 +220,6 @@ const lineColumns = [
   { title: '采购单位', dataIndex: 'unit', width: 80 },
   { title: '结算单位', dataIndex: 'settleUnit', width: 80 },
   { title: '预计结算数量', dataIndex: 'settleQty', key: 'settleQty', width: 110, align: 'right' },
-  {
-    title: '订货换算',
-    key: 'orderSizeText',
-    dataIndex: 'orderSizeText',
-    width: 160,
-    ellipsis: true,
-  },
   { title: '不含税单价', key: 'unitPriceExTax', width: 100, align: 'right' },
   { title: '税率(%)', dataIndex: 'taxRate', width: 80, align: 'right' },
   { title: '含税单价', key: 'unitPriceInTax', width: 100, align: 'right' },

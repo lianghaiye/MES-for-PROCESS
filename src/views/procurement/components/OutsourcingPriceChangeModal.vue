@@ -1,13 +1,8 @@
 <template>
-  <!-- 弹窗 / 整页双模式：pageMode 时用于外协变更管理发起与审核 -->
-  <FormCreateShell
-    :page-mode="pageMode"
-    :open="open"
-    :title="shellTitle"
-    width="96%"
-    :mask-closable="false"
-    destroy-on-close
-    class="price-change-form-shell"
+  <!-- 弹窗 / 整页双模式：pageMode 时用于外协变更管理发起与审核；contentOnly 嵌入详情页 -->
+  <component
+    :is="contentOnly ? 'div' : FormCreateShell"
+    v-bind="shellBind"
     @cancel="handleCancel"
     @update:open="(val) => emit('update:open', val)"
   >
@@ -110,6 +105,15 @@
 
         <div class="table-toolbar">
           <div class="toolbar-left">
+            <a-button
+              v-if="!isLocked"
+              type="primary"
+              size="small"
+              :disabled="!activeOrder"
+              @click="openProductPicker"
+            >
+              选择产品
+            </a-button>
             <a-button class="tax-toggle-btn" size="small" @click="toggleTaxMode">
               切换为：{{ taxModeExcluding ? '计算含税' : '计算不含税' }}
             </a-button>
@@ -131,11 +135,12 @@
           :data-source="form.lines"
           :pagination="false"
           :row-class-name="lineRowClassName"
-          :scroll="{ x: tableScrollX, y: pageMode ? 'calc(100vh - 360px)' : 'calc(100vh - 480px)' }"
+          :scroll="tableScroll"
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'productName'">
               <span>{{ record.productName || '—' }}</span>
+              <a-tag v-if="record.isNewLine" color="blue" class="cancelled-tag">新增</a-tag>
               <a-tag v-if="record.cancelled" color="default" class="cancelled-tag">已取消</a-tag>
             </template>
             <template v-else-if="column.key === 'oldQty'">
@@ -262,26 +267,46 @@
             </template>
             <template v-else-if="column.key === 'action'">
               <template v-if="isLocked">
-                <a-tag v-if="record.cancelled" color="default">已取消</a-tag>
+                <a-tag v-if="record.isNewLine" color="blue">新增</a-tag>
+                <a-tag v-else-if="record.cancelled" color="default">已取消</a-tag>
                 <span v-else>—</span>
               </template>
-              <a-button
-                v-else-if="record.cancelled"
-                type="link"
-                size="small"
-                @click="toggleCancelLine(record)"
-              >
-                恢复
-              </a-button>
-              <a-tooltip
-                v-else-if="!canCancelOutsourcingPriceChangeLine(record)"
-                title="该明细已生成收货单或入库单，无法取消行"
-              >
-                <a-button type="link" size="small" disabled>取消行</a-button>
-              </a-tooltip>
-              <a-button v-else type="link" size="small" danger @click="toggleCancelLine(record)">
-                取消行
-              </a-button>
+              <a-space v-else :size="0">
+                <a-button
+                  type="link"
+                  size="small"
+                  :disabled="record.cancelled"
+                  @click="copyLine(record)"
+                >
+                  复制
+                </a-button>
+                <a-button
+                  v-if="record.isNewLine"
+                  type="link"
+                  size="small"
+                  danger
+                  @click="removeNewLine(record)"
+                >
+                  删除
+                </a-button>
+                <a-button
+                  v-else-if="record.cancelled"
+                  type="link"
+                  size="small"
+                  @click="toggleCancelLine(record)"
+                >
+                  恢复
+                </a-button>
+                <a-tooltip
+                  v-else-if="!canCancelOutsourcingPriceChangeLine(record)"
+                  title="该明细已生成收货单或入库单，无法取消行"
+                >
+                  <a-button type="link" size="small" disabled>取消行</a-button>
+                </a-tooltip>
+                <a-button v-else type="link" size="small" danger @click="toggleCancelLine(record)">
+                  取消行
+                </a-button>
+              </a-space>
             </template>
             <template v-else>
               {{ record[column.dataIndex] || '—' }}
@@ -324,14 +349,25 @@
           <span v-if="supplierChangedPreview">已换供应商</span>
         </div>
         <p class="hint">
-          新数量须 ≥
-          已收/已入；已收/已入已等于外协数量时新数量置灰不可改。「取消行」保留履历；整单换供应商须无任何收货/入库。通过后头部计划完成日
+          可「选择产品」新增明细，或「复制」已有行再改数量、交期、单价、工序和计价方式。新增行可直接删除。「取消行」保留履历。新数量须
+          ≥
+          已收/已入；已收/已入已等于外协数量时新数量置灰不可改。整单换供应商须无任何收货/入库。通过后头部计划完成日
           = 未取消行最晚交期。
         </p>
       </template>
     </div>
 
-    <template #footer>
+    <SelectBomMaterialModal
+      v-model:open="productPickerOpen"
+      title="添加产品"
+      :multiple="true"
+      picker-default-item-type="产品"
+      :include-spu-templates="false"
+      hide-material-drawing
+      @selected="onProductsSelected"
+    />
+
+    <template v-if="!contentOnly" #footer>
       <a-button @click="handleCancel">{{ readOnly ? '返回' : '取消' }}</a-button>
       <template v-if="isReview">
         <a-button danger @click="handleReject">驳回</a-button>
@@ -346,7 +382,7 @@
         </a-button>
       </template>
     </template>
-  </FormCreateShell>
+  </component>
 </template>
 
 <script>
@@ -359,12 +395,16 @@ import { message } from 'ant-design-vue'
 import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import { useFormCreateModal } from '@/composables/useFormCreateModal'
+import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
+import { resolveReturnUnitDefaults } from '@/utils/purchaseReturnLine'
 import { getAllSupplierOptions } from '@/utils/supplierSelect'
 import {
   OUTSOURCING_PRICE_CHANGE_REASON_OPTIONS,
   OUTSOURCING_PRICE_CHANGE_STATUS,
   buildOutsourcingPriceChangeDraftLines,
+  buildOutsourcingPriceChangeNewLine,
   canCancelOutsourcingPriceChangeLine,
+  copyOutsourcingPriceChangeDraftLine,
   formatOutsourcingPriceChangeAbsMoney,
   formatOutsourcingPriceChangeMoney,
   isOutsourcingPriceChangeSupplierChanged,
@@ -401,6 +441,8 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   /** 整页模式：外协变更管理四页复用 */
   pageMode: { type: Boolean, default: false },
+  /** 详情 Tab 内嵌：不重复页头 */
+  contentOnly: { type: Boolean, default: false },
   listPath: { type: String, default: '/procurement/outsourcing-order-changes' },
   outsourcingOrder: { type: Object, default: null },
   pendingChange: { type: Object, default: null },
@@ -456,6 +498,22 @@ const {
     return '发起订单变更'
   },
 })
+
+/** 详情内嵌用普通 div，避免再套一层整页壳 */
+const shellBind = computed(() => {
+  if (props.contentOnly) return { class: 'price-change-detail-embed' }
+  return {
+    pageMode: props.pageMode,
+    open: props.open,
+    title: shellTitle.value,
+    width: '96%',
+    maskClosable: false,
+    destroyOnClose: true,
+    class: 'price-change-form-shell',
+  }
+})
+
+const productPickerOpen = ref(false)
 
 /** 可选外协单：进行中/已完成；有草稿/待审占用则 disabled */
 const orderSelectOptions = computed(() => {
@@ -593,7 +651,7 @@ const allColumns = [
   { title: '新金额（含税）', key: 'newAmountInTax', width: 108, align: 'right' },
   { title: '差额（不含税）', key: 'deltaAmountExTax', width: 112, align: 'right' },
   { title: '差额（含税）', key: 'deltaAmountInTax', width: 104, align: 'right' },
-  { title: '操作', key: 'action', width: 84, align: 'center', fixed: 'right' },
+  { title: '操作', key: 'action', width: 148, align: 'center', fixed: 'right' },
 ]
 
 const showExTaxColumns = computed(() => columnDisplayMode.value !== 'inTax')
@@ -610,6 +668,14 @@ const visibleColumns = computed(() =>
 const tableScrollX = computed(() =>
   visibleColumns.value.reduce((sum, col) => sum + (Number(col.width) || 100), 0),
 )
+
+const tableScroll = computed(() => {
+  if (props.contentOnly) return { x: tableScrollX.value }
+  return {
+    x: tableScrollX.value,
+    y: props.pageMode ? 'calc(100vh - 360px)' : 'calc(100vh - 480px)',
+  }
+})
 
 const summary = computed(() => summarizeOutsourcingPriceChangeLines(form.lines))
 
@@ -771,6 +837,79 @@ function deltaClass(val) {
 
 function handleCancel() {
   shellCancel()
+}
+
+function openProductPicker() {
+  if (!activeOrder.value) {
+    message.warning('请先选择外协订单')
+    return
+  }
+  productPickerOpen.value = true
+}
+
+function mapPickerToChangeDraft(payload) {
+  const order = activeOrder.value
+  const code = payload.code || payload.productCode || ''
+  const units = resolveReturnUnitDefaults(code, payload)
+  return buildOutsourcingPriceChangeNewLine({
+    productId: payload.id || '',
+    productCode: code,
+    productName: payload.name || payload.productName || '',
+    specModel: payload.specModel || '',
+    material: payload.material || '',
+    unit: units.defaultUnit || '个',
+    purchaseUnit: units.purchaseUnit || '',
+    inventoryUnit: units.inventoryUnit || '',
+    unitOptions: units.unitOptions || [],
+    shipWarehouse: order?.shipWarehouse || '',
+    taxRate: Number(payload.inputTaxRate ?? 13),
+    newUnitPriceExTax: Number(payload.unitPrice) || 0,
+    newQty: 1,
+    billingMethod: '按件数',
+    newPlanEndDate: String(order?.planEndDate || order?.planDate || '').slice(0, 10),
+    newSourceProcessId: order?.sourceProcessId || '',
+    newSourceProcessCode: order?.sourceProcessCode || '',
+    newSourceProcessName: order?.sourceProcessName || '',
+  })
+}
+
+function onProductsSelected(rows) {
+  const list = (Array.isArray(rows) ? rows : [rows]).filter((row) => row && row.pickType !== 'spu')
+  if (!list.length) {
+    message.warning('请选择产品')
+    return
+  }
+  let added = 0
+  list.forEach((payload) => {
+    const code = payload.code || ''
+    if (!code) return
+    if (form.lines.some((line) => line.isNewLine && line.productCode === code && !line.cancelled)) {
+      return
+    }
+    form.lines.push(normalizeOutsourcingPriceChangeLine(mapPickerToChangeDraft(payload)))
+    added += 1
+  })
+  if (!added) {
+    message.info('所选产品已在本次变更的新增明细中，未重复添加')
+    return
+  }
+  message.success(`已新增 ${added} 行明细`)
+}
+
+function copyLine(record) {
+  if (!record || record.cancelled) return
+  const draft = copyOutsourcingPriceChangeDraftLine(record)
+  if (!draft) return
+  const idx = form.lines.findIndex((row) => row.ooLineId === record.ooLineId)
+  if (idx >= 0) form.lines.splice(idx + 1, 0, draft)
+  else form.lines.push(draft)
+  message.success(`已复制「${draft.productName || draft.productCode || '明细'}」为新增行`)
+}
+
+function removeNewLine(record) {
+  if (!record?.isNewLine) return
+  const idx = form.lines.findIndex((row) => row.ooLineId === record.ooLineId)
+  if (idx >= 0) form.lines.splice(idx, 1)
 }
 
 function buildSubmitArgs() {

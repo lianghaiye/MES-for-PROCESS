@@ -108,13 +108,27 @@ export function getPendingPriceChange(salesOrderId) {
   )
 }
 
+export function getDraftPriceChange(salesOrderId) {
+  return (
+    (salesPriceChangeState.orders || []).find(
+      (o) => o.salesOrderId === salesOrderId && o.status === PRICE_CHANGE_STATUS.DRAFT,
+    ) || null
+  )
+}
+
+/** 草稿或待审占用：不可再发起新变更 */
+export function getBlockingPriceChange(salesOrderId) {
+  return getPendingPriceChange(salesOrderId) || getDraftPriceChange(salesOrderId) || null
+}
+
 /**
  * 订单变更状态（变更单相关页用）：
- * 未发起 → `-`；待审核 → `变更中`；最近一次已审结 → `已通过` / `变更已拒绝`
+ * 未发起 → `-`；草稿 → `变更草稿`；待审核 → `变更中`；最近一次已审结 → `已通过` / `变更已拒绝`
  */
 export function resolveSalesOrderChangeStatus(salesOrderId) {
   if (!salesOrderId) return '-'
   if (getPendingPriceChange(salesOrderId)) return '变更中'
+  if (getDraftPriceChange(salesOrderId)) return '变更草稿'
   const latest = listPriceChangesByOrderId(salesOrderId)[0]
   if (!latest) return '-'
   if (latest.status === PRICE_CHANGE_STATUS.APPROVED) return '已通过'
@@ -123,7 +137,7 @@ export function resolveSalesOrderChangeStatus(salesOrderId) {
 }
 
 /**
- * 单据状态展示（列表/详情）：变更中 / 变更已拒绝 叠加在进度状态上；
+ * 单据状态展示（列表/详情）：变更草稿 / 变更中 / 变更已拒绝 叠加在进度状态上；
  * 变更通过后恢复为「进行中」或「已完成」等原进度状态。
  * @param {object|string} orderOrId 销售订单或订单 id
  */
@@ -135,6 +149,7 @@ export function resolveSalesOrderDisplayStatus(orderOrId) {
   const salesOrderId = order?.id || (typeof orderOrId === 'string' ? orderOrId : '')
   if (!salesOrderId) return base
   if (getPendingPriceChange(salesOrderId)) return '变更中'
+  if (getDraftPriceChange(salesOrderId)) return '变更草稿'
   const latest = listPriceChangesByOrderId(salesOrderId)[0]
   if (latest?.status === PRICE_CHANGE_STATUS.REJECTED) return '变更已拒绝'
   return base
@@ -155,7 +170,7 @@ export function canApplySalesPriceChange(order) {
   return normalizeSalesOrderProgressStatus(order?.progressStatus) === SALES_ORDER_STATUS.IN_PROGRESS
 }
 
-export function submitSalesPriceChange({
+function buildSalesPriceChangePayload({
   salesOrder,
   lines,
   reasonType,
@@ -165,14 +180,7 @@ export function submitSalesPriceChange({
   newCustomerName = '',
   headerOld = null,
   headerNew = null,
-  operator = 'admin1',
 }) {
-  if (!canApplySalesPriceChange(salesOrder)) {
-    return { ok: false, message: '仅「进行中」的销售订单可申请订单变更' }
-  }
-  if (getPendingPriceChange(salesOrder.id)) {
-    return { ok: false, message: '已有待审核的订单变更，请先完成审核' }
-  }
   const prepared = (lines || []).map((row) => {
     const next = { ...row }
     delete next._newDiscountPercent
@@ -216,6 +224,54 @@ export function submitSalesPriceChange({
   if (!nextCustomer) {
     return { ok: false, message: '请选择客户名称' }
   }
+  return {
+    ok: true,
+    prepared,
+    summary,
+    originCustomer,
+    nextCustomer,
+    originHeader,
+    nextHeader,
+    reasons,
+    reasonText: String(reason || '').trim(),
+    taxModeExcluding: taxModeExcluding !== false,
+  }
+}
+
+/**
+ * 新建销售订单变更；asDraft=true 暂存草稿，否则直接进待审核
+ */
+export function submitSalesPriceChange({
+  salesOrder,
+  lines,
+  reasonType,
+  reason,
+  taxModeExcluding = true,
+  oldCustomerName = '',
+  newCustomerName = '',
+  headerOld = null,
+  headerNew = null,
+  operator = 'admin1',
+  asDraft = false,
+}) {
+  if (!canApplySalesPriceChange(salesOrder)) {
+    return { ok: false, message: '仅「进行中」的销售订单可申请订单变更' }
+  }
+  if (getBlockingPriceChange(salesOrder.id)) {
+    return { ok: false, message: '已有草稿或待审核的订单变更，请先处理后再发起' }
+  }
+  const built = buildSalesPriceChangePayload({
+    salesOrder,
+    lines,
+    reasonType,
+    reason,
+    taxModeExcluding,
+    oldCustomerName,
+    newCustomerName,
+    headerOld,
+    headerNew,
+  })
+  if (!built.ok) return built
 
   const now = dayjs().format('YYYY-MM-DD HH:mm')
   const record = {
@@ -223,25 +279,25 @@ export function submitSalesPriceChange({
     changeNo: nextChangeNo(),
     salesOrderId: salesOrder.id,
     salesOrderNo: salesOrder.orderNo,
-    status: PRICE_CHANGE_STATUS.PENDING,
-    reasonType: reasons,
-    reason: String(reason || '').trim(),
-    taxModeExcluding: taxModeExcluding !== false,
-    oldCustomerName: originCustomer,
-    newCustomerName: nextCustomer,
-    headerOld: originHeader,
-    headerNew: nextHeader,
-    lines: prepared,
-    oldAmountExTax: summary.oldAmountExTax,
-    newAmountExTax: summary.newAmountExTax,
-    deltaAmountExTax: summary.deltaAmountExTax,
-    oldAmountInTax: summary.oldAmountInTax,
-    newAmountInTax: summary.newAmountInTax,
-    deltaAmountInTax: summary.deltaAmountInTax,
+    status: asDraft ? PRICE_CHANGE_STATUS.DRAFT : PRICE_CHANGE_STATUS.PENDING,
+    reasonType: built.reasons,
+    reason: built.reasonText,
+    taxModeExcluding: built.taxModeExcluding,
+    oldCustomerName: built.originCustomer,
+    newCustomerName: built.nextCustomer,
+    headerOld: built.originHeader,
+    headerNew: built.nextHeader,
+    lines: built.prepared,
+    oldAmountExTax: built.summary.oldAmountExTax,
+    newAmountExTax: built.summary.newAmountExTax,
+    deltaAmountExTax: built.summary.deltaAmountExTax,
+    oldAmountInTax: built.summary.oldAmountInTax,
+    newAmountInTax: built.summary.newAmountInTax,
+    deltaAmountInTax: built.summary.deltaAmountInTax,
     creator: operator,
     createdAt: now,
-    submitter: operator,
-    submittedAt: now,
+    submitter: asDraft ? '' : operator,
+    submittedAt: asDraft ? '' : now,
     approver: '',
     approvedAt: '',
     opinion: '',
@@ -249,6 +305,10 @@ export function submitSalesPriceChange({
   }
   salesPriceChangeState.orders.unshift(record)
   persist()
+
+  if (asDraft) {
+    return { ok: true, record, message: '已暂存为草稿' }
+  }
 
   if (isAutoApproveEnabled(AUTO_APPROVE_TYPES.SALES_ORDER_PRICE_CHANGE)) {
     const approved = approveSalesPriceChange(record.id, operator, '系统自动审批通过', {
@@ -266,6 +326,161 @@ export function submitSalesPriceChange({
   }
 
   return { ok: true, record, message: '订单变更已提交审核' }
+}
+
+/** 更新草稿/已驳回销售变更内容 */
+export function updateSalesPriceChange(
+  id,
+  {
+    salesOrder,
+    lines,
+    reasonType,
+    reason,
+    taxModeExcluding = true,
+    oldCustomerName = '',
+    newCustomerName = '',
+    headerOld = null,
+    headerNew = null,
+  },
+) {
+  const change = salesPriceChangeState.orders.find((o) => o.id === id)
+  if (!change) return { ok: false, message: '订单变更单不存在' }
+  if (
+    change.status !== PRICE_CHANGE_STATUS.DRAFT &&
+    change.status !== PRICE_CHANGE_STATUS.REJECTED
+  ) {
+    return { ok: false, message: '仅草稿或已驳回可编辑' }
+  }
+  const { getSalesOrderById } = salesOrderApi()
+  const order = salesOrder || getSalesOrderById(change.salesOrderId)
+  if (!order) return { ok: false, message: '销售订单不存在' }
+  const built = buildSalesPriceChangePayload({
+    salesOrder: order,
+    lines,
+    reasonType,
+    reason,
+    taxModeExcluding,
+    oldCustomerName,
+    newCustomerName,
+    headerOld,
+    headerNew,
+  })
+  if (!built.ok) return built
+  change.reasonType = built.reasons
+  change.reason = built.reasonText
+  change.taxModeExcluding = built.taxModeExcluding
+  change.oldCustomerName = built.originCustomer
+  change.newCustomerName = built.nextCustomer
+  change.headerOld = built.originHeader
+  change.headerNew = built.nextHeader
+  change.lines = built.prepared
+  change.oldAmountExTax = built.summary.oldAmountExTax
+  change.newAmountExTax = built.summary.newAmountExTax
+  change.deltaAmountExTax = built.summary.deltaAmountExTax
+  change.oldAmountInTax = built.summary.oldAmountInTax
+  change.newAmountInTax = built.summary.newAmountInTax
+  change.deltaAmountInTax = built.summary.deltaAmountInTax
+  persist()
+  return { ok: true, change, message: '已保存' }
+}
+
+/** 草稿/已驳回 → 待审核 */
+export function submitExistingSalesPriceChange(id, operator = 'admin1') {
+  const change = salesPriceChangeState.orders.find((o) => o.id === id)
+  if (!change) return { ok: false, message: '订单变更单不存在' }
+  if (
+    change.status !== PRICE_CHANGE_STATUS.DRAFT &&
+    change.status !== PRICE_CHANGE_STATUS.REJECTED
+  ) {
+    return { ok: false, message: '仅草稿或已驳回可提交审核' }
+  }
+  const { getSalesOrderById } = salesOrderApi()
+  const order = getSalesOrderById(change.salesOrderId)
+  if (!order) return { ok: false, message: '销售订单不存在' }
+  const built = buildSalesPriceChangePayload({
+    salesOrder: order,
+    lines: change.lines,
+    reasonType: change.reasonType,
+    reason: change.reason,
+    taxModeExcluding: change.taxModeExcluding,
+    oldCustomerName: change.oldCustomerName,
+    newCustomerName: change.newCustomerName,
+    headerOld: change.headerOld,
+    headerNew: change.headerNew,
+  })
+  if (!built.ok) return built
+
+  const now = dayjs().format('YYYY-MM-DD HH:mm')
+  change.status = PRICE_CHANGE_STATUS.PENDING
+  change.submitter = operator
+  change.submittedAt = now
+  change.approver = ''
+  change.approvedAt = ''
+  change.opinion = ''
+  change.autoApproved = false
+  change.lines = built.prepared
+  change.reasonType = built.reasons
+  change.reason = built.reasonText
+  change.oldCustomerName = built.originCustomer
+  change.newCustomerName = built.nextCustomer
+  change.headerOld = built.originHeader
+  change.headerNew = built.nextHeader
+  change.oldAmountExTax = built.summary.oldAmountExTax
+  change.newAmountExTax = built.summary.newAmountExTax
+  change.deltaAmountExTax = built.summary.deltaAmountExTax
+  change.oldAmountInTax = built.summary.oldAmountInTax
+  change.newAmountInTax = built.summary.newAmountInTax
+  change.deltaAmountInTax = built.summary.deltaAmountInTax
+  persist()
+
+  if (isAutoApproveEnabled(AUTO_APPROVE_TYPES.SALES_ORDER_PRICE_CHANGE)) {
+    const approved = approveSalesPriceChange(change.id, operator, '系统自动审批通过', {
+      autoApproved: true,
+    })
+    if (!approved.ok) return approved
+    return {
+      ok: true,
+      record: approved.change,
+      autoApproved: true,
+      message: approved.message
+        ? approved.message.replace('订单变更已通过', '订单变更已自动审批通过')
+        : '订单变更已自动审批通过，订单信息已更新',
+    }
+  }
+  return { ok: true, record: change, message: '订单变更已提交审核' }
+}
+
+/** 待审核 → 草稿（撤消审核） */
+export function withdrawSalesPriceChange(id) {
+  const change = salesPriceChangeState.orders.find((o) => o.id === id)
+  if (!change) return { ok: false, message: '订单变更单不存在' }
+  if (change.status !== PRICE_CHANGE_STATUS.PENDING) {
+    return { ok: false, message: '仅待审核单据可撤消审核' }
+  }
+  change.status = PRICE_CHANGE_STATUS.DRAFT
+  change.submitter = ''
+  change.submittedAt = ''
+  change.approver = ''
+  change.approvedAt = ''
+  change.opinion = ''
+  change.autoApproved = false
+  persist()
+  return { ok: true, change, message: '已撤消为草稿' }
+}
+
+/** 仅草稿/已驳回可作废；待审须先撤消审核 */
+export function cancelSalesPriceChange(id) {
+  const change = salesPriceChangeState.orders.find((o) => o.id === id)
+  if (!change) return { ok: false, message: '订单变更单不存在' }
+  if (
+    change.status !== PRICE_CHANGE_STATUS.DRAFT &&
+    change.status !== PRICE_CHANGE_STATUS.REJECTED
+  ) {
+    return { ok: false, message: '待审变更单请先撤消审核后再作废' }
+  }
+  change.status = PRICE_CHANGE_STATUS.CANCELLED
+  persist()
+  return { ok: true, change, message: '已作废' }
 }
 
 function applyApprovedPrices(change) {

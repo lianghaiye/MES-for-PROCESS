@@ -4,12 +4,17 @@
 import { reactive, watch } from 'vue'
 import dayjs from 'dayjs'
 import { getOutsourcingOrderById } from '@/store/outsourcingOrderStore'
-import { recalcOutsourcingLine, recalcOutsourcingTotals } from '@/mock/outsourcingOrders'
+import {
+  createOutsourcingLine,
+  recalcOutsourcingLine,
+  recalcOutsourcingTotals,
+} from '@/mock/outsourcingOrders'
 import { AUTO_APPROVE_TYPES, isAutoApproveEnabled } from '@/store/functionParamStore'
 import { wxLineHasReceiptOrInboundDoc } from '@/utils/outsourcingInbound'
 import {
   OUTSOURCING_PRICE_CHANGE_NO_PREFIX,
   OUTSOURCING_PRICE_CHANGE_STATUS,
+  isNewOutsourcingPriceChangeLine,
   isOutsourcingPriceChangeLineChanged,
   isOutsourcingPriceChangeSupplierChanged,
   normalizeOutsourcingPriceChangeRecord,
@@ -184,6 +189,7 @@ export function canApplyOutsourcingPriceChange(order) {
 }
 
 function findOoLineForPriceChange(order, row) {
+  if (isNewOutsourcingPriceChangeLine(row)) return null
   const lines = order?.lineItems || []
   if (row?.ooLineId) {
     const byId = lines.find((l) => l.id === row.ooLineId)
@@ -238,6 +244,12 @@ function buildOutsourcingPriceChangePayload({
   }
   for (const row of prepared) {
     if (row.cancelled) continue
+    if (isNewOutsourcingPriceChangeLine(row) && !(Number(row.newQty) > 0)) {
+      return {
+        ok: false,
+        message: `新增明细「${row.productName || row.productCode || '未命名'}」请填写数量`,
+      }
+    }
     const minQty = Number(row.receivedOrInboundQty) || 0
     const nextQty = Number(row.newQty) || 0
     if (nextQty + 1e-9 < minQty) {
@@ -494,8 +506,44 @@ function applyApprovedPrices(change) {
   }
 
   for (const row of change.lines || []) {
+    if (!isOutsourcingPriceChangeLineChanged(row)) continue
+    if (isNewOutsourcingPriceChangeLine(row)) {
+      const line = createOutsourcingLine({
+        id: row.ooLineId,
+        productId: row.productId || '',
+        productName: row.productName || '',
+        productCode: row.productCode || '',
+        itemName: row.productName || '',
+        itemCode: row.productCode || '',
+        specModel: row.specModel || '',
+        material: row.material || '',
+        unit: row.unit || '个',
+        purchaseUnit: row.purchaseUnit || '',
+        inventoryUnit: row.inventoryUnit || '',
+        unitOptions: Array.isArray(row.unitOptions) ? [...row.unitOptions] : [],
+        shipWarehouse: row.shipWarehouse || order.shipWarehouse || '',
+        planQty: Number(row.newQty) || 0,
+        billingMethod: row.billingMethod || '按件数',
+        taxRate: Number(row.taxRate) || 13,
+        unitPriceExTax: Number(row.newUnitPriceExTax) || 0,
+        unitPriceInTax: Number(row.newUnitPriceInTax) || 0,
+        planEndDate: String(row.newPlanEndDate || '').trim(),
+        sourceProcessId: String(row.newSourceProcessId || '').trim(),
+        sourceProcessCode: String(row.newSourceProcessCode || '').trim(),
+        sourceProcessName: String(row.newSourceProcessName || '').trim(),
+        processId: String(row.newSourceProcessId || '').trim(),
+        processName: String(row.newSourceProcessName || '').trim(),
+        supplier: order.supplier || '',
+      })
+      recalcOutsourcingLine(line, { fromInTax: !taxModeExcluding })
+      if (!Array.isArray(order.lineItems)) order.lineItems = []
+      order.lineItems.push(line)
+      row.ooLineId = line.id
+      appliedCount += 1
+      continue
+    }
     const line = findOoLineForPriceChange(order, row)
-    if (!line || !isOutsourcingPriceChangeLineChanged(row)) continue
+    if (!line) continue
 
     line.cancelled = Boolean(row.cancelled)
     if (row.cancelled) {

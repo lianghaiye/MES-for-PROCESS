@@ -1,10 +1,18 @@
 export { urgencyOptions, getUrgencyOptions } from '@/constants/urgency'
 
-export const docStatusOptions = ['草稿', '待处理', '处理中', '处理完成', '已作废']
+export const docStatusOptions = [
+  '草稿',
+  '待审核',
+  '已驳回',
+  '待处理',
+  '处理中',
+  '处理完成',
+  '已作废',
+]
 
 export const overdueStatusOptions = ['未逾期', '已逾期']
 
-export const sourceOptions = ['新增', '生产计划', '外购销售']
+export const sourceOptions = ['新增', '销售订单', '库存补货', '手工补货']
 
 export const operatorOptions = ['管理员', '张三', '李四']
 

@@ -138,6 +138,13 @@
           <PlusOutlined />
           新增
         </a-button>
+        <a-button size="small" @click="handleCopySelected">复制单据</a-button>
+        <a-button size="small" @click="handleSubmitSelected">提交审核</a-button>
+        <a-button size="small" @click="handleWithdrawSelected">撤销审核</a-button>
+        <a-button size="small" @click="openApprove()">
+          <CheckOutlined />
+          审核
+        </a-button>
         <a-button size="small" @click="handleComplete">
           <CheckOutlined />
           完成
@@ -152,16 +159,63 @@
         </a-button>
         <a-button size="small" @click="openPrintModal">
           <PrinterOutlined />
-          打印采购申请明细
+          打印
         </a-button>
       </a-space>
-      <a-space :size="4" class="toolbar-icons">
+      <a-space :size="8" class="toolbar-icons">
+        <a-space :size="0" class="view-switch">
+          <a-button
+            size="small"
+            :type="listViewMode === 'order' ? 'primary' : 'default'"
+            @click="listViewMode = 'order'"
+          >
+            单据视图
+          </a-button>
+          <a-button
+            size="small"
+            :type="listViewMode === 'line' ? 'primary' : 'default'"
+            @click="listViewMode = 'line'"
+          >
+            明细视图
+          </a-button>
+        </a-space>
+        <a-popover
+          v-model:open="defaultViewPopoverOpen"
+          trigger="click"
+          placement="bottomRight"
+          overlay-class-name="purchase-default-view-popover"
+        >
+          <template #title>默认视图设置</template>
+          <template #content>
+            <div class="default-view-setting">
+              <div class="default-view-hint">下次进入本页时默认展示：</div>
+              <a-radio-group
+                :value="defaultListViewMode"
+                size="small"
+                @change="onDefaultListViewChange"
+              >
+                <a-radio value="order">单据视图</a-radio>
+                <a-radio value="line">明细视图</a-radio>
+              </a-radio-group>
+            </div>
+          </template>
+          <a-tooltip :title="defaultViewPopoverOpen ? '' : '设置默认视图'">
+            <a-button
+              type="text"
+              size="small"
+              class="default-view-pin-btn"
+              :class="{ 'is-pinned': defaultListViewMode === listViewMode }"
+            >
+              <PushpinOutlined />
+            </a-button>
+          </a-tooltip>
+        </a-popover>
         <a-tooltip title="刷新">
           <a-button type="text" size="small" @click="handleSearch">
             <ReloadOutlined />
           </a-button>
         </a-tooltip>
-        <TableColumnSettingButton @click="columnDrawerOpen = true" />
+        <TableColumnSettingButton @click="openActiveColumnDrawer" />
       </a-space>
     </div>
 
@@ -170,12 +224,21 @@
         <span>
           当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项
           <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
-          共计 {{ filteredList.length }} 条数据，总计采购数量：{{ formatQty(summary.plannedQty) }}。
+          <template v-if="listViewMode === 'order'">
+            共计 {{ filteredList.length }} 条数据，总计采购数量：{{
+              formatQty(summary.plannedQty)
+            }}。
+          </template>
+          <template v-else>
+            共计 {{ filteredLineRows.length }} 条明细，计划采购数合计：{{
+              formatQty(lineSummary.plannedQty)
+            }}。
+          </template>
         </span>
       </template>
     </a-alert>
 
-    <div class="table-card">
+    <div v-if="listViewMode === 'order'" class="table-card">
       <a-table
         :columns="displayColumns"
         :data-source="pagedList"
@@ -248,8 +311,8 @@
             <a-space
               v-if="
                 record.isGeneratePoDraft ||
-                canCopyRequisition(record) ||
                 canEditRequisition(record) ||
+                canApprovePurchaseRequisition(record) ||
                 canGeneratePO(record)
               "
               :size="0"
@@ -264,6 +327,14 @@
               </template>
               <template v-else>
                 <a-button
+                  v-if="canApprovePurchaseRequisition(record)"
+                  type="link"
+                  size="small"
+                  @click="openApprove(record)"
+                >
+                  审核
+                </a-button>
+                <a-button
                   v-if="canEditRequisition(record)"
                   type="link"
                   size="small"
@@ -271,7 +342,6 @@
                 >
                   编辑
                 </a-button>
-                <a-button type="link" size="small" @click="handleCopy(record)">复制</a-button>
                 <a-button
                   v-if="canGeneratePO(record)"
                   type="link"
@@ -302,13 +372,75 @@
       </div>
     </div>
 
+    <div v-else class="table-card">
+      <a-table
+        :columns="lineDisplayColumns"
+        :data-source="pagedLineRows"
+        row-key="id"
+        size="small"
+        bordered
+        :scroll="{ x: lineTableScrollX }"
+        :pagination="false"
+        :row-selection="rowSelection"
+      >
+        <template #bodyCell="{ column, record, index }">
+          <template v-if="column.key === 'index'">{{ rowIndex(index) }}</template>
+          <template v-else-if="column.key === 'docStatus'">
+            <a-tag :color="docStatusColor(record.docStatus)">{{ record.docStatus || '—' }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'reqNo'">
+            <a class="link-code" @click.prevent="openDetail(record)">{{ record.reqNo }}</a>
+          </template>
+          <template v-else-if="column.key === 'urgency'">
+            <a-tag v-if="record.urgency" :color="purchaseReqUrgencyColor(record.urgency)">
+              {{ normalizePurchaseReqUrgency(record.urgency) }}
+            </a-tag>
+            <span v-else>—</span>
+          </template>
+          <template v-else-if="column.key === 'planPurchaseQty'">
+            {{ formatQty(record.planPurchaseQty) }}
+          </template>
+          <template v-else-if="column.key === 'receivingLocationType'">
+            {{ inboundLocationTypeLabel(record.receivingLocationType) || '—' }}
+          </template>
+          <template v-else>
+            {{ record[column.dataIndex] || '—' }}
+          </template>
+        </template>
+      </a-table>
+      <div class="table-pagination">
+        <a-pagination
+          v-model:current="pagination.current"
+          v-model:page-size="pagination.pageSize"
+          :total="filteredLineRows.length"
+          size="small"
+          show-size-changer
+          :page-size-options="['10', '20', '50', '100']"
+          :show-total="(t) => `共 ${t} 条`"
+          show-quick-jumper
+        />
+      </div>
+    </div>
+
     <TableColumnSettingDrawer
+      v-if="listViewMode === 'order'"
       v-model:open="columnDrawerOpen"
       v-model:settings="columnSettings"
       :default-settings="defaultColumnSettings"
     />
+    <TableColumnSettingDrawer
+      v-else
+      v-model:open="lineColumnDrawerOpen"
+      v-model:settings="lineColumnSettings"
+      :default-settings="defaultLineColumnSettings"
+    />
 
     <PurchaseRequisitionPrintModal v-model:open="printModalOpen" :requisitions="printTargets" />
+    <PurchaseRequisitionApproveModal
+      v-model:open="approveOpen"
+      :records="approveTargets"
+      @done="onApproved"
+    />
   </div>
 </template>
 
@@ -326,6 +458,7 @@ import {
   PlusOutlined,
   SearchOutlined,
   ReloadOutlined,
+  PushpinOutlined,
   StopOutlined,
   CheckCircleOutlined,
   CheckOutlined,
@@ -342,7 +475,12 @@ import {
   isPurchaseRequisitionDraftLocked,
   ensureDemoPurchaseRequisitionCgsq2026060001,
   clonePurchaseRequisition,
+  submitPurchaseRequisition,
+  withdrawPurchaseRequisitionApproval,
+  canSubmitPurchaseRequisition,
+  canWithdrawPurchaseRequisition,
 } from '@/store/purchaseRequisitionStore'
+import { canApprovePurchaseRequisition } from '@/constants/purchaseRequisition'
 import {
   getActiveDraftForRequisition,
   buildGenerateDraftListRows,
@@ -368,14 +506,19 @@ import {
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import PurchaseRequisitionPrintModal from './components/PurchaseRequisitionPrintModal.vue'
+import PurchaseRequisitionApproveModal from './components/PurchaseRequisitionApproveModal.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+import { useDocLineListView } from '@/composables/useDocLineListView'
 import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { findCreatePageByListPath } from '@/config/createPages'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
+import { inboundLocationTypeLabel } from '@/utils/inboundBatchDisplay'
 
 const router = useRouter()
 const { openTab } = useTabs()
+
+ensureDemoPurchaseRequisitionCgsq2026060001()
 
 onMounted(() => {
   ensureDemoPurchaseRequisitionCgsq2026060001()
@@ -397,16 +540,34 @@ const filters = reactive({
 })
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
+const {
+  listViewMode,
+  defaultListViewMode,
+  defaultViewPopoverOpen,
+  onDefaultListViewChange,
+  bindResetOnModeChange,
+} = useDocLineListView('i_doms_purchase_req_list_view_default', 'order')
 const pagination = reactive({ current: 1, pageSize: 10 })
+
+bindResetOnModeChange(() => {
+  selectedRowKeys.value = []
+  pagination.current = 1
+})
 const printModalOpen = ref(false)
 const printTargets = ref([])
+const approveOpen = ref(false)
+const approveTargets = ref([])
 
 const purchaseTypeOpts = PURCHASE_REQ_TYPE_OPTIONS
 const urgencyOpts = PURCHASE_REQ_URGENCY_OPTIONS
 const docStatusOpts = docStatusOptions.map((v) => ({ label: v, value: v }))
 const overdueOpts = overdueStatusOptions.map((v) => ({ label: v, value: v }))
 const operatorOpts = operatorOptions.map((v) => ({ label: v, value: v }))
-const sourceOpts = PROCUREMENT_DOC_SOURCE_OPTIONS
+const sourceOpts = [
+  ...PROCUREMENT_DOC_SOURCE_OPTIONS.filter((item) => item.value !== '生产计划'),
+  { label: '库存补货', value: '库存补货' },
+  { label: '手工补货', value: '手工补货' },
+]
 
 const baseColumns = [
   { title: '#', key: 'index', width: 48, align: 'center', fixed: 'left' },
@@ -446,6 +607,37 @@ const baseColumns = [
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
   useTableColumnSettings('purchase-req-list-v7', baseColumns)
 
+const lineBaseColumns = [
+  { title: '#', key: 'index', width: 48, align: 'center', fixed: 'left' },
+  { title: '单据状态', key: 'docStatus', width: 90, fixed: 'left' },
+  { title: '申请单号', key: 'reqNo', dataIndex: 'reqNo', width: 160, fixed: 'left' },
+  { title: '采购类型', dataIndex: 'purchaseType', width: 100 },
+  { title: '紧急度', key: 'urgency', width: 80 },
+  { title: '产品名称', dataIndex: 'productName', width: 160, ellipsis: true },
+  { title: '产品编码', dataIndex: 'productCode', width: 120, ellipsis: true },
+  { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
+  { title: '计划采购数', key: 'planPurchaseQty', width: 110, align: 'right' },
+  { title: '单位', dataIndex: 'unit', width: 72 },
+  { title: '供应商', dataIndex: 'supplierName', width: 140, ellipsis: true },
+  { title: '收货位置', key: 'receivingLocationType', width: 90 },
+  { title: '收货仓库', dataIndex: 'receivingWarehouse', width: 120, ellipsis: true },
+  { title: '采购状态', dataIndex: 'poGenStatus', width: 100 },
+  { title: '交货日期', dataIndex: 'deliveryDate', width: 110 },
+]
+
+const {
+  columnSettings: lineColumnSettings,
+  columnDrawerOpen: lineColumnDrawerOpen,
+  displayColumns: lineDisplayColumns,
+  tableScrollX: lineTableScrollX,
+  defaultColumnSettings: defaultLineColumnSettings,
+} = useTableColumnSettings('purchase-req-list-line-v1', lineBaseColumns)
+
+function openActiveColumnDrawer() {
+  if (listViewMode.value === 'line') lineColumnDrawerOpen.value = true
+  else columnDrawerOpen.value = true
+}
+
 const filteredList = computed(() => {
   void purchaseOrderState.orders
 
@@ -482,7 +674,15 @@ const filteredList = computed(() => {
     return true
   })
 
-  const statusRank = { 草稿: 0, 待处理: 1, 处理中: 2, 处理完成: 3, 已作废: 4 }
+  const statusRank = {
+    待审核: 0,
+    已驳回: 1,
+    草稿: 2,
+    待处理: 3,
+    处理中: 4,
+    处理完成: 5,
+    已作废: 6,
+  }
   return [...draftRows, ...requisitions].sort((a, b) => {
     const ra = statusRank[a.docStatus] ?? 99
     const rb = statusRank[b.docStatus] ?? 99
@@ -497,6 +697,59 @@ const pagedList = computed(() => {
   const start = (pagination.current - 1) * pagination.pageSize
   return filteredList.value.slice(start, start + pagination.pageSize)
 })
+
+const filteredLineRows = computed(() => {
+  const rows = []
+  filteredList.value.forEach((req) => {
+    if (req.isGeneratePoDraft) return
+    ;(req.lineItems || []).forEach((line, index) => {
+      rows.push({
+        id: line.id || `${req.id}-line-${index}`,
+        reqId: req.id,
+        docStatus: req.docStatus,
+        reqNo: req.reqNo,
+        purchaseType: req.purchaseType || '—',
+        urgency: line.urgency || req.urgency || '',
+        productName: line.productName || line.itemName || '—',
+        productCode: line.productCode || line.itemCode || '—',
+        specModel: line.specModel || '—',
+        planPurchaseQty: line.planPurchaseQty ?? line.demandQty,
+        unit: line.unit || '—',
+        supplierName: line.supplierName || '—',
+        receivingLocationType: line.receivingLocationType || req.receivingLocationType,
+        receivingWarehouse: line.receivingWarehouse || req.receivingWarehouse || '—',
+        poGenStatus: line.poGenStatus || '—',
+        deliveryDate: line.deliveryDate || req.deliveryDate || '—',
+        generatePoDraftId: req.generatePoDraftId,
+      })
+    })
+  })
+  return rows
+})
+
+const pagedLineRows = computed(() => {
+  const start = (pagination.current - 1) * pagination.pageSize
+  return filteredLineRows.value.slice(start, start + pagination.pageSize)
+})
+
+const lineSummary = computed(() => ({
+  plannedQty: filteredLineRows.value.reduce(
+    (sum, row) => sum + (Number(row.planPurchaseQty) || 0),
+    0,
+  ),
+}))
+
+function selectedRequisitionIds() {
+  if (listViewMode.value !== 'line') return selectedRowKeys.value
+  const ids = []
+  const seen = new Set()
+  filteredLineRows.value.forEach((row) => {
+    if (!selectedRowKeys.value.includes(row.id) || !row.reqId || seen.has(row.reqId)) return
+    seen.add(row.reqId)
+    ids.push(row.reqId)
+  })
+  return ids
+}
 
 const summary = computed(() => ({
   plannedQty: filteredList.value.reduce((s, r) => s + (Number(r.plannedQty) || 0), 0),
@@ -520,6 +773,8 @@ function rowIndex(index) {
 function docStatusColor(status) {
   const map = {
     草稿: 'purple',
+    待审核: 'warning',
+    已驳回: 'error',
     待处理: 'processing',
     处理中: 'warning',
     处理完成: 'success',
@@ -533,9 +788,10 @@ function openDetail(record) {
     continuePoDraft(record)
     return
   }
-  const path = `/procurement/purchase-req/${record.id}`
+  const id = record.reqId || record.id
+  const path = `/procurement/purchase-req/${id}`
   openTab(path, `采购申请 ${record.reqNo}`)
-  router.push({ name: 'procurement-purchase-req-detail', params: { id: record.id } })
+  router.push({ name: 'procurement-purchase-req-detail', params: { id } })
 }
 
 function handleSearch() {
@@ -571,34 +827,78 @@ function draftOrderNo(record) {
   return draft?.orderNo || ''
 }
 
-function canCopyRequisition(record) {
-  return Boolean(record?.id) && !record?.isGeneratePoDraft
-}
-
 function canEditRequisition(record) {
   return (
-    record?.docStatus === '待处理' &&
+    ['草稿', '待处理', '待审核', '已驳回'].includes(record?.docStatus) &&
     !record?.isGeneratePoDraft &&
     !isPurchaseRequisitionDraftLocked(record)
   )
 }
 
-function handleCopy(record) {
-  if (!canCopyRequisition(record)) {
-    message.warning('当前单据不可复制')
+function openApprove(record) {
+  const rows = record
+    ? [record]
+    : getRequisitionsByIds(selectedRequisitionIds()).filter(canApprovePurchaseRequisition)
+  if (!rows.length) {
+    message.warning('请选择待审核的手工新增采购申请')
     return
   }
-  const cloned = clonePurchaseRequisition(record.id)
+  approveTargets.value = rows
+  approveOpen.value = true
+}
+
+function onApproved() {
+  selectedRowKeys.value = []
+}
+
+function handleCopySelected() {
+  const rows = getRequisitionsByIds(selectedRequisitionIds()).filter(
+    (row) => !row.isGeneratePoDraft,
+  )
+  if (rows.length !== 1) {
+    message.warning('请选择一张采购申请')
+    return
+  }
+  const cloned = clonePurchaseRequisition(rows[0].id)
   if (!cloned) {
     message.warning('复制失败')
     return
   }
-  message.success(`已复制为 ${cloned.reqNo}`)
+  selectedRowKeys.value = []
+  message.success(`已复制为 ${cloned.reqNo}，来源为新增`)
+}
+
+function handleSubmitSelected() {
+  const rows = getRequisitionsByIds(selectedRequisitionIds()).filter(canSubmitPurchaseRequisition)
+  if (!rows.length) {
+    message.warning('请选择草稿状态的手工新增采购申请')
+    return
+  }
+  let count = 0
+  rows.forEach((row) => {
+    if (submitPurchaseRequisition(row.id)) count += 1
+  })
+  selectedRowKeys.value = []
+  message.success(`已提交 ${count} 条采购申请`)
+}
+
+function handleWithdrawSelected() {
+  const rows = getRequisitionsByIds(selectedRequisitionIds()).filter(canWithdrawPurchaseRequisition)
+  if (!rows.length) {
+    message.warning('请选择待审核的手工新增采购申请')
+    return
+  }
+  let count = 0
+  rows.forEach((row) => {
+    if (withdrawPurchaseRequisitionApproval(row.id)) count += 1
+  })
+  selectedRowKeys.value = []
+  message.success(`已撤销 ${count} 条采购申请的审核`)
 }
 
 function openEdit(record) {
   if (!canEditRequisition(record)) {
-    message.warning('仅待处理的申请单可编辑')
+    message.warning('仅草稿、待审核、已驳回或待处理的申请单可编辑')
     return
   }
   openCreateTab(router, openTab, {
@@ -646,9 +946,9 @@ function handleDeleteDraft(record) {
 function openGenerateModal(record) {
   const ids = record
     ? [record.id]
-    : selectedRowKeys.value.filter((id) => {
-        const row = filteredList.value.find((r) => r.id === id)
-        return row && !row.isGeneratePoDraft
+    : selectedRequisitionIds().filter((id) => {
+        const row = filteredList.value.find((item) => item.id === id)
+        return !row || !row.isGeneratePoDraft
       })
   if (!ids.length) {
     message.warning('请至少选择一条采购申请')
@@ -670,7 +970,7 @@ function openGenerateModal(record) {
   }
   const targets = getRequisitionsByIds(ids).filter(canGeneratePO)
   if (!targets.length) {
-    message.warning('所选申请单均已处理完成、已作废或不可生成采购单')
+    message.warning('所选申请单未审核通过、已处理完成、已作废，或当前不可生成采购单')
     return
   }
   if (targets.length < ids.length) {
@@ -687,7 +987,9 @@ function handleComplete() {
     message.warning('请先选择要完成的申请单')
     return
   }
-  const targets = getRequisitionsByIds(selectedRowKeys.value).filter(canCompletePurchaseRequisition)
+  const targets = getRequisitionsByIds(selectedRequisitionIds()).filter(
+    canCompletePurchaseRequisition,
+  )
   if (!targets.length) {
     message.warning('仅待处理 / 处理中的申请单可完成')
     return
@@ -708,7 +1010,7 @@ function openPrintModal() {
     message.warning('请先选择要打印的采购申请')
     return
   }
-  const targets = getRequisitionsByIds(selectedRowKeys.value).filter((r) => !r.isGeneratePoDraft)
+  const targets = getRequisitionsByIds(selectedRequisitionIds()).filter((r) => !r.isGeneratePoDraft)
   if (!targets.length) {
     message.warning('未找到可打印的采购申请（草稿行不可打印）')
     return
@@ -722,7 +1024,7 @@ function handleInvalidate() {
     message.warning('请先选择要作废的申请单')
     return
   }
-  const targets = getRequisitionsByIds(selectedRowKeys.value).filter(
+  const targets = getRequisitionsByIds(selectedRequisitionIds()).filter(
     (r) => r.docStatus !== '已作废' && r.docStatus !== '处理完成',
   )
   if (!targets.length) {
@@ -796,6 +1098,40 @@ function handleInvalidate() {
   gap: 8px;
 }
 
+.view-switch {
+  :deep(.ant-btn:first-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  :deep(.ant-btn:last-child) {
+    margin-left: -1px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+}
+
+.default-view-pin-btn.is-pinned {
+  color: #307068;
+}
+
+.default-view-setting {
+  min-width: 168px;
+
+  .default-view-hint {
+    margin-bottom: 8px;
+    color: #4e5969;
+    font-size: 12px;
+    line-height: 20px;
+  }
+
+  :deep(.ant-radio-group) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
 .summary-bar {
   margin-bottom: 8px;
   padding: 6px 12px;
@@ -855,5 +1191,13 @@ function handleInvalidate() {
   display: flex;
   justify-content: flex-end;
   margin-top: 12px;
+}
+</style>
+
+<style lang="less">
+.purchase-default-view-popover {
+  .ant-popover-title {
+    font-weight: 600;
+  }
 }
 </style>

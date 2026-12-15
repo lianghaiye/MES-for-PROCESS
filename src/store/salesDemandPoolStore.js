@@ -5,6 +5,8 @@ import { persistJson } from '@/utils/safeStorage'
 import { getUser } from '@/utils/auth'
 import { PROCESS_ITEMS } from '@/store/materialBatchStore'
 import { getActiveFormulaByItem, getFormula } from '@/store/processFormulaStore'
+import { getProductionRoute, listProductionRoutes } from '@/store/productionRouteStore'
+import { isSharedTankFeed } from '@/store/handoffTankStore'
 import { getFreeQtyByItemCode } from '@/store/salesStockAllocationStore'
 import {
   FEED_PLAN_SOURCE,
@@ -14,6 +16,7 @@ import {
   resolveFeedPlanStatus,
   saveFeedPlan,
 } from '@/store/feedPlanStore'
+import { explodeProductionRoute } from '@/utils/productionRouteMath'
 import { theoreticalOutput } from '@/utils/processBatchMath'
 import { roundNumber } from '@/utils/numberFormat'
 import { FEED_PLAN_PERIOD, buildFeedPlanPeriod } from '@/utils/feedPlanPeriod'
@@ -24,7 +27,8 @@ dayjs.extend(isoWeek)
 
 export const SALES_DEMAND_STORAGE_KEY = 'i_doms_sales_demand_pool'
 const DEMAND_SEED_VERSION_KEY = 'i_doms_sales_demand_pool_seed_v'
-const DEMAND_SEED_VERSION = '1'
+/**  bump：按销售订单演示单重灌需求池（含醇酸面漆 / 工碳 / 磷酸锂多配方） */
+const DEMAND_SEED_VERSION = '3'
 
 export const DEMAND_STATUS = {
   OPEN: 'open',
@@ -52,6 +56,14 @@ function currentOperator() {
   return String(user?.displayName || user?.username || user?.name || 'admin')
 }
 
+function hasProcessDemandSeed(list = []) {
+  return (list || []).some(
+    (row) =>
+      String(row?.id || '').startsWith('sd-proc-') ||
+      String(row?.salesOrderId || '').startsWith('so-proc-pool-'),
+  )
+}
+
 function load() {
   let list = []
   try {
@@ -63,7 +75,8 @@ function load() {
   } catch {
     list = []
   }
-  if (localStorage.getItem(DEMAND_SEED_VERSION_KEY) === DEMAND_SEED_VERSION) return list
+  const versionOk = localStorage.getItem(DEMAND_SEED_VERSION_KEY) === DEMAND_SEED_VERSION
+  if (versionOk && hasProcessDemandSeed(list)) return list
   const merged = mergeProcessDemandPoolSeed(list)
   if (persistJson(SALES_DEMAND_STORAGE_KEY, merged)) {
     try {
@@ -228,6 +241,31 @@ export function upsertDemandsFromSalesOrder(order, lines = []) {
   return created
 }
 
+/** 单行「不排产」：未纳入则取消；已有纳入则冻结剩余，不再参与合并。 */
+export function skipDemandFromScheduling(demandId) {
+  const row = (salesDemandPoolState.demands || []).find((d) => d.id === demandId)
+  if (!row) return { ok: false, message: '需求不存在' }
+  if (row.status === DEMAND_STATUS.CANCELLED) {
+    return { ok: false, message: '该需求已不排产' }
+  }
+  if (!(Number(row.remainingQty) > 0) && row.status === DEMAND_STATUS.CLOSED) {
+    return { ok: false, message: '已全部纳入，无需不排产' }
+  }
+  const now = dayjs().format('YYYY-MM-DD HH:mm')
+  if ((Number(row.allocatedQty) || 0) <= 0) {
+    row.status = DEMAND_STATUS.CANCELLED
+    row.remainingQty = 0
+    row.updatedAt = now
+    row.skipReason = row.skipReason || '不排产'
+    return { ok: true, message: '已标记不排产' }
+  }
+  row.qty = Number(row.allocatedQty) || 0
+  refreshDemandStatus(row)
+  row.updatedAt = now
+  row.skipReason = row.skipReason || '不排产（保留已纳入量）'
+  return { ok: true, message: '已冻结剩余量，不再参与排产' }
+}
+
 /** 反审：未纳入的取消；已有纳入的保留追溯但标取消剩余。 */
 export function cancelDemandsBySalesOrder(salesOrderId) {
   const now = dayjs().format('YYYY-MM-DD HH:mm')
@@ -249,6 +287,17 @@ export function cancelDemandsBySalesOrder(salesOrderId) {
     }
   }
   return n
+}
+
+/** 产品是否有生效配方（合并排产前置条件） */
+export function resolveDemandActiveFormula(itemId) {
+  return itemId ? getActiveFormulaByItem(itemId) : null
+}
+
+export function formatDemandFormulaText(itemId) {
+  const formula = resolveDemandActiveFormula(itemId)
+  if (!formula) return ''
+  return [formula.formulaNo || formula.name, formula.version].filter(Boolean).join(' ').trim()
 }
 
 export function deliveryBucketKey(date, bucket = 'week') {
@@ -413,16 +462,86 @@ function mergeSourceRef(existing, orderNos = []) {
   return [...set].join(',')
 }
 
+/** 路线锚点段：正推取首段，反推取末段。 */
+export function resolveRouteAnchorStage(route, anchorMode = 'backward') {
+  const stages = route?.stages || []
+  if (!stages.length) return null
+  const stage = anchorMode === 'forward' ? stages[0] : stages[stages.length - 1]
+  const formula = getFormula(stage.formulaId)
+  return { stageId: stage.id, formula, stage }
+}
+
+/**
+ * 生效生产路线中，末段主产品匹配该物料的路线（合并排产候选）。
+ * 正推/反推只改锚点与数量口径，不改变可选路线（销售产品在末段）。
+ */
+export function listProductionRoutesForItem(itemId) {
+  if (!itemId) return []
+  return listProductionRoutes().filter((route) => {
+    if (route.status !== 'active') return false
+    const last = resolveRouteAnchorStage(route, 'backward')
+    return last?.formula?.itemId === itemId && last.formula.status === 'active'
+  })
+}
+
+function routeWithFormulas(route) {
+  if (!route) return null
+  return {
+    ...route,
+    stages: (route.stages || []).map((stage) => ({
+      ...stage,
+      formula: getFormula(stage.formulaId),
+    })),
+  }
+}
+
+/** 并入多配方计划：累加锚点量并重算各段。 */
+function bumpRoutePlanAnchorQty(plan, addQty) {
+  const route = getProductionRoute(plan.productionRouteId)
+  if (!route || route.status !== 'active') throw new Error('目标计划生产路线无效')
+  const anchorMode = plan.anchorMode === 'forward' ? 'forward' : 'backward'
+  const anchorStageId = plan.anchorStageId || resolveRouteAnchorStage(route, anchorMode)?.stageId
+  if (!anchorStageId) throw new Error('目标计划缺少锚点段')
+  const nextAnchorQty = roundNumber((Number(plan.anchorQty) || 0) + Number(addQty), 3)
+  if (!(nextAnchorQty > 0)) throw new Error('锚点数量须大于 0')
+  const ready = routeWithFormulas(route)
+  const stages = explodeProductionRoute(ready, anchorStageId, anchorMode, nextAnchorQty, {
+    isTankFeed: isSharedTankFeed,
+  })
+  if (!stages.length || stages.some((row) => row.scale == null)) {
+    throw new Error('锚点推不到全部段，请检查交接物料')
+  }
+  const anchor = stages.find((row) => row.stageId === anchorStageId)
+  if (!anchor) throw new Error('目标计划锚点段无效')
+  plan.anchorQty = nextAnchorQty
+  plan.anchorStageId = anchorStageId
+  plan.anchorMode = anchorMode
+  plan.stages = stages
+  plan.links = route.links || []
+  plan.formulaId = anchor.formulaId || plan.formulaId
+  plan.targetQty = roundNumber(anchor.targetFeed, 3)
+  plan.theoreticalYield =
+    Number(getFormula(anchor.formulaId)?.theoreticalYield) || plan.theoreticalYield
+  plan.theoreticalOutput =
+    anchor.targetOutput == null ? plan.theoreticalOutput : roundNumber(anchor.targetOutput, 3)
+  return plan
+}
+
 /**
  * 把勾选需求合并到生产计划（新建或并入未开启计划）。
  * allocations: { [demandId]: qty } 本次纳入量，可小于剩余量以便拆到多张计划。
+ * planMode: formula（单配方）| route（多配方 / 生产路线）
  */
 export function mergeDemandsIntoFeedPlan({
   demandIds,
   allocations,
   mode = 'create',
   feedPlanId,
+  planMode = 'formula',
   formulaId,
+  productionRouteId,
+  anchorMode = 'backward',
+  anchorStageId,
   workCenterId,
   periodType = FEED_PLAN_PERIOD.WEEK,
   date,
@@ -431,6 +550,8 @@ export function mergeDemandsIntoFeedPlan({
   planName,
   splitTo,
   skipRestDays = true,
+  anchorInputMode = 'qty',
+  anchorChargeCount = 0,
 } = {}) {
   const calc = calcNetDemandForLines(demandIds, allocations)
   if (!calc.rows.length) throw new Error('请选择销售需求')
@@ -438,14 +559,17 @@ export function mergeDemandsIntoFeedPlan({
     throw new Error('一次只能合并同一产品的需求')
   }
   if (!(calc.demandQty > 0)) throw new Error('本次纳入量须大于 0')
-  const formula = formulaId ? getFormula(formulaId) : calc.formula
-  if (!formula || formula.status !== 'active') {
-    throw new Error('合并排产须选择该产品的生效配方；若尚无配方请先在配方管理中维护并发布')
-  }
-  if (formula.itemId !== calc.itemId) throw new Error('配方主产品与需求产品不一致')
 
+  const useRoute = planMode === 'route'
   const feedQty = Number(targetFeedQty)
-  if (!(feedQty > 0)) throw new Error('目标投料量须大于 0')
+  if (!(feedQty > 0)) {
+    throw new Error(useRoute ? '锚点数量须大于 0' : '目标投料量须大于 0')
+  }
+
+  let formula = null
+  let route = null
+  let resolvedAnchorMode = anchorMode === 'forward' ? 'forward' : 'backward'
+  let resolvedAnchorStageId = anchorStageId
 
   const orderNos = [...new Set(calc.rows.map((row) => row.salesOrderNo).filter(Boolean))]
   const now = dayjs().format('YYYY-MM-DD HH:mm')
@@ -457,17 +581,80 @@ export function mergeDemandsIntoFeedPlan({
     if (resolveFeedPlanStatus(plan.id) !== FEED_PLAN_STATUS.OPEN) {
       throw new Error('只能并入未开启的生产计划')
     }
-    if (plan.formulaId !== formula.id) throw new Error('目标计划配方不一致')
     if (String(plan.workCenterId || '') !== String(workCenterId || '').trim()) {
       throw new Error('目标计划工作中心不一致')
     }
-    plan.targetQty = roundNumber((Number(plan.targetQty) || 0) + feedQty, 3)
-    plan.theoreticalYield = Number(formula.theoreticalYield)
-    plan.theoreticalOutput = theoreticalOutput(plan.targetQty, formula.theoreticalYield)
+    if (useRoute) {
+      if (!plan.productionRouteId) throw new Error('目标计划不是多配方计划')
+      route = getProductionRoute(plan.productionRouteId)
+      if (!route || route.status !== 'active') throw new Error('目标计划生产路线无效')
+      if (productionRouteId && productionRouteId !== plan.productionRouteId) {
+        throw new Error('目标计划生产路线不一致')
+      }
+      if (plan.itemId && plan.itemId !== calc.itemId) {
+        throw new Error('目标计划主产品与需求产品不一致')
+      }
+      bumpRoutePlanAnchorQty(plan, feedQty)
+      formula =
+        getFormula(plan.formulaId) || resolveRouteAnchorStage(route, plan.anchorMode)?.formula
+    } else {
+      formula = formulaId ? getFormula(formulaId) : calc.formula
+      if (!formula || formula.status !== 'active') {
+        throw new Error('合并排产须选择该产品的生效配方；若尚无配方请先在配方管理中维护并发布')
+      }
+      if (formula.itemId !== calc.itemId) throw new Error('配方主产品与需求产品不一致')
+      if (plan.productionRouteId) throw new Error('目标计划是多配方计划，请改用多配方方式并入')
+      if (plan.formulaId !== formula.id) throw new Error('目标计划配方不一致')
+      plan.targetQty = roundNumber((Number(plan.targetQty) || 0) + feedQty, 3)
+      plan.theoreticalYield = Number(formula.theoreticalYield)
+      plan.theoreticalOutput = theoreticalOutput(plan.targetQty, formula.theoreticalYield)
+    }
     plan.source = FEED_PLAN_SOURCE.SALES_ORDER
     plan.sourceRef = mergeSourceRef(plan.sourceRef, orderNos)
     plan.updatedAt = now
+  } else if (useRoute) {
+    route = getProductionRoute(productionRouteId)
+    if (!route || route.status !== 'active') {
+      throw new Error('合并排产须选择生效的生产路线')
+    }
+    const productStage = resolveRouteAnchorStage(route, 'backward')
+    if (!productStage?.formula || productStage.formula.status !== 'active') {
+      throw new Error('生产路线末段缺少生效配方')
+    }
+    if (productStage.formula.itemId !== calc.itemId) {
+      throw new Error('路线末段主产品与需求产品不一致，请换一条路线或改用单配方')
+    }
+    const anchor = resolveRouteAnchorStage(route, resolvedAnchorMode)
+    if (!anchor?.formula || anchor.formula.status !== 'active') {
+      throw new Error('生产路线锚点段缺少生效配方')
+    }
+    resolvedAnchorStageId = anchor.stageId
+    formula = resolvedAnchorMode === 'backward' ? productStage.formula : anchor.formula
+    plan = saveFeedPlan(
+      {
+        periodType,
+        date: date || calc.rows[0]?.deliveryDate || dayjs().format('YYYY-MM-DD'),
+        range,
+        productionRouteId: route.id,
+        anchorStageId: resolvedAnchorStageId,
+        anchorMode: resolvedAnchorMode,
+        targetQty: feedQty,
+        anchorInputMode: anchorInputMode === 'charge' ? 'charge' : 'qty',
+        anchorChargeCount: Number(anchorChargeCount) || 0,
+        workCenterId,
+        source: FEED_PLAN_SOURCE.SALES_ORDER,
+        sourceRef: orderNos.join(','),
+        planName,
+        remark: `销售需求合并（多配方）：${orderNos.join('、')}`,
+      },
+      undefined,
+    )
   } else {
+    formula = formulaId ? getFormula(formulaId) : calc.formula
+    if (!formula || formula.status !== 'active') {
+      throw new Error('合并排产须选择该产品的生效配方；若尚无配方请先在配方管理中维护并发布')
+    }
+    if (formula.itemId !== calc.itemId) throw new Error('配方主产品与需求产品不一致')
     plan = saveFeedPlan(
       {
         periodType,
@@ -523,18 +710,38 @@ export function mergeDemandsIntoFeedPlan({
   return {
     plan,
     net: calc,
-    expectedOutput: theoreticalOutput(feedQty, formula.theoreticalYield),
+    expectedOutput: useRoute
+      ? Number(plan.theoreticalOutput) || 0
+      : theoreticalOutput(feedQty, formula.theoreticalYield),
   }
 }
 
-export function listOpenFeedPlansForItem(itemId, workCenterId) {
+/**
+ * 未开启的可并入计划。
+ * @param {object} [opts]
+ * @param {'formula'|'route'} [opts.planMode]
+ * @param {string} [opts.formulaId]
+ * @param {string} [opts.productionRouteId]
+ */
+export function listOpenFeedPlansForItem(itemId, workCenterId, opts = {}) {
+  const planMode = opts.planMode || 'formula'
+  const formulaId = opts.formulaId
+  const productionRouteId = opts.productionRouteId
   return (feedPlanState.plans || []).filter((row) => {
-    if (row.itemId !== itemId) return false
     if (row.parentId) return false
     if (resolveFeedPlanStatus(row.id) !== FEED_PLAN_STATUS.OPEN) return false
     if (workCenterId != null && String(row.workCenterId || '') !== String(workCenterId || '')) {
       return false
     }
+    if (planMode === 'route') {
+      if (!row.productionRouteId) return false
+      if (productionRouteId && row.productionRouteId !== productionRouteId) return false
+      if (itemId && row.itemId !== itemId) return false
+      return true
+    }
+    if (row.productionRouteId) return false
+    if (row.itemId !== itemId) return false
+    if (formulaId && row.formulaId !== formulaId) return false
     return true
   })
 }

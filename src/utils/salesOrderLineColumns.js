@@ -29,8 +29,7 @@ export const salesOrderDetailLineColumns = [
     width: 160,
     ellipsis: true,
   },
-  { key: 'salesQty', title: '销售数量', dataIndex: 'salesQty', width: 90, align: 'right' },
-  { key: 'unit', title: '单位', dataIndex: 'unit', width: 70 },
+  { key: 'salesQty', title: '销售数量', dataIndex: 'salesQty', width: 110, align: 'right' },
   { key: 'packSpec', title: '包装规格', dataIndex: 'packSpecText', width: 180, ellipsis: true },
   {
     key: 'inventoryQty',

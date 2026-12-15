@@ -289,107 +289,52 @@
                   <template v-else-if="column.key === 'stockQty'">
                     {{ formatQty(record.stockQty) }}
                   </template>
-                  <template v-else-if="column.key === 'accountStatus'">
-                    {{ record.accountStatus || '未入账' }}
-                  </template>
                   <template v-else-if="column.key === 'purchaseQty'">
-                    <InventoryLineEditableCell
-                      :active="isLineCellEditing(record.id, 'purchaseQty')"
-                      :display="formatQty(record.purchaseQty)"
-                      :empty="record.purchaseQty == null || record.purchaseQty === ''"
-                      numeric
-                      @activate="startLineCellEdit(record.id, 'purchaseQty')"
-                      @end="endLineCellEdit"
-                    >
-                      <template #edit="{ endEdit }">
-                        <a-input-number
-                          v-model:value="record.purchaseQty"
-                          :min="0"
-                          :precision="4"
-                          :formatter="inputNumberFormatter"
-                          :parser="inputNumberParser"
-                          size="small"
-                          style="width: 100%"
-                          autofocus
-                          @blur="endEdit"
-                          @pressEnter="endEdit"
-                          @change="() => onLineChange(record)"
-                        />
-                      </template>
-                    </InventoryLineEditableCell>
-                  </template>
-                  <template v-else-if="column.key === 'unit'">
-                    <InventoryLineEditableCell
-                      :active="isLineCellEditing(record.id, 'unit')"
-                      :display="record.unit || '—'"
-                      :empty="!record.unit"
-                      placeholder="采购单位"
-                      @activate="startLineCellEdit(record.id, 'unit', { select: true })"
-                      @end="endLineCellEdit"
-                    >
-                      <template #edit="{ endEdit }">
-                        <a-select
-                          v-model:value="record.unit"
-                          size="small"
-                          show-search
-                          allow-clear
-                          placeholder="采购单位"
-                          style="width: 100%"
-                          :open="lineCellSelectOpen"
-                          :options="purchaseUnitOpts"
-                          :filter-option="filterUnitOption"
-                          @dropdownVisibleChange="onLineCellSelectOpenChange"
-                          @change="
-                            () => {
-                              record.purchaseUnit = record.unit || record.purchaseUnit || ''
-                              endEdit()
-                            }
-                          "
-                        />
-                      </template>
-                    </InventoryLineEditableCell>
-                  </template>
-                  <template v-else-if="column.key === 'settleUnit'">
-                    {{ record.settleUnit || '—' }}
+                    <div class="qty-with-unit-edit">
+                      <InventoryLineEditableCell
+                        :active="isLineCellEditing(record.id, 'purchaseQty')"
+                        :display="formatQty(record.purchaseQty)"
+                        :empty="record.purchaseQty == null || record.purchaseQty === ''"
+                        numeric
+                        @activate="startLineCellEdit(record.id, 'purchaseQty')"
+                        @end="endLineCellEdit"
+                      >
+                        <template #edit="{ endEdit }">
+                          <a-input-number
+                            v-model:value="record.purchaseQty"
+                            :min="0"
+                            :precision="4"
+                            :formatter="inputNumberFormatter"
+                            :parser="inputNumberParser"
+                            size="small"
+                            style="width: 100%"
+                            autofocus
+                            @blur="endEdit"
+                            @pressEnter="endEdit"
+                            @change="() => onLineChange(record)"
+                          />
+                        </template>
+                      </InventoryLineEditableCell>
+                      <span v-if="record.unit || record.purchaseUnit" class="unit-suffix">{{
+                        record.unit || record.purchaseUnit
+                      }}</span>
+                    </div>
                   </template>
                   <template v-else-if="column.key === 'settleQty'">
-                    <InventoryLineEditableCell
-                      v-if="hasSettleUnit(record)"
-                      :active="isLineCellEditing(record.id, 'settleQty')"
-                      :display="formatQty(record.settleQty)"
-                      :empty="record.settleQty == null || record.settleQty === ''"
-                      numeric
-                      @activate="startLineCellEdit(record.id, 'settleQty')"
-                      @end="endLineCellEdit"
-                    >
-                      <template #edit="{ endEdit }">
-                        <a-input-number
-                          v-model:value="record.settleQty"
-                          :min="0"
-                          :precision="4"
-                          :formatter="inputNumberFormatter"
-                          :parser="inputNumberParser"
-                          size="small"
-                          style="width: 100%"
-                          autofocus
-                          @blur="endEdit"
-                          @pressEnter="endEdit"
-                          @change="() => onLineChange(record)"
-                        />
-                      </template>
-                    </InventoryLineEditableCell>
+                    <div v-if="hasSettleUnit(record)" class="qty-with-unit-edit">
+                      <a-input-number
+                        v-model:value="record.settleQty"
+                        :min="0"
+                        :precision="4"
+                        :formatter="inputNumberFormatter"
+                        :parser="inputNumberParser"
+                        size="small"
+                        style="width: 100%"
+                        @change="() => onLineChange(record)"
+                      />
+                      <span class="unit-suffix">{{ record.settleUnit }}</span>
+                    </div>
                     <span v-else>—</span>
-                  </template>
-                  <template v-else-if="column.key === 'orderSizeText'">
-                    <span
-                      v-if="isOrderSizeReadonly(record)"
-                      :title="'来自生产计划的订货换算，不可修改'"
-                    >
-                      {{ displayOrderSizeText(record) || '—' }}
-                    </span>
-                    <a v-else class="order-size-link" @click.prevent="openOrderSizeEdit(record)">
-                      {{ displayOrderSizeText(record) || '填写订货换算' }}
-                    </a>
                   </template>
                   <template v-else-if="column.key === 'unitPriceExTax'">
                     <InventoryLineEditableCell
@@ -823,13 +768,6 @@
       </a-form-item>
     </a-form>
   </a-modal>
-
-  <BomBlankSizeModal
-    v-model:open="orderSizeOpen"
-    purpose="order"
-    :line="orderSizeModalLine"
-    @confirm="onOrderSizeConfirm"
-  />
 </template>
 
 <script setup>
@@ -874,14 +812,13 @@ import { mockInventory } from '@/mock/inventory'
 import { createPoLineItem } from '@/mock/purchaseOrders'
 import { productInfoState } from '@/store/productInfoStore'
 import { materialInfoState } from '@/store/materialInfoStore'
-import { getPurchaseUnitOptions, unitState } from '@/store/unitStore'
 import {
   resolvePurchaseUnit,
   resolveInventoryUnit,
   convertStockDemandToPurchase,
 } from '@/utils/purchaseUomConvert'
 import { resolvePurchaseListPrice } from '@/utils/tradePrice'
-import { applySettleFieldsFromMaterial, estimateSettleQty, hasSettleUnit } from '@/utils/settleUnit'
+import { applySettleFieldsFromMaterial, hasSettleUnit } from '@/utils/settleUnit'
 import {
   addPurchaseOrder,
   generatePurchaseOrderNo,
@@ -893,7 +830,6 @@ import {
 } from '@/store/purchaseOrderStore'
 import { appendPurchaseOrderNos } from '@/store/purchaseRequisitionStore'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
-import BomBlankSizeModal from '@/views/product-process/components/BomBlankSizeModal.vue'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
 import ContractSelect from '@/views/sales/components/ContractSelect.vue'
@@ -919,12 +855,6 @@ import { useInventoryLineTableScroll } from '@/composables/useInventoryLineTable
 import { useInventoryLineCellEdit } from '@/composables/useInventoryLineCellEdit'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { purchaseOrderFormLineColumns } from '@/utils/purchaseOrderLineColumns'
-import {
-  applyOrderSizeToLine,
-  displayOrderSizeText,
-  isOrderSizeReadonly,
-  toOrderSizeModalLine,
-} from '@/utils/orderSize'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -985,10 +915,6 @@ const selectedLineKeys = ref([])
 const reassignSupplierOpen = ref(false)
 const reassignSupplierName = ref('')
 const reassigning = ref(false)
-const orderSizeOpen = ref(false)
-const orderSizeTargetLine = ref(null)
-const orderSizeModalLine = computed(() => toOrderSizeModalLine(orderSizeTargetLine.value))
-
 const canReassignSupplier = computed(() => isEdit.value && canEditPurchaseOrder(props.editRecord))
 
 const lineRowSelection = computed(() => {
@@ -1036,15 +962,6 @@ const taxModeHint = computed(() =>
     ? '当前：按不含税单价算含税（请填不含税单价，含税单价自动计算且不可编辑）'
     : '当前：按含税单价算不含税（请填含税单价，不含税单价自动计算且不可编辑）',
 )
-
-const purchaseUnitOpts = computed(() => {
-  void unitState.units
-  return getPurchaseUnitOptions()
-})
-
-function filterUnitOption(input, option) {
-  return (option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
-}
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
   useTableColumnSettings('purchase-order-form-lines-v9', purchaseOrderFormLineColumns, {
@@ -1647,8 +1564,6 @@ function onVariantConfigConfirm(payload) {
     target.purchaseConvertRate = convertRate
     target.convertHint = converted.convertHint || target.convertHint
     applySettleFieldsFromMaterial(target, master)
-    const est = estimateSettleQty(target, target.purchaseQty)
-    if (est != null) target.settleQty = est
     target.drawingNo = master.drawingNo || target.drawingNo || ''
     target.category = master.categoryName || target.category || ''
   }
@@ -1841,10 +1756,6 @@ function recalcLineWithMode(record) {
 }
 
 function onLineChange(record) {
-  if (hasSettleUnit(record)) {
-    const est = estimateSettleQty(record, record.purchaseQty)
-    if (est != null) record.settleQty = est
-  }
   recalcLineWithMode(record)
 }
 
@@ -1987,30 +1898,6 @@ function openLineEdit(record) {
   lineEditSourceId.value = record.id
   lineEditTarget.value = { ...record }
   lineEditOpen.value = true
-}
-
-function openOrderSizeEdit(record) {
-  if (isOrderSizeReadonly(record)) {
-    message.info('来自生产计划的订货换算不可修改')
-    return
-  }
-  orderSizeTargetLine.value = record
-  orderSizeOpen.value = true
-}
-
-function onOrderSizeConfirm(payload) {
-  const line = orderSizeTargetLine.value
-  if (!line || isOrderSizeReadonly(line)) return
-  applyOrderSizeToLine(line, payload?.blankSize ?? payload, {
-    mode: payload?.mode,
-    qty: payload?.qty,
-    density: payload?.density,
-    kg: payload?.kg,
-    text: payload?.text,
-  })
-  line.orderSizeFromPlan = false
-  line.orderSizeLocked = false
-  message.success(line.orderSizeText ? '订货换算已更新' : '已清空订货换算')
 }
 
 function onLineEditSave(updated) {
@@ -2365,6 +2252,24 @@ function handleSave() {
 
   &:hover {
     color: #4e8a82;
+  }
+}
+
+.qty-with-unit-edit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+
+  .line-body-cell {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .unit-suffix {
+    flex-shrink: 0;
+    color: rgba(0, 0, 0, 0.45);
+    font-size: 12px;
   }
 }
 </style>

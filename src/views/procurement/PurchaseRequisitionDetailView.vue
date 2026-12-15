@@ -22,8 +22,15 @@
                 <a-button danger @click="handleDeleteDraft">删除草稿</a-button>
               </template>
               <template v-else>
+                <a-button v-if="canSubmit" type="primary" @click="handleSubmitAudit">
+                  提交审核
+                </a-button>
+                <a-button v-if="canWithdraw" @click="handleWithdrawAudit">撤销审核</a-button>
+                <a-button v-if="canApprove" type="primary" @click="approveOpen = true">
+                  审核
+                </a-button>
                 <a-button v-if="canEdit" type="default" @click="openEdit"> 编辑 </a-button>
-                <a-button v-if="showActions" class="btn-void" @click="handleInvalidate">
+                <a-button v-if="canVoid" class="btn-void" @click="handleInvalidate">
                   <InfoCircleOutlined />
                   作废
                 </a-button>
@@ -44,6 +51,7 @@
             >
               <a-tab-pane key="basic" tab="基本信息" />
               <a-tab-pane key="purchase" :tab="`采购信息 (${relatedPurchaseOrders.length})`" />
+              <a-tab-pane key="operationLog" :tab="`操作日志 (${operationLogCount})`" />
             </a-tabs>
           </div>
         </div>
@@ -184,6 +192,11 @@
               </a-table>
             </DetailSectionCard>
           </template>
+          <DetailOperationLogTab
+            v-else-if="activeTab === 'operationLog'"
+            :record="record"
+            doc-label="采购申请"
+          />
         </div>
       </template>
 
@@ -191,6 +204,11 @@
     </a-spin>
 
     <PurchaseRequisitionPrintModal v-model:open="printModalOpen" :requisition="record" />
+    <PurchaseRequisitionApproveModal
+      v-model:open="approveOpen"
+      :records="record ? [record] : []"
+      @done="loadRecord"
+    />
   </div>
 </template>
 
@@ -201,6 +219,8 @@ export default { name: 'PurchaseRequisitionDetailView' }
 
 <script setup>
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
+import DetailOperationLogTab from '@/components/DetailOperationLogTab.vue'
+import { ensureDocumentOperationLogs } from '@/utils/documentOperationLog'
 import { computed, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
@@ -212,6 +232,10 @@ import {
   invalidatePurchaseRequisition,
   canGeneratePO,
   isPurchaseRequisitionDraftLocked,
+  submitPurchaseRequisition,
+  withdrawPurchaseRequisitionApproval,
+  canSubmitPurchaseRequisition,
+  canWithdrawPurchaseRequisition,
 } from '@/store/purchaseRequisitionStore'
 import {
   getPurchaseOrdersByRequisition,
@@ -224,6 +248,8 @@ import { tabStore, useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import PurchaseRequisitionBasicInfoSection from './components/PurchaseRequisitionBasicInfoSection.vue'
 import PurchaseRequisitionPrintModal from './components/PurchaseRequisitionPrintModal.vue'
+import PurchaseRequisitionApproveModal from './components/PurchaseRequisitionApproveModal.vue'
+import { canApprovePurchaseRequisition } from '@/constants/purchaseRequisition'
 import {
   normalizePurchaseReqUrgency,
   purchaseReqUrgencyColor,
@@ -313,7 +339,48 @@ function lineReceivingWarehouse(line) {
 const showActions = computed(
   () => record.value && canGeneratePO(record.value) && !isDraftLocked.value,
 )
-const canEdit = computed(() => record.value?.docStatus === '待处理' && !isDraftLocked.value)
+const canApprove = computed(() => canApprovePurchaseRequisition(record.value))
+const canSubmit = computed(() => canSubmitPurchaseRequisition(record.value) && !isDraftLocked.value)
+const canWithdraw = computed(
+  () => canWithdrawPurchaseRequisition(record.value) && !isDraftLocked.value,
+)
+const operationLogCount = computed(
+  () => ensureDocumentOperationLogs(record.value, { docLabel: '采购申请' }).length,
+)
+const canEdit = computed(
+  () =>
+    ['草稿', '待处理', '待审核', '已驳回'].includes(record.value?.docStatus) &&
+    !isDraftLocked.value,
+)
+const canVoid = computed(
+  () =>
+    record.value &&
+    !isDraftLocked.value &&
+    !['已作废', '处理完成'].includes(record.value.docStatus),
+)
+const approveOpen = ref(false)
+
+function handleSubmitAudit() {
+  if (!record.value) return
+  const saved = submitPurchaseRequisition(record.value.id)
+  if (!saved) {
+    message.warning('当前申请不可提交审核')
+    return
+  }
+  loadRecord()
+  message.success(saved.docStatus === '待处理' ? '已提交并自动审核通过' : '已提交审核')
+}
+
+function handleWithdrawAudit() {
+  if (!record.value) return
+  const saved = withdrawPurchaseRequisitionApproval(record.value.id)
+  if (!saved) {
+    message.warning('当前申请不可撤销审核')
+    return
+  }
+  loadRecord()
+  message.success('已撤销审核，单据回到草稿')
+}
 
 function openEdit() {
   if (!record.value || !canEdit.value) return
@@ -362,6 +429,8 @@ function lineProductCode(line) {
 function docStatusColor(status) {
   const map = {
     草稿: 'purple',
+    待审核: 'warning',
+    已驳回: 'error',
     待处理: 'processing',
     处理中: 'warning',
     处理完成: 'success',

@@ -29,6 +29,46 @@ export function safeSetItem(key, value) {
   }
 }
 
+/**
+ * 包住 localStorage.setItem。各 store 启动时会立刻写盘，配额满若直接抛错，模块加载中断，整页白屏。
+ * 必须在任何 store 初始化之前调用。
+ */
+export function installQuotaSafeSetItem() {
+  if (typeof Storage === 'undefined' || Storage.prototype.setItem.__quotaSafe) return
+  const nativeSetItem = Storage.prototype.setItem
+  function quotaSafeSetItem(key, value) {
+    try {
+      nativeSetItem.call(this, key, value)
+      return
+    } catch (err) {
+      if (this !== localStorage || !isQuotaExceededError(err)) throw err
+    }
+    const need = typeof value === 'string' ? value.length * 2 + 1024 : 256 * 1024
+    ensureStorageHeadroom(need)
+    try {
+      nativeSetItem.call(this, key, value)
+      return
+    } catch (err) {
+      if (!isQuotaExceededError(err)) throw err
+    }
+    evictLocalStorageForQuota(String(key || ''))
+    try {
+      nativeSetItem.call(this, key, value)
+    } catch (err) {
+      if (!isQuotaExceededError(err)) throw err
+      if (!warnedPersistFail) {
+        warnedPersistFail = true
+        console.warn(
+          `[safeStorage] 写入「${key}」失败（配额仍不足），本次仅保留内存态。` +
+            '可在控制台执行 __clearIDomsStorage() 后刷新。',
+        )
+      }
+    }
+  }
+  quotaSafeSetItem.__quotaSafe = true
+  Storage.prototype.setItem = quotaSafeSetItem
+}
+
 export function safeRemoveItem(key) {
   try {
     localStorage.removeItem(key)

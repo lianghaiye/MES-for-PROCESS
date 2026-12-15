@@ -6,8 +6,9 @@
     :z-index="1100"
     :mask-closable="false"
     destroy-on-close
-    ok-text="确认"
+    :ok-text="standalone ? '关闭' : '确认'"
     cancel-text="取消"
+    :cancel-button-props="standalone ? { style: { display: 'none' } } : undefined"
     :get-container="getModalContainer"
     @ok="handleOk"
     @cancel="closeModal"
@@ -63,7 +64,10 @@
         <span class="convert-result-label">折合公斤</span>
         <span class="convert-result-value">{{ massKgText }}</span>
       </div>
-      <p class="convert-tip">确认后写入本行「{{ orderLabel }}」文案；采购数量需自行填写或核对。</p>
+      <p v-if="standalone" class="convert-tip">仅在此换算，不写入采购明细。</p>
+      <p v-else class="convert-tip">
+        确认后写入本行「{{ orderLabel }}」文案；采购数量需自行填写或核对。
+      </p>
     </div>
 
     <div v-show="!weightTabActive && !massConvertTabActive">
@@ -198,6 +202,8 @@ const props = defineProps({
   line: { type: Object, default: null },
   /** blank=下料尺寸（默认）；order=订货换算 */
   purpose: { type: String, default: 'blank' },
+  /** 清单表头换算工具：只计算，不回写明细 */
+  standalone: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:open', 'confirm'])
@@ -307,6 +313,7 @@ function resolveModeSource() {
 const plateMode = computed(() => selectedMode.value === BLANK_SIZE_MODE.PLATE)
 
 const modalTitle = computed(() => {
+  if (props.standalone) return '换算工具'
   const kind = isOrderPurpose.value ? orderLabel : '下料尺寸'
   if (massConvertTabActive.value) {
     const map = { g: '克', mL: '毫升', L: '升' }
@@ -319,6 +326,11 @@ const modalTitle = computed(() => {
 
 const modeHint = computed(() => {
   if (isOrderPurpose.value) {
+    if (props.standalone) {
+      return plateMode.value
+        ? '按长×宽查看面积，结果不写入明细'
+        : '可换算尺寸，或在克、毫升、升页签折成公斤；结果不写入明细'
+    }
     if (plateMode.value) return '按板材长×宽记录向供应商订货的尺寸'
     return '记录订货换算文案（尺寸/面积），可与生产下料尺寸不同；克·毫升·升见其它页签'
   }
@@ -439,6 +451,10 @@ function onWeightSuggestMode(mode) {
 }
 
 function handleOk() {
+  if (props.standalone) {
+    closeModal()
+    return
+  }
   const sizeLabel = isOrderPurpose.value ? '订货' : '下料'
   let pieceWeightKg = null
 

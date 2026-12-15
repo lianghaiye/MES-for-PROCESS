@@ -6,6 +6,9 @@ export const poStatusOptions = [
   '已完成',
   '已终结',
   '已作废',
+  '变更中',
+  '变更草稿',
+  '变更已拒绝',
 ]
 
 export const poSourceOptions = ['新增', '采购申请', '外购销售']

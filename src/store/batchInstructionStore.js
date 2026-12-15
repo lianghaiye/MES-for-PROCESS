@@ -79,6 +79,7 @@ import { addInboundOrder, getInboundOrderById, inboundOrderState } from '@/store
 import { normalizeInboundStatus } from '@/mock/inboundOptions'
 import { createInboundLine } from '@/mock/inboundOrders'
 import { appendOperationLog, currentOperator } from '@/utils/operationLog'
+import { assertLightFeedBatch, isLightOrder, lightCompletionErrors } from '@/utils/lightInstruction'
 import { getDeviceById, updateDevice } from '@/store/equipmentStore'
 import { getProductionLineById } from '@/store/productionLineStore'
 import { positionOptions } from '@/store/employeeGroupStore'
@@ -1745,9 +1746,11 @@ export function releaseOrder(id) {
     throw new Error('请打开槽次指令再下发')
   }
   if (order.status !== 'pending_release') throw new Error('只有待下发指令可以下发')
-  if (order.feedHold && !(order.productionRouteId && !order.tankHold)) {
+  // 等罐不拦下发；单配方等料仍拦
+  if (order.feedHold && !order.tankHold && !order.productionRouteId) {
     throw new Error('这张指令还在等料，交接物料凑够一槽后才会放开')
   }
+  if (order.tankHold && order.feedHold) order.feedHold = false
   order.status = 'running'
   appendOperationLog(order, '下发')
   stampOpenStepEntered(order)
@@ -2604,19 +2607,34 @@ export const FEED_DEDUCT_MODES = {
 
 export function postFeed(
   id,
-  { batchId, qty, stepNo, contentUsed, feedSource, allowEmptyContent, deductMode, locationId },
+  {
+    batchId,
+    qty,
+    stepNo,
+    contentUsed,
+    feedSource,
+    allowEmptyContent,
+    deductMode,
+    locationId,
+    allowPlantAux,
+  },
 ) {
   const order = getBatchOrder(id)
   if (!order || order.status !== 'running') throw new Error('执行中的指令才能投料')
-  if (order.feedHold && !(order.productionRouteId && !order.tankHold)) {
-    throw new Error('这张指令还在等料，不能投料')
+  const light = isLightOrder(order)
+  if (!light) {
+    // 等罐不拦投料；单配方等料仍拦
+    if (order.feedHold && !order.tankHold && !order.productionRouteId) {
+      throw new Error('这张指令还在等料，不能投料')
+    }
+    const upstreamErrors = routeUpstreamOperateErrors(order)
+    if (upstreamErrors.length) throw new Error(upstreamErrors[0])
   }
-  const upstreamErrors = routeUpstreamOperateErrors(order)
-  if (upstreamErrors.length) throw new Error(upstreamErrors[0])
   const batch = getMaterialBatch(batchId)
   if (!batch) throw new Error('原料批次不存在')
+  if (light) assertLightFeedBatch(order, batch, { allowPlantAux: Boolean(allowPlantAux) })
   const line = (order.theoreticalFeeds || []).find((f) => f.itemId === batch.itemId)
-  if (!line && !order.reworkOfBatchId && !order.reextractOfBatchId) {
+  if (!light && !line && !order.reworkOfBatchId && !order.reextractOfBatchId) {
     throw new Error('该原料不在本配方投料明细里')
   }
   const take = round3(qty)
@@ -2627,7 +2645,7 @@ export function postFeed(
   else if (!allowEmptyContent && batch.content != null && batch.content !== '') {
     content = Number(batch.content)
   }
-  if (line?.convertByContent && !(content > 0) && !allowEmptyContent) {
+  if (!light && line?.convertByContent && !(content > 0) && !allowEmptyContent) {
     throw new Error(
       `${itemLabel(batch.itemId)} 按${contentBasisLabel()}折算，请填写${contentBasisLabel()}`,
     )
@@ -2968,8 +2986,23 @@ function releaseHeldGroup(children, produced, sameGroup, remark = '交接物料�
 export function postOutput(id, { rows, locationId, deviation, stepNo }) {
   const order = getBatchOrder(id)
   if (!order || order.status !== 'running') throw new Error('执行中的指令才能产出入库')
-  const upstreamErrors = routeUpstreamOperateErrors(order)
-  if (upstreamErrors.length) throw new Error(upstreamErrors[0])
+  const light = isLightOrder(order)
+  if (light) {
+    ;(rows || []).forEach((row) => {
+      if (!row || !(Number(row.qty) > 0)) return
+      if (row.itemId !== order.itemId) throw new Error('轻量指令只能登记表头成品')
+      if (normalizeOutputDisposition(row.disposition) !== 'warehouse') {
+        throw new Error('轻量指令产出只入仓库')
+      }
+      row.role = 'main'
+      row.assayScopes = []
+      row.assayHardGate = false
+    })
+  }
+  if (!light) {
+    const upstreamErrors = routeUpstreamOperateErrors(order)
+    if (upstreamErrors.length) throw new Error(upstreamErrors[0])
+  }
   const step = Number(stepNo)
   const expected = order.expectedOutputs || []
   const created = []
@@ -3118,7 +3151,22 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
     order.outputs.filter((r) => r.role === 'main').reduce((sum, r) => sum + Number(r.qty || 0), 0),
   )
   order.actualOutput = mainQty > 0 ? mainQty : order.actualOutput || 0
-  order.yieldGap = yieldGap(order.actualOutput, order.theoreticalOutput)
+  if (isLightOrder(order)) {
+    order.theoreticalOutput = null
+    order.yieldGap = null
+    created.forEach((row) => {
+      row.salesOrderId = order.salesOrderId || ''
+      row.salesOrderLineId = order.salesOrderLineId || ''
+      const batch = row.batchId ? getMaterialBatch(row.batchId) : null
+      if (!batch) return
+      batch.salesOrderId = order.salesOrderId || ''
+      batch.salesOrderNo = order.salesOrderNo || ''
+      batch.salesOrderLineId = order.salesOrderLineId || ''
+      batch.customerName = order.customerName || ''
+    })
+  } else {
+    order.yieldGap = yieldGap(order.actualOutput, order.theoreticalOutput)
+  }
   // 异常偏差是整单说明：本次有填写则追加一条记录并刷新「最新」文案；留空不改历史
   const deviationText = String(deviation ?? '').trim()
   if (deviationText) {
@@ -3496,6 +3544,7 @@ export function markProcessOutputBatchesAvailableByInbound(inboundOrder, lines =
 
 export function completionErrors(order) {
   if (!order) return ['指令不存在']
+  if (isLightOrder(order)) return lightCompletionErrors(order)
   const errors = []
   const steps = order.routeSnapshot || []
   // 已对本单关闭的支线不挡完工
@@ -3585,6 +3634,10 @@ export function completeOrder(id) {
   if (!order) throw new Error('指令不存在')
   if (order.status === 'cancelled') throw new Error('已作废的指令不能完成')
   if (order.status === 'done') return order
+  if (isLightOrder(order)) {
+    const errors = lightCompletionErrors(order)
+    if (errors.length) throw new Error(errors.join('；'))
+  }
   releaseReactorHold(order)
   order.status = 'done'
   order.completedAt = dayjs().format('YYYY-MM-DD HH:mm')

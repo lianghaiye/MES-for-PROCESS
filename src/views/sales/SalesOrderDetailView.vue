@@ -254,6 +254,10 @@
               >
                 <template #bodyCell="{ column, record: line, index }">
                   <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                  <template v-else-if="column.key === 'lightToll'">
+                    <a v-if="canCreateToll(line)" @click="openToll(line)">生成代工指令</a>
+                    <span v-else>—</span>
+                  </template>
                   <template v-else-if="column.key === 'productName'">
                     <span>{{ line.productName || '—' }}</span>
                     <a-tag v-if="line.cancelled" color="default" class="cancelled-tag"
@@ -1008,6 +1012,13 @@
       <a-empty v-else-if="!loading" description="未找到该销售订单" />
     </a-spin>
 
+    <LightInstructionFormModal
+      v-model:open="tollOpen"
+      preset-type="toll"
+      :preset-sales-order-id="order?.id || ''"
+      :preset-line-id="tollLineId"
+      @saved="onTollSaved"
+    />
     <SalesPriceChangeModal
       v-model:open="priceChangeOpen"
       :sales-order="priceChangeOrder"
@@ -1116,6 +1127,7 @@ import {
 import { resolveSalesOrderOverdueStatus, salesOverdueStatusColor } from '@/utils/salesOrderLineList'
 import { buildPriceChangeApprovalGroups } from '@/utils/salesPriceChange'
 import SalesPriceChangeModal from './components/SalesPriceChangeModal.vue'
+import LightInstructionFormModal from '@/views/production/components/LightInstructionFormModal.vue'
 import SalesPriceChangeHistoryPanel from './components/SalesPriceChangeHistoryPanel.vue'
 import SalesOrderStockRemindPanel from './components/SalesOrderStockRemindPanel.vue'
 import {
@@ -1184,6 +1196,27 @@ const { openTab } = useTabs()
 const loading = ref(false)
 const order = ref(null)
 const priceChangeOpen = ref(false)
+const tollOpen = ref(false)
+const tollLineId = ref('')
+
+function canCreateToll(line) {
+  if (!order.value || line?.cancelled) return false
+  return (
+    normalizeSalesOrderProgressStatus(order.value.progressStatus) === SALES_ORDER_STATUS.IN_PROGRESS
+  )
+}
+
+function openToll(line) {
+  tollLineId.value = line?.id || ''
+  tollOpen.value = true
+}
+
+function onTollSaved(saved) {
+  if (!saved?.id) return
+  const path = `/production/light-orders/${saved.id}`
+  openTab(path, saved.batchNo || '轻量指令')
+  router.push(path)
+}
 const priceChangeOrder = ref(null)
 const printModalOpen = ref(false)
 
@@ -1529,7 +1562,10 @@ const lineColumns = computed(() => {
   if (!isShipAttachmentFeatureEnabled()) {
     cols = cols.filter((col) => col.key !== 'shipAccessories')
   }
-  return filterColumnsBySalesOrderDiscount(cols, salesDiscountEnabled.value)
+  return [
+    ...filterColumnsBySalesOrderDiscount(cols, salesDiscountEnabled.value),
+    { key: 'lightToll', title: '操作', width: 120, fixed: 'right' },
+  ]
 })
 
 const lineTableScrollX = computed(() =>

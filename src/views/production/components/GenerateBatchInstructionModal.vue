@@ -457,7 +457,7 @@ const routeHint = computed(() => {
   }
   const stages = routeStageRows.value.length
   const planTip = feedPlanId.value ? '将挂到所选生产计划。' : '未选生产计划时按这条路线直接生成。'
-  return `${planTip}本次开 ${mains} 批，生成 ${mains} 张主指令，每张含 ${stages} 张子指令。各段都开，不按预计批数少开。领用罐的入口段等罐。`
+  return `${planTip}本次开 ${mains} 批，生成 ${mains} 张主指令，每张含 ${stages} 张子指令。各段都开，不按预计批数少开。领用罐的入口段可标等罐，不拦下发。`
 })
 const workCenterLocked = computed(() =>
   Boolean(String(selectedPlan.value?.workCenterId || '').trim()),

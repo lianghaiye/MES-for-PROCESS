@@ -35,3 +35,18 @@ export function normalizePurchaseReqType(value, source) {
   if (source === '生产计划' || source === '销售订单') return '生产采购'
   return ''
 }
+
+/** 只有手工新增要审核。补货、销售订单及其它来源保存后即可处理。 */
+export function purchaseReqNeedsApproval(record) {
+  const source = String(record?.source || '').trim()
+  return !source || source === '新增'
+}
+
+export function canApprovePurchaseRequisition(record) {
+  return Boolean(
+    record &&
+    !record.isGeneratePoDraft &&
+    purchaseReqNeedsApproval(record) &&
+    record.docStatus === '待审核',
+  )
+}

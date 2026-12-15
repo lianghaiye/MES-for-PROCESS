@@ -65,8 +65,10 @@
           order.status === 'pending_release' &&
           !mainLocked &&
           (!order.feedHold ||
+            order.tankHold ||
             !order.parentOrderId ||
-            ((order.productionRouteId || isRouteMain) && !order.tankHold))
+            order.productionRouteId ||
+            isRouteMain)
         "
         @click="confirmOpen = true"
         >指定下发</a-button
@@ -76,8 +78,10 @@
           order.status === 'pending_release' &&
           !mainLocked &&
           (!order.feedHold ||
+            order.tankHold ||
             !order.parentOrderId ||
-            ((order.productionRouteId || isRouteMain) && !order.tankHold))
+            order.productionRouteId ||
+            isRouteMain)
         "
         type="primary"
         @click="release"

@@ -14,6 +14,7 @@ export const PROC_POOL_ORDER_IDS = [
   'so-proc-pool-1',
   'so-proc-pool-2',
   'so-proc-pool-3',
+  'so-proc-pool-4',
   'so-proc-content-1',
 ]
 
@@ -59,7 +60,7 @@ function moneyLine(product, qty, partial = {}) {
 }
 
 /**
- * 3 张已审流程型销售单：醇酸面漆 + 工碳，供需求池合并排产演示。
+ * 已审流程型销售单：醇酸面漆 + 工碳 + 磷酸锂（多配方路线），供需求池合并排产演示。
  */
 export function buildProcessDemandDemoSalesOrders() {
   const paint = {
@@ -149,6 +150,17 @@ export function buildProcessDemandDemoSalesOrders() {
     categoryName: '锂盐成品',
     inventoryUnit: 'kg',
     unitPrice: 90000,
+  }
+  /** 生产路线「净化到磷酸锂」末段主产品，供多配方合并排产 */
+  const phosphate = {
+    id: 'pi-lp-li3po4',
+    code: 'FG-LP-LI3PO4',
+    name: '磷酸锂',
+    productAttribute: '标准产品',
+    specModel: '湿品水分≤8%',
+    categoryName: '锂盐成品',
+    inventoryUnit: 'kg',
+    unitPrice: 52000,
   }
 
   const weekA = dayjs().startOf('isoWeek').add(7, 'day').format('YYYY-MM-DD')
@@ -398,6 +410,50 @@ export function buildProcessDemandDemoSalesOrders() {
         }),
       ],
     }),
+    createSalesOrder({
+      id: 'so-proc-pool-4',
+      orderNo: 'SO-PROC-POOL-004',
+      customerName: '磷酸锂出口贸易',
+      region: '华东',
+      salesperson: '王芳',
+      progressStatus: '进行中',
+      businessType: '自产销售',
+      documentDate: dayjs().subtract(1, 'day').format('YYYY-MM-DD'),
+      createdAt: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm'),
+      creator: '王芳',
+      approver: 'admin1',
+      approvedAt: dayjs().subtract(1, 'day').format('YYYY-MM-DD 17:10'),
+      urgency: '紧急',
+      remark: '多配方排产演示：磷酸锂挂生产路线「净化到磷酸锂」（SCLX-LP-FG）',
+      contactPerson: '周经理',
+      contactPhone: '13750005005',
+      approvalRecords: [
+        {
+          name: 'admin1',
+          role: '销售审核',
+          result: '已通过',
+          time: dayjs().subtract(1, 'day').format('YYYY-MM-DD 17:10'),
+          opinion: '缺口入池，计划用多配方合并排产',
+        },
+      ],
+      deliveryApplications: [],
+      lineItems: [
+        moneyLine(phosphate, 6000, {
+          id: 'line-proc-pool-4a',
+          deliveryDate: weekA,
+          planProduceQty: 6000,
+          stockTakeQty: 0,
+          lineRemark: '约 3 槽湿品 · 走净化→沉锂路线',
+        }),
+        moneyLine(phosphate, 4000, {
+          id: 'line-proc-pool-4b',
+          deliveryDate: weekB,
+          planProduceQty: 4000,
+          stockTakeQty: 0,
+          lineRemark: '第二交期 · 可与上行合并多配方排产',
+        }),
+      ],
+    }),
     // —— 按含量计价演示：醇酸树脂液 + 回收稀料 ——
     createSalesOrder({
       id: 'so-proc-content-1',
@@ -534,124 +590,63 @@ export function buildProcessDemandDemoSalesOrders() {
   ]
 }
 
+/** 演示：部分纳入行（与生产计划 PP-SEED-PAINT-11 对齐） */
+const PARTIAL_ALLOC_BY_LINE = {
+  'line-proc-pool-2a': {
+    allocatedQty: 1200,
+    planLinks: [
+      {
+        feedPlanId: 'fp-seed-paint-month',
+        planNo: 'PP-SEED-PAINT-11',
+        qty: 1200,
+        at: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm'),
+      },
+    ],
+  },
+}
+
 /**
- * 与上面销售单行一一对应的需求池行（含未纳入 / 部分纳入）。
+ * 按流程演示销售单的「计划入池量」生成需求池行（planProduceQty > 0）。
  */
 export function buildProcessDemandPoolRows() {
   const now = dayjs().format('YYYY-MM-DD HH:mm')
-  const weekA = dayjs().startOf('isoWeek').add(7, 'day').format('YYYY-MM-DD')
-  const weekB = dayjs().startOf('isoWeek').add(14, 'day').format('YYYY-MM-DD')
-  const monthNext = dayjs().add(1, 'month').startOf('month').add(4, 'day').format('YYYY-MM-DD')
-
-  return [
-    {
-      id: 'sd-proc-pool-1a',
-      salesOrderId: 'so-proc-pool-1',
-      salesOrderNo: 'SO-PROC-POOL-001',
-      salesLineId: 'line-proc-pool-1a',
-      productId: 'pi-paint',
-      productCode: 'FG-PAINT',
-      productName: '醇酸面漆',
-      itemId: 'pi-paint',
-      qty: 5000,
-      allocatedQty: 0,
-      remainingQty: 5000,
-      deliveryDate: weekA,
-      unit: 'kg',
-      status: DEMAND_STATUS.OPEN,
-      planLinks: [],
-      createdAt: dayjs().subtract(2, 'day').format('YYYY-MM-DD HH:mm'),
-      updatedAt: now,
-      createdBy: 'admin1',
-    },
-    {
-      id: 'sd-proc-pool-1b',
-      salesOrderId: 'so-proc-pool-1',
-      salesOrderNo: 'SO-PROC-POOL-001',
-      salesLineId: 'line-proc-pool-1b',
-      productId: 'pi-paint',
-      productCode: 'FG-PAINT',
-      productName: '醇酸面漆',
-      itemId: 'pi-paint',
-      qty: 3200,
-      allocatedQty: 0,
-      remainingQty: 3200,
-      deliveryDate: weekB,
-      unit: 'kg',
-      status: DEMAND_STATUS.OPEN,
-      planLinks: [],
-      createdAt: dayjs().subtract(2, 'day').format('YYYY-MM-DD HH:mm'),
-      updatedAt: now,
-      createdBy: 'admin1',
-    },
-    {
-      id: 'sd-proc-pool-2a',
-      salesOrderId: 'so-proc-pool-2',
-      salesOrderNo: 'SO-PROC-POOL-002',
-      salesLineId: 'line-proc-pool-2a',
-      productId: 'pi-paint',
-      productCode: 'FG-PAINT',
-      productName: '醇酸面漆',
-      itemId: 'pi-paint',
-      qty: 2800,
-      allocatedQty: 1200,
-      remainingQty: 1600,
-      deliveryDate: weekA,
-      unit: 'kg',
-      status: DEMAND_STATUS.PARTIAL,
-      planLinks: [
-        {
-          feedPlanId: 'fp-seed-paint-month',
-          planNo: 'PP-SEED-PAINT-11',
-          qty: 1200,
-          at: dayjs().subtract(1, 'day').format('YYYY-MM-DD HH:mm'),
-        },
-      ],
-      createdAt: dayjs().subtract(4, 'day').format('YYYY-MM-DD HH:mm'),
-      updatedAt: now,
-      createdBy: 'admin1',
-    },
-    {
-      id: 'sd-proc-pool-3a',
-      salesOrderId: 'so-proc-pool-3',
-      salesOrderNo: 'SO-PROC-POOL-003',
-      salesLineId: 'line-proc-pool-3a',
-      productId: 'pi-licarbon',
-      productCode: 'FG-LIC-IND',
-      productName: '工业级碳酸锂',
-      itemId: 'pi-licarbon',
-      qty: 32000,
-      allocatedQty: 0,
-      remainingQty: 32000,
-      deliveryDate: monthNext,
-      unit: 'kg',
-      status: DEMAND_STATUS.OPEN,
-      planLinks: [],
-      createdAt: dayjs().subtract(1, 'day').format('YYYY-MM-DD 16:30'),
-      updatedAt: now,
-      createdBy: 'admin1',
-    },
-    {
-      id: 'sd-proc-pool-3b',
-      salesOrderId: 'so-proc-pool-3',
-      salesOrderNo: 'SO-PROC-POOL-003',
-      salesLineId: 'line-proc-pool-3b',
-      productId: 'pi-licarbon',
-      productCode: 'FG-LIC-IND',
-      productName: '工业级碳酸锂',
-      itemId: 'pi-licarbon',
-      qty: 16000,
-      allocatedQty: 0,
-      remainingQty: 16000,
-      deliveryDate: weekB,
-      unit: 'kg',
-      status: DEMAND_STATUS.OPEN,
-      planLinks: [],
-      createdAt: dayjs().subtract(1, 'day').format('YYYY-MM-DD 16:30'),
-      updatedAt: now,
-      createdBy: 'admin1',
-    },
-  ]
+  const rows = []
+  buildProcessDemandDemoSalesOrders().forEach((order) => {
+    const approvedAt = order.approvedAt || order.createdAt || now
+    ;(order.lineItems || []).forEach((line) => {
+      const qty = Math.max(0, Number(line.planProduceQty) || 0)
+      if (!(qty > 0)) return
+      const itemId = String(line.productId || '').trim()
+      if (!itemId) return
+      const partial = PARTIAL_ALLOC_BY_LINE[line.id] || null
+      const allocatedQty = Math.min(qty, Number(partial?.allocatedQty) || 0)
+      const remainingQty = Math.max(0, qty - allocatedQty)
+      let status = DEMAND_STATUS.OPEN
+      if (allocatedQty > 0 && remainingQty <= 0) status = DEMAND_STATUS.CLOSED
+      else if (allocatedQty > 0) status = DEMAND_STATUS.PARTIAL
+      rows.push({
+        id: `sd-proc-${line.id}`,
+        salesOrderId: order.id,
+        salesOrderNo: order.orderNo,
+        salesLineId: line.id,
+        productId: line.productId || '',
+        productCode: line.productCode || '',
+        productName: line.productName || '',
+        itemId,
+        qty,
+        allocatedQty,
+        remainingQty,
+        deliveryDate: line.deliveryDate || order.reminderDate || '',
+        unit: line.unit || line.inventoryUnit || 'kg',
+        status,
+        planLinks: partial?.planLinks ? partial.planLinks.map((link) => ({ ...link })) : [],
+        createdAt: approvedAt,
+        updatedAt: now,
+        createdBy: order.approver || order.creator || 'admin1',
+      })
+    })
+  })
+  return rows
 }
 
 export function ensureProcessDemandDemoSalesOrders(orders = []) {

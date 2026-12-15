@@ -10,6 +10,7 @@ export const SALES_ORDER_STATUS = {
 
 /** 列表/详情展示用：订单变更叠加在单据状态上 */
 export const SALES_ORDER_CHANGE_DISPLAY_STATUS = {
+  CHANGE_DRAFT: '变更草稿',
   CHANGING: '变更中',
   CHANGE_REJECTED: '变更已拒绝',
 }
@@ -26,6 +27,7 @@ export const SALES_ORDER_STATUS_OPTIONS = [
 /** 列表筛选：含变更叠加态 */
 export const SALES_ORDER_DISPLAY_STATUS_OPTIONS = [
   ...SALES_ORDER_STATUS_OPTIONS,
+  SALES_ORDER_CHANGE_DISPLAY_STATUS.CHANGE_DRAFT,
   SALES_ORDER_CHANGE_DISPLAY_STATUS.CHANGING,
   SALES_ORDER_CHANGE_DISPLAY_STATUS.CHANGE_REJECTED,
 ]
@@ -50,9 +52,11 @@ export function salesOrderStatusColor(status) {
     进行中: 'processing',
     已完成: 'success',
     已作废: 'default',
+    变更草稿: 'default',
     变更中: 'warning',
     变更已拒绝: 'error',
   }
+  if (status === SALES_ORDER_CHANGE_DISPLAY_STATUS.CHANGE_DRAFT) return map['变更草稿']
   if (status === SALES_ORDER_CHANGE_DISPLAY_STATUS.CHANGING) return map['变更中']
   if (status === SALES_ORDER_CHANGE_DISPLAY_STATUS.CHANGE_REJECTED) return map['变更已拒绝']
   return map[normalizeSalesOrderProgressStatus(status)] || 'default'

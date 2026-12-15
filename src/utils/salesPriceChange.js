@@ -3,15 +3,19 @@ import { formatNumber } from '@/utils/numberFormat'
 import { calcSalesLineAppliedShipQty } from '@/utils/salesLineShipped'
 
 export const PRICE_CHANGE_STATUS = {
+  DRAFT: '草稿',
   PENDING: '待审核',
   APPROVED: '已通过',
   REJECTED: '已驳回',
+  CANCELLED: '已作废',
 }
 
 export const priceChangeStatusOptions = [
+  { label: PRICE_CHANGE_STATUS.DRAFT, value: PRICE_CHANGE_STATUS.DRAFT },
   { label: PRICE_CHANGE_STATUS.PENDING, value: PRICE_CHANGE_STATUS.PENDING },
   { label: PRICE_CHANGE_STATUS.APPROVED, value: PRICE_CHANGE_STATUS.APPROVED },
   { label: PRICE_CHANGE_STATUS.REJECTED, value: PRICE_CHANGE_STATUS.REJECTED },
+  { label: PRICE_CHANGE_STATUS.CANCELLED, value: PRICE_CHANGE_STATUS.CANCELLED },
 ]
 
 /** 流程行业口径：加量/减量、交期、规格含量、配方、原料、包装、价格 */
@@ -294,11 +298,14 @@ export function priceChangeStatusColor(status) {
   if (status === PRICE_CHANGE_STATUS.APPROVED) return 'success'
   if (status === PRICE_CHANGE_STATUS.REJECTED) return 'error'
   if (status === PRICE_CHANGE_STATUS.PENDING) return 'warning'
+  if (status === PRICE_CHANGE_STATUS.DRAFT) return 'default'
+  if (status === PRICE_CHANGE_STATUS.CANCELLED) return 'default'
   return 'default'
 }
 
 /** 销售订单列表「变更状态」展示文案（兼容旧文案） */
 export function salesOrderChangeStatusLabel(status) {
+  if (status === PRICE_CHANGE_STATUS.DRAFT) return '变更草稿'
   if (status === PRICE_CHANGE_STATUS.PENDING) return '变更中'
   if (status === PRICE_CHANGE_STATUS.APPROVED) return '已通过'
   if (status === PRICE_CHANGE_STATUS.REJECTED) return '变更已拒绝'
@@ -309,6 +316,7 @@ export function salesOrderChangeStatusColor(label) {
   if (label === '已通过') return 'success'
   if (label === '变更已拒绝' || label === '已拒绝') return 'error'
   if (label === '变更中' || label === '变更审核中') return 'warning'
+  if (label === '变更草稿') return 'default'
   return 'default'
 }
 

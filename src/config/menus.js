@@ -103,6 +103,7 @@ export const sideMenus = {
   'labor-salary': [{ key: 'labor-hour', label: '工时管理', path: '/labor-salary/labor-hour' }],
   production: [
     { key: 'work-orders', label: '批次指令', path: '/production/work-orders' },
+    { key: 'light-orders', label: '轻量指令', path: '/production/light-orders' },
     { key: 'line-board', label: '产线看板', path: '/production/line-board' },
     {
       key: 'pending-output',
@@ -534,6 +535,8 @@ export const routeTitles = {
   '/production/work-orders': '批次指令',
   '/production/work-orders/:id': '批次指令详情',
   '/production/work-orders/:id/output-register': '产出登记',
+  '/production/light-orders': '轻量指令',
+  '/production/light-orders/:id': '轻量指令详情',
   '/production/line-board': '产线看板',
   '/production/pending-output': '待处置产出',
   '/production/disassembly-work-orders': '拆解工单',
@@ -761,6 +764,7 @@ export const dynamicRouteTitles = [
   { pattern: /^\/report-management\/process-report\/wo\/[^/]+$/, title: '任务报工详情' },
   { pattern: /^\/report-management\/process-report\/[^/]+$/, title: '工序报工详情' },
   { pattern: /^\/production\/work-orders\/[^/]+\/output-register$/, title: '产出登记' },
+  { pattern: /^\/production\/light-orders\/[^/]+$/, title: '轻量指令详情' },
   { pattern: /^\/production\/rework-orders\/(?!new$)[^/]+$/, title: '返工单详情' },
   { pattern: /^\/labor-salary\/labor-hour\/[^/]+$/, title: '工时详情' },
 ]

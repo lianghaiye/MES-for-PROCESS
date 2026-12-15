@@ -64,7 +64,7 @@
                 :min="0.001"
                 style="width: 100%"
                 addon-after="kg"
-                @change="syncMainExpected"
+                @change="onBaseBatchQtyChange"
               />
             </a-form-item>
           </a-col>
@@ -440,6 +440,7 @@
         <span v-else-if="ratioOnly" class="ratio-warn">须到 100% 才能保存</span>
         <span v-else-if="hasFeedQtyLine" class="ratio-note">投料量行不计入，不要求 100%</span>
         <span v-else class="ratio-note">配比行填齐后，合计须到 100%</span>
+        <span class="ratio-theoretical-sum">理论投料合计 {{ linesTheoreticalSumText }}</span>
       </div>
       <a-table
         :columns="lineColumns"
@@ -589,7 +590,7 @@ import {
 } from '@/utils/qcBatchWriteback'
 import { basisFeedFormulaText } from '@/store/businessRuleStore'
 import { useRoute } from 'vue-router'
-import { message } from 'ant-design-vue'
+import { message, Modal } from 'ant-design-vue'
 import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
@@ -748,6 +749,7 @@ const form = reactive({
 })
 
 const existing = isEdit.value ? getFormula(route.params.id) : null
+const baseBatchQtyPrev = ref(form.baseBatchQty)
 onMounted(() => {
   if (existing?.status === 'active') {
     message.warning('生效配方请使用「升版」生成待发布版本后再编辑')
@@ -760,6 +762,7 @@ if (existing) {
   form.formulaType = existing.formulaType || 'standard'
   form.itemId = existing.itemId
   form.baseBatchQty = existing.baseBatchQty
+  baseBatchQtyPrev.value = existing.baseBatchQty
   form.theoreticalYield = existing.theoreticalYield
   form.isDefault = Boolean(existing.isDefault)
   form.routeId = existing.routeId || undefined
@@ -1050,6 +1053,42 @@ const ratioPercentText = computed(() => `${(ratioSum.value * 100).toFixed(2)}%`)
 const ratioOnly = computed(() => isRatioOnlyFormula(form.lines))
 const hasFeedQtyLine = computed(() => form.lines.some((line) => hasPositive(line.feedQty)))
 const ratioOk = computed(() => ratiosClosed(form.lines))
+
+const linesTheoreticalSum = computed(() => {
+  let total = 0
+  form.lines.forEach((line) => {
+    const calc = calcTheoreticalFeed(line, form.baseBatchQty)
+    if (calc.ok) total += calc.qty
+  })
+  return Math.round(total * 1000) / 1000
+})
+const linesTheoreticalSumText = computed(() => `${linesTheoreticalSum.value} kg`)
+
+function onBaseBatchQtyChange(value) {
+  const next = Number(value)
+  const prev = Number(baseBatchQtyPrev.value)
+  const hasRatioLine = form.lines.some(
+    (line) => !hasPositive(line.feedQty) && hasPositive(line.ratio),
+  )
+  if (hasRatioLine && prev > 0 && next > 0 && Math.abs(next - prev) > 0.0001) {
+    Modal.confirm({
+      title: '修改基准批量',
+      content: `基准批量从 ${prev} kg 改为 ${next} kg，所有配比行的理论投料会按新基准重算。投料量行（固定公斤数）不受影响。确认修改？`,
+      okText: '确认修改',
+      cancelText: '撤销',
+      onOk() {
+        baseBatchQtyPrev.value = next
+        syncMainExpected()
+      },
+      onCancel() {
+        form.baseBatchQty = prev
+      },
+    })
+    return
+  }
+  baseBatchQtyPrev.value = next
+  syncMainExpected()
+}
 
 function syncMainExpected() {
   const main = form.outputs.find((row) => row.role === 'main')
@@ -1670,6 +1709,11 @@ function handleSaveAsNew() {
 }
 .ratio-warn {
   color: #d4380d;
+}
+.ratio-theoretical-sum {
+  margin-left: auto;
+  color: #307068;
+  font-weight: 600;
 }
 .output-downstream-panel {
   display: flex;

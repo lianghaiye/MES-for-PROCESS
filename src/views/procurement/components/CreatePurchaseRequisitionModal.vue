@@ -37,25 +37,7 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
-              <a-form-item label="销售订单">
-                <SalesOrderSearchSelect
-                  :value="form.salesOrderNo"
-                  @update:value="onSalesOrderNoChange"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item label="期望到货日期" required>
-                <a-date-picker
-                  v-model:value="form.estimatedArrivalDate"
-                  size="small"
-                  style="width: 100%"
-                  placeholder="请选择期望到货日期"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item label="采购类型" required>
+              <a-form-item label="申请类型" required>
                 <a-select
                   v-model:value="form.purchaseType"
                   size="small"
@@ -70,12 +52,20 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
-              <a-form-item label="交货日期">
+              <a-form-item label="关联销售订单">
+                <SalesOrderSearchSelect
+                  :value="form.salesOrderNo"
+                  @update:value="onSalesOrderNoChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="期望到货日期" required>
                 <a-date-picker
-                  v-model:value="form.deliveryDate"
+                  v-model:value="form.estimatedArrivalDate"
                   size="small"
                   style="width: 100%"
-                  placeholder="请选择交货日期"
+                  placeholder="请选择期望到货日期"
                 />
               </a-form-item>
             </a-col>
@@ -115,7 +105,7 @@
                 />
               </a-form-item>
             </a-col>
-            <a-col :span="12">
+            <a-col :span="24">
               <a-form-item label="备注" class="remark-item">
                 <a-textarea
                   v-model:value="form.remark"
@@ -126,6 +116,26 @@
                   placeholder="请输入备注"
                 />
               </a-form-item>
+            </a-col>
+            <a-col v-if="linkedSalesOrderSummary" :span="24">
+              <div class="sales-order-summary">
+                <span class="summary-item">
+                  <span class="summary-label">订单号</span>
+                  <span class="summary-value">{{ linkedSalesOrderSummary.orderNo }}</span>
+                </span>
+                <span class="summary-item">
+                  <span class="summary-label">客户名称</span>
+                  <span class="summary-value">{{ linkedSalesOrderSummary.customerName }}</span>
+                </span>
+                <span class="summary-item">
+                  <span class="summary-label">交期</span>
+                  <span class="summary-value">{{ linkedSalesOrderSummary.deliveryDate }}</span>
+                </span>
+                <span class="summary-item">
+                  <span class="summary-label">业务员</span>
+                  <span class="summary-value">{{ linkedSalesOrderSummary.salesperson }}</span>
+                </span>
+              </div>
             </a-col>
           </a-row>
         </a-form>
@@ -139,6 +149,7 @@
               <PlusOutlined />
               添加物品
             </a-button>
+            <a-button size="small" @click="convertToolOpen = true">换算工具</a-button>
             <TableColumnSettingButton @click="columnDrawerOpen = true" />
           </a-space>
         </div>
@@ -161,6 +172,13 @@
             >
               <template #bodyCell="{ column, record, index }">
                 <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                <template v-else-if="column.key === 'productName'">
+                  <ProductMaterialSelect
+                    :model-value="record.productName"
+                    placeholder="请选择产品"
+                    @select="(item) => onLineProductSelect(record, item)"
+                  />
+                </template>
                 <template v-else-if="column.key === 'specModel'">
                   <a
                     v-if="isSpuLine(record)"
@@ -185,36 +203,15 @@
                   {{ formatQty(record.stockQty) }}
                 </template>
                 <template v-else-if="column.key === 'demandQty'">
-                  {{ formatQty(record.demandQty)
-                  }}{{
-                    record.inventoryUnit || record.stockUnit
-                      ? ` ${record.inventoryUnit || record.stockUnit}`
-                      : ''
-                  }}
+                  <div class="qty-with-unit">
+                    <span>{{ formatQty(record.demandQty) }}</span>
+                    <span v-if="lineDemandUnit(record)" class="unit-suffix">{{
+                      lineDemandUnit(record)
+                    }}</span>
+                  </div>
                 </template>
                 <template v-else-if="column.key === 'convertHint'">
                   {{ formatConvertHint(record) }}
-                </template>
-                <template v-else-if="column.key === 'unit'">
-                  <a-select
-                    v-model:value="record.unit"
-                    size="small"
-                    show-search
-                    allow-clear
-                    :options="purchaseUnitOpts"
-                    :filter-option="filterUnitOption"
-                    placeholder="采购单位"
-                    style="width: 100%"
-                    @change="onUnitChange(record)"
-                  />
-                </template>
-                <template v-else-if="column.key === 'orderSizeText'">
-                  <span v-if="isOrderSizeReadonly(record)" title="来自生产计划的订货换算，不可修改">
-                    {{ displayOrderSizeText(record) || '—' }}
-                  </span>
-                  <a v-else class="order-size-link" @click.prevent="openOrderSizeEdit(record)">
-                    {{ displayOrderSizeText(record) || '填写订货换算' }}
-                  </a>
                 </template>
                 <template v-else-if="column.key === 'planPurchaseQty'">
                   <div class="qty-with-unit-edit">
@@ -232,6 +229,21 @@
                       record.unit || record.purchaseUnit
                     }}</span>
                   </div>
+                </template>
+                <template v-else-if="column.key === 'settleQty'">
+                  <div v-if="record.settleUnit" class="qty-with-unit-edit">
+                    <a-input-number
+                      v-model:value="record.settleQty"
+                      size="small"
+                      :min="0"
+                      :precision="4"
+                      :formatter="inputNumberFormatter"
+                      :parser="inputNumberParser"
+                      style="width: 100%"
+                    />
+                    <span class="unit-suffix">{{ record.settleUnit }}</span>
+                  </div>
+                  <span v-else>—</span>
                 </template>
                 <template v-else-if="column.key === 'supplierName'">
                   <PlanSupplierSelect
@@ -302,9 +314,15 @@
 
     <template #footer>
       <a-button @click="handleCancel">取消</a-button>
-      <a-button type="primary" :loading="saving" @click="handleSave">
-        <CheckOutlined />
+      <a-button
+        :type="showSubmitAudit ? 'default' : 'primary'"
+        :loading="saving"
+        @click="handleSave(false)"
+      >
         保存
+      </a-button>
+      <a-button v-if="showSubmitAudit" type="primary" :loading="saving" @click="handleSave(true)">
+        保存并提交审核
       </a-button>
     </template>
   </FormCreateShell>
@@ -334,12 +352,7 @@
     title="采购清单列设置"
   />
 
-  <BomBlankSizeModal
-    v-model:open="orderSizeOpen"
-    purpose="order"
-    :line="orderSizeModalLine"
-    @confirm="onOrderSizeConfirm"
-  />
+  <BomBlankSizeModal v-model:open="convertToolOpen" purpose="order" standalone />
 </template>
 
 <script setup>
@@ -357,7 +370,7 @@ import {
   receivingPlacePlaceholder,
 } from '@/utils/inboundBatchDisplay'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
-import { PlusOutlined, CheckOutlined, UpOutlined, DownOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, UpOutlined, DownOutlined } from '@ant-design/icons-vue'
 import {
   PURCHASE_REQ_TYPE_OPTIONS,
   PURCHASE_REQ_URGENCY_OPTIONS,
@@ -372,14 +385,19 @@ import {
   updatePurchaseRequisition,
 } from '@/store/purchaseRequisitionStore'
 import SalesOrderSearchSelect from './SalesOrderSearchSelect.vue'
+import { findSalesOrderByOrderNo } from '@/store/salesOrderStore'
 import { materialInfoState } from '@/store/materialInfoStore'
-import { getPurchaseUnitOptions, unitState } from '@/store/unitStore'
 import {
   convertStockDemandToPurchase,
   purchaseQtyToStockQty,
   resolveLinePurchaseConvertRate,
 } from '@/utils/purchaseUomConvert'
+import { applySettleFieldsFromMaterial } from '@/utils/settleUnit'
+import { purchaseReqNeedsApproval } from '@/constants/purchaseRequisition'
+import { AUTO_APPROVE_TYPES, isAutoApproveEnabled } from '@/store/functionParamStore'
+import { appendDocumentOperationLog } from '@/utils/documentOperationLog'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
+import ProductMaterialSelect from '@/views/production/components/ProductMaterialSelect.vue'
 import BomBlankSizeModal from '@/views/product-process/components/BomBlankSizeModal.vue'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
@@ -399,12 +417,6 @@ import {
 import { useInventoryLineTableScroll } from '@/composables/useInventoryLineTableScroll'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { purchaseRequisitionFormLineColumns } from '@/utils/purchaseRequisitionLineColumns'
-import {
-  applyOrderSizeToLine,
-  displayOrderSizeText,
-  isOrderSizeReadonly,
-  toOrderSizeModalLine,
-} from '@/utils/orderSize'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -425,9 +437,7 @@ const saving = ref(false)
 const addingItems = ref(false)
 const basicInfoCollapsed = ref(false)
 const productPickerOpen = ref(false)
-const orderSizeOpen = ref(false)
-const orderSizeTargetLine = ref(null)
-const orderSizeModalLine = computed(() => toOrderSizeModalLine(orderSizeTargetLine.value))
+const convertToolOpen = ref(false)
 const {
   variantConfigOpen,
   variantConfigSpuId,
@@ -443,9 +453,10 @@ const salespersonOpts = salespersonOptions.map((v) => ({ label: v, value: v }))
 const CURRENT_USER = 'admin1'
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-req-form-lines-v8', purchaseRequisitionFormLineColumns, {
+  useTableColumnSettings('purchase-req-form-lines-v9', purchaseRequisitionFormLineColumns, {
     minScrollX: 1560,
     pinEdgeColumns: false,
+    pinIndexColumn: true,
     pinActionColumn: true,
   })
 
@@ -578,6 +589,34 @@ function loadEditForm(record) {
   form.lineItems = normalizeLineItems(record.lineItems || [])
   prevHeaderReceivingWarehouse.value = form.receivingWarehouse
 }
+
+function displaySummary(val) {
+  const text = String(val ?? '').trim()
+  return text || '—'
+}
+
+function resolveSalesOrderDeliveryDate(order) {
+  if (!order) return ''
+  const header = String(order.deliveryDate || '').slice(0, 10)
+  if (header) return header
+  const dates = (order.lineItems || [])
+    .map((line) => String(line.deliveryDate || '').slice(0, 10))
+    .filter(Boolean)
+    .sort()
+  return dates[0] || String(order.reminderDate || '').slice(0, 10)
+}
+
+const linkedSalesOrderSummary = computed(() => {
+  const orderNo = String(form.salesOrderNo || '').trim()
+  if (!orderNo) return null
+  const order = findSalesOrderByOrderNo(orderNo)
+  return {
+    orderNo,
+    customerName: displaySummary(order?.customerName),
+    deliveryDate: displaySummary(resolveSalesOrderDeliveryDate(order)),
+    salesperson: displaySummary(order?.salesperson),
+  }
+})
 
 function filterWarehouseOption(input, option) {
   return (option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
@@ -780,6 +819,27 @@ function onVariantConfigConfirm(payload) {
   message.success('变体已配置')
 }
 
+function onLineProductSelect(record, item) {
+  if (!item) {
+    record.productName = ''
+    record.productCode = ''
+    record.inventoryName = ''
+    record.inventoryCode = ''
+    return
+  }
+  const code = item.code || ''
+  if (code && form.lineItems.some((line) => line.id !== record.id && lineItemCode(line) === code)) {
+    message.warning(`产品编码「${code}」已在明细中`)
+    return
+  }
+  const mapped = mapPickerToLineItem(item)
+  const keepQty =
+    Number(record.planPurchaseQty) > 0 ? record.planPurchaseQty : mapped.planPurchaseQty
+  Object.assign(record, mapped, { id: record.id, planPurchaseQty: keepQty })
+  const master = materialInfoState.materials.find((row) => row.code === code)
+  applySettleFieldsFromMaterial(record, master)
+}
+
 function onProductsSelected(rows) {
   const list = Array.isArray(rows) ? rows : [rows]
   if (!list.length) {
@@ -821,13 +881,8 @@ function addBlankLine() {
   )
 }
 
-const purchaseUnitOpts = computed(() => {
-  void unitState.units
-  return getPurchaseUnitOptions()
-})
-
-function filterUnitOption(input, option) {
-  return (option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
+function lineDemandUnit(record = {}) {
+  return String(record.inventoryUnit || record.stockUnit || record.unit || '').trim()
 }
 
 function formatConvertHint(record = {}) {
@@ -844,22 +899,6 @@ function resolveLineMaster(record) {
   const code = record?.productCode || record?.inventoryCode || record?.itemCode || ''
   if (!code) return null
   return materialInfoState.materials.find((m) => m.code === code) || null
-}
-
-function onUnitChange(record) {
-  record.purchaseUnit = record.unit || record.purchaseUnit || ''
-  const master = resolveLineMaster(record)
-  if (master) {
-    const converted = convertStockDemandToPurchase(Number(record.demandQty) || 1, master)
-    record.packageContent = converted.purchaseConvertRate
-    record.purchaseConvertRate = converted.purchaseConvertRate
-    record.convertHint = converted.convertHint
-    record.inventoryUnit = converted.inventoryUnit
-  }
-  if (record.unit && record.inventoryUnit && record.unit === record.inventoryUnit) {
-    record.convertHint = ''
-  }
-  onQtyChange(record)
 }
 
 function onQtyChange(record) {
@@ -879,33 +918,29 @@ function removeLine(id) {
   form.lineItems = form.lineItems.filter((line) => line.id !== id)
 }
 
-function openOrderSizeEdit(record) {
-  if (isOrderSizeReadonly(record)) {
-    message.info('来自生产计划的订货换算不可修改')
-    return
+const showSubmitAudit = computed(() => {
+  const source = props.editRecord?.source || '新增'
+  if (!purchaseReqNeedsApproval({ source })) return false
+  if (!isEdit.value) return true
+  return ['草稿', '已驳回', '待审核'].includes(props.editRecord?.docStatus)
+})
+
+function resolveSaveDocStatus(submit) {
+  const source = props.editRecord?.source || '新增'
+  if (!purchaseReqNeedsApproval({ source })) return props.editRecord?.docStatus || '待处理'
+  if (!submit) {
+    if (isEdit.value && ['待处理', '处理中'].includes(props.editRecord?.docStatus)) {
+      return props.editRecord.docStatus
+    }
+    return '草稿'
   }
-  orderSizeTargetLine.value = record
-  orderSizeOpen.value = true
+  if (isAutoApproveEnabled(AUTO_APPROVE_TYPES.PURCHASE_REQUISITION)) return '待处理'
+  return '待审核'
 }
 
-function onOrderSizeConfirm(payload) {
-  const line = orderSizeTargetLine.value
-  if (!line || isOrderSizeReadonly(line)) return
-  applyOrderSizeToLine(line, payload?.blankSize ?? payload, {
-    mode: payload?.mode,
-    qty: payload?.qty,
-    density: payload?.density,
-    kg: payload?.kg,
-    text: payload?.text,
-  })
-  line.orderSizeFromPlan = false
-  line.orderSizeLocked = false
-  message.success(line.orderSizeText ? '订货换算已更新' : '已清空订货换算')
-}
-
-function handleSave() {
+function handleSave(submit = false) {
   if (!form.purchaseType) {
-    message.warning('请选择采购类型')
+    message.warning('请选择申请类型')
     return
   }
   if (!form.urgency) {
@@ -979,10 +1014,18 @@ function handleSave() {
     salesperson: form.salesperson || CURRENT_USER,
     remark: form.remark?.trim() || '',
     lineItems,
-    orderDate: dayjs().format('YYYY-MM-DD'),
-    source: '新增',
+    orderDate: props.editRecord?.orderDate || dayjs().format('YYYY-MM-DD'),
+    source: props.editRecord?.source || '新增',
     sourceOrderNo: form.salesOrderNo || props.editRecord?.sourceOrderNo || '',
-    docStatus: '待处理',
+    docStatus: resolveSaveDocStatus(submit),
+    approvedBy:
+      submit && isAutoApproveEnabled(AUTO_APPROVE_TYPES.PURCHASE_REQUISITION)
+        ? '系统自动审批'
+        : props.editRecord?.approvedBy || '',
+    approvedAt:
+      submit && isAutoApproveEnabled(AUTO_APPROVE_TYPES.PURCHASE_REQUISITION)
+        ? dayjs().format('YYYY-MM-DD HH:mm')
+        : props.editRecord?.approvedAt || '',
     overdueStatus: '未逾期',
     salesOrderNo: form.salesOrderNo || '',
     purchaseOrderNo: props.editRecord?.purchaseOrderNo || '',
@@ -992,18 +1035,51 @@ function handleSave() {
     updatedAt: dayjs().format('YYYY-MM-DD HH:mm'),
   }
 
+  let saved = null
   if (props.pageMode) {
     if (isEdit.value) {
-      updatePurchaseRequisition(props.editRecord.id, payload)
+      saved = updatePurchaseRequisition(props.editRecord.id, payload)
     } else {
-      addPurchaseRequisition({ ...payload, id: `pr-${Date.now()}` })
+      saved = addPurchaseRequisition({ ...payload, id: `pr-${Date.now()}` })
     }
   } else {
     emit('saved', { isEdit: isEdit.value, id: props.editRecord?.id, data: payload })
   }
 
+  if (saved) {
+    const auto =
+      submit &&
+      purchaseReqNeedsApproval(saved) &&
+      isAutoApproveEnabled(AUTO_APPROVE_TYPES.PURCHASE_REQUISITION)
+    if (!submit) {
+      appendDocumentOperationLog(saved, {
+        action: saved.docStatus === '草稿' ? '保存草稿' : '保存',
+        operator: '管理员',
+      })
+    } else if (auto) {
+      appendDocumentOperationLog(saved, {
+        action: '提交审核',
+        operator: '管理员',
+        remark: '已开启自动审核',
+      })
+      appendDocumentOperationLog(saved, {
+        action: '审核通过',
+        operator: '系统自动审批',
+        remark: '自动审核通过',
+      })
+    } else {
+      appendDocumentOperationLog(saved, { action: '提交审核', operator: '管理员' })
+    }
+  }
+
   saving.value = false
-  message.success(isEdit.value ? '采购申请已更新' : '采购申请已保存')
+  if (submit && isAutoApproveEnabled(AUTO_APPROVE_TYPES.PURCHASE_REQUISITION)) {
+    message.success('已提交并自动审核通过')
+  } else if (submit) {
+    message.success('已提交审核')
+  } else {
+    message.success(payload.docStatus === '草稿' ? '已保存草稿' : '保存成功')
+  }
   closeAfterSave()
 }
 </script>
@@ -1082,6 +1158,33 @@ function handleSave() {
   }
 }
 
+.sales-order-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 24px;
+  padding: 8px 16px;
+  background: #e6f4ff;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.summary-item {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary-label {
+  margin-right: 8px;
+  color: #4e5969;
+}
+
+.summary-value {
+  color: #1f2329;
+}
+
 .header-form {
   flex-shrink: 0;
 
@@ -1125,9 +1228,11 @@ function handleSave() {
   }
 }
 
+.qty-with-unit,
 .qty-with-unit-edit {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   width: 100%;
 
@@ -1136,5 +1241,9 @@ function handleSave() {
     color: rgba(0, 0, 0, 0.45);
     font-size: 12px;
   }
+}
+
+.qty-with-unit-edit {
+  justify-content: flex-start;
 }
 </style>

@@ -97,6 +97,37 @@ const SEEDS = [
       link('lp-dephos', 'lp-mvr', 'pi-lp-dephos'),
     ],
   },
+  {
+    id: 'pr-lithium-phosphate',
+    code: 'SCLX-LP-FG',
+    name: '净化到磷酸锂',
+    status: 'active',
+    flow: '一次净化 → 二次净化 → 沉锂（末段磷酸锂成品）',
+    remark:
+      '销售需求池「多配方合并排产」演示路线：末段主产品为磷酸锂（FG-LP-LI3PO4），可按产出反推。侧线洗涤不纳入本路线，与完整「沉锂到母液」区分。',
+    creator: '系统管理员',
+    createdAt: '2026-12-15 10:00',
+    updater: '系统管理员',
+    updatedAt: '2026-12-15 10:00',
+    operationLogs: [
+      {
+        id: 'prlog-lpf-create',
+        operatedAt: '2026-12-15 10:00',
+        action: '创建',
+        operator: '系统管理员',
+        remark: '销售多配方排产演示路线',
+      },
+    ],
+    stages: [
+      stage('lpf-pur1', 'formula-lp-pur1'),
+      stage('lpf-pur2', 'formula-lp-pur2'),
+      stage('lpf-precip', 'formula-lp-precip'),
+    ],
+    links: [
+      link('lpf-pur1', 'lpf-pur2', 'pi-lp-pur1'),
+      link('lpf-pur2', 'lpf-precip', 'pi-lp-pur2'),
+    ],
+  },
 ]
 
 function appendRouteLog(row, action, remark = '') {

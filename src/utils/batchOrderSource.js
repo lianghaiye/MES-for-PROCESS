@@ -14,6 +14,8 @@ export const BATCH_ORDER_SOURCE = {
   EXTRA: 'extra',
   REWORK: 'rework',
   REEXTRACT: 'reextract',
+  LIGHT_TOLL: 'light_toll',
+  LIGHT_SELF: 'light_self',
 }
 
 export const BATCH_ORDER_SOURCE_LABEL = {
@@ -23,6 +25,8 @@ export const BATCH_ORDER_SOURCE_LABEL = {
   [BATCH_ORDER_SOURCE.EXTRA]: '多开一槽',
   [BATCH_ORDER_SOURCE.REWORK]: '返工',
   [BATCH_ORDER_SOURCE.REEXTRACT]: '再提',
+  [BATCH_ORDER_SOURCE.LIGHT_TOLL]: '轻量-代工',
+  [BATCH_ORDER_SOURCE.LIGHT_SELF]: '轻量-自制',
 }
 
 export const BATCH_ORDER_SOURCE_OPTIONS = [
@@ -38,7 +42,19 @@ export const BATCH_ORDER_SOURCE_OPTIONS = [
     value: BATCH_ORDER_SOURCE.REEXTRACT,
     label: BATCH_ORDER_SOURCE_LABEL[BATCH_ORDER_SOURCE.REEXTRACT],
   },
+  {
+    value: BATCH_ORDER_SOURCE.LIGHT_TOLL,
+    label: BATCH_ORDER_SOURCE_LABEL[BATCH_ORDER_SOURCE.LIGHT_TOLL],
+  },
+  {
+    value: BATCH_ORDER_SOURCE.LIGHT_SELF,
+    label: BATCH_ORDER_SOURCE_LABEL[BATCH_ORDER_SOURCE.LIGHT_SELF],
+  },
 ]
+
+export function isLightSourceType(type) {
+  return type === BATCH_ORDER_SOURCE.LIGHT_TOLL || type === BATCH_ORDER_SOURCE.LIGHT_SELF
+}
 
 /** 是否为产出开下游形成的子令（有源产出/源批痕迹） */
 export function isOpenDownstreamOrder(order = {}) {
@@ -70,6 +86,11 @@ function isRouteStageCharge(order = {}) {
 
 /** 解析批次指令来源类型 */
 export function resolveBatchOrderSourceType(order = {}) {
+  if (order.instructionMode === 'light') {
+    return order.lightType === 'self'
+      ? BATCH_ORDER_SOURCE.LIGHT_SELF
+      : BATCH_ORDER_SOURCE.LIGHT_TOLL
+  }
   if (String(order.reextractOfBatchId || '').trim()) return BATCH_ORDER_SOURCE.REEXTRACT
   if (String(order.reworkOfBatchId || '').trim()) return BATCH_ORDER_SOURCE.REWORK
   // 开下游：有产出/源批痕迹，或单配方挂 parent 且非路线段

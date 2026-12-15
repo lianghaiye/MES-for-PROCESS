@@ -104,8 +104,8 @@
           <a-form v-show="!basicInfoCollapsed && !isLocked" layout="inline" class="header-form">
             <a-row :gutter="[12, 8]" style="width: 100%">
               <a-col :span="6">
-                <a-form-item label="销售单号">
-                  <a-input :value="form.orderNo" size="small" readonly />
+                <a-form-item label="销售单号" :colon="false" class="plain-value-item">
+                  <span class="plain-value">{{ form.orderNo || '—' }}</span>
                 </a-form-item>
               </a-col>
               <a-col :span="6">
@@ -570,15 +570,14 @@
           通过
         </a-button>
       </template>
-      <a-button
-        v-else-if="!readOnly"
-        type="primary"
-        size="small"
-        :disabled="!activeOrder"
-        @click="handleSubmit"
-      >
-        提交审核
-      </a-button>
+      <template v-else-if="!readOnly">
+        <a-button size="small" :disabled="!activeOrder" @click="handleSaveDraft">
+          {{ isEditableExisting ? '保存' : '暂存' }}
+        </a-button>
+        <a-button type="primary" size="small" :disabled="!activeOrder" @click="handleSubmit">
+          提交审核
+        </a-button>
+      </template>
     </template>
   </component>
 </template>
@@ -630,10 +629,12 @@ import { getSalesContractByNo } from '@/store/salesContractStore'
 import {
   approveSalesPriceChange,
   canApplySalesPriceChange,
-  getPendingPriceChange,
+  getBlockingPriceChange,
   rejectSalesPriceChange,
   resolveSalesOrderChangeStatus,
+  submitExistingSalesPriceChange,
   submitSalesPriceChange,
+  updateSalesPriceChange,
 } from '@/store/salesPriceChangeStore'
 import { getSalesOrderById, salesOrderState } from '@/store/salesOrderStore'
 import { productInfoState } from '@/store/productInfoStore'
@@ -710,6 +711,13 @@ const activePending = computed(() => props.pendingChange || null)
 const isReview = computed(
   () => !props.readOnly && activePending.value?.status === PRICE_CHANGE_STATUS.PENDING,
 )
+const isEditableExisting = computed(() => {
+  const status = activePending.value?.status
+  return (
+    !props.readOnly &&
+    (status === PRICE_CHANGE_STATUS.DRAFT || status === PRICE_CHANGE_STATUS.REJECTED)
+  )
+})
 const isLocked = computed(() => props.readOnly || isReview.value)
 const needPickOrder = computed(
   () => props.pageMode && !props.pendingChange && !activeOrder.value && !props.readOnly,
@@ -726,6 +734,9 @@ const {
     }
     if (isReview.value && activePending.value?.changeNo) {
       return `审核订单变更 · ${activePending.value.changeNo}`
+    }
+    if (isEditableExisting.value && activePending.value?.changeNo) {
+      return `编辑订单变更 · ${activePending.value.changeNo}`
     }
     if (activeOrder.value?.orderNo) return `订单变更 · ${activeOrder.value.orderNo}`
     return '发起订单变更'
@@ -754,7 +765,7 @@ const orderSelectOptions = computed(() => {
     .filter((o) => canApplySalesPriceChange(o))
     .map((o) => {
       const changeStatus = resolveSalesOrderChangeStatus(o.id)
-      const blocked = Boolean(getPendingPriceChange(o.id))
+      const blocked = Boolean(getBlockingPriceChange(o.id))
       const statusText = changeStatus === '-' ? '无变更' : changeStatus
       return {
         label: `${o.orderNo || o.id} · ${o.customerName || '—'} · ${statusText}`,
@@ -1216,8 +1227,13 @@ function onPickOrder(orderId) {
     hydrateForm()
     return
   }
-  if (getPendingPriceChange(orderId)) {
-    message.warning('已有待审核的订单变更，请先完成审核')
+  const blocking = getBlockingPriceChange(orderId)
+  if (blocking) {
+    message.warning(
+      blocking.status === PRICE_CHANGE_STATUS.DRAFT
+        ? '已有变更草稿，请先编辑提交或处理后再发起'
+        : '已有待审核的订单变更，请先完成审核',
+    )
     pickedOrderId.value = undefined
     pickedOrder.value = null
     return
@@ -1455,20 +1471,9 @@ function onContactChange(name) {
   if (contact?.phone) form.header.contactPhone = contact.phone
 }
 
-function handleSubmit() {
-  if (!activeOrder.value) {
-    message.warning('请先选择销售订单')
-    return
-  }
-  const missingTier = (form.lines || []).find(
-    (row) => !row.cancelled && lineHasPriceTiers(row) && !String(row.newPriceTierId || '').trim(),
-  )
-  if (missingTier) {
-    message.warning(`「${missingTier.productName || missingTier.productCode || '明细'}」请选择价档`)
-    return
-  }
+function buildSubmitArgs() {
   form.newCustomerName = form.header.customerName
-  const res = submitSalesPriceChange({
+  return {
     salesOrder: activeOrder.value,
     lines: form.lines,
     reasonType: form.reasonType,
@@ -1478,7 +1483,57 @@ function handleSubmit() {
     newCustomerName: form.header.customerName,
     headerOld: form.headerOld,
     headerNew: snapshotOrderChangeHeader(form.header),
-  })
+  }
+}
+
+function validateBeforeSave() {
+  if (!activeOrder.value) {
+    message.warning('请先选择销售订单')
+    return false
+  }
+  const missingTier = (form.lines || []).find(
+    (row) => !row.cancelled && lineHasPriceTiers(row) && !String(row.newPriceTierId || '').trim(),
+  )
+  if (missingTier) {
+    message.warning(`「${missingTier.productName || missingTier.productCode || '明细'}」请选择价档`)
+    return false
+  }
+  return true
+}
+
+/** 新建暂存草稿，或编辑态仅保存内容 */
+function handleSaveDraft() {
+  if (!validateBeforeSave()) return
+  const args = buildSubmitArgs()
+  let res
+  if (isEditableExisting.value && activePending.value?.id) {
+    res = updateSalesPriceChange(activePending.value.id, args)
+  } else {
+    res = submitSalesPriceChange({ ...args, asDraft: true })
+  }
+  if (!res.ok) {
+    message.warning(res.message)
+    return
+  }
+  message.success(res.message || '已暂存为草稿')
+  emit('done')
+  closeAfterSave()
+}
+
+function handleSubmit() {
+  if (!validateBeforeSave()) return
+  const args = buildSubmitArgs()
+  let res
+  if (isEditableExisting.value && activePending.value?.id) {
+    const saved = updateSalesPriceChange(activePending.value.id, args)
+    if (!saved.ok) {
+      message.warning(saved.message)
+      return
+    }
+    res = submitExistingSalesPriceChange(activePending.value.id)
+  } else {
+    res = submitSalesPriceChange({ ...args, asDraft: false })
+  }
   if (!res.ok) {
     message.warning(res.message)
     return
@@ -1644,6 +1699,22 @@ function handleReject() {
   font-size: 13px;
   line-height: 22px;
   word-break: break-all;
+}
+
+.plain-value-item {
+  :deep(.ant-form-item-row) {
+    align-items: center;
+  }
+
+  :deep(.ant-form-item-label) {
+    padding-top: 0;
+  }
+}
+
+.plain-value {
+  color: #1f2329;
+  font-size: 13px;
+  line-height: 22px;
 }
 
 .header-form {

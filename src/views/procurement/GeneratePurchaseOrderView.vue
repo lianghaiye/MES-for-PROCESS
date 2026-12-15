@@ -90,35 +90,25 @@
         </template>
 
         <template v-else-if="column.key === 'planPurchaseQty'">
-          <a-input-number
-            v-model:value="record.planPurchaseQty"
-            size="small"
-            :min="0"
-            :precision="4"
-            :formatter="inputNumberFormatter"
-            :parser="inputNumberParser"
-            style="width: 100%"
-            @change="onRowChange(record)"
-          />
+          <div class="settle-qty-cell">
+            <a-input-number
+              v-model:value="record.planPurchaseQty"
+              size="small"
+              :min="0"
+              :precision="4"
+              :formatter="inputNumberFormatter"
+              :parser="inputNumberParser"
+              style="width: 100%"
+              @change="onRowChange(record)"
+            />
+            <span v-if="record.unit" class="unit-suffix">{{ record.unit }}</span>
+          </div>
         </template>
 
         <template v-else-if="column.key === 'stockAlert'">
           <span :class="stockAlertClass(record._stockAlert?.type)">
             {{ formatStockAlertDisplay(record._stockAlert) }}
           </span>
-        </template>
-
-        <template v-else-if="column.key === 'unit'">
-          <a-select
-            v-model:value="record.unit"
-            size="small"
-            show-search
-            allow-clear
-            style="width: 100%"
-            :options="purchaseUnitOpts"
-            :filter-option="filterUnitOption"
-            @change="onUnitChange(record)"
-          />
         </template>
 
         <template v-else-if="column.key === 'settleQty'">
@@ -139,26 +129,8 @@
           <span v-else>—</span>
         </template>
 
-        <template v-else-if="column.key === 'orderSizeText'">
-          <span v-if="isOrderSizeReadonly(record)" :title="orderSizeReadonlyTip(record)">
-            {{ displayOrderSizeText(record) || '—' }}
-          </span>
-          <a v-else class="order-size-link" @click.prevent="openOrderSizeEdit(record)">
-            {{ displayOrderSizeText(record) || '填写订货换算' }}
-          </a>
-        </template>
-
         <template v-else-if="column.key === 'stockQty'">
           {{ formatStockQty(record.stockQty) }}
-        </template>
-
-        <template v-else-if="column.key === 'designatedSupplier'">
-          <a-select
-            v-model:value="record.designatedSupplier"
-            size="small"
-            style="width: 100%"
-            :options="designatedOpts"
-          />
         </template>
 
         <template v-else-if="column.key === 'supplierName'">
@@ -167,15 +139,6 @@
             size="small"
             placeholder="搜索或选择"
             @update:value="(v) => (record.supplierName = v)"
-          />
-        </template>
-
-        <template v-else-if="column.key === 'settlementType'">
-          <a-select
-            v-model:value="record.settlementType"
-            size="small"
-            style="width: 100%"
-            :options="settlementOpts"
           />
         </template>
 
@@ -227,25 +190,6 @@
         </template>
         <template v-else-if="column.key === 'totalPriceInTax'">
           {{ formatQty(record.totalPriceInTax) }}
-        </template>
-
-        <template v-else-if="column.key === 'receivingMode'">
-          <a-select
-            v-model:value="record.receivingMode"
-            size="small"
-            style="width: 100%"
-            :options="receivingModeOpts"
-          />
-        </template>
-
-        <template v-else-if="column.key === 'leadTimeDays'">
-          <a-input-number
-            v-model:value="record.leadTimeDays"
-            size="small"
-            :min="0"
-            :precision="0"
-            style="width: 100%"
-          />
         </template>
 
         <template v-else-if="column.key === 'deliveryDate'">
@@ -367,26 +311,17 @@
           </a-col>
           <a-col :span="8">
             <a-form-item label="计划采购量" required>
-              <a-input-number
-                v-model:value="lineEditDraft.planPurchaseQty"
-                :min="0"
-                :precision="4"
-                :formatter="inputNumberFormatter"
-                :parser="inputNumberParser"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="采购单位" required>
-              <a-select
-                v-model:value="lineEditDraft.unit"
-                show-search
-                allow-clear
-                style="width: 100%"
-                :options="purchaseUnitOpts"
-                :filter-option="filterUnitOption"
-              />
+              <div class="settle-qty-cell">
+                <a-input-number
+                  v-model:value="lineEditDraft.planPurchaseQty"
+                  :min="0"
+                  :precision="4"
+                  :formatter="inputNumberFormatter"
+                  :parser="inputNumberParser"
+                  style="width: 100%"
+                />
+                <span v-if="lineEditDraft.unit" class="unit-suffix">{{ lineEditDraft.unit }}</span>
+              </div>
             </a-form-item>
           </a-col>
           <a-col v-if="hasSettleUnit(lineEditDraft)" :span="8">
@@ -404,15 +339,6 @@
                 :parser="inputNumberParser"
                 style="width: 100%"
                 placeholder="有标准单重时可自动预估"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="指定供应商">
-              <a-select
-                v-model:value="lineEditDraft.designatedSupplier"
-                style="width: 100%"
-                :options="designatedOpts"
               />
             </a-form-item>
           </a-col>
@@ -460,39 +386,11 @@
             </a-form-item>
           </a-col>
           <a-col :span="8">
-            <a-form-item label="收货模式">
-              <a-select
-                v-model:value="lineEditDraft.receivingMode"
-                style="width: 100%"
-                :options="receivingModeOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="供货期/天">
-              <a-input-number
-                v-model:value="lineEditDraft.leadTimeDays"
-                :min="0"
-                :precision="0"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
             <a-form-item label="交货日期">
               <a-date-picker
                 :value="dateValue(lineEditDraft.deliveryDate)"
                 style="width: 100%"
                 @change="(d) => onDateChange(lineEditDraft, 'deliveryDate', d)"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :span="8">
-            <a-form-item label="结算类型">
-              <a-select
-                v-model:value="lineEditDraft.settlementType"
-                style="width: 100%"
-                :options="settlementOpts"
               />
             </a-form-item>
           </a-col>
@@ -540,13 +438,6 @@
       v-model:settings="columnSettings"
       :default-settings="defaultColumnSettings"
     />
-
-    <BomBlankSizeModal
-      v-model:open="orderSizeOpen"
-      purpose="order"
-      :line="orderSizeModalLine"
-      @confirm="onOrderSizeConfirm"
-    />
   </div>
 </template>
 
@@ -571,11 +462,6 @@ import {
   getGeneratePurchaseOrderDraft,
   findDraftsBySourceReqIds,
 } from '@/store/purchaseOrderStore'
-import {
-  settlementTypeOptions,
-  receivingModeOptions,
-  designatedSupplierOptions,
-} from '@/mock/purchaseRequisitionOptions'
 import { getUrgencyOptions } from '@/constants/urgency'
 import { warehouseState } from '@/store/warehouseStore'
 import {
@@ -586,7 +472,6 @@ import {
   locationOptionsForType,
   receivingPlacePlaceholder,
 } from '@/utils/inboundBatchDisplay'
-import { getPurchaseUnitOptions, unitState } from '@/store/unitStore'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import {
   resolveStockAlertHint,
@@ -594,14 +479,7 @@ import {
   formatStockAlertDisplay,
 } from '@/utils/stockAlertDisplay'
 import { generatePurchaseOrderColumns } from '@/utils/generatePurchaseOrderColumns'
-import {
-  applyOrderSizeToLine,
-  displayOrderSizeText,
-  isOrderSizeReadonly,
-  toOrderSizeModalLine,
-} from '@/utils/orderSize'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
-import BomBlankSizeModal from '@/views/product-process/components/BomBlankSizeModal.vue'
 import LongTextEditCell from '@/components/LongTextEditCell.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
@@ -634,53 +512,14 @@ const remarkEdit = reactive({
   draft: '',
 })
 
-const orderSizeOpen = ref(false)
-const orderSizeTargetLine = ref(null)
-const orderSizeModalLine = computed(() => toOrderSizeModalLine(orderSizeTargetLine.value))
-
-function orderSizeReadonlyTip(record) {
-  if (!isOrderSizeReadonly(record)) return ''
-  return '来自生产计划的订货换算，不可修改'
-}
-
-function openOrderSizeEdit(record) {
-  if (isOrderSizeReadonly(record)) {
-    message.info('来自生产计划的订货换算不可修改')
-    return
-  }
-  orderSizeTargetLine.value = record
-  orderSizeOpen.value = true
-}
-
-function onOrderSizeConfirm(payload) {
-  const line = orderSizeTargetLine.value
-  if (!line || isOrderSizeReadonly(line)) return
-  applyOrderSizeToLine(line, payload?.blankSize ?? payload, {
-    mode: payload?.mode,
-    qty: payload?.qty,
-    density: payload?.density,
-    kg: payload?.kg,
-    text: payload?.text,
-  })
-  // 手填不算计划带出，允许后续再改
-  line.orderSizeFromPlan = false
-  line.orderSizeLocked = false
-  message.success(line.orderSizeText ? '订货换算已更新' : '已清空订货换算')
-}
-
 const columnWidths = reactive(
   Object.fromEntries(generatePurchaseOrderColumns.map((c) => [getColumnKey(c), c.width || 100])),
 )
 
 const urgencyOpts = getUrgencyOptions()
 
-const purchaseUnitOpts = computed(() => {
-  void unitState.units
-  return getPurchaseUnitOptions()
-})
-
 const { columnSettings, columnDrawerOpen, displayColumns, defaultColumnSettings } =
-  useTableColumnSettings('generate-purchase-order-lines-v8', generatePurchaseOrderColumns, {
+  useTableColumnSettings('generate-purchase-order-lines-v10', generatePurchaseOrderColumns, {
     minScrollX: 3200,
     pinEdgeColumns: false,
     pinIndexColumn: true,
@@ -721,8 +560,6 @@ const taxModeHint = computed(() =>
     : '当前：按含税单价算不含税（请填含税单价，不含税单价自动计算且不可编辑）',
 )
 
-const settlementOpts = settlementTypeOptions.map((v) => ({ label: v, value: v }))
-const receivingModeOpts = receivingModeOptions.map((v) => ({ label: v, value: v }))
 const headerLocationOpts = computed(() => {
   void warehouseState.warehouses
   return locationOptionsForType(headerReceivingLocationType.value)
@@ -732,8 +569,6 @@ function lineLocationOpts(line) {
   void warehouseState.warehouses
   return locationOptionsForType(line?.receivingLocationType)
 }
-const designatedOpts = designatedSupplierOptions
-
 const sourceReqLabel = computed(() => {
   const nos = [...new Set(rows.value.flatMap((r) => r.sourceReqNos || []))]
   return nos.length ? nos.join('、') : '—'
@@ -964,15 +799,6 @@ function onRowChange(record) {
 
 function onSettleQtyChange(record) {
   recalcRow(record, { refreshSettleEstimate: false })
-}
-
-function filterUnitOption(input, option) {
-  return (option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())
-}
-
-function onUnitChange(record) {
-  record.purchaseUnit = record.unit || record.purchaseUnit || ''
-  onRowChange(record)
 }
 
 function toggleTaxMode() {

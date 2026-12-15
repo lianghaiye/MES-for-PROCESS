@@ -137,7 +137,7 @@ export function resolveOutsourcingPriceChangeSupplierFields(order) {
 
 /** 未生成收货/入库单时才可「取消行」 */
 export function canCancelOutsourcingPriceChangeLine(row) {
-  if (!row || row.cancelled || row.oldCancelled) return false
+  if (!row || row.isNewLine || row.cancelled || row.oldCancelled) return false
   return !row.hasReceiptOrInbound
 }
 
@@ -160,8 +160,18 @@ function resolveLinePlanEndDate(order, line) {
   return String(line?.planEndDate || order?.planEndDate || order?.planDate || '').trim() || ''
 }
 
+function nextOutsourcingChangeLineId() {
+  return `wx-line-chg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+/** 本次变更新增的明细（原单没有这一行） */
+export function isNewOutsourcingPriceChangeLine(row) {
+  return Boolean(row?.isNewLine)
+}
+
 export function isOutsourcingPriceChangeLineChanged(row) {
   if (!row) return false
+  if (isNewOutsourcingPriceChangeLine(row)) return !row.cancelled
   if (Boolean(row.cancelled) !== Boolean(row.oldCancelled)) return true
   const numericChecks = [
     [row.newUnitPriceExTax, row.oldUnitPriceExTax],
@@ -204,11 +214,16 @@ export function buildOutsourcingPriceChangeDraftLines(order) {
       const proc = resolveLineSourceProcess(order, line)
       const row = {
         ooLineId: line.id,
+        productId: line.productId || '',
         productCode: line.productCode || line.itemCode || '',
         productName: line.productName || line.itemName || '',
         specModel: line.specModel || '',
         material: line.material || '',
         unit: line.unit || '',
+        purchaseUnit: line.purchaseUnit || '',
+        inventoryUnit: line.inventoryUnit || '',
+        unitOptions: Array.isArray(line.unitOptions) ? [...line.unitOptions] : [],
+        shipWarehouse: line.shipWarehouse || order?.shipWarehouse || '',
         qty,
         oldQty: qty,
         newQty: qty,
@@ -329,7 +344,99 @@ export function normalizeOutsourcingPriceChangeLine(row, taxModeExcluding = true
   if (next.oldCancelled == null) next.oldCancelled = false
   if (next.cancelled == null) next.cancelled = Boolean(next.oldCancelled)
   if (next.hasReceiptOrInbound == null) next.hasReceiptOrInbound = false
+  if (next.isNewLine) {
+    next.oldQty = 0
+    next.oldPlanQty = 0
+    next.oldUnitPriceExTax = 0
+    next.oldUnitPriceInTax = 0
+    next.oldPlanEndDate = ''
+    next.oldBillingMethod = ''
+    next.oldSourceProcessId = ''
+    next.oldSourceProcessCode = ''
+    next.oldSourceProcessName = ''
+    next.oldCancelled = false
+    next.receivedOrInboundQty = 0
+    next.hasReceiptOrInbound = false
+  }
   return recalcOutsourcingPriceChangeLine(next, { taxModeExcluding })
+}
+
+/** 新增一行外协变更明细：原数量、原单价为 0 */
+export function buildOutsourcingPriceChangeNewLine(partial = {}) {
+  const qty = Number(partial.newQty) > 0 ? Number(partial.newQty) : 1
+  const taxRate = Number(partial.taxRate) || 13
+  const unitPriceExTax = round2(Number(partial.newUnitPriceExTax) || 0)
+  const billingMethod = String(partial.billingMethod || '').trim() || '按件数'
+  const row = {
+    ooLineId: partial.ooLineId || nextOutsourcingChangeLineId(),
+    isNewLine: true,
+    copiedFromLineId: partial.copiedFromLineId || '',
+    productId: partial.productId || '',
+    productCode: partial.productCode || '',
+    productName: partial.productName || '',
+    specModel: partial.specModel || '',
+    material: partial.material || '',
+    unit: partial.unit || '个',
+    purchaseUnit: partial.purchaseUnit || '',
+    inventoryUnit: partial.inventoryUnit || '',
+    unitOptions: Array.isArray(partial.unitOptions) ? [...partial.unitOptions] : [],
+    shipWarehouse: partial.shipWarehouse || '',
+    qty,
+    oldQty: 0,
+    newQty: qty,
+    planQty: qty,
+    oldPlanQty: 0,
+    newPlanQty: qty,
+    receivedOrInboundQty: 0,
+    oldPlanEndDate: '',
+    newPlanEndDate: String(partial.newPlanEndDate || '').slice(0, 10),
+    taxRate,
+    oldBillingMethod: '',
+    billingMethod,
+    oldSourceProcessId: '',
+    oldSourceProcessCode: '',
+    oldSourceProcessName: '',
+    newSourceProcessId: partial.newSourceProcessId || '',
+    newSourceProcessCode: partial.newSourceProcessCode || '',
+    newSourceProcessName: partial.newSourceProcessName || '',
+    oldCancelled: false,
+    cancelled: false,
+    hasReceiptOrInbound: false,
+    oldUnitPriceExTax: 0,
+    oldUnitPriceInTax: 0,
+    newUnitPriceExTax: unitPriceExTax,
+    newUnitPriceInTax: round2(
+      Number(partial.newUnitPriceInTax) || deriveInTax(unitPriceExTax, taxRate),
+    ),
+  }
+  return recalcOutsourcingPriceChangeLine(row, { taxModeExcluding: true })
+}
+
+/** 复制已有外协变更行 → 新增行 */
+export function copyOutsourcingPriceChangeDraftLine(row) {
+  if (!row || row.cancelled) return null
+  return buildOutsourcingPriceChangeNewLine({
+    copiedFromLineId: row.ooLineId || '',
+    productId: row.productId || '',
+    productCode: row.productCode || '',
+    productName: row.productName || '',
+    specModel: row.specModel || '',
+    material: row.material || '',
+    unit: row.unit || '个',
+    purchaseUnit: row.purchaseUnit || '',
+    inventoryUnit: row.inventoryUnit || '',
+    unitOptions: row.unitOptions,
+    shipWarehouse: row.shipWarehouse || '',
+    taxRate: row.taxRate,
+    billingMethod: row.billingMethod || '按件数',
+    newUnitPriceExTax: row.newUnitPriceExTax,
+    newUnitPriceInTax: row.newUnitPriceInTax,
+    newQty: Math.max(Number(row.newQty) || 0, 1),
+    newPlanEndDate: row.newPlanEndDate || '',
+    newSourceProcessId: row.newSourceProcessId || '',
+    newSourceProcessCode: row.newSourceProcessCode || '',
+    newSourceProcessName: row.newSourceProcessName || '',
+  })
 }
 
 export function normalizeOutsourcingPriceChangeRecord(record) {
@@ -394,12 +501,128 @@ export function formatOutsourcingPriceChangeAbsMoney(val) {
   return `${sign}￥${formatGroupedSmartMoney(Math.abs(n))}`
 }
 
+function outsourcingLineDiffLabel(row, index) {
+  return row?.productName || row?.productCode || `明细${index + 1}`
+}
+
+function pushOutsourcingLineDiff(rows, row, index, field, label, beforeText, afterText) {
+  if (String(beforeText ?? '') === String(afterText ?? '')) return
+  rows.push({
+    field: `line:${row.ooLineId || index}:${field}`,
+    label: `明细 · ${outsourcingLineDiffLabel(row, index)} · ${label}`,
+    beforeText: beforeText || '—',
+    afterText: afterText || '—',
+  })
+}
+
+function formatOutsourcingDiffQty(qty, unit) {
+  const text = formatNumber(qty, 4, { empty: '—' })
+  if (!text || text === '—') return '—'
+  return unit ? `${text} ${unit}` : text
+}
+
+/** 外协变更单 → 变更对比（供应商 + 有差异的明细） */
+export function buildOutsourcingOrderChangeDiffRows(change = {}) {
+  const rows = []
+  if (isOutsourcingPriceChangeSupplierChanged(change)) {
+    rows.push({
+      field: 'header:supplier',
+      label: '供应商',
+      beforeText: change.oldSupplierName || change.supplierName || '—',
+      afterText: change.newSupplierName || change.newSupplierId || '—',
+    })
+  }
+  ;(change.lines || []).forEach((raw, index) => {
+    const row = normalizeOutsourcingPriceChangeLine(raw, change.taxModeExcluding !== false)
+    if (!isOutsourcingPriceChangeLineChanged(row)) return
+    const unit = row.unit || ''
+    if (isNewOutsourcingPriceChangeLine(row)) {
+      rows.push({
+        field: `line:${row.ooLineId || index}:new`,
+        label: `明细 · ${outsourcingLineDiffLabel(row, index)}`,
+        beforeText: '—',
+        afterText: row.cancelled
+          ? '新增后取消'
+          : `新增（数量 ${formatOutsourcingDiffQty(row.newQty, unit)}）`,
+      })
+      return
+    }
+    if (Boolean(row.cancelled) !== Boolean(row.oldCancelled)) {
+      pushOutsourcingLineDiff(
+        rows,
+        row,
+        index,
+        'cancelled',
+        '行状态',
+        row.oldCancelled ? '已取消' : '正常',
+        row.cancelled ? '已取消' : '正常',
+      )
+    }
+    pushOutsourcingLineDiff(
+      rows,
+      row,
+      index,
+      'qty',
+      '数量',
+      formatOutsourcingDiffQty(row.oldQty, unit),
+      formatOutsourcingDiffQty(row.newQty, unit),
+    )
+    pushOutsourcingLineDiff(
+      rows,
+      row,
+      index,
+      'planEndDate',
+      '计划完成',
+      row.oldPlanEndDate || '—',
+      row.newPlanEndDate || '—',
+    )
+    pushOutsourcingLineDiff(
+      rows,
+      row,
+      index,
+      'process',
+      '工序',
+      row.oldSourceProcessName || row.oldSourceProcessCode || '—',
+      row.newSourceProcessName || row.newSourceProcessCode || '—',
+    )
+    pushOutsourcingLineDiff(
+      rows,
+      row,
+      index,
+      'billingMethod',
+      '计价方式',
+      row.oldBillingMethod || '—',
+      row.billingMethod || '—',
+    )
+    pushOutsourcingLineDiff(
+      rows,
+      row,
+      index,
+      'unitPriceExTax',
+      '单价(不含税)',
+      formatOutsourcingPriceChangeAbsMoney(row.oldUnitPriceExTax),
+      formatOutsourcingPriceChangeAbsMoney(row.newUnitPriceExTax),
+    )
+    pushOutsourcingLineDiff(
+      rows,
+      row,
+      index,
+      'unitPriceInTax',
+      '单价(含税)',
+      formatOutsourcingPriceChangeAbsMoney(row.oldUnitPriceInTax),
+      formatOutsourcingPriceChangeAbsMoney(row.newUnitPriceInTax),
+    )
+  })
+  return rows
+}
+
 export function buildOutsourcingPriceChangeApprovalGroups(changes = []) {
   return (changes || []).map((change) => {
     const items = [
       {
         name: change.submitter || change.creator || '—',
         role: '订单变更申请',
+        step: '提交',
         result: '已提交',
         time: change.submittedAt || change.createdAt || '—',
         opinion: [change.reasonType, change.reason].filter(Boolean).join('：'),
@@ -412,15 +635,18 @@ export function buildOutsourcingPriceChangeApprovalGroups(changes = []) {
       items.push({
         name: change.approver || '—',
         role: change.autoApproved ? '系统自动审批' : '订单变更审核',
+        step: '审核',
         result: change.status === OUTSOURCING_PRICE_CHANGE_STATUS.APPROVED ? '已通过' : '已驳回',
         time: change.approvedAt || '—',
         opinion: change.opinion || '',
       })
-    } else {
+    } else if (change.status === OUTSOURCING_PRICE_CHANGE_STATUS.PENDING) {
       items.push({
-        name: '—',
+        name: '',
         role: '订单变更审核',
+        step: '审核',
         result: '待审核',
+        pending: true,
         time: '',
         opinion: '',
       })

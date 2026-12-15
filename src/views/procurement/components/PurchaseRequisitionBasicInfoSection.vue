@@ -106,6 +106,30 @@ const fields = computed(() => {
     { key: 'salesOrderNo', label: '销售单号' },
     { key: 'remark', label: '备注', fullRow: true },
   )
+  if (r.source === '新增' || r.approvedAt || r.rejectReason) {
+    const auditAt = list.findIndex((item) => item.key === 'salesperson')
+    const auditFields = [
+      {
+        key: 'approvedBy',
+        label: '审核人',
+        format: (row) => display(row.approvedBy),
+      },
+      {
+        key: 'approvedAt',
+        label: '审核时间',
+        format: (row) => display(row.approvedAt),
+      },
+    ]
+    if (r.rejectReason) {
+      auditFields.push({
+        key: 'rejectReason',
+        label: '驳回意见',
+        fullRow: true,
+        format: (row) => display(row.rejectReason),
+      })
+    }
+    list.splice(auditAt + 1, 0, ...auditFields)
+  }
   return list
 })
 </script>

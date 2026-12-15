@@ -1484,13 +1484,6 @@ const columns = [
   { title: '单据日期', key: 'docDate', width: 110 },
   { title: '物料信息', key: 'itemInfo', width: 180, ellipsis: true },
   { title: '规格型号', dataIndex: 'specModel', key: 'specModel', width: 110, ellipsis: true },
-  {
-    title: '订货换算',
-    dataIndex: 'orderSizeText',
-    key: 'orderSizeText',
-    width: 110,
-    ellipsis: true,
-  },
   { title: '结算数量', key: 'settleQtyText', width: 110 },
   { title: '结算单价', key: 'unitPrice', width: 90, align: 'right' },
   { title: '金额', key: 'amount', width: 100, align: 'right' },

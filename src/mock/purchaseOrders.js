@@ -614,7 +614,13 @@ export function filterPurchaseOrders(list, filters) {
     if (filters.supplier && item.supplier !== filters.supplier) return false
     if (filters.reqNo && !item.reqNo?.includes(filters.reqNo)) return false
     if (filters.salesOrderNo && !item.salesOrderNo?.includes(filters.salesOrderNo)) return false
-    if (filters.status && item.status !== filters.status) return false
+    if (filters.status) {
+      const displayStatus =
+        typeof filters.resolveDisplayStatus === 'function'
+          ? filters.resolveDisplayStatus(item)
+          : item.status
+      if (displayStatus !== filters.status) return false
+    }
     if (filters.inboundStatus && item.inboundStatus !== filters.inboundStatus) return false
     if (filters.accountStatus && item.accountStatus !== filters.accountStatus) return false
     if (filters.orderSource && item.orderSource !== filters.orderSource) return false

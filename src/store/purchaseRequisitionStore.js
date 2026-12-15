@@ -4,6 +4,7 @@ import {
   recalcRequisitionTotals,
   createLineItem,
   stampRequisitionLineSalesOrderNos,
+  cloneProcessPurchaseRequisitions,
 } from '@/mock/purchaseRequisitions'
 import { round4 } from '@/utils/purchaseMerge'
 import {
@@ -16,6 +17,12 @@ import { writeDefaultSuppliersFromMergedLines } from '@/utils/defaultSupplierWri
 import { materialInfoState } from '@/store/materialInfoStore'
 import { convertStockDemandToPurchase } from '@/utils/purchaseUomConvert'
 import { INBOUND_LOCATION_TYPE, coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
+import {
+  canApprovePurchaseRequisition,
+  purchaseReqNeedsApproval,
+} from '@/constants/purchaseRequisition'
+import { AUTO_APPROVE_TYPES, isAutoApproveEnabled } from '@/store/functionParamStore'
+import { appendDocumentOperationLog } from '@/utils/documentOperationLog'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 
 function mapReqUrgency(urgency) {
@@ -38,8 +45,8 @@ function resolveEarliestDeliveryDate(lineItems, fallback) {
 
 const STORAGE_KEY = 'i_doms_purchase_requisitions'
 const SEED_VERSION_KEY = 'i_doms_purchase_requisitions_seed_v'
-/** v10：清空离散制造演示采购申请 */
-const CURRENT_SEED_VERSION = '10'
+/** v12：流程行业采购申请演示单；旧版本空缓存也会补入 */
+const CURRENT_SEED_VERSION = '12'
 let reqSeq = 20
 
 function loadFromStorage() {
@@ -76,16 +83,49 @@ function normalizeRequisitionLinePoStatus(requisitions) {
   })
 }
 
+function missingProcessDemoRequisitions(list) {
+  const existing = new Set((list || []).map((req) => req.reqNo))
+  return cloneProcessPurchaseRequisitions().filter((req) => !existing.has(req.reqNo))
+}
+
+function migrateRequisitionSourceAndApproval(req) {
+  if (!req) return
+  if (req.source === '生产计划') req.source = '库存补货'
+  if (req.reqNo === 'CGSQ202612150002') {
+    req.source = '库存补货'
+    req.sourceOrderNo = ''
+  }
+  if (
+    (req.reqNo === 'CGSQ202612150003' || req.reqNo === 'CGSQ202612150004') &&
+    req.docStatus === '待处理'
+  ) {
+    req.docStatus = '待审核'
+  }
+}
+
 function initRequisitions() {
-  const list = shouldReseed() ? [] : loadFromStorage() || []
-  list.forEach((req) => stampRequisitionLineSalesOrderNos(req))
+  const stored = shouldReseed() ? null : loadFromStorage()
+  const list = Array.isArray(stored) ? stored : cloneProcessPurchaseRequisitions()
+  if (Array.isArray(stored)) {
+    const missing = missingProcessDemoRequisitions(list)
+    if (missing.length) list.unshift(...missing)
+  }
+  list.forEach((req) => {
+    migrateRequisitionSourceAndApproval(req)
+    stampRequisitionLineSalesOrderNos(req)
+  })
   normalizeRequisitionLinePoStatus(list)
   return list
 }
 
-/** 演示申请单已停用，列表页挂载时不再回灌 */
+/** 列表页进入时补齐流程行业演示申请。已有单号不重复插入。 */
 export function ensureDemoPurchaseRequisitionCgsq2026060001() {
-  return null
+  purchaseRequisitionState.requisitions.forEach((req) => migrateRequisitionSourceAndApproval(req))
+  const missing = missingProcessDemoRequisitions(purchaseRequisitionState.requisitions)
+  if (!missing.length) return
+  missing.forEach((req) => stampRequisitionLineSalesOrderNos(req))
+  normalizeRequisitionLinePoStatus(missing)
+  purchaseRequisitionState.requisitions.unshift(...missing)
 }
 
 export function generateReqNo() {
@@ -133,7 +173,7 @@ export function addPurchaseRequisition(requisition) {
   return requisition
 }
 
-/** 一键复制采购申请：新单号、待处理，不带已生成采购关系 */
+/** 复制采购申请：新单号、来源为新增、状态为草稿 */
 export function clonePurchaseRequisition(id) {
   const source = getPurchaseRequisitionById(id)
   if (!source || source.isGeneratePoDraft) return null
@@ -141,7 +181,14 @@ export function clonePurchaseRequisition(id) {
   const cloned = JSON.parse(JSON.stringify(source))
   cloned.id = `pr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
   cloned.reqNo = generateReqNo()
-  cloned.docStatus = '待处理'
+  cloned.source = '新增'
+  cloned.docStatus = '草稿'
+  cloned.approvedAt = ''
+  cloned.approvedBy = ''
+  cloned.approveOpinion = ''
+  cloned.rejectedAt = ''
+  cloned.rejectReason = ''
+  cloned.operationLogs = []
   cloned.overdueStatus = '未逾期'
   cloned.purchaseOrderNo = ''
   cloned.generatePoDraftId = undefined
@@ -159,7 +206,79 @@ export function clonePurchaseRequisition(id) {
   }))
   delete cloned.generatePoDraftId
   delete cloned.generateDraftId
-  return addPurchaseRequisition(cloned)
+  const saved = addPurchaseRequisition(cloned)
+  appendDocumentOperationLog(saved, {
+    action: '复制单据',
+    operator: '管理员',
+    remark: `复制自 ${source.reqNo}，来源为新增`,
+  })
+  return saved
+}
+
+export function canSubmitPurchaseRequisition(record) {
+  return Boolean(
+    record &&
+    !record.isGeneratePoDraft &&
+    purchaseReqNeedsApproval(record) &&
+    record.docStatus === '草稿',
+  )
+}
+
+export function canWithdrawPurchaseRequisition(record) {
+  return Boolean(
+    record &&
+    !record.isGeneratePoDraft &&
+    purchaseReqNeedsApproval(record) &&
+    record.docStatus === '待审核',
+  )
+}
+
+/** 手工新增提交审核。已勾选采购申请自动审核时直接通过。 */
+export function submitPurchaseRequisition(id) {
+  const req = getPurchaseRequisitionById(id)
+  if (!canSubmitPurchaseRequisition(req) && req?.docStatus !== '已驳回') return null
+  if (!purchaseReqNeedsApproval(req)) return null
+  if (!['草稿', '已驳回'].includes(req.docStatus)) return null
+  if (isAutoApproveEnabled(AUTO_APPROVE_TYPES.PURCHASE_REQUISITION)) {
+    const saved = updatePurchaseRequisition(id, {
+      docStatus: '待处理',
+      approvedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+      approvedBy: '系统自动审批',
+      approveOpinion: '',
+      rejectedAt: '',
+      rejectReason: '',
+    })
+    appendDocumentOperationLog(saved, {
+      action: '提交审核',
+      operator: '管理员',
+      remark: '已开启自动审核',
+    })
+    appendDocumentOperationLog(saved, {
+      action: '审核通过',
+      operator: '系统自动审批',
+      remark: '自动审核通过',
+    })
+    return saved
+  }
+  const saved = updatePurchaseRequisition(id, {
+    docStatus: '待审核',
+    rejectedAt: '',
+    rejectReason: '',
+  })
+  appendDocumentOperationLog(saved, { action: '提交审核', operator: '管理员' })
+  return saved
+}
+
+export function withdrawPurchaseRequisitionApproval(id) {
+  const req = getPurchaseRequisitionById(id)
+  if (!canWithdrawPurchaseRequisition(req)) return null
+  const saved = updatePurchaseRequisition(id, { docStatus: '草稿' })
+  appendDocumentOperationLog(saved, {
+    action: '撤销审核',
+    operator: '管理员',
+    remark: '撤回到草稿',
+  })
+  return saved
 }
 
 export function updatePurchaseRequisition(id, patch) {
@@ -184,7 +303,9 @@ export function invalidatePurchaseRequisition(id) {
   if (!req) return null
   if (req.generatePoDraftId) return null
   if (req.docStatus === '已作废' || req.docStatus === '处理完成') return null
-  return updatePurchaseRequisition(id, { docStatus: '已作废' })
+  const saved = updatePurchaseRequisition(id, { docStatus: '已作废' })
+  appendDocumentOperationLog(saved, { action: '作废', operator: '管理员' })
+  return saved
 }
 
 /** 手动完成采购申请（待处理/处理中 → 处理完成） */
@@ -193,7 +314,50 @@ export function completePurchaseRequisition(id) {
   if (!req) return null
   if (req.generatePoDraftId) return null
   if (req.docStatus === '已作废' || req.docStatus === '处理完成') return null
-  return updatePurchaseRequisition(id, { docStatus: '处理完成' })
+  if (req.docStatus === '草稿' || req.docStatus === '待审核' || req.docStatus === '已驳回')
+    return null
+  const saved = updatePurchaseRequisition(id, { docStatus: '处理完成' })
+  appendDocumentOperationLog(saved, { action: '完成', operator: '管理员' })
+  return saved
+}
+
+export function approvePurchaseRequisition(id, opinion = '') {
+  const req = getPurchaseRequisitionById(id)
+  if (!canApprovePurchaseRequisition(req)) return null
+  const saved = updatePurchaseRequisition(id, {
+    docStatus: '待处理',
+    approvedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+    approvedBy: '管理员',
+    approveOpinion: String(opinion || '').trim(),
+    rejectedAt: '',
+    rejectReason: '',
+  })
+  appendDocumentOperationLog(saved, {
+    action: '审核通过',
+    operator: '管理员',
+    remark: String(opinion || '').trim(),
+  })
+  return saved
+}
+
+export function rejectPurchaseRequisition(id, opinion = '') {
+  const req = getPurchaseRequisitionById(id)
+  if (!canApprovePurchaseRequisition(req)) return null
+  const reason = String(opinion || '').trim()
+  const saved = updatePurchaseRequisition(id, {
+    docStatus: '已驳回',
+    rejectedAt: dayjs().format('YYYY-MM-DD HH:mm'),
+    rejectReason: reason,
+    approvedAt: '',
+    approvedBy: '',
+    approveOpinion: '',
+  })
+  appendDocumentOperationLog(saved, {
+    action: '审核驳回',
+    operator: '管理员',
+    remark: reason,
+  })
+  return saved
 }
 
 export function canCompletePurchaseRequisition(record) {
@@ -398,7 +562,7 @@ export function buildRequisitionFromPlanRows(rows, sourceOrder, form = {}) {
     estimatedArrivalDate,
     receivingLocationType,
     receivingWarehouse,
-    source: '生产计划',
+    source: '库存补货',
     sourceOrderNo: salesOrderNo || sourceOrder.orderNo || '',
     operator: '管理员',
     creator: '管理员',
@@ -460,7 +624,7 @@ export function buildRequisitionFromMaterials(materials, sourceOrder, form = {})
     estimatedArrivalDate,
     receivingLocationType,
     receivingWarehouse,
-    source: '生产计划',
+    source: '库存补货',
     sourceOrderNo: salesOrderNo || sourceOrder.orderNo || '',
     operator: '管理员',
     creator: '管理员',
@@ -644,6 +808,7 @@ export function appendPurchaseOrderNos(reqNoCsv, poNos) {
 export function canGeneratePO(record) {
   if (!record || record.isGeneratePoDraft) return false
   if (record.docStatus === '已作废') return false
+  if (['草稿', '待审核', '已驳回'].includes(record.docStatus)) return false
   if (record.generatePoDraftId) return false
   if (record.docStatus === '处理完成') return false
   return (record.lineItems || []).some((l) => (l.poGenStatus || '未生成采购') !== '已生成采购')

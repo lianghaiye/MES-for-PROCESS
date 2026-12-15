@@ -64,7 +64,7 @@
               </a-form-item>
             </a-col>
             <a-col :span="16">
-              <a-form-item label="负责人">
+              <a-form-item label="负责人" class="owner-form-item">
                 <a-select
                   v-model:value="owners"
                   class="owner-select"
@@ -83,7 +83,7 @@
         </a-form>
       </div>
       <p class="route-rule">
-        本次开几批，就生成几张主指令。每张主指令按路线上的每个配方各开一张子指令，计划投料量是该配方的基准批量。计划批数比锚点少或多，只是预计，这里不少开也不多开。领用罐的入口段等罐。生产中真的多出一批，到主指令详情里再开。
+        本次开几批，就生成几张主指令。每张主指令按路线上的每个配方各开一张子指令，计划投料量是该配方的基准批量。计划批数比锚点少或多，只是预计，这里不少开也不多开。领用罐的入口段可标等罐，不拦下发。生产中真的多出一批，到主指令详情里再开。
       </p>
       <div class="section-title lines-title">路线分段</div>
       <a-table
@@ -139,9 +139,10 @@
             </a-form-item>
           </a-col>
           <a-col :span="8">
-            <a-form-item label="负责人">
+            <a-form-item label="负责人" class="owner-form-item">
               <a-select
                 v-model:value="owners"
+                class="owner-select"
                 mode="multiple"
                 size="small"
                 allow-clear
@@ -520,7 +521,9 @@ const routeHint = computed(() => {
   const tankWaiting = routeRows.value.filter((row) => row.holdText === '等罐').length
   const mains = routeRows.value[0]?.orderCount || 0
   return tankWaiting
-    ? `本次 ${mains} 张主指令，合计 ${routeOrderCount.value} 张子指令。${tankWaiting} 段等罐，其余均可下发。`
+    ? `本次 ${mains} 张主指令，合计 ${routeOrderCount.value} 张子指令。均可下发${
+        tankWaiting ? `（其中 ${tankWaiting} 段标等罐，不拦下发）` : ''
+      }。`
     : `本次 ${mains} 张主指令，合计 ${routeOrderCount.value} 张子指令，均可下发。`
 })
 
@@ -853,21 +856,40 @@ export default { name: 'GeneratePlanBatchModal' }
   line-height: 22px;
 }
 
+.owner-form-item {
+  :deep(.ant-form-item-control-input-content) {
+    display: flex;
+  }
+}
+
 .owner-select {
+  flex: 1;
+  min-width: 0;
+
   :deep(.ant-select-selector) {
-    height: 32px !important;
+    height: auto !important;
     min-height: 32px !important;
     align-items: center;
+    padding-block: 2px;
   }
 
   :deep(.ant-select-selection-overflow) {
-    flex-wrap: nowrap;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 4px;
+  }
+
+  :deep(.ant-select-selection-overflow-item) {
+    flex: none;
+    max-width: 100%;
   }
 
   :deep(.ant-select-selection-item) {
     margin-top: 0;
     margin-bottom: 0;
+    margin-inline-end: 0;
   }
 }
 

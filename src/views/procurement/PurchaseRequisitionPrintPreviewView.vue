@@ -47,7 +47,6 @@
                     <th>产品名称</th>
                     <th>产品编号</th>
                     <th>规格型号</th>
-                    <th>订货换算</th>
                     <th>计划采购数</th>
                     <th>单位</th>
                     <th>税率</th>
@@ -66,7 +65,6 @@
                     <td>{{ row.productName }}</td>
                     <td>{{ row.productCode }}</td>
                     <td>{{ row.specModel }}</td>
-                    <td>{{ row.orderSizeText }}</td>
                     <td class="cell-num">{{ row.planPurchaseQty }}</td>
                     <td>{{ row.unit }}</td>
                     <td class="cell-num">{{ row.taxRate }}</td>
