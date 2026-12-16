@@ -58,7 +58,7 @@ import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { canEditDeliveryOrder, updateDeliveryOrder } from '@/store/deliveryOrderStore'
 import { salesOrderState } from '@/store/salesOrderStore'
-import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 import { suggestStandardKitsForDelivery } from '@/utils/shipAttachmentQuery'
 import DeliveryShipAttachmentSection from '@/views/sales/components/DeliveryShipAttachmentSection.vue'
 import ShipAttachmentStandardKitBlock from './ShipAttachmentStandardKitBlock.vue'
@@ -76,7 +76,7 @@ const draft = ref(null)
 
 const editable = computed(() => canEditDeliveryOrder(props.delivery))
 
-const linkedOutbound = computed(() => findLinkedSalesOutbound(props.delivery))
+const linkedOutbounds = computed(() => listLinkedSalesOutbounds(props.delivery))
 
 const drawerTitle = computed(() => {
   const code = props.delivery?.deliveryCode || ''
@@ -93,10 +93,10 @@ const standardKits = computed(() => suggestStandardKitsForDelivery(props.deliver
 
 const saveTip = computed(() => {
   if (!editable.value) return '出库单已出库或已发货，不可再改附件'
-  if (linkedOutbound.value?.status === '待出库') {
-    return '修改后保存会覆盖同步到同一张待出库的销售出库单'
+  if (linkedOutbounds.value.some((o) => o.status === '待出库')) {
+    return '修改后保存会按仓库覆盖同步到待出库的销售出库单'
   }
-  return '保存后写入本发货单，并生成/同步到同一张销售出库单'
+  return '保存后写入本发货单，并按仓库生成/同步销售出库单'
 })
 
 watch(

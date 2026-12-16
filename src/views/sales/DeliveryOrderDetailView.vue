@@ -354,7 +354,7 @@ import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { tabStore, useTabs } from '@/composables/useTabs'
-import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 import { listFactoryQcForDelivery, calcFactoryQcInspectQty } from '@/utils/outboundRelatedDocs'
 import { factoryQcState, formatFactoryQcBatchNos } from '@/store/factoryQcStore'
 import {
@@ -508,9 +508,9 @@ const factoryQcColumns = [
 const outboundRows = computed(() => {
   void outboundState.orders
   if (!record.value) return []
-  const ob = findLinkedSalesOutbound(record.value)
-  if (!ob) return []
-  return withDeliveryApplyQtyMerge(flattenOutboundOrdersToIssueLines([ob]), record.value)
+  const obs = listLinkedSalesOutbounds(record.value)
+  if (!obs.length) return []
+  return withDeliveryApplyQtyMerge(flattenOutboundOrdersToIssueLines(obs), record.value)
 })
 
 const outboundList = outboundRows

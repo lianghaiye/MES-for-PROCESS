@@ -537,7 +537,7 @@ import {
   canDeleteDeliveryOrder,
   canUploadReturnReceipt,
 } from '@/store/deliveryOrderStore'
-import { findLinkedSalesOutbound, hasLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { hasLinkedSalesOutbound, listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 import { outboundState } from '@/store/outboundStore'
 import {
   filterDeliveryOrders,
@@ -1066,7 +1066,8 @@ function handleGenerateOutboundForRow(record) {
     message.warning(res.message)
     return
   }
-  message.success('已生成销售出库单')
+  const n = res.orders?.length || (res.outbound ? 1 : 0)
+  message.success(n > 1 ? `已按仓库生成 ${n} 张销售出库单` : '已生成销售出库单')
   refreshOutboundQtyAll()
 }
 
@@ -1077,7 +1078,8 @@ function handleGenerateOutbound() {
     message.warning(res.message)
     return
   }
-  message.success('已生成销售出库单')
+  const n = res.orders?.length || (res.outbound ? 1 : 0)
+  message.success(n > 1 ? `已按仓库生成 ${n} 张销售出库单` : '已生成销售出库单')
   refreshOutboundQtyAll()
 }
 
@@ -1122,10 +1124,13 @@ function resolveOutboundMeta(record) {
     }
   }
   const order = record?.deliveryId ? resolveDeliveryFromLine(record) : record
-  const ob = findLinkedSalesOutbound(order || record)
+  const obs = listLinkedSalesOutbounds(order || record)
   return {
-    id: ob?.id || '',
-    docNo: ob?.docNo || ob?.outboundNo || '',
+    id: obs[0]?.id || '',
+    docNo: obs
+      .map((o) => o.docNo || o.outboundNo || '')
+      .filter(Boolean)
+      .join('、'),
   }
 }
 

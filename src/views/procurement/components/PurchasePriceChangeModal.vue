@@ -122,6 +122,16 @@
                 </a-form-item>
               </a-col>
               <a-col :span="6">
+                <a-form-item label="紧急度" :class="{ 'is-changed': !!headerDiffs.urgency }">
+                  <a-select
+                    v-model:value="form.header.urgency"
+                    size="small"
+                    :options="urgencyOpts"
+                  />
+                  <FieldChangeHint :diff="headerDiffs.urgency" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="6">
                 <a-form-item label="销售订单" :class="{ 'is-changed': !!headerDiffs.salesOrderNo }">
                   <SalesOrderSearchSelect v-model:value="form.header.salesOrderNo" size="small" />
                   <FieldChangeHint :diff="headerDiffs.salesOrderNo" />
@@ -419,11 +429,7 @@
                 </span>
               </template>
               <template v-else-if="column.key === 'taxRate'">
-                {{
-                  record.taxRate != null && record.taxRate !== ''
-                    ? formatNumber(record.taxRate)
-                    : '—'
-                }}
+                {{ formatTaxRate(record.taxRate) }}
               </template>
               <template v-else-if="column.key === 'purchaseUnit'">
                 {{ record.purchaseUnit || (lineHasSettleUnit(record) ? '' : record.unit) || '—' }}
@@ -620,11 +626,9 @@
         <a-button type="primary" @click="handleApprove">通过</a-button>
       </template>
       <template v-else-if="!readOnly">
-        <a-button :disabled="!activeOrder" @click="handleSaveDraft">
-          {{ isEditableExisting ? '保存' : '暂存' }}
-        </a-button>
+        <a-button :disabled="!activeOrder" @click="handleSaveDraft"> 保存 </a-button>
         <a-button type="primary" :disabled="!activeOrder" @click="handleSubmit">
-          {{ isRejectedExisting ? '再次提交' : '提交审核' }}
+          {{ isRejectedExisting ? '再次提交' : '保存并提交' }}
         </a-button>
       </template>
     </template>
@@ -639,7 +643,12 @@ export default { name: 'PurchasePriceChangeModal' }
 import { computed, defineComponent, h, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
-import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
+import {
+  formatNumber,
+  formatTaxRate,
+  inputNumberFormatter,
+  inputNumberParser,
+} from '@/utils/numberFormat'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import { useFormCreateModal } from '@/composables/useFormCreateModal'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
@@ -904,6 +913,11 @@ const headerDisplayFields = computed(() => {
 })
 
 const applyTypeOpts = applyTypeOptions.map((v) => ({ label: v, value: v }))
+const urgencyOpts = [
+  { label: '特急', value: '特急' },
+  { label: '紧急', value: '紧急' },
+  { label: '正常', value: '正常' },
+]
 const purchaserOpts = purchaserOptions.map((v) => ({ label: v, value: v }))
 const contactOpts = contactOptions.map((c) => ({ label: c.label, value: c.value, phone: c.phone }))
 const settlementTypeOpts = settlementTypeOptions.map((v) => ({ label: v, value: v }))
@@ -969,7 +983,7 @@ const allColumns = [
   { title: '已收/已入', key: 'receivedOrInboundQty', width: 88, align: 'right' },
   { title: '原交期', key: 'oldDeliveryDate', width: 104 },
   { title: '新交期', key: 'newDeliveryDate', width: 124 },
-  { title: '税率(%)', key: 'taxRate', width: 72, align: 'right' },
+  { title: '税率', key: 'taxRate', width: 80, align: 'right' },
   { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 122, align: 'right' },
   { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 110, align: 'right' },
   { title: '原金额（不含税）', key: 'oldAmountExTax', width: 122, align: 'right' },

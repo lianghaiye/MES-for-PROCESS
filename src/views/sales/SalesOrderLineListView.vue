@@ -245,6 +245,9 @@
           <template v-else-if="column.key === 'totalPriceInTax'">
             {{ formatMoney(record.totalPriceInTax) }}
           </template>
+          <template v-else-if="column.key === 'taxRate'">
+            {{ formatTaxRate(record.taxRate) }}
+          </template>
           <template v-else-if="column.key === 'unitPriceExTax'">
             {{ formatMoney(record.unitPriceExTax) }}
           </template>
@@ -486,7 +489,7 @@ const baseColumns = [
     width: 110,
     align: 'right',
   },
-  { title: '税率(%)', key: 'taxRate', dataIndex: 'taxRate', width: 80, align: 'right' },
+  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 90, align: 'right' },
   {
     title: '总价（不含税）',
     key: 'totalPriceExTax',
@@ -699,6 +702,13 @@ function formatMoney(val) {
   const n = Number(val)
   if (!Number.isFinite(n)) return '—'
   return n.toFixed(2)
+}
+
+function formatTaxRate(val) {
+  if (val == null || val === '') return '—'
+  const n = Number(val)
+  if (!Number.isFinite(n)) return '—'
+  return `${n}%`
 }
 
 /** 行折扣存 0~1 小数，展示为百分比 */

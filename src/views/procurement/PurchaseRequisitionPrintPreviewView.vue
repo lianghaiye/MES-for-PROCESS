@@ -67,7 +67,9 @@
                     <td>{{ row.specModel }}</td>
                     <td class="cell-num">{{ row.planPurchaseQty }}</td>
                     <td>{{ row.unit }}</td>
-                    <td class="cell-num">{{ row.taxRate }}</td>
+                    <td class="cell-num">
+                      {{ row.taxRate != null && row.taxRate !== '' ? `${row.taxRate}%` : '—' }}
+                    </td>
                     <td class="cell-num">{{ row.unitPriceInTax }}</td>
                     <td class="cell-num">{{ row.unitPriceExTax }}</td>
                     <td>{{ row.supplierName }}</td>

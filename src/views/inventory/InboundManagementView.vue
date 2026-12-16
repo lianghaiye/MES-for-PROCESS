@@ -117,7 +117,7 @@
         </a-button>
         <a-button size="small" @click="openPrintSelected">
           <PrinterOutlined />
-          打印
+          批量打印
         </a-button>
         <a-dropdown>
           <a-button size="small" @click.prevent>
@@ -142,6 +142,12 @@
           <a-radio-button value="split">主从视图</a-radio-button>
           <a-radio-button value="table">列表视图</a-radio-button>
         </a-radio-group>
+        <ListDefaultViewPin
+          v-model:open="defaultViewPopoverOpen"
+          :current-mode="layoutMode"
+          :default-mode="defaultLayoutMode"
+          @change="onDefaultLayoutChange"
+        />
         <a-tooltip title="刷新">
           <a-button type="text" class="layout-toggle-btn" @click="handleSearch">
             <ReloadOutlined />
@@ -278,7 +284,7 @@
           </a-button>
           <a-button size="small" @click="openPrintSelected">
             <PrinterOutlined />
-            打印
+            批量打印
           </a-button>
           <a-dropdown>
             <a-button size="small" @click.prevent>
@@ -303,6 +309,12 @@
             <a-radio-button value="split">主从视图</a-radio-button>
             <a-radio-button value="table">列表视图</a-radio-button>
           </a-radio-group>
+          <ListDefaultViewPin
+            v-model:open="defaultViewPopoverOpen"
+            :current-mode="layoutMode"
+            :default-mode="defaultLayoutMode"
+            @change="onDefaultLayoutChange"
+          />
           <a-tooltip title="刷新">
             <a-button type="text" @click="handleSearch">
               <ReloadOutlined />
@@ -499,6 +511,8 @@ import {
   resolveInboundLocationType,
 } from '@/utils/inboundBatchDisplay'
 import ListFilterBar from '@/components/ListFilterBar.vue'
+import ListDefaultViewPin from '@/components/ListDefaultViewPin.vue'
+import { useListDefaultView } from '@/composables/useListDefaultView'
 import MasterDetailSplit from '@/components/MasterDetailSplit.vue'
 import { materialBatchState } from '@/store/materialBatchStore'
 import {
@@ -526,12 +540,20 @@ import InboundOrderDetailPanel from './components/InboundOrderDetailPanel.vue'
 import InboundRefuseModal from './components/InboundRefuseModal.vue'
 import InboundOrderPrintModal from './components/InboundOrderPrintModal.vue'
 
-const LAYOUT_STORAGE_KEY = 'i_doms_inbound_layout'
-
 const router = useRouter()
 const { openTab } = useTabs()
 
-const layoutMode = ref(localStorage.getItem(LAYOUT_STORAGE_KEY) || 'split')
+const {
+  currentMode: layoutMode,
+  defaultMode: defaultLayoutMode,
+  popoverOpen: defaultViewPopoverOpen,
+  setCurrentMode,
+  onDefaultChange: onDefaultLayoutChange,
+} = useListDefaultView('i_doms_inbound_layout', {
+  modes: ['split', 'table'],
+  labels: { split: '主从视图', table: '列表视图' },
+  fallback: 'split',
+})
 const selectedId = ref('')
 const detailTab = ref('basic')
 
@@ -665,15 +687,8 @@ function statusColor(status) {
   return inboundStatusColor(status)
 }
 
-function setLayoutMode(mode) {
-  if (mode !== 'split' && mode !== 'table') return
-  if (layoutMode.value === mode) return
-  layoutMode.value = mode
-  localStorage.setItem(LAYOUT_STORAGE_KEY, mode)
-}
-
 function onLayoutModeChange(e) {
-  setLayoutMode(e?.target?.value ?? e)
+  setCurrentMode(e?.target?.value ?? e)
 }
 
 function selectOrder(id) {

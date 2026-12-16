@@ -136,6 +136,7 @@ const columns = [
   { title: '供应商', dataIndex: 'supplier', width: 140, ellipsis: true },
   { title: '状态', dataIndex: 'status', width: 90 },
   { title: '采购类型', dataIndex: 'applyType', width: 100, ellipsis: true },
+  { title: '紧急度', dataIndex: 'urgency', width: 80 },
   { title: '销售单号', dataIndex: 'salesOrderNo', width: 140, ellipsis: true },
   { title: '产品信息', key: 'productInfo', width: 160, ellipsis: true },
   { title: '采购员', dataIndex: 'purchaser', width: 90 },

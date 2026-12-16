@@ -521,6 +521,7 @@
                     :max="100"
                     :precision="2"
                     style="width: 100%"
+                    addon-after="%"
                     @change="onLineFieldChange(record)"
                   />
                 </template>
@@ -1128,7 +1129,7 @@ const columnDefs = [
   { key: 'priceTier', title: PRICE_TIER_CONTENT_COLUMN_TITLE, width: 200 },
   { key: 'unitPriceExTax', title: '单价（不含税）', width: 120 },
   { key: 'unitPriceInTax', title: '单价（含税）', width: 110 },
-  { key: 'taxRate', title: '税率(%)', width: 80 },
+  { key: 'taxRate', title: '税率', width: 90 },
   { key: 'totalPriceExTax', title: '总价（不含税）', width: 110 },
   { key: 'totalPriceInTax', title: '总价（含税）', width: 100 },
   { key: 'lineDiscountPercent', title: '行折扣(%)', width: 90 },

@@ -38,7 +38,7 @@ export const generatePurchaseOrderColumns = [
   { title: '收货仓库', key: 'receivingWarehouse', width: 110 },
   { title: '紧急度', key: 'urgency', width: 90 },
   { title: '不含税单价', key: 'unitPriceExTax', width: 110 },
-  { title: '税率(%)', key: 'taxRate', width: 90 },
+  { title: '税率', key: 'taxRate', width: 100 },
   { title: '单价（含税）', key: 'unitPriceInTax', width: 110, align: 'right' },
   { title: '总价（不含税）', key: 'totalPriceExTax', width: 120, align: 'right' },
   { title: '总价（含税）', key: 'totalPriceInTax', width: 110, align: 'right' },

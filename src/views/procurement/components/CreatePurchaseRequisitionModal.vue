@@ -37,7 +37,7 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
-              <a-form-item label="申请类型" required>
+              <a-form-item label="采购类型" required>
                 <a-select
                   v-model:value="form.purchaseType"
                   size="small"
@@ -245,12 +245,22 @@
                   </div>
                   <span v-else>—</span>
                 </template>
+                <template v-else-if="column.key === 'designatedSupplier'">
+                  <a-switch
+                    v-model:checked="record.designatedSupplier"
+                    size="small"
+                    @change="(checked) => onDesignatedSupplierChange(record, checked)"
+                  />
+                </template>
                 <template v-else-if="column.key === 'supplierName'">
                   <PlanSupplierSelect
+                    v-if="record.designatedSupplier"
                     v-model:value="record.supplierName"
                     size="small"
-                    placeholder="请搜索或选择供应商"
+                    :status="record.supplierName ? undefined : 'error'"
+                    placeholder="请选择供应商"
                   />
+                  <span v-else>—</span>
                 </template>
                 <template v-else-if="column.key === 'receivingLocationType'">
                   <a-select
@@ -453,7 +463,7 @@ const salespersonOpts = salespersonOptions.map((v) => ({ label: v, value: v }))
 const CURRENT_USER = 'admin1'
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-req-form-lines-v9', purchaseRequisitionFormLineColumns, {
+  useTableColumnSettings('purchase-req-form-lines-v10', purchaseRequisitionFormLineColumns, {
     minScrollX: 1560,
     pinEdgeColumns: false,
     pinIndexColumn: true,
@@ -547,6 +557,7 @@ function normalizeLineItems(items) {
     inventoryCode: line.inventoryCode || line.productCode || '',
     drawingNo: line.drawingNo || '',
     remark: line.remark || '',
+    designatedSupplier: Boolean(line.designatedSupplier),
     receivingLocationType: coerceReceivingLocationType(
       line.receivingLocationType,
       line.receivingWarehouse,
@@ -881,6 +892,10 @@ function addBlankLine() {
   )
 }
 
+function onDesignatedSupplierChange(record, checked) {
+  record.designatedSupplier = Boolean(checked)
+}
+
 function lineDemandUnit(record = {}) {
   return String(record.inventoryUnit || record.stockUnit || record.unit || '').trim()
 }
@@ -940,7 +955,7 @@ function resolveSaveDocStatus(submit) {
 
 function handleSave(submit = false) {
   if (!form.purchaseType) {
-    message.warning('请选择申请类型')
+    message.warning('请选择采购类型')
     return
   }
   if (!form.urgency) {
@@ -961,6 +976,16 @@ function handleSave(submit = false) {
   const validLines = form.lineItems.filter((line) => lineItemCode(line))
   if (!validLines.length) {
     message.warning('请至少添加一条有效明细')
+    return
+  }
+
+  const missingSupplier = validLines.find(
+    (line) => line.designatedSupplier && !String(line.supplierName || '').trim(),
+  )
+  if (missingSupplier) {
+    message.warning(
+      `「${missingSupplier.productName || missingSupplier.inventoryName || '明细'}」已指定供应商，请填写供应商`,
+    )
     return
   }
 
@@ -1000,6 +1025,8 @@ function handleSave(submit = false) {
     next.inventoryName = next.productName
     next.inventoryCode = next.productCode
     next.purchaseUnit = next.unit || next.purchaseUnit || ''
+    next.designatedSupplier = Boolean(next.designatedSupplier)
+    if (!next.designatedSupplier) next.supplierName = ''
     return next
   })
 

@@ -1,6 +1,6 @@
 import { deliveryOrderState, updateDeliveryOrder } from '@/store/deliveryOrderStore'
 import { salesOrderState } from '@/store/salesOrderStore'
-import { findLinkedSalesOutbound, sumOutboundLineQty } from '@/utils/deliveryOutbound'
+import { listLinkedSalesOutbounds, sumLinkedSalesOutboundQty } from '@/utils/deliveryOutbound'
 import {
   calcApplyShipQty,
   calcDeliveryAmountExTax,
@@ -209,7 +209,28 @@ function writeSettlementFromOutbound(delivery, outbound) {
   }
 }
 
-/** 销售出库确认后：发货单 → 已发货，回写实际出库数量与结算批，同步销售订单发货申请 */
+function completedLinkedOutbounds(delivery) {
+  return listLinkedSalesOutbounds(delivery).filter((o) => o.status === '已出库')
+}
+
+/** 合并多张已出库销售出库单，回写发货明细实发与结算批 */
+function syncDeliveryLinesFromLinkedOutbounds(delivery) {
+  const completed = completedLinkedOutbounds(delivery)
+  if (!completed.length) return
+  const merged = {
+    lineItems: completed.flatMap((o) => o.lineItems || []),
+  }
+  writeActualQtyToDeliveryLines(delivery, merged)
+  writeSettlementFromOutbound(delivery, merged)
+  for (const ol of merged.lineItems) {
+    const li = matchDeliveryLine(delivery, ol)
+    if (!li) continue
+    const apply = Number(li.applyShipQty ?? li.shipQty) || 0
+    if (apply > 0) ol.applyQty = apply
+  }
+}
+
+/** 销售出库确认后：按仓多张出库单全部已出库 → 发货单已发货；回写实发与结算批 */
 export function syncDeliveryAfterOutboundConfirm(outbound) {
   if (!outbound || outbound.outboundType !== '销售出库') return
 
@@ -220,20 +241,21 @@ export function syncDeliveryAfterOutboundConfirm(outbound) {
 
   if (!delivery) return
 
-  writeActualQtyToDeliveryLines(delivery, outbound)
-  writeSettlementFromOutbound(delivery, outbound)
-  // 出库行补齐申请量，供详情「申请出库数量」合并展示
-  for (const ol of outbound.lineItems || []) {
-    const li = matchDeliveryLine(delivery, ol)
-    if (!li) continue
-    const apply = Number(li.applyShipQty ?? li.shipQty) || 0
-    if (apply > 0) ol.applyQty = apply
-  }
+  const linked = listLinkedSalesOutbounds(delivery)
+  const allDone = linked.length > 0 && linked.every((o) => o.status === '已出库')
+  syncDeliveryLinesFromLinkedOutbounds(delivery)
 
-  const actualQty = sumOutboundLineQty(outbound)
+  const actualQty = sumLinkedSalesOutboundQty(delivery, { onlyCompleted: true })
   // 明细 actualShipQty 已原地写回；此处只更新状态，避免「已出库不可改数量」拦截
   // 已上传回货单则为已收货，出库确认不再回退
-  const nextStatus = delivery.deliveryStatus === '已收货' ? '已收货' : '已发货'
+  let nextStatus = delivery.deliveryStatus
+  if (delivery.deliveryStatus === '已收货') {
+    nextStatus = '已收货'
+  } else if (allDone) {
+    nextStatus = '已发货'
+  } else if (linked.length) {
+    nextStatus = '待出库'
+  }
   // 明细 settlementLots / 单价等已原地写回 delivery.lineItems（与 state 同引用）
   // 不可把 lineItems 再塞进 updateDeliveryOrder：出库确认后会拦截「改数量」
   delivery.deliveryStatus = nextStatus
@@ -258,7 +280,7 @@ export function syncDeliveryAfterOutboundConfirm(outbound) {
     (a) => a.deliveryCode === delivery.deliveryCode || a.id === delivery.id,
   )
   if (app) {
-    if (app.status !== '已收货') app.status = '已发货'
+    if (allDone && app.status !== '已收货') app.status = '已发货'
     app.actualShipQty = actualQty
     app.totalShipQty = calcApplyShipQty(app)
     app.lineItems = JSON.parse(JSON.stringify(delivery.lineItems || []))
@@ -285,18 +307,20 @@ export function syncDeliveryAfterOutboundConfirm(outbound) {
 }
 
 export function refreshDeliveryMetrics(row) {
-  const ob = findLinkedSalesOutbound(row)
+  const linked = listLinkedSalesOutbounds(row)
   const received =
     row.deliveryStatus === '已收货' ||
     (Array.isArray(row.returnReceipts) && row.returnReceipts.length > 0)
-  if (ob?.status === '已出库') {
-    row.actualOutboundQty = sumOutboundLineQty(ob)
+  const allDone = linked.length > 0 && linked.every((o) => o.status === '已出库')
+  if (allDone) {
+    row.actualOutboundQty = sumLinkedSalesOutboundQty(row, { onlyCompleted: true })
     row.deliveryStatus = received ? '已收货' : '已发货'
     // 演示 seed / 刷新：已出库时补齐含量拆批结算批，便于发货详情展示
-    writeActualQtyToDeliveryLines(row, ob)
-    writeSettlementFromOutbound(row, ob)
-  } else if (row.applyOutbound && ob) {
+    syncDeliveryLinesFromLinkedOutbounds(row)
+  } else if (row.applyOutbound && linked.length) {
+    row.actualOutboundQty = sumLinkedSalesOutboundQty(row, { onlyCompleted: true })
     if (!received) row.deliveryStatus = '待出库'
+    if (completedLinkedOutbounds(row).length) syncDeliveryLinesFromLinkedOutbounds(row)
   } else if (received) {
     row.deliveryStatus = '已收货'
   } else {

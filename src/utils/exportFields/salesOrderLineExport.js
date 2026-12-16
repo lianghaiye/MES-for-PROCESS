@@ -52,7 +52,12 @@ export const salesOrderLineExportFields = [
     getValue: (row) => numCell(row.unitPriceExTax),
   },
   { key: 'unitPriceInTax', title: '单价（含税）', getValue: (row) => numCell(row.unitPriceInTax) },
-  { key: 'taxRate', title: '税率(%)', getValue: (row) => numCell(row.taxRate, 0) },
+  {
+    key: 'taxRate',
+    title: '税率',
+    getValue: (row) =>
+      row.taxRate != null && row.taxRate !== '' ? `${numCell(row.taxRate, 0)}%` : '',
+  },
   {
     key: 'totalPriceExTax',
     title: '总价（不含税）',

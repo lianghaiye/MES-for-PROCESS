@@ -5,6 +5,7 @@
 import { formatNumber, roundNumber } from '@/utils/numberFormat'
 import { hasSettleUnit, resolvePricingQty } from '@/utils/settleUnit'
 import { inboundLocationTypeLabel } from '@/utils/inboundBatchDisplay'
+import { normalizePurchaseOrderType } from '@/mock/purchaseOrderOptions'
 import {
   calcPoLineInboundSettleQty,
   calcPoLineReceivedQty,
@@ -108,10 +109,11 @@ export function purchaseOrderHasAnyReceiptOrInbound(order) {
 
 /**
  * 采购订单变更可改的基本信息（不含采购单号）
- * 与采购订单表头对齐：采购类型、销售订单、合同、采购员、供应商与结算、交付与备注
+ * 与采购订单表头对齐：采购类型、紧急度、销售订单、合同、采购员、供应商与结算、交付与备注
  */
 export const PURCHASE_ORDER_CHANGE_HEADER_KEYS = [
   'applyType',
+  'urgency',
   'salesOrderNo',
   'contractNo',
   'purchaser',
@@ -132,6 +134,7 @@ export const PURCHASE_ORDER_CHANGE_HEADER_KEYS = [
 
 export const PURCHASE_ORDER_CHANGE_HEADER_LABELS = {
   applyType: '采购类型',
+  urgency: '紧急度',
   salesOrderNo: '销售订单',
   contractNo: '合同编号',
   purchaser: '采购员',
@@ -151,6 +154,13 @@ export const PURCHASE_ORDER_CHANGE_HEADER_LABELS = {
 }
 
 function headerScalar(key, value) {
+  if (key === 'applyType') return normalizePurchaseOrderType(value)
+  if (key === 'urgency') {
+    const text = String(value || '').trim()
+    if (text === '特急' || text === '加急') return '特急'
+    if (text === '紧急') return '紧急'
+    return '正常'
+  }
   if (key === 'leadTimeDays') {
     if (value == null || value === '') return ''
     const n = Number(value)

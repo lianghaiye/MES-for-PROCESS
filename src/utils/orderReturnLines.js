@@ -58,6 +58,33 @@ export function calcPoLineReturnQty(po, line) {
   return sumPoLineReturnQty(po, line, () => true)
 }
 
+/** 采购订单行累计退货的结算单位数量（有效退货单上的结算数量） */
+export function calcPoLineReturnSettleQty(po, line) {
+  if (!po || !line) return 0
+  void purchaseReturnState.returns
+  const lineId = line.id
+  const code = line.productCode || line.itemCode || ''
+  let total = 0
+  ;(purchaseReturnState.returns || []).forEach((ret) => {
+    if (
+      !isActivePurchaseReturn(ret) ||
+      !(
+        (po.id && ret.purchaseOrderId === po.id) ||
+        (po.orderNo && ret.purchaseOrderNo === po.orderNo)
+      )
+    ) {
+      return
+    }
+    ;(ret.lineItems || []).forEach((rl) => {
+      const byId = lineId && rl.poLineId && rl.poLineId === lineId
+      const byCode = !rl.poLineId && code && (rl.productCode === code || rl.itemCode === code)
+      if (!(byId || byCode)) return
+      total += Number(rl.settleQty) || 0
+    })
+  })
+  return total
+}
+
 /** 有效未入库退货占用（扣采购待收） */
 export function calcPoLineUninboundReturnQty(po, line) {
   return sumPoLineReturnQty(po, line, () => true, 'uninbound')

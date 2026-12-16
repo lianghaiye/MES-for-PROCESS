@@ -1,11 +1,16 @@
 import { formatOutboundQtyInt, formatShipWeight, formatAmountExTax } from '@/utils/deliveryOrder'
-import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 import { cell } from './exportFieldHelpers'
 
 function outboundOrderNoOf(row) {
   if (row?.outboundOrderNo) return cell(row, 'outboundOrderNo')
-  const ob = findLinkedSalesOutbound(row)
-  return ob?.docNo || ob?.outboundNo || ''
+  if (Array.isArray(row?.outboundOrderNos) && row.outboundOrderNos.length) {
+    return row.outboundOrderNos.join('、')
+  }
+  return listLinkedSalesOutbounds(row)
+    .map((o) => o.docNo || o.outboundNo || '')
+    .filter(Boolean)
+    .join('、')
 }
 
 export const deliveryExportFields = [

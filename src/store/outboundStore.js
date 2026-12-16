@@ -40,8 +40,8 @@ import {
 
 const STORAGE_KEY = 'i_doms_outbound_orders'
 const SEED_VERSION_KEY = 'i_doms_outbound_orders_seed_v'
-/** v17：SH-PROC-CONTENT-DONE-001 含量拆批已出库 */
-const CURRENT_SEED_VERSION = '17'
+/** v18：发料待出库演示行去掉预填含量/罐货位号 */
+const CURRENT_SEED_VERSION = '18'
 
 /** 领料/发料出库不再审批：历史「待处理」升为「待出库」；拒绝领料→已拒绝；来源归一 */
 function migrateSkipApprovalStatuses(orders) {

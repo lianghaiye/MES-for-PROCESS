@@ -15,6 +15,7 @@ const purchaseRequisitionLineBodyColumns = [
   { title: '库存数', dataIndex: 'stockQty', key: 'stockQty', width: 90, align: 'right' },
   { title: '计划采购数', key: 'planPurchaseQty', width: 140 },
   { title: '预计结算数量', key: 'settleQty', width: 150 },
+  { title: '指定供应商', key: 'designatedSupplier', width: 100, align: 'center' },
   { title: '供应商', key: 'supplierName', width: 160 },
   { title: '收货位置', key: 'receivingLocationType', width: 90 },
   { title: '收货仓库', key: 'receivingWarehouse', width: 130 },

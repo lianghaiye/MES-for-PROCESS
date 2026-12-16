@@ -25,7 +25,10 @@
 import { computed } from 'vue'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
 import { normalizeProcurementDocSource } from '@/constants/procurementDocSource'
-import { normalizePurchaseReqUrgency } from '@/constants/purchaseRequisition'
+import {
+  normalizePurchaseReqUrgency,
+  purchaseReqNeedsApproval,
+} from '@/constants/purchaseRequisition'
 import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
@@ -46,12 +49,19 @@ function fieldText(field) {
 
 const metaItems = computed(() => {
   const r = props.record
-  return [
+  const items = [
     { key: 'creator', label: '创建人', value: display(r.creator) },
     { key: 'createdAt', label: '创建时间', value: formatDateTimeMinute(r.createdAt) },
     { key: 'updater', label: '更新人', value: display(r.updater || r.operator) },
     { key: 'updatedAt', label: '更新时间', value: formatDateTimeMinute(r.updatedAt) },
   ]
+  if (purchaseReqNeedsApproval(r) || r.approvedAt || r.approvedBy || r.rejectReason) {
+    items.push(
+      { key: 'approvedBy', label: '审核人', value: display(r.approvedBy) },
+      { key: 'approvedAt', label: '审核时间', value: formatDateTimeMinute(r.approvedAt) },
+    )
+  }
+  return items
 })
 
 const fields = computed(() => {
@@ -106,29 +116,13 @@ const fields = computed(() => {
     { key: 'salesOrderNo', label: '销售单号' },
     { key: 'remark', label: '备注', fullRow: true },
   )
-  if (r.source === '新增' || r.approvedAt || r.rejectReason) {
-    const auditAt = list.findIndex((item) => item.key === 'salesperson')
-    const auditFields = [
-      {
-        key: 'approvedBy',
-        label: '审核人',
-        format: (row) => display(row.approvedBy),
-      },
-      {
-        key: 'approvedAt',
-        label: '审核时间',
-        format: (row) => display(row.approvedAt),
-      },
-    ]
-    if (r.rejectReason) {
-      auditFields.push({
-        key: 'rejectReason',
-        label: '驳回意见',
-        fullRow: true,
-        format: (row) => display(row.rejectReason),
-      })
-    }
-    list.splice(auditAt + 1, 0, ...auditFields)
+  if (r.rejectReason) {
+    list.push({
+      key: 'rejectReason',
+      label: '驳回意见',
+      fullRow: true,
+      format: (row) => display(row.rejectReason),
+    })
   }
   return list
 })

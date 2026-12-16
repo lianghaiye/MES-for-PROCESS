@@ -36,9 +36,27 @@ export function formatQty(val, maxDecimals = 4) {
   return formatNumber(val, maxDecimals)
 }
 
-/** 金额/单价/税率展示（最多 4 位，有几位显示几位） */
+/** 金额/单价展示（最多 4 位，有几位显示几位） */
 export function formatMoney(val, maxDecimals = 4) {
   return formatNumber(val, maxDecimals)
+}
+
+/**
+ * 税率展示：业务存百分数（13 = 13%），统一带 %。
+ * @param {*} val
+ * @param {number} [maxDecimals=4]
+ * @param {{ empty?: string, allowFraction?: boolean }} [options]
+ *   allowFraction：个别流水把 0~1 小数当比率时，先 ×100 再展示
+ */
+export function formatTaxRate(val, maxDecimals = 4, options = {}) {
+  const empty = options.empty ?? '—'
+  if (val == null || val === '') return empty
+  let n = Number(val)
+  if (!Number.isFinite(n)) return empty
+  if (options.allowFraction && n > 0 && n <= 1) n = n * 100
+  const s = formatNumber(n, maxDecimals, { empty: '' })
+  if (!s) return empty
+  return `${s}%`
 }
 
 /** 数量与单位合并，如「20 个」「36 米」 */

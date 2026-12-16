@@ -338,7 +338,7 @@ const invoiceColumns = [
   { title: '开票节点', key: 'nodeName', width: 100 },
   { title: '销售订单号', key: 'salesOrderNo', width: 150 },
   { title: '开票金额', key: 'amount', width: 120, align: 'right' },
-  { title: '税率', dataIndex: 'taxRate', width: 80, align: 'right' },
+  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 80, align: 'right' },
   { title: '税额', dataIndex: 'taxAmount', width: 100, align: 'right' },
   { title: '发票号码', key: 'invoiceNo', width: 140 },
   { title: '开票日期', key: 'invoiceDate', width: 110 },

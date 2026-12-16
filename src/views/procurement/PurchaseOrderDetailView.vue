@@ -7,6 +7,9 @@
             <div class="header-left">
               <span class="order-no">{{ record.orderNo }}</span>
               <a-tag :color="statusColor(displayStatus)">{{ displayStatus }}</a-tag>
+              <a-tag :color="purchaseReqUrgencyColor(record.urgency)">
+                {{ record.urgency || '正常' }}
+              </a-tag>
               <a-tag :color="inboundColor(record.inboundStatus)">{{ record.inboundStatus }}</a-tag>
               <a-tag :color="poLineAccountStatusColor(record.accountStatus || '未入账')">
                 {{ record.accountStatus || '未入账' }}
@@ -133,6 +136,14 @@
                       </a-tooltip>
                     </span>
                   </template>
+                  <template v-else-if="column.key === 'settleQty'">
+                    <span class="col-title-with-tip">
+                      结算数量
+                      <a-tooltip :title="SETTLE_QTY_TOOLTIP">
+                        <InfoCircleOutlined class="col-tip-icon" />
+                      </a-tooltip>
+                    </span>
+                  </template>
                   <template v-else>{{ column.title }}</template>
                 </template>
                 <template #bodyCell="{ column, record: line, index }">
@@ -187,9 +198,7 @@
                     {{ line.sourceReqNo || (line.sourceReqNos || []).join(',') || '—' }}
                   </template>
                   <template v-else-if="column.key === 'taxRate'">
-                    {{
-                      line.taxRate != null && line.taxRate !== '' ? formatQty(line.taxRate) : '—'
-                    }}
+                    {{ formatTaxRate(line.taxRate) }}
                   </template>
                   <template v-else-if="column.key === 'unitPriceExTax'">
                     {{ formatMoney(line.unitPriceExTax) }}
@@ -545,7 +554,6 @@ import { findSalesOrderByOrderNo } from '@/store/salesOrderStore'
 import { getInboundOrdersByPurchaseOrder } from '@/store/inboundOrderStore'
 import {
   calcPoLineAppliedOccupyQty,
-  calcPoLineInboundSettleQty,
   calcPoLineInboundStatus,
   calcPoLineReceivedQty,
   formatInboundProgress,
@@ -554,6 +562,7 @@ import {
   poLineAccountStatusColor,
   resolvePoLineSettleUnit,
 } from '@/utils/purchaseLineInbound'
+import { hasSettleUnit } from '@/utils/settleUnit'
 import {
   flattenPurchaseOrderInboundLines,
   createInboundInfoLineColumns,
@@ -570,12 +579,16 @@ import { formatDateTimeMinute, resolveApprovalTime } from '@/utils/dateTimeDispl
 import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
 import { getQcTaskRouteBundle } from '@/utils/qcTaskRoutes'
 import { qcTaskState } from '@/store/qcTaskStore'
-import { listReturnLinesForPurchaseOrder, calcPoLineReturnQty } from '@/utils/orderReturnLines'
+import {
+  listReturnLinesForPurchaseOrder,
+  calcPoLineReturnQty,
+  calcPoLineReturnSettleQty,
+} from '@/utils/orderReturnLines'
 import { purchaseReceiptState } from '@/store/purchaseReceiptStore'
 import { purchaseReturnState } from '@/store/purchaseReturnStore'
 import { buildPoSettleTabRows, purchaseSettleState } from '@/store/purchaseSettleStore'
 import { calcPoLineAccountedSettleQty } from '@/utils/purchaseOrderSettleAccount'
-import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit, formatTaxRate } from '@/utils/numberFormat'
 import { tabStore, useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import PurchaseOrderBasicInfoSection from './components/PurchaseOrderBasicInfoSection.vue'
@@ -590,6 +603,7 @@ import {
   purchasePriceChangeStatusColor,
 } from '@/utils/purchasePriceChange'
 import { urgencyTagColor, urgencyLabel } from '@/constants/urgency'
+import { purchaseReqUrgencyColor } from '@/constants/purchaseRequisition'
 import {
   canApplyPurchasePriceChange,
   getPendingPurchasePriceChange,
@@ -681,7 +695,7 @@ const lineColumns = [
     ellipsis: true,
   },
   { title: '采购数量', key: 'purchaseQty', width: 120, align: 'right' },
-  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 72, align: 'right' },
+  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 80, align: 'right' },
   { title: '不含税单价', key: 'unitPriceExTax', width: 100, align: 'right' },
   { title: '含税单价', key: 'unitPriceInTax', width: 100, align: 'right' },
   { title: '不含税总价', key: 'totalPriceExTax', width: 110, align: 'right' },
@@ -695,14 +709,9 @@ const lineColumns = [
     ellipsis: true,
   },
   { title: '入库数量', key: 'inboundQty', width: 120, align: 'right' },
-  { title: '结算数量', key: 'settleQty', width: 120, align: 'right' },
-  {
-    title: '已入账/结算数量',
-    key: 'accountedSettleQty',
-    width: 130,
-    align: 'right',
-  },
   { title: '退货数量', key: 'returnQty', width: 120, align: 'right' },
+  { title: '结算数量', key: 'settleQty', width: 130, align: 'right' },
+  { title: '入账数量', key: 'accountedSettleQty', width: 120, align: 'right' },
   { title: '入库质检要求', key: 'inboundQcRequirement', width: 110 },
   { title: '质检结果', key: 'qcResult', width: 100 },
   { title: '处理方案', key: 'treatmentPlan', width: 200, ellipsis: true },
@@ -943,19 +952,29 @@ function lineInboundQty(line) {
   return calcPoLineReceivedQty(record.value, line)
 }
 
+const SETTLE_QTY_TOOLTIP =
+  '有结算单位：入库结算量 – 退货结算量；无结算单位：入库件数 – 退货数量（采购/库存单位）'
+
 function lineSettleQtyText(line) {
-  void relatedInboundOrders.value
-  const qty = calcPoLineInboundSettleQty(record.value, line)
-  const unit = resolvePoLineSettleUnit(record.value, line)
-  if (!(qty > 0) && !unit) return '—'
-  return formatQtyWithUnit(qty, unit)
+  void purchaseReturnState.returns
+  void purchaseReceiptState.receipts
+  void qcTaskState.tasks
+  if (hasSettleUnit(line)) {
+    const base = Number(line.settleQty) || 0
+    const returned = calcPoLineReturnSettleQty(record.value, line)
+    return formatQtyWithUnit(base - returned, line.settleUnit)
+  }
+  const base = Number(line.purchaseQty) || 0
+  return formatQtyWithUnit(base - lineReturnQty(line), line.unit)
 }
 
 function lineAccountedSettleQtyText(line) {
   void purchaseSettleState.settles
   const qty = calcPoLineAccountedSettleQty(line?.id, purchaseSettleState.settles)
-  const unit = resolvePoLineSettleUnit(record.value, line)
-  if (!(qty > 0) && !unit) return '—'
+  const unit = hasSettleUnit(line)
+    ? resolvePoLineSettleUnit(record.value, line) || line.settleUnit
+    : line.unit
+  if (!(Number(qty) > 0) && !unit) return '—'
   return formatQtyWithUnit(qty, unit)
 }
 

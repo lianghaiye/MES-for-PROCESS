@@ -342,7 +342,7 @@
                   ¥ {{ formatMoney(row.invoiceAmount) }}
                 </template>
                 <template v-else-if="column.key === 'taxRate'">
-                  {{ row.taxRate != null && row.taxRate !== '' ? `${Number(row.taxRate)}` : '—' }}
+                  {{ formatTaxRate(row.taxRate) }}
                 </template>
                 <template v-else-if="column.key === 'invoiceTaxAmount'">
                   {{
@@ -748,7 +748,7 @@ import { purchaseOrderState } from '@/store/purchaseOrderStore'
 import { purchaseReturnState, getPurchaseReturnById } from '@/store/purchaseReturnStore'
 import { getOutboundOrderById, getOutboundOrderByDocNo } from '@/store/outboundStore'
 import { hasSettleUnit } from '@/utils/settleUnit'
-import { formatNumber } from '@/utils/numberFormat'
+import { formatNumber, formatTaxRate } from '@/utils/numberFormat'
 import {
   getLineClaimAmount,
   getLineClaimDiffAmount,
@@ -1236,7 +1236,7 @@ const invoiceRecordColumns = [
   { title: '发票号码', dataIndex: 'invoiceNo', key: 'invoiceNo', width: 140 },
   { title: '开票日期', dataIndex: 'invoiceDate', key: 'invoiceDate', width: 120 },
   { title: '票面金额', key: 'invoiceAmount', width: 120, align: 'right' },
-  { title: '税率(%)', key: 'taxRate', width: 90, align: 'right' },
+  { title: '税率', key: 'taxRate', width: 90, align: 'right' },
   { title: '税额', key: 'invoiceTaxAmount', width: 100, align: 'right' },
   { title: '登记人', dataIndex: 'invoicer', key: 'invoicer', width: 100 },
   { title: '登记时间', dataIndex: 'invoicedAt', key: 'invoicedAt', width: 170 },

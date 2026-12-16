@@ -175,7 +175,10 @@ import {
   listSalesInvoiceFlowRecords,
   PAYMENT_BATCH_MERGE_KEYS,
 } from '@/utils/ticketFundFlow'
-import { formatMoney as formatMoneyBase } from '@/utils/numberFormat'
+import {
+  formatMoney as formatMoneyBase,
+  formatTaxRate as formatTaxRateBase,
+} from '@/utils/numberFormat'
 import { useTabs } from '@/composables/useTabs'
 
 defineOptions({ name: 'TicketFundFlowView' })
@@ -374,10 +377,7 @@ function formatMoney(val) {
 }
 
 function formatTaxRate(val) {
-  const n = Number(val)
-  if (!Number.isFinite(n)) return '—'
-  if (n > 0 && n <= 1) return `${formatMoneyBase(n * 100, 2)}%`
-  return `${formatMoneyBase(n, 2)}%`
+  return formatTaxRateBase(val, 2, { allowFraction: true })
 }
 
 function displayCell(record, column) {

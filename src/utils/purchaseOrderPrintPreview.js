@@ -71,6 +71,7 @@ export function buildPurchaseOrderPrintPayload(order, options = {}) {
   const basicFields = [
     { label: '供应商', value: order.supplier },
     { label: '采购类型', value: order.applyType },
+    { label: '紧急度', value: order.urgency || '正常' },
     { label: '采购申请单号', value: order.reqNo },
     { label: '销售单号', value: order.salesOrderNo },
     { label: '生产工单号', value: order.workOrderNo },

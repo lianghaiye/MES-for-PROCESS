@@ -261,9 +261,7 @@
               <span v-else>{{ record.billingMethod || '—' }}</span>
             </template>
             <template v-else-if="column.key === 'taxRate'">
-              {{
-                record.taxRate != null && record.taxRate !== '' ? formatNumber(record.taxRate) : '—'
-              }}
+              {{ formatTaxRate(record.taxRate) }}
             </template>
             <template v-else-if="column.key === 'action'">
               <template v-if="isLocked">
@@ -392,7 +390,12 @@ export default { name: 'OutsourcingPriceChangeModal' }
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
+import {
+  formatNumber,
+  formatTaxRate,
+  inputNumberFormatter,
+  inputNumberParser,
+} from '@/utils/numberFormat'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import { useFormCreateModal } from '@/composables/useFormCreateModal'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
@@ -640,7 +643,7 @@ const allColumns = [
   { title: '新工序', key: 'newSourceProcessName', width: 110 },
   { title: '计费方式', key: 'billingMethod', width: 100 },
   { title: '单位', dataIndex: 'unit', width: 60 },
-  { title: '税率(%)', key: 'taxRate', width: 72, align: 'right' },
+  { title: '税率', key: 'taxRate', width: 80, align: 'right' },
   { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 118, align: 'right' },
   { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 108, align: 'right' },
   { title: '原金额（不含税）', key: 'oldAmountExTax', width: 118, align: 'right' },

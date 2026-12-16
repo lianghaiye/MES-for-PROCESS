@@ -105,6 +105,7 @@
             :formatter="inputNumberFormatter"
             :parser="inputNumberParser"
             style="width: 100%"
+            addon-after="%"
             @change="onRowChange(record)"
           />
         </template>
@@ -323,7 +324,7 @@ const batchEditMeta = {
   },
   unit: { label: '采购单位', type: 'select', options: [] },
   unitPriceExTax: { label: '不含税单价', type: 'number', precision: 4 },
-  taxRate: { label: '税率(%)', type: 'number', precision: 4 },
+  taxRate: { label: '税率', type: 'number', precision: 4 },
   receivingMode: {
     label: '收货模式',
     type: 'select',
@@ -389,7 +390,7 @@ const columns = [
   { title: '收货仓库', key: 'receivingWarehouse', width: 100 },
   { title: '结算类型', key: 'settlementType', width: 120 },
   { title: '不含税单价', key: 'unitPriceExTax', width: 100 },
-  { title: '税率(%)', key: 'taxRate', width: 80 },
+  { title: '税率', key: 'taxRate', width: 100 },
   { title: '单价（含税）', key: 'unitPriceInTax', width: 100, align: 'right' },
   { title: '总价（不含税）', key: 'totalPriceExTax', width: 110, align: 'right' },
   { title: '总价（含税）', key: 'totalPriceInTax', width: 100, align: 'right' },

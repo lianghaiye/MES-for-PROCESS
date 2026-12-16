@@ -70,7 +70,7 @@
           </a-form-item>
         </a-col>
         <a-col :span="8">
-          <a-form-item label="税率(%)">
+          <a-form-item label="税率">
             <a-input-number
               v-model:value="draft.taxRate"
               :min="0"
@@ -79,6 +79,7 @@
               :formatter="inputNumberFormatter"
               :parser="inputNumberParser"
               style="width: 100%"
+              addon-after="%"
               @change="recalcDraft"
             />
           </a-form-item>

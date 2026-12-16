@@ -14,6 +14,13 @@
           <a-radio-button value="split">主从视图</a-radio-button>
           <a-radio-button value="table">列表视图</a-radio-button>
         </a-radio-group>
+        <ListDefaultViewPin
+          v-if="showDefaultViewPin"
+          v-model:open="defaultViewOpenProxy"
+          :current-mode="layoutMode"
+          :default-mode="defaultLayoutMode"
+          @change="(e) => emit('default-view-change', e)"
+        />
         <a-tooltip title="刷新">
           <a-button type="text" size="small" @click="emit('refresh')">
             <ReloadOutlined />
@@ -150,6 +157,7 @@ import { computed } from 'vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
+import ListDefaultViewPin from '@/components/ListDefaultViewPin.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { useTableDensity } from '@/composables/useTableDensity'
 import {
@@ -174,17 +182,28 @@ const props = defineProps({
   selectedIds: { type: Array, default: () => [] },
   activeId: { type: String, default: null },
   layoutMode: { type: String, default: 'table' },
+  /** 父页传入时展示默认视图图钉 */
+  showDefaultViewPin: { type: Boolean, default: false },
+  defaultLayoutMode: { type: String, default: 'split' },
+  defaultViewPopoverOpen: { type: Boolean, default: false },
   columnSettingsKey: { type: String, default: 'work-order-list-v3' },
 })
 
 const emit = defineEmits([
   'refresh',
   'update:layoutMode',
+  'update:defaultViewPopoverOpen',
+  'default-view-change',
   'select',
   'action',
   'update:pagination',
   'update:selectedIds',
 ])
+
+const defaultViewOpenProxy = computed({
+  get: () => props.defaultViewPopoverOpen,
+  set: (v) => emit('update:defaultViewPopoverOpen', v),
+})
 
 function onLayoutModeChange(e) {
   emit('update:layoutMode', e?.target?.value ?? e)

@@ -18,7 +18,7 @@ export const purchaseOrderFormLineColumns = [
   { title: '采购数量', key: 'purchaseQty', width: 130 },
   { title: '预计结算数量', key: 'settleQty', width: 150 },
   { title: '不含税单价', key: 'unitPriceExTax', width: 110 },
-  { title: '税率(%)', key: 'taxRate', width: 80 },
+  { title: '税率', key: 'taxRate', width: 90 },
   { title: '含税单价', key: 'unitPriceInTax', width: 100 },
   { title: '总价（不含税）', key: 'totalPriceExTax', width: 110, align: 'right' },
   { title: '总价（含税）', key: 'totalPriceInTax', width: 100, align: 'right' },

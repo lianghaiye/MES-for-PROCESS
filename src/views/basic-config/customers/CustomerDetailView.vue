@@ -166,7 +166,9 @@
               <a-descriptions-item label="信用警戒线(%)">{{
                 record.creditWarningPercent ?? '—'
               }}</a-descriptions-item>
-              <a-descriptions-item label="税率(%)">{{ record.taxRate ?? '—' }}</a-descriptions-item>
+              <a-descriptions-item label="税率">{{
+                formatTaxRate(record.taxRate)
+              }}</a-descriptions-item>
             </a-descriptions>
           </template>
 
@@ -302,6 +304,7 @@ import { customerState, getCustomerById } from '@/store/customerStore'
 import { getCustomerTypeById } from '@/store/customerTypeStore'
 import { customerDataStatusColor, customerGradeColor } from '@/constants/customerMaster'
 import { formatDiscountRatePercent } from '@/utils/salesOrderPricing'
+import { formatTaxRate } from '@/utils/numberFormat'
 import { useTabs } from '@/composables/useTabs'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
 

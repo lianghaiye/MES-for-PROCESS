@@ -16,8 +16,8 @@ import {
 import { buildDeliveryOrderSeed } from '@/mock/deliveryOrderSeed'
 import {
   deleteLinkedSalesOutbound,
-  findLinkedSalesOutbound,
   hasLinkedSalesOutbound,
+  listLinkedSalesOutbounds,
   upsertSalesOutboundFromDelivery,
 } from '@/utils/deliveryOutbound'
 import { refreshDeliveryMetrics } from '@/utils/deliveryOutboundSync'
@@ -58,8 +58,11 @@ function migrateOrders(orders) {
     row.actualOutboundQty = row.actualOutboundQty ?? 0
     row.totalAmountExTax = calcDeliveryAmountExTax(row)
     row.totalAmountInTax = calcDeliveryAmountInTax(row)
-    const linked = findLinkedSalesOutbound(row)
-    if (linked) row.outboundOrderId = linked.id
+    const linkedList = listLinkedSalesOutbounds(row)
+    if (linkedList.length) {
+      row.outboundOrderId = linkedList[0].id
+      row.outboundOrderNos = linkedList.map((o) => o.docNo).filter(Boolean)
+    }
     return row
   })
 }
@@ -90,12 +93,9 @@ export const deliveryOrderState = reactive({
 
 function refreshRowMetrics(row) {
   refreshDeliveryMetrics(row)
-  const linked = findLinkedSalesOutbound(row)
-  row.outboundOrderId = linked?.id || ''
-  if (linked?.status === '已出库') {
-    row.actualOutboundQty =
-      (linked.lineItems || []).reduce((s, l) => s + (Number(l.shipQty) || 0), 0) || 0
-  }
+  const linkedList = listLinkedSalesOutbounds(row)
+  row.outboundOrderId = linkedList[0]?.id || ''
+  row.outboundOrderNos = linkedList.map((o) => o.docNo).filter(Boolean)
 }
 
 export function refreshOutboundQtyAll() {
@@ -170,9 +170,11 @@ export function tryCreateOutboundForDelivery(delivery) {
     return { ok: false, message: '已存在关联出库单' }
   }
   const res = upsertSalesOutboundFromDelivery(delivery)
-  if (res.ok && res.outbound) {
+  if (res.ok && (res.orders?.length || res.outbound)) {
     delivery.deliveryStatus = '待出库'
-    delivery.outboundOrderId = res.outbound.id
+    const orders = res.orders?.length ? res.orders : [res.outbound]
+    delivery.outboundOrderId = orders[0]?.id || ''
+    delivery.outboundOrderNos = orders.map((o) => o.docNo).filter(Boolean)
   }
   return res
 }
@@ -190,7 +192,9 @@ export function generateOutboundForDelivery(id) {
   const res = upsertSalesOutboundFromDelivery(row)
   if (res.ok) {
     row.deliveryStatus = '待出库'
-    row.outboundOrderId = res.outbound.id
+    const orders = res.orders?.length ? res.orders : res.outbound ? [res.outbound] : []
+    row.outboundOrderId = orders[0]?.id || ''
+    row.outboundOrderNos = orders.map((o) => o.docNo).filter(Boolean)
     row.operator = row.operator || row.creator || 'admin1'
     row.operatedAt = dayjs().format('YYYY-MM-DD HH:mm')
   }
@@ -280,14 +284,14 @@ export function updateDeliveryOrder(id, patch) {
   const idx = deliveryOrderState.orders.findIndex((o) => o.id === id)
   if (idx === -1) return { ok: false, message: '发货单不存在' }
   const prev = deliveryOrderState.orders[idx]
-  const linked = findLinkedSalesOutbound(prev)
+  const linkedList = listLinkedSalesOutbounds(prev)
   const touchingQty =
     patch.lineItems != null ||
     patch.scatterShipments != null ||
     patch.shipAttachments != null ||
     patch.applyShipQty != null
 
-  if (linked && linked.status !== '待出库' && touchingQty) {
+  if (linkedList.some((o) => o.status !== '待出库') && touchingQty) {
     return {
       ok: false,
       message: '关联出库单已出库，不允许再修改发货数量；请先冲销或新建发货单',

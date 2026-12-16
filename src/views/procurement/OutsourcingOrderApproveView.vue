@@ -45,7 +45,7 @@
                   {{ formatQty(line.stockQty) }}
                 </template>
                 <template v-else-if="column.key === 'taxRate'">
-                  {{ formatQty(line.taxRate) }}
+                  {{ formatTaxRate(line.taxRate) }}
                 </template>
                 <template v-else-if="column.key === 'unitPriceExTax'">
                   {{ formatMoney(line.unitPriceExTax) }}
@@ -115,7 +115,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
-import { formatQty } from '@/utils/numberFormat'
+import { formatQty, formatTaxRate } from '@/utils/numberFormat'
 import {
   getOutsourcingOrderById,
   canApproveOutsourcingOrder,

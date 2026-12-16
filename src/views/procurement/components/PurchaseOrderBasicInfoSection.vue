@@ -24,6 +24,11 @@
         <span v-else-if="field.slot === 'workOrderNo'" class="field-value">
           <slot name="workOrderNo" />
         </span>
+        <span v-else-if="field.key === 'urgency'" class="field-value">
+          <a-tag :color="purchaseReqUrgencyColor(order.urgency)">
+            {{ normalizePurchaseReqUrgency(order.urgency) }}
+          </a-tag>
+        </span>
         <span v-else class="field-value" :title="fieldText(field)">{{ fieldText(field) }}</span>
       </div>
     </div>
@@ -32,8 +37,12 @@
 
 <script setup>
 import { computed } from 'vue'
-import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
+import { formatDateTimeMinute, resolveApprovalTime } from '@/utils/dateTimeDisplay'
 import { formatReceivingLocationLabel } from '@/utils/inboundBatchDisplay'
+import {
+  normalizePurchaseReqUrgency,
+  purchaseReqUrgencyColor,
+} from '@/constants/purchaseRequisition'
 
 const props = defineProps({
   order: { type: Object, required: true },
@@ -55,6 +64,8 @@ const metaItems = computed(() => {
     { key: 'createdAt', label: '创建时间', value: formatDateTimeMinute(o.createdAt) },
     { key: 'updater', label: '更新人', value: display(o.updater) },
     { key: 'updatedAt', label: '更新时间', value: formatDateTimeMinute(o.updatedAt) },
+    { key: 'approverName', label: '审核人', value: display(o.approverName) },
+    { key: 'approvedAt', label: '审核时间', value: resolveApprovalTime(o) },
   ]
 })
 
@@ -66,6 +77,7 @@ const fields = computed(() => [
   { key: 'contractNo', label: '合同编号' },
   { key: 'orderSource', label: '订单来源' },
   { key: 'applyType', label: '采购类型' },
+  { key: 'urgency', label: '紧急度' },
   {
     key: 'accountStatus',
     label: '入账状态',
@@ -91,7 +103,6 @@ const fields = computed(() => [
   { key: 'contactPerson', label: '联系人' },
   { key: 'contactPhone', label: '联系方式' },
   { key: 'purchaser', label: '采购员' },
-  { key: 'documentDate', label: '创建日期' },
   { key: 'remark', label: '备注', fullRow: true },
 ])
 </script>

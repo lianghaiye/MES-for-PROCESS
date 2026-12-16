@@ -1,6 +1,10 @@
 import { reactive, watch } from 'vue'
 import dayjs from 'dayjs'
-import { createPurchaseReceipt, generatePurchaseReceiptNo } from '@/mock/purchaseReceipts'
+import {
+  cloneProcessPurchaseReceipts,
+  createPurchaseReceipt,
+  generatePurchaseReceiptNo,
+} from '@/mock/purchaseReceipts'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_purchase_receipts'
@@ -105,9 +109,44 @@ function normalizeReceipt(row) {
   return r
 }
 
+const PROCESS_DEMO_QC_PATCH = {
+  CGSH20261216002: {
+    qcNo: 'LLZJ20261216002',
+    qcStatus: '质检中',
+    receiptStatus: '进行中',
+    remark: '采购单 CG20261215001 生成，第二车含锂黑粉，已开来料质检',
+  },
+  CGSH20261209002: {
+    qcStatus: '已终止',
+  },
+}
+
+function patchProcessDemoReceiptQc(list) {
+  ;(list || []).forEach((receipt) => {
+    const patch = PROCESS_DEMO_QC_PATCH[receipt?.receiptNo]
+    if (!patch || receipt.qcStatus !== '未质检') return
+    Object.assign(receipt, patch)
+  })
+}
+
+function missingProcessDemoReceipts(list) {
+  const existing = new Set((list || []).map((receipt) => receipt.receiptNo))
+  return cloneProcessPurchaseReceipts().filter((receipt) => !existing.has(receipt.receiptNo))
+}
+
+/** 列表进入时补齐从采购订单生成的演示收货单。已有单号不重复插入。 */
+export function ensureProcessDemoPurchaseReceipts() {
+  patchProcessDemoReceiptQc(purchaseReceiptState.receipts)
+  const missing = missingProcessDemoReceipts(purchaseReceiptState.receipts)
+  if (missing.length) {
+    purchaseReceiptState.receipts.unshift(...missing.map(normalizeReceipt))
+  }
+}
+
 function initReceipts() {
   const list = shouldReseed() ? [] : loadFromStorage() || []
-  return list.map(normalizeReceipt)
+  patchProcessDemoReceiptQc(list)
+  return [...missingProcessDemoReceipts(list), ...list].map(normalizeReceipt)
 }
 
 export const purchaseReceiptState = reactive({

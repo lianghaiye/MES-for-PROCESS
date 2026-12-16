@@ -144,7 +144,6 @@
           <FileTextOutlined />
           申请发货
         </a-button>
-        <a-button size="small" @click="openParticipateScheduling">参与排产</a-button>
         <a-dropdown>
           <a-button size="small">
             批量打印
@@ -497,11 +496,7 @@
             {{ formatMoney(record.unitPriceExTax) }}
           </template>
           <template v-else-if="column.key === 'taxRate'">
-            {{
-              record.taxRate == null || record.taxRate === ''
-                ? '—'
-                : `${formatMoney(record.taxRate)}`
-            }}
+            {{ formatTaxRate(record.taxRate) }}
           </template>
           <template v-else-if="column.key === 'lineDiscountRate'">
             {{
@@ -779,7 +774,6 @@ import {
   resolveSalesOrderDisplayStatus,
   salesPriceChangeState,
 } from '@/store/salesPriceChangeStore'
-import { listOpenDemandIdsBySalesOrder } from '@/store/salesDemandPoolStore'
 import {
   normalizeSalesOrderProgressStatus,
   salesDeliveryStatusColor,
@@ -805,7 +799,7 @@ import {
   PRICE_TIER_CONTENT_COLUMN_TITLE,
   formatPriceTierOrContentCell,
 } from '@/utils/salesContentPricing'
-import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit, formatTaxRate } from '@/utils/numberFormat'
 
 const route = useRoute()
 const router = useRouter()
@@ -1067,7 +1061,7 @@ const lineBaseColumns = [
     width: 110,
     align: 'right',
   },
-  { title: '税率(%)', key: 'taxRate', dataIndex: 'taxRate', width: 80, align: 'right' },
+  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 90, align: 'right' },
   {
     title: '行折扣(%)',
     key: 'lineDiscountRate',
@@ -1687,34 +1681,6 @@ function openDeliveryModal() {
     return
   }
   openDeliveryForOrder(order)
-}
-
-function openParticipateScheduling() {
-  if (!selectedOrderIds.value.length) {
-    message.warning('请先勾选已审核且有待排需求的销售订单')
-    return
-  }
-  const demandIds = []
-  const orderIds = []
-  for (const id of selectedOrderIds.value) {
-    const ids = listOpenDemandIdsBySalesOrder(id)
-    if (ids.length) {
-      demandIds.push(...ids)
-      orderIds.push(id)
-    }
-  }
-  if (!demandIds.length) {
-    message.warning('所选订单暂无待排流程需求（需已审核且有自制缺口入池）')
-    return
-  }
-  const salesOrderId = orderIds.length === 1 ? orderIds[0] : ''
-  const q = new URLSearchParams()
-  if (salesOrderId) q.set('salesOrderId', salesOrderId)
-  q.set('demandIds', demandIds.join(','))
-  q.set('merge', '1')
-  const path = `/planning/sales-demand-pool?${q.toString()}`
-  openTab('/planning/sales-demand-pool', '销售需求池')
-  router.push(path)
 }
 
 function openDetail(record) {

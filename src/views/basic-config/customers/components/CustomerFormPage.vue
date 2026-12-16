@@ -218,13 +218,14 @@
             />
           </a-col>
           <a-col :span="6">
-            <div class="field-label">税率(%)</div>
+            <div class="field-label">税率</div>
             <a-input-number
               v-model:value="form.taxRate"
               size="small"
               :min="0"
               :max="100"
               style="width: 100%"
+              addon-after="%"
             />
           </a-col>
         </a-row>

@@ -77,7 +77,7 @@
                     {{ index + 1 }}
                   </template>
                   <template v-else-if="column.key === 'taxRate'">
-                    {{ row.taxRate != null && row.taxRate !== '' ? Number(row.taxRate) : '—' }}
+                    {{ formatTaxRate(row.taxRate) }}
                   </template>
                   <template v-else-if="column.key === 'agreementUnitPriceExTax'">
                     {{
@@ -124,32 +124,38 @@
                 size="small"
                 bordered
                 :pagination="false"
-                :scroll="{ x: 1260 }"
+                :scroll="{ x: 2200 }"
               >
                 <template #bodyCell="{ column, record: row, index }">
                   <template v-if="column.key === 'index'">
                     {{ index + 1 }}
                   </template>
+                  <template v-else-if="column.key === 'variantAttr'">
+                    {{ contractLineVariantText(row) || '—' }}
+                  </template>
+                  <template v-else-if="column.key === 'inventoryQty'">
+                    {{ contractInventoryText(row) }}
+                  </template>
+                  <template v-else-if="column.key === 'pricingRule'">
+                    {{ contractLinePricingLabel(row) }}
+                  </template>
+                  <template v-else-if="column.key === 'priceTier'">
+                    {{ contractLineTierText(row) || '—' }}
+                  </template>
                   <template v-else-if="column.key === 'taxRate'">
-                    {{ row.taxRate != null && row.taxRate !== '' ? Number(row.taxRate) : '—' }}
+                    {{ formatTaxRate(row.taxRate) }}
                   </template>
-                  <template v-else-if="column.key === 'unitPrice'">
-                    {{
-                      formatMoney(
-                        afterSnapshot.taxInclusive !== false
-                          ? (row.unitPriceInTax ?? row.unitPriceExTax)
-                          : (row.unitPriceExTax ?? row.unitPriceInTax),
-                      )
-                    }}
+                  <template v-else-if="column.key === 'unitPriceExTax'">
+                    {{ formatMoney(row.unitPriceExTax) }}
                   </template>
-                  <template v-else-if="column.key === 'lineAmount'">
-                    {{
-                      formatMoney(
-                        afterSnapshot.taxInclusive !== false
-                          ? (row.amountInTax ?? row.amountExTax)
-                          : (row.amountExTax ?? row.amountInTax),
-                      )
-                    }}
+                  <template v-else-if="column.key === 'unitPriceInTax'">
+                    {{ formatMoney(row.unitPriceInTax) }}
+                  </template>
+                  <template v-else-if="column.key === 'amountExTax'">
+                    {{ formatMoney(row.amountExTax) }}
+                  </template>
+                  <template v-else-if="column.key === 'amountInTax'">
+                    {{ formatMoney(row.amountInTax) }}
                   </template>
                 </template>
                 <template #emptyText>
@@ -226,9 +232,16 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import {
+  contractInventoryText,
+  contractLinePricingLabel,
+  contractLineTierText,
+  contractLineVariantText,
+} from '@/utils/contractLineEditor'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
+import { formatTaxRate } from '@/utils/numberFormat'
 import {
   cancelContractChange,
   diffContractSnapshots,
@@ -335,7 +348,7 @@ const priceColumns = [
   { title: '规格', key: 'specModel', width: 120 },
   { title: '材质', key: 'material', width: 90 },
   { title: '单位', key: 'unit', width: 70 },
-  { title: '税率(%)', key: 'taxRate', width: 90 },
+  { title: '税率', key: 'taxRate', width: 90 },
   { title: '协议单价(未税)', key: 'agreementUnitPriceExTax', width: 130 },
   { title: '协议折扣', key: 'discount', width: 100 },
 ]
@@ -346,32 +359,26 @@ const nodeColumns = [
   { title: '金额', key: 'amount', width: 120 },
 ]
 
-const lineColumns = computed(() => {
-  const taxInclusive = afterSnapshot.value?.taxInclusive !== false
-  return [
-    { title: '序号', key: 'index', width: 56, align: 'center' },
-    { title: '产品编码', dataIndex: 'productCode', width: 120 },
-    { title: '产品名称', dataIndex: 'productName', width: 140 },
-    { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-    { title: '材质', dataIndex: 'material', width: 90, ellipsis: true },
-    { title: '数量', dataIndex: 'qty', width: 90 },
-    { title: '单位', dataIndex: 'unit', width: 70 },
-    { title: '税率(%)', key: 'taxRate', width: 90 },
-    {
-      title: taxInclusive ? '单价(含税)' : '单价(不含税)',
-      key: 'unitPrice',
-      width: 120,
-    },
-    {
-      title: taxInclusive ? '金额(含税)' : '金额(不含税)',
-      key: 'lineAmount',
-      width: 120,
-    },
-    { title: '交期', dataIndex: 'deliveryDate', width: 120 },
-    { title: '包装方式', dataIndex: 'packagingForm', width: 100, ellipsis: true },
-    { title: '补充说明', dataIndex: 'supplementDesc', width: 120, ellipsis: true },
-  ]
-})
+const lineColumns = [
+  { title: '序号', key: 'index', width: 56, align: 'center' },
+  { title: '产品名称', dataIndex: 'productName', width: 160, ellipsis: true },
+  { title: '产品编码', dataIndex: 'productCode', width: 130 },
+  { title: '规格', dataIndex: 'specModel', width: 120, ellipsis: true },
+  { title: '变体属性', key: 'variantAttr', width: 140, ellipsis: true },
+  { title: '数量', dataIndex: 'qty', width: 90 },
+  { title: '单位', dataIndex: 'unit', width: 70 },
+  { title: '包装规格', dataIndex: 'packSpecText', width: 140, ellipsis: true },
+  { title: '折合库存数量', key: 'inventoryQty', width: 150 },
+  { title: '计价方式', key: 'pricingRule', width: 120 },
+  { title: '价档/含量', key: 'priceTier', width: 160, ellipsis: true },
+  { title: '税率', key: 'taxRate', width: 90 },
+  { title: '单价（不含税）', key: 'unitPriceExTax', width: 120, align: 'right' },
+  { title: '单价（含税）', key: 'unitPriceInTax', width: 120, align: 'right' },
+  { title: '金额（不含税）', key: 'amountExTax', width: 120, align: 'right' },
+  { title: '金额（含税）', key: 'amountInTax', width: 120, align: 'right' },
+  { title: '交期', dataIndex: 'deliveryDate', width: 120 },
+  { title: '补充说明', dataIndex: 'supplementDesc', width: 120, ellipsis: true },
+]
 
 const diffColumns = [
   { title: '字段', dataIndex: 'label', width: 140 },

@@ -34,8 +34,17 @@
                 </a-form-item>
               </a-col>
               <a-col :span="6">
-                <a-form-item label="采购类型">
+                <a-form-item label="采购类型" required>
                   <a-select v-model:value="form.applyType" size="small" :options="applyTypeOpts" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="6">
+                <a-form-item label="紧急度" required>
+                  <a-select
+                    v-model:value="form.urgency"
+                    size="small"
+                    :options="headerUrgencyOpts"
+                  />
                 </a-form-item>
               </a-col>
               <a-col :span="6">
@@ -221,30 +230,26 @@
         <div class="section-block section-block--lines">
           <div class="section-title">采购清单</div>
           <div class="line-toolbar">
-            <a-space wrap>
-              <a-button
-                type="primary"
-                size="small"
-                :loading="addingItems"
-                @click="openProductPicker"
-              >
-                <PlusOutlined />
-                选择产品
-              </a-button>
-              <a-button
-                v-if="canReassignSupplier"
-                size="small"
-                :disabled="!selectedLineKeys.length"
-                @click="openReassignSupplier"
-              >
-                更换供应商
-              </a-button>
-              <a-button class="tax-toggle-btn" size="small" @click="toggleTaxMode">
-                切换为：{{ taxModeExcluding ? '计算含税' : '计算不含税' }}
-              </a-button>
-              <span class="tax-hint">{{ taxModeHint }}</span>
-              <TableColumnSettingButton @click="columnDrawerOpen = true" />
-            </a-space>
+            <a-button type="primary" size="small" :loading="addingItems" @click="openProductPicker">
+              <PlusOutlined />
+              选择产品
+            </a-button>
+            <a-button
+              v-if="canReassignSupplier"
+              size="small"
+              :disabled="!selectedLineKeys.length"
+              @click="openReassignSupplier"
+            >
+              更换供应商
+            </a-button>
+            <a-button class="tax-toggle-btn" size="small" @click="toggleTaxMode">
+              切换为：{{ taxModeExcluding ? '计算含税' : '计算不含税' }}
+            </a-button>
+            <span class="tax-hint">{{ taxModeHint }}</span>
+            <TableColumnSettingButton
+              class="line-toolbar-setting"
+              @click="columnDrawerOpen = true"
+            />
           </div>
 
           <div
@@ -367,7 +372,7 @@
                   <template v-else-if="column.key === 'taxRate'">
                     <InventoryLineEditableCell
                       :active="isLineCellEditing(record.id, 'taxRate')"
-                      :display="formatQty(record.taxRate)"
+                      :display="formatTaxRate(record.taxRate)"
                       :empty="record.taxRate == null || record.taxRate === ''"
                       numeric
                       @activate="startLineCellEdit(record.id, 'taxRate')"
@@ -383,6 +388,7 @@
                           :parser="inputNumberParser"
                           size="small"
                           style="width: 100%"
+                          addon-after="%"
                           autofocus
                           @blur="endEdit"
                           @pressEnter="endEdit"
@@ -774,11 +780,13 @@
 import {
   formatQty,
   formatMoney,
+  formatTaxRate,
   inputNumberFormatter,
   inputNumberParser,
   roundNumber,
 } from '@/utils/numberFormat'
 import { computed, reactive, ref, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import {
@@ -795,8 +803,14 @@ import {
   deliveryMethodOptions,
   contactOptions,
   purchaserOptions,
-  applyTypeOptions,
+  normalizePurchaseOrderSource,
+  normalizePurchaseOrderType,
 } from '@/mock/purchaseOrderOptions'
+import {
+  PURCHASE_REQ_TYPE_OPTIONS,
+  PURCHASE_REQ_URGENCY_OPTIONS,
+  normalizePurchaseReqUrgency,
+} from '@/constants/purchaseRequisition'
 import { getUrgencyOptions } from '@/constants/urgency'
 import {
   INBOUND_LOCATION_TYPE,
@@ -828,7 +842,13 @@ import {
   canEditPurchaseOrder,
   getPurchaseOrderById,
 } from '@/store/purchaseOrderStore'
-import { appendPurchaseOrderNos } from '@/store/purchaseRequisitionStore'
+import {
+  appendPurchaseOrderNos,
+  linkPurchaseOrderToRequisitionLines,
+  purchaseRequisitionState,
+} from '@/store/purchaseRequisitionStore'
+import { mergeRequisitionLines } from '@/utils/purchaseMerge'
+import { getSupplierByName } from '@/store/supplierStore'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
@@ -864,6 +884,9 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:open', 'saved'])
+const route = useRoute()
+/** 从待采购清单带入时记下申请单号和来源，保存时回写申请明细 */
+const pendingPrefill = ref(null)
 
 const isEdit = computed(() => Boolean(props.editRecord?.id))
 const { isActive, shellTitle, handleCancel, closeAfterSave } = useFormCreateModal(props, emit, {
@@ -939,7 +962,8 @@ const settlementTypeOpts = settlementTypeOptions.map((v) => ({ label: v, value: 
 const settlementCycleOpts = settlementCycleOptions.map((v) => ({ label: v, value: v }))
 const settlementMethodOpts = settlementMethodOptions.map((v) => ({ label: v, value: v }))
 const deliveryMethodOpts = deliveryMethodOptions.map((v) => ({ label: v, value: v }))
-const applyTypeOpts = applyTypeOptions.map((v) => ({ label: v, value: v }))
+const applyTypeOpts = PURCHASE_REQ_TYPE_OPTIONS
+const headerUrgencyOpts = PURCHASE_REQ_URGENCY_OPTIONS
 const purchaserOpts = purchaserOptions.map((v) => ({ label: v, value: v }))
 const contactOpts = contactOptions.map((c) => ({ label: c.label, value: c.value, phone: c.phone }))
 const headerLocationOpts = computed(() => {
@@ -974,7 +998,8 @@ const lineScrollX = tableScrollX
 
 const form = reactive({
   orderNo: '',
-  applyType: '日常采购',
+  applyType: '生产采购',
+  urgency: '正常',
   supplier: '',
   settlementType: '先款后货',
   settlementCycle: '月结',
@@ -1042,14 +1067,19 @@ watch(
 watch(displayColumns, () => nextTick(updateScrollY), { deep: true })
 
 watch(
-  () => [isActive.value, props.editRecord?.id],
+  () => [isActive.value, props.editRecord?.id, route.query.ids, route.query.lineIds],
   ([visible]) => {
     if (!visible) return
     basicInfoCollapsed.value = false
     taxModeExcluding.value = true
     selectedLineKeys.value = []
-    if (props.editRecord) loadEditForm(props.editRecord)
-    else resetForm()
+    if (props.editRecord) {
+      pendingPrefill.value = null
+      loadEditForm(props.editRecord)
+    } else {
+      resetForm()
+      applyPendingPurchasePrefill()
+    }
     nextTick(() => {
       updateScrollY()
       setTimeout(updateScrollY, 120)
@@ -1092,10 +1122,144 @@ function syncHeaderTrackers() {
   prevHeaderReceivingWarehouse.value = form.receivingWarehouse
 }
 
+function uniqueTexts(list) {
+  return [...new Set((list || []).map((item) => String(item || '').trim()).filter(Boolean))]
+}
+
+function applySupplierProfile(name) {
+  const supplierName = String(name || '').trim()
+  form.supplier = supplierName
+  if (!supplierName) return
+  const supplier = getSupplierByName(supplierName)
+  if (!supplier) return
+  const contact = (supplier.contacts || []).find((item) => item?.name)
+  if (contact) {
+    form.contactPerson = contact.name
+    form.contactPhone = contact.phone || ''
+  }
+  if (settlementTypeOptions.includes(supplier.settlementType)) {
+    form.settlementType = supplier.settlementType
+  } else if (supplier.settlementType === '先货后款') {
+    form.settlementType = '货到付款'
+  }
+  if (settlementMethodOptions.includes(supplier.settlementMethod)) {
+    form.settlementMethod = supplier.settlementMethod
+  }
+  if (settlementCycleOptions.includes(supplier.settlementCycle)) {
+    form.settlementCycle = supplier.settlementCycle
+  }
+  const leadTime = Number(supplier.supplyCycleDays)
+  if (Number.isFinite(leadTime) && leadTime >= 0) form.leadTimeDays = leadTime
+}
+
+function mergedLineToPoLine(line) {
+  return createPoLineItem({
+    productName: line.materialName,
+    productCode: line.materialCode,
+    itemName: line.materialName,
+    itemCode: line.materialCode,
+    itemType: line.materialType || '物料',
+    specModel: line.specModel,
+    material: line.material,
+    stockQty: line.stockQty,
+    purchaseQty: line.planPurchaseQty,
+    unit: line.unit || line.purchaseUnit || '个',
+    purchaseUnit: line.purchaseUnit || line.unit || '个',
+    inventoryUnit: line.inventoryUnit || '',
+    settleUnit: line.settleUnit || '',
+    settleQty: line.settleQty,
+    standardUnitWeight: line.standardUnitWeight,
+    variantSummary: line.variantSummary || '',
+    unitPriceExTax: line.unitPriceExTax,
+    taxRate: line.taxRate,
+    unitPriceInTax: line.unitPriceInTax,
+    totalPriceExTax: line.totalPriceExTax,
+    totalPriceInTax: line.totalPriceInTax,
+    receivingMode: line.receivingMode || '正常收货',
+    receivingLocationType: coerceReceivingLocationType(
+      line.receivingLocationType,
+      line.receivingWarehouse,
+    ),
+    receivingWarehouse: line.receivingWarehouse || '',
+    deliveryDate: line.deliveryDate || line.expectedArrivalDate || '',
+    salesOrderNo: (line.sourceSalesOrderNos || []).filter(Boolean).join(','),
+    urgency: line.urgency || '正常',
+    remark: line.remark || '',
+    sourceReqNos: line.sourceReqNos || [],
+    sourceLineIds: line.sourceLineIds || [],
+  })
+}
+
+function applyPendingPurchasePrefill() {
+  pendingPrefill.value = null
+  if (!props.pageMode || route.path !== '/procurement/purchase-orders/new') return
+  const ids = String(route.query.ids || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+  const lineIds = String(route.query.lineIds || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (!ids.length || !lineIds.length) return
+
+  const requisitions = (purchaseRequisitionState.requisitions || []).filter((req) =>
+    ids.includes(String(req.id)),
+  )
+  const merged = mergeRequisitionLines(requisitions, { onlyPending: true, lineIds })
+  if (!merged.length) {
+    message.warning('没有可带入的待采购明细')
+    return
+  }
+
+  const lines = merged.map((line) => mergedLineToPoLine(line))
+  lines.forEach((line) => recalcLineWithMode(line))
+  form.lineItems = lines
+
+  const suppliers = uniqueTexts(
+    merged.map((line) => (line.designatedSupplier ? line.supplierName : '')),
+  )
+  if (suppliers.length === 1) applySupplierProfile(suppliers[0])
+
+  const types = uniqueTexts(requisitions.map((req) => normalizePurchaseOrderType(req.purchaseType)))
+  form.applyType = types.length === 1 ? types[0] : '生产采购'
+  form.urgency = merged.reduce((best, line) => {
+    const urgency = normalizePurchaseReqUrgency(line.urgency)
+    const rank = { 正常: 1, 紧急: 2, 特急: 3 }
+    return (rank[urgency] || 0) > (rank[best] || 0) ? urgency : best
+  }, '正常')
+
+  const salesOrders = uniqueTexts(merged.flatMap((line) => line.sourceSalesOrderNos || []))
+  if (salesOrders.length === 1) form.salesOrderNo = salesOrders[0]
+
+  const deliveryDates = uniqueTexts(
+    merged.map((line) => line.deliveryDate || line.expectedArrivalDate),
+  ).sort()
+  if (deliveryDates.length) form.deliveryDate = dayjs(deliveryDates[0])
+
+  const locationTypes = uniqueTexts(lines.map((line) => line.receivingLocationType))
+  const warehouses = uniqueTexts(lines.map((line) => line.receivingWarehouse))
+  if (locationTypes.length === 1) form.receivingLocationType = locationTypes[0]
+  if (warehouses.length === 1) form.receivingWarehouse = warehouses[0]
+
+  const purchasers = uniqueTexts(requisitions.map((req) => req.salesperson))
+  if (purchasers.length === 1 && purchaserOptions.includes(purchasers[0])) {
+    form.purchaser = purchasers[0]
+  }
+
+  const reqNos = uniqueTexts(merged.flatMap((line) => line.sourceReqNos || []))
+  pendingPrefill.value = {
+    reqNo: reqNos.join(','),
+    orderSource: '采购申请',
+  }
+  syncHeaderTrackers()
+}
+
 function resetForm() {
   linkedContract.value = null
   form.orderNo = ''
-  form.applyType = '日常采购'
+  form.applyType = '生产采购'
+  form.urgency = '正常'
   form.supplier = ''
   form.settlementType = '先款后货'
   form.settlementCycle = '月结'
@@ -1122,7 +1286,12 @@ function resetForm() {
 
 function loadEditForm(record) {
   form.orderNo = record.orderNo
-  form.applyType = record.applyType || '日常采购'
+  form.applyType = normalizePurchaseOrderType(record.applyType)
+  form.urgency = record.urgency
+    ? normalizePurchaseReqUrgency(record.urgency)
+    : String(record.applyType || '').trim() === '紧急采购'
+      ? '紧急'
+      : '正常'
   form.supplier = record.supplier
   form.settlementType = record.settlementType
   form.settlementCycle = record.settlementCycle
@@ -1804,14 +1973,17 @@ function buildSavePayload() {
   return {
     ...JSON.parse(JSON.stringify(form)),
     orderNo,
-    reqNo: props.editRecord?.reqNo || '',
+    reqNo: props.editRecord?.reqNo || pendingPrefill.value?.reqNo || '',
     deliveryDate: form.deliveryDate ? form.deliveryDate.format('YYYY-MM-DD') : '',
     reminderDate: '',
     receivingLocationType: form.receivingLocationType,
     receivingWarehouse: form.receivingWarehouse || '',
     documentDate: props.editRecord?.documentDate || dayjs().format('YYYY-MM-DD'),
-    orderSource: props.editRecord?.orderSource || '新增',
-    applyType: props.editRecord?.applyType || form.applyType || '日常采购',
+    orderSource: normalizePurchaseOrderSource(
+      props.editRecord?.orderSource || pendingPrefill.value?.orderSource || '新增',
+    ),
+    applyType: normalizePurchaseOrderType(form.applyType),
+    urgency: normalizePurchaseReqUrgency(form.urgency),
     status: props.editRecord?.status || '待提交',
     approvalResult: props.editRecord?.approvalResult || '',
     approverName: props.editRecord?.approverName || '',
@@ -1908,6 +2080,14 @@ function onLineEditSave(updated) {
 }
 
 function handleSave() {
+  if (!form.applyType) {
+    message.warning('请选择采购类型')
+    return
+  }
+  if (!form.urgency) {
+    message.warning('请选择紧急度')
+    return
+  }
   if (!form.supplier) {
     message.warning('请选择供应商')
     return
@@ -1943,7 +2123,8 @@ function handleSave() {
     if (isEdit.value) {
       updatePurchaseOrder(props.editRecord.id, payload)
     } else {
-      addPurchaseOrder({ ...payload, id: `po-${Date.now()}` })
+      const created = addPurchaseOrder({ ...payload, id: `po-${Date.now()}` })
+      if (pendingPrefill.value) linkPurchaseOrderToRequisitionLines(created)
     }
   } else {
     emit('saved', { isEdit: isEdit.value, id: props.editRecord?.id, data: payload })
@@ -2082,8 +2263,12 @@ function handleSave() {
 }
 
 .line-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 
   .tax-toggle-btn {
     color: #307068;
@@ -2094,6 +2279,10 @@ function handleSave() {
   .tax-hint {
     font-size: 12px;
     color: rgba(0, 0, 0, 0.45);
+  }
+
+  :deep(.line-toolbar-setting) {
+    margin-left: auto;
   }
 }
 

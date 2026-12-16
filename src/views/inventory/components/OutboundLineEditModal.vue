@@ -72,39 +72,6 @@
 
       <a-row :gutter="16">
         <a-col :span="8">
-          <a-form-item required>
-            <template #label>
-              <span class="field-label">
-                <HomeOutlined />
-                位置类型
-              </span>
-            </template>
-            <a-select
-              v-model:value="locationType"
-              :options="inboundLocationTypeOptions"
-              @change="onLocationTypeChange"
-            />
-          </a-form-item>
-        </a-col>
-        <a-col :span="8">
-          <a-form-item required>
-            <template #label>
-              <span class="field-label">
-                <HomeOutlined />
-                出库位置
-              </span>
-            </template>
-            <a-select
-              v-model:value="draft.shipWarehouse"
-              allow-clear
-              show-search
-              placeholder="请选择仓库/储罐"
-              :options="warehouseOpts"
-              @change="onWarehouseChange"
-            />
-          </a-form-item>
-        </a-col>
-        <a-col :span="8">
           <a-form-item :required="!manualPick">
             <template #label>
               <span class="field-label">
@@ -266,17 +233,8 @@ import {
   AccountBookOutlined,
   DollarOutlined,
   FileTextOutlined,
-  HomeOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons-vue'
-import { warehouseState } from '@/store/warehouseStore'
-import { materialBatchState } from '@/store/materialBatchStore'
-import {
-  getInboundLocationSelectOptions,
-  inboundLocationTypeOptions,
-  INBOUND_LOCATION_TYPE,
-  resolveInboundLocationType,
-} from '@/utils/inboundBatchDisplay'
 import {
   canOutboundBatchPick,
   cloneOutboundLine,
@@ -339,33 +297,6 @@ const emit = defineEmits(['update:open', 'confirm'])
 const draft = ref(null)
 const preview = ref(null)
 const batchSearchOpen = ref(false)
-
-const locationType = ref(INBOUND_LOCATION_TYPE.WAREHOUSE)
-
-const warehouseOpts = computed(() => {
-  void warehouseState.warehouses
-  void materialBatchState.tanks
-  // 明细可选仓库+储罐，避免流程物料在储罐却只能选仓库导致仓存恒为 0
-  const wh = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE)
-  const tanks = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK)
-  const seen = new Set()
-  return [...wh, ...tanks].filter((o) => {
-    const key = String(o.value || '')
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-})
-
-/** 切换位置类型：若已选位置与类型不一致则清空，避免仓存仍按旧位置算 */
-function onLocationTypeChange() {
-  if (!draft.value?.shipWarehouse) return
-  const whType = resolveInboundLocationType(draft.value.shipWarehouse)
-  if (whType !== locationType.value) {
-    draft.value.shipWarehouse = undefined
-    onWarehouseChange()
-  }
-}
 
 const isDualUnitLine = computed(() => isOutboundDualUnitLine(draft.value || {}))
 const canBatchPick = computed(() => canOutboundBatchPick(draft.value || {}))
@@ -530,7 +461,6 @@ watch(
       return
     }
     draft.value = reactive(enrichOutboundLine({ ...props.line }))
-    locationType.value = resolveInboundLocationType(draft.value.shipWarehouse)
     if (canOutboundBatchPick(draft.value) && isLineManualBatchPick(draft.value)) {
       draft.value.manualBatchPick = true
       applyBatchAllocationsToLine(draft.value, getLineBatchAllocations(draft.value))
@@ -639,22 +569,6 @@ function refreshPreviewStock() {
   }
 }
 
-function clearBatchPick() {
-  if (!draft.value) return
-  clearAutoBatchPickFields()
-  if (canOutboundBatchPick(draft.value) && manualPick.value) {
-    syncLineTotalFromUnit(draft.value)
-  }
-}
-
-function onWarehouseChange() {
-  if (draft.value?.shipWarehouse) {
-    locationType.value = resolveInboundLocationType(draft.value.shipWarehouse)
-  }
-  clearBatchPick()
-  refreshPreviewStock()
-}
-
 function onShipQtyFieldChange() {
   if (!draft.value) return
   if (manualPick.value) {
@@ -694,7 +608,7 @@ function handleOk() {
     return
   }
   if (!draft.value.shipWarehouse) {
-    message.warning(locationType.value === 'tank' ? '请选择储罐' : '请选择仓库')
+    message.warning('出库单未设置出库位置，请先在表头选择')
     return
   }
   if (canOutboundBatchPick(draft.value) && manualPick.value) {

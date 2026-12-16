@@ -1,6 +1,10 @@
 import { formatNumber } from '@/utils/numberFormat'
 import dayjs from 'dayjs'
-import { findLinkedSalesOutbound, sumOutboundLineQty } from '@/utils/deliveryOutbound'
+import {
+  findLinkedSalesOutbound,
+  listLinkedSalesOutbounds,
+  sumLinkedSalesOutboundQty,
+} from '@/utils/deliveryOutbound'
 import { sumSelectedShipQty } from '@/utils/shipEbom'
 
 export const DELIVERY_STATUS_OPTIONS = ['待发货', '待出库', '已发货', '已收货']
@@ -79,20 +83,27 @@ export function calcShipWeight(application) {
   return Math.round(whole * 10000) / 10000
 }
 
-/** 实际出库数量（1:1 关联销售出库单，已出库时按明细汇总） */
+/** 实际出库数量（关联销售出库单按仓可多张，已出库明细汇总） */
 export function calcActualOutboundQty(deliveryRow) {
   if (!deliveryRow) return 0
-  const ob = findLinkedSalesOutbound(deliveryRow)
-  if (!ob || ob.status !== '已出库') return Number(deliveryRow.actualOutboundQty) || 0
-  return sumOutboundLineQty(ob)
+  const linked = listLinkedSalesOutbounds(deliveryRow)
+  if (!linked.length) return Number(deliveryRow.actualOutboundQty) || 0
+  const completedQty = sumLinkedSalesOutboundQty(deliveryRow, { onlyCompleted: true })
+  if (completedQty > 0) return completedQty
+  const anyDone = linked.some((o) => o.status === '已出库')
+  if (!anyDone) return Number(deliveryRow.actualOutboundQty) || 0
+  return completedQty
 }
 
 export function resolveDeliveryOrderStatus(row) {
   if (row.deliveryStatus === '已收货' || hasReturnReceipts(row)) return '已收货'
   if (row.deliveryStatus === '已发货') return '已发货'
+  const linked = listLinkedSalesOutbounds(row)
+  if (linked.length && linked.every((o) => o.status === '已出库')) return '已发货'
+  if (row.applyOutbound && linked.length) return '待出库'
+  // 兼容旧单：仅一张且已出库
   const ob = findLinkedSalesOutbound(row)
   if (ob?.status === '已出库') return '已发货'
-  if (row.applyOutbound && ob) return '待出库'
   return '待发货'
 }
 

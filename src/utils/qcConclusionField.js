@@ -20,10 +20,13 @@ export const QC_INSPECT_QTY_FIELD_CODE = 'QC_INSPECT_QTY'
 export const QC_SAMPLE_QTY_FIELD_CODE = 'QC_SAMPLE_QTY'
 export const QC_INSPECT_REMARK_FIELD_CODE = 'QC_INSPECT_REMARK'
 
-/** 来料 / 外协：按件或按批收货 */
-export const LOT_INSPECT_METHODS = ['抽检', '全检']
 /** 过程检 / 产出化验 / 出厂化验：取样代表整批，结论不按样品拆件 */
 export const PROCESS_INSPECT_METHODS = ['取样送检', '在线检测', '留样复验']
+/**
+ * 来料 / 外协：保留抽检/全检（抽多少），并叠加取样类方式（怎么检），
+ * 流程型企业原料回货需要比离散件更细的方式区分。
+ */
+export const LOT_INSPECT_METHODS = ['抽检', '全检', ...PROCESS_INSPECT_METHODS]
 
 export function isProcessAssayBizScope(bizScope) {
   return bizScope === '生产过程检' || bizScope === '成品检'

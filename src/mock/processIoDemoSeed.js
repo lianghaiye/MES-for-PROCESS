@@ -642,9 +642,10 @@ export function buildProcessDemoOutboundOrders() {
           itemType: '物料',
           shipQty: 60,
           unit: 'kg',
-          content: 1,
+          // 待出库未拣批：含量随确认扣批带出，不预填
+          content: null,
           shipWarehouse: '原料仓',
-          locationNo: 'tank-resin',
+          locationNo: '',
           lineSource: '外协',
           lineStatus: '待出库',
         }),

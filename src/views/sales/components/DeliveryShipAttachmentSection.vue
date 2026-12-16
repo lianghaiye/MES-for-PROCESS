@@ -392,7 +392,7 @@ import {
 import { getProductBomById, listActiveSharedShipBoms } from '@/store/productBomStore'
 import { enrichShipAccessoryStock } from '@/utils/salesOrderShipAccessories'
 import { outboundState } from '@/store/outboundStore'
-import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 import { functionParamState, isShipAttachmentDecidedAtOrder } from '@/store/functionParamStore'
 import { cloneOrderShipAccessoriesForDelivery } from '@/utils/salesOrderShipAccessories'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
@@ -576,12 +576,14 @@ function outboundStatusOf(record) {
   void outboundState.orders
   const selected = record?.selected !== false
   if (!selected) return { text: '不纳入', color: 'default' }
-  const ob = findLinkedSalesOutbound(props.delivery)
-  if (!ob) return { text: '待写入', color: 'warning' }
+  const obs = listLinkedSalesOutbounds(props.delivery)
+  if (!obs.length) return { text: '待写入', color: 'warning' }
   const code = String(record.materialCode || '').trim()
-  const hit = (ob.lineItems || []).some((l) => String(l.itemCode || '').trim() === code)
+  const hit = obs.find((ob) =>
+    (ob.lineItems || []).some((l) => String(l.itemCode || '').trim() === code),
+  )
   if (hit) {
-    return ob.status === '已出库'
+    return hit.status === '已出库'
       ? { text: '已出库', color: 'success' }
       : { text: '已写入', color: 'success' }
   }

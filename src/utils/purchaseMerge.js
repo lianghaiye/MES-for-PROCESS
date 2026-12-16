@@ -125,20 +125,26 @@ function pickSettleFields(line = {}) {
  * 从多条采购申请中抽取明细并按物料编码+供应商+销售单号合并
  * @param {object} [options]
  * @param {boolean} [options.onlyPending=true] 仅未生成采购的明细行
+ * @param {string[]} [options.lineIds] 只保留这些明细行
  * @returns {Array} 合并后的行，含 sourceReqNos / sourceLineIds / sourceSalesOrderNos
  */
 export function mergeRequisitionLines(requisitions, options = {}) {
   const onlyPending = options.onlyPending !== false
+  const lineIdSet =
+    Array.isArray(options.lineIds) && options.lineIds.length
+      ? new Set(options.lineIds.map((id) => String(id)))
+      : null
   const bucket = new Map()
 
   requisitions.forEach((req) => {
     ;(req.lineItems || []).forEach((line) => {
       if (onlyPending && !isLinePendingPo(line)) return
+      const lineId = line.id || `${req.id}-${line.inventoryCode}`
+      if (lineIdSet && !lineIdSet.has(String(lineId))) return
       const supplier = line.supplierName || ''
       const salesOrderNo = resolvePrLineSalesOrderNo(line, req)
       const key = mergeKey(line.inventoryCode, supplier, salesOrderNo)
       const existing = bucket.get(key)
-      const lineId = line.id || `${req.id}-${line.inventoryCode}`
       const urgency = pickHighestUrgency(req.urgency, line.urgency)
       const settle = pickSettleFields(line)
 
@@ -155,6 +161,7 @@ export function mergeRequisitionLines(requisitions, options = {}) {
           planPurchaseQty: Number(line.planPurchaseQty) || 0,
           designatedSupplier: Boolean(line.designatedSupplier),
           supplierName: supplier,
+          purchaseType: req.purchaseType || '',
           settlementType: line.settlementType || '预付款+货到付',
           unitPriceExTax: Number(line.unitPriceExTax) || 0,
           taxRate: line.taxRate ?? 13,

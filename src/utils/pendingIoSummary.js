@@ -75,10 +75,12 @@ function joinBrief(list) {
  * 同一物品编码且单位相同的行合成一行，数量相加。
  * 编码为空的行不合并，避免不同单据被收成一条空物料。
  * 单位不同不合并（件和米不能加在一起）。
+ * extraKey 有值且该字段非空时，再按这个字段拆开（待采购按指定供应商）。
  * @param {Array} rows
  * @param {string} qtyKey
+ * @param {string} [extraKey]
  */
-export function groupLinesByMaterial(rows = [], qtyKey = 'qty') {
+export function groupLinesByMaterial(rows = [], qtyKey = 'qty', extraKey = '') {
   const buckets = new Map()
   const loose = []
   for (const row of rows || []) {
@@ -88,7 +90,8 @@ export function groupLinesByMaterial(rows = [], qtyKey = 'qty') {
       continue
     }
     const unit = String(row?.unit || '').trim()
-    const key = `${code}||${unit}`
+    const extra = extraKey ? String(row?.[extraKey] ?? '').trim() : ''
+    const key = extra ? `${code}||${unit}||${extra}` : `${code}||${unit}`
     if (!buckets.has(key)) buckets.set(key, [])
     buckets.get(key).push(row)
   }
@@ -117,5 +120,6 @@ function buildMaterialRow(id, list, qtyKey) {
     qty: sumLineQty(list, qtyKey),
     docCount: docs.length || list.length,
     docNo: docs.length === 1 ? docs[0] : '',
+    sources: list,
   }
 }

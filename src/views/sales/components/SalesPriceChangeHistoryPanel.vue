@@ -86,9 +86,12 @@
                 formatQtyWithUnit(line.newQty, line.unit)
               }}</span>
             </template>
+            <template v-else-if="column.key === 'oldTaxRate'">
+              {{ formatTaxRate(line.oldTaxRate) }}
+            </template>
             <template v-else-if="column.key === 'newTaxRate'">
               <span :class="{ 'cell-changed': numChanged(line.newTaxRate, line.oldTaxRate) }">{{
-                line.newTaxRate ?? '—'
+                formatTaxRate(line.newTaxRate)
               }}</span>
             </template>
             <template v-else-if="column.key === 'newUnitPriceExTax'">
@@ -145,7 +148,7 @@ export default { name: 'SalesPriceChangeHistoryPanel' }
 <script setup>
 import { computed } from 'vue'
 import { listPriceChangesByOrderId, salesPriceChangeState } from '@/store/salesPriceChangeStore'
-import { formatNumber } from '@/utils/numberFormat'
+import { formatNumber, formatTaxRate } from '@/utils/numberFormat'
 import {
   formatCustomerChangeHint,
   formatPriceChangeAbsMoney,
@@ -218,8 +221,8 @@ const lineColumns = [
   { title: '新数量', key: 'newQty', dataIndex: 'newQty', width: 110, align: 'right' },
   { title: '原交货日期', dataIndex: 'oldDeliveryDate', width: 110 },
   { title: '新交货日期', dataIndex: 'newDeliveryDate', width: 110 },
-  { title: '原税率(%)', dataIndex: 'oldTaxRate', width: 88, align: 'right' },
-  { title: '新税率(%)', key: 'newTaxRate', dataIndex: 'newTaxRate', width: 88, align: 'right' },
+  { title: '原税率', key: 'oldTaxRate', dataIndex: 'oldTaxRate', width: 88, align: 'right' },
+  { title: '新税率', key: 'newTaxRate', dataIndex: 'newTaxRate', width: 88, align: 'right' },
   { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 122, align: 'right' },
   { title: '原单价（含税）', key: 'oldUnitPriceInTax', width: 110, align: 'right' },
   { title: '新单价（不含税）', key: 'newUnitPriceExTax', width: 122, align: 'right' },

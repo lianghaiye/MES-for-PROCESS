@@ -167,6 +167,7 @@
             :formatter="inputNumberFormatter"
             :parser="inputNumberParser"
             style="width: 100%"
+            addon-after="%"
             @change="onRowChange(record)"
           />
         </template>
@@ -373,7 +374,7 @@
             </a-form-item>
           </a-col>
           <a-col :span="8">
-            <a-form-item label="税率(%)">
+            <a-form-item label="税率">
               <a-input-number
                 v-model:value="lineEditDraft.taxRate"
                 :min="0"
@@ -382,6 +383,7 @@
                 :formatter="inputNumberFormatter"
                 :parser="inputNumberParser"
                 style="width: 100%"
+                addon-after="%"
               />
             </a-form-item>
           </a-col>
@@ -692,6 +694,10 @@ function loadFromQuery() {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
+  const lineIds = String(route.query.lineIds || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
   const existingDrafts = findDraftsBySourceReqIds(ids)
   if (existingDrafts.length && !draftQuery) {
     const latest = [...existingDrafts].sort((a, b) =>
@@ -711,7 +717,10 @@ function loadFromQuery() {
     syncHeaderReceivingFromRows()
     return
   }
-  rows.value = mergeRequisitionLines(requisitions, { onlyPending: true }).map((r) => {
+  rows.value = mergeRequisitionLines(requisitions, {
+    onlyPending: true,
+    lineIds,
+  }).map((r) => {
     const row = decorateRow({ ...r })
     recalcRow(row)
     row.receivingLocationType = coerceReceivingLocationType(
@@ -731,7 +740,7 @@ function loadFromQuery() {
 }
 
 watch(
-  () => [route.query.ids, route.query.draftId],
+  () => [route.query.ids, route.query.lineIds, route.query.draftId],
   () => loadFromQuery(),
   { immediate: true },
 )

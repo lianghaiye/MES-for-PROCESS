@@ -79,7 +79,7 @@ export const salesOrderDetailLineColumns = [
     width: 110,
     align: 'right',
   },
-  { key: 'taxRate', title: '税率(%)', dataIndex: 'taxRate', width: 80, align: 'right' },
+  { key: 'taxRate', title: '税率', dataIndex: 'taxRate', width: 90, align: 'right' },
   {
     key: 'totalPriceExTax',
     title: '总价（不含税）',

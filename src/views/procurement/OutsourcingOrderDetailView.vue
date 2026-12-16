@@ -166,9 +166,7 @@
                     {{ formatQtyWithUnit(line.planQty, line.unit) }}
                   </template>
                   <template v-else-if="column.key === 'taxRate'">
-                    {{
-                      line.taxRate != null && line.taxRate !== '' ? formatQty(line.taxRate) : '—'
-                    }}
+                    {{ formatTaxRate(line.taxRate) }}
                   </template>
                   <template v-else-if="column.key === 'unitPriceExTax'">
                     {{ formatMoney(line.unitPriceExTax) }}
@@ -543,7 +541,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { DownOutlined, InfoCircleOutlined } from '@ant-design/icons-vue'
-import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit, formatTaxRate } from '@/utils/numberFormat'
 import { resolveApprovalTime } from '@/utils/dateTimeDisplay'
 import { OUTSOURCING_PRINT_TEMPLATE } from '@/utils/outsourcingOrderPrintPreview'
 import {
@@ -653,7 +651,7 @@ const lineColumns = [
   { title: '计划数量', key: 'planQty', width: 120, align: 'right' },
   { title: '出货仓库', dataIndex: 'shipWarehouse', width: 110, ellipsis: true },
   { title: '计费方式', dataIndex: 'billingMethod', width: 90 },
-  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 72, align: 'right' },
+  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 80, align: 'right' },
   { title: '不含税单价', key: 'unitPriceExTax', width: 110, align: 'right' },
   { title: '含税单价', key: 'unitPriceInTax', width: 100, align: 'right' },
   { title: '不含税总价', key: 'totalPriceExTax', width: 110, align: 'right' },

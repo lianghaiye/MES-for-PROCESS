@@ -51,6 +51,18 @@
                 />
               </a-form-item>
             </a-col>
+            <a-col v-if="!isSalesOutbound" :span="6">
+              <a-form-item label="申请部门">
+                <a-select
+                  v-model:value="form.requisitionDept"
+                  allow-clear
+                  size="small"
+                  placeholder="请选择 申请部门"
+                  :options="requisitionDeptOpts"
+                  :disabled="lockRequisitionDept"
+                />
+              </a-form-item>
+            </a-col>
             <a-col :span="6">
               <a-form-item label="位置类型">
                 <a-select
@@ -95,30 +107,6 @@
                   :placeholder="form.receiveLocationType === 'tank' ? '请选择储罐' : '请选择仓库'"
                   :options="receiveWarehouseOpts"
                   :disabled="lockReceiveWarehouse"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col v-if="!isSalesOutbound" :span="6">
-              <a-form-item label="申请部门">
-                <a-select
-                  v-model:value="form.requisitionDept"
-                  allow-clear
-                  size="small"
-                  placeholder="请选择 申请部门"
-                  :options="requisitionDeptOpts"
-                  :disabled="lockRequisitionDept"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item label="出库合计">
-                <a-input-number
-                  v-model:value="form.totalWeight"
-                  :min="0"
-                  :precision="4"
-                  size="small"
-                  style="width: 100%"
-                  @change="onTotalWeightManual"
                 />
               </a-form-item>
             </a-col>
@@ -325,36 +313,6 @@
                     <span class="unit-suffix">{{ resolveOutboundStockUnit(record) }}</span>
                   </span>
                 </template>
-                <template v-else-if="column.key === 'shipWarehouse'">
-                  <InventoryLineEditableCell
-                    :active="isLineCellEditing(record.id, 'shipWarehouse')"
-                    :display="lineWarehouseLabel(record.shipWarehouse)"
-                    :empty="!record.shipWarehouse"
-                    placeholder="请选择"
-                    @activate="startLineCellEdit(record.id, 'shipWarehouse', { select: true })"
-                    @end="endLineCellEdit"
-                  >
-                    <template #edit="{ endEdit }">
-                      <a-select
-                        v-model:value="record.shipWarehouse"
-                        allow-clear
-                        size="small"
-                        show-search
-                        placeholder="请选择仓库/储罐"
-                        style="width: 100%"
-                        :open="lineCellSelectOpen"
-                        :options="lineWarehouseOpts"
-                        @dropdownVisibleChange="onLineCellSelectOpenChange"
-                        @change="
-                          () => {
-                            onLineWarehouseChange(record)
-                            endEdit()
-                          }
-                        "
-                      />
-                    </template>
-                  </InventoryLineEditableCell>
-                </template>
                 <template v-else-if="column.key === 'locationNo'">
                   {{ locationNoDisplay(record) }}
                 </template>
@@ -418,9 +376,6 @@
                           >恢复自动</a
                         >
                       </div>
-                      <div v-if="manualBatchAttrText(record)" class="batch-alloc-summary">
-                        批次属性：{{ manualBatchAttrText(record) }}
-                      </div>
                       <div
                         v-if="manualFefoPreview(record)"
                         class="batch-alloc-summary"
@@ -472,6 +427,11 @@
                     </template>
                   </InventoryLineEditableCell>
                   <template v-else>{{ lineContentText(record) }}</template>
+                </template>
+                <template v-else-if="column.key === 'batchAttrs'">
+                  <span :title="lineBatchAttrsText(record) || ''">{{
+                    lineBatchAttrsText(record) || '—'
+                  }}</span>
                 </template>
                 <template v-else-if="column.key === 'barcodeType'">
                   {{ record.barcodeType || '—' }}
@@ -759,7 +719,6 @@ import {
   filterOutboundLineColumns,
 } from '@/utils/outboundLineColumns'
 import { normalizeInventoryPickerItem } from '@/utils/inventoryLineItemPicker'
-import { warehouseOptionLabel } from '@/utils/inventoryFormLineDisplay'
 import {
   applyPickerItemToOutboundLine,
   buildOutboundLineFromPickerItem,
@@ -778,7 +737,7 @@ import {
   syncLineTotalFromUnit,
 } from '@/utils/outboundLineHelpers'
 import { createOutboundLine } from '@/mock/outboundOrders'
-import { getBatchById, listBatches, stockBatchState } from '@/store/stockBatchStore'
+import { listBatches, stockBatchState } from '@/store/stockBatchStore'
 import { toContentPercent } from '@/utils/salesContentPricing'
 import {
   getOutboundIssueRule,
@@ -940,21 +899,6 @@ const warehouseOpts = computed(() => {
   return getInboundLocationSelectOptions(form.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
 })
 
-/** 明细出库位置：仓库+储罐都可选（流程物料多在储罐，仅「仓库」类型下会永远 0 库存） */
-const lineWarehouseOpts = computed(() => {
-  void warehouseState.warehouses
-  void materialBatchState.tanks
-  const wh = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE)
-  const tanks = getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK)
-  const seen = new Set()
-  return [...wh, ...tanks].filter((o) => {
-    const key = String(o.value || '')
-    if (!key || seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-})
-
 /** 切换位置类型后：当前选中位置若不在新类型下拉里则清空并同步明细 */
 function onLocationTypeChange() {
   const allowed = new Set(warehouseOpts.value.map((o) => o.value))
@@ -1072,6 +1016,10 @@ function manualBatchAttrText(record) {
   return formatOutboundLineAttrText(record) || ''
 }
 
+function lineBatchAttrsText(record) {
+  return String(record?.batchAttrsText || '').trim() || manualBatchAttrText(record) || ''
+}
+
 /** 自主选批后：展示所选批内 FEFO 扣减预览 */
 function manualFefoPreview(record) {
   void stockBatchState.batches
@@ -1158,10 +1106,6 @@ function onOutboundContentPercentEdit(record, value) {
   record.content = pct == null ? null : pct / 100
 }
 
-function lineWarehouseLabel(value) {
-  return warehouseOptionLabel(value, lineWarehouseOpts.value)
-}
-
 function locationNoDisplay(record) {
   if (form.locationType === INBOUND_LOCATION_TYPE.TANK) return '—'
   // 行仓库/表头仓库任一为储罐，或货位列误写罐 id，一律 —
@@ -1172,11 +1116,9 @@ function locationNoDisplay(record) {
 }
 
 const {
-  selectOpen: lineCellSelectOpen,
   isEditing: isLineCellEditing,
   startEdit: startLineCellEdit,
   endEdit: endLineCellEdit,
-  onSelectOpenChange: onLineCellSelectOpenChange,
 } = useInventoryLineCellEdit()
 
 const form = reactive({
@@ -1334,6 +1276,8 @@ function loadEditForm(record) {
       const row = enrichOutboundLine({
         ...l,
         lineStatus: l.lineStatus || '待出库',
+        // 一单一仓：明细仓与表头对齐
+        shipWarehouse: record.warehouse || l.shipWarehouse || '',
       })
       if (isOutboundDualUnitLine(row)) {
         applyBatchAllocationsToLine(row, getLineBatchAllocations(row))
@@ -1528,11 +1472,6 @@ function clearBatchPick(line) {
   }
 }
 
-function onLineWarehouseChange(line) {
-  clearBatchPick(line)
-  refreshLine(line)
-}
-
 function batchOptionsFor(record) {
   void stockBatchState.batches
   const warehouse = String(record.shipWarehouse || '').trim()
@@ -1552,9 +1491,8 @@ function batchOptionsFor(record) {
 }
 
 function fillWarehouseFromPick(line) {
-  if (line.shipWarehouse || !getManualPickBatchIds(line).length) return
-  const batch = getBatchById(getManualPickBatchIds(line)[0])
-  if (batch?.warehouse) line.shipWarehouse = batch.warehouse
+  // 一单一仓：未填时跟表头，不再按批仓改行仓
+  if (!line.shipWarehouse && form.warehouse) line.shipWarehouse = form.warehouse
 }
 
 /** 自主选批：有出库数量则在所选批内按 FEFO 扣减；否则只挂批待填数 */
@@ -1699,27 +1637,16 @@ function onLineUnitPriceChange(line) {
   syncLineTotalFromUnit(line)
 }
 
+/** 一单一仓：表头改仓后明细一律跟表头，不再逐行改仓 */
 function onHeaderWarehouseChange(newVal) {
   const oldVal = prevHeaderWarehouse.value
   const changed = newVal !== oldVal
-
   prevHeaderWarehouse.value = newVal
-
-  if (!changed || !newVal || !form.lineItems.length) {
-    return
-  }
-
-  Modal.confirm({
-    title: '出库位置已修改，是否同步修改明细位置？',
-    okText: '是',
-    cancelText: '否',
-    onOk: () => {
-      form.lineItems.forEach((line) => {
-        line.shipWarehouse = newVal
-        if (canOutboundBatchPick(line)) clearBatchPick(line)
-        refreshLine(line)
-      })
-    },
+  if (!changed || !form.lineItems.length) return
+  form.lineItems.forEach((line) => {
+    line.shipWarehouse = newVal || ''
+    if (newVal && canOutboundBatchPick(line)) clearBatchPick(line)
+    refreshLine(line)
   })
 }
 
@@ -1730,10 +1657,6 @@ function calcLineQtyTotal() {
 function syncTotalWeight() {
   if (totalWeightManual.value) return
   form.totalWeight = Math.round(calcLineQtyTotal() * 10000) / 10000
-}
-
-function onTotalWeightManual() {
-  totalWeightManual.value = true
 }
 
 function onLineWeightChange() {
@@ -1968,7 +1891,11 @@ function buildPayload() {
     lineItems: form.lineItems
       .filter((l) => l.itemCode)
       .map((l) => {
-        const row = enrichOutboundLine({ ...l })
+        const row = enrichOutboundLine({
+          ...l,
+          // 一单一仓：保存时明细仓强制与表头一致
+          shipWarehouse: form.warehouse || l.shipWarehouse || '',
+        })
         // 拆行产生的无 id 行：保存前补齐，否则整单确认无法按行落状态
         if (row.id == null || row.id === '') {
           row.id = `ob-line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`

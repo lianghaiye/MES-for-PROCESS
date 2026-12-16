@@ -724,6 +724,50 @@ export function syncRequisitionDocStatusAfterDraftChange(req) {
   syncRequisitionDocStatus(req)
 }
 
+function splitCsv(value) {
+  return String(value || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+/**
+ * 新增采购订单保存后，把来源申请明细标成已生成采购，并记下采购单号。
+ * 明细上要带 sourceLineIds。
+ */
+export function linkPurchaseOrderToRequisitionLines(order) {
+  const poNo = String(order?.orderNo || '').trim()
+  if (!poNo) return
+  const touchedReqIds = new Set()
+  ;(order.lineItems || []).forEach((line) => {
+    ;(line.sourceLineIds || []).forEach((lineId) => {
+      purchaseRequisitionState.requisitions.forEach((req) => {
+        const source = (req.lineItems || []).find((item) => item.id === lineId)
+        if (!source) return
+        source.poGenStatus = '已生成采购'
+        const nos = splitCsv(source.purchaseOrderNos)
+        if (!nos.includes(poNo)) nos.push(poNo)
+        source.purchaseOrderNos = nos.join(',')
+        touchedReqIds.add(req.id)
+      })
+    })
+  })
+  splitCsv(order.reqNo).forEach((reqNo) => {
+    const req = purchaseRequisitionState.requisitions.find((item) => item.reqNo === reqNo)
+    if (req) touchedReqIds.add(req.id)
+  })
+  touchedReqIds.forEach((reqId) => {
+    const req = purchaseRequisitionState.requisitions.find((item) => item.id === reqId)
+    if (!req) return
+    const existing = splitCsv(req.purchaseOrderNo)
+    if (!existing.includes(poNo)) existing.push(poNo)
+    req.purchaseOrderNo = existing.join(',')
+    syncRequisitionDocStatus(req)
+    req.updatedAt = dayjs().format('YYYY-MM-DD HH:mm')
+  })
+  if (touchedReqIds.size) persist()
+}
+
 /**
  * 确认生成采购单：按供应商拆单，回填申请明细行状态（支持多次生成）
  * @returns {{ poCount: number, poNos: string[], writtenSuppliers: number }}

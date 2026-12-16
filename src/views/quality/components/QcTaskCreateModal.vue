@@ -114,6 +114,7 @@ import { createManualQcTask } from '@/store/qcTaskStore'
 import { attachReceiptQcSheet as attachPurchaseReceiptQc } from '@/store/purchaseReceiptStore'
 import { attachReceiptQcSheet as attachOutsourcingReceiptQc } from '@/store/outsourcingReceiptStore'
 import { qcTemplateState } from '@/store/qcTemplateStore'
+import { inspectMethodsForBizScope } from '@/utils/qcConclusionField'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -139,11 +140,9 @@ const receiptLines = ref([])
 
 const form = reactive(emptyForm())
 
-const inspectMethodOpts = computed(() => {
-  const process = props.bizScope === '生产过程检' || props.bizScope === '成品检'
-  const values = process ? ['取样送检', '在线检测', '留样复验'] : ['抽检', '全检']
-  return values.map((v) => ({ label: v, value: v }))
-})
+const inspectMethodOpts = computed(() =>
+  inspectMethodsForBizScope(props.bizScope).map((v) => ({ label: v, value: v })),
+)
 
 const templateOpts = computed(() =>
   qcTemplateState.templates

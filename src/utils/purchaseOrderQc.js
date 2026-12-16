@@ -264,17 +264,89 @@ export function listQcLinesForPurchaseOrderLine(po, line) {
   return rows
 }
 
-/** 最近一次质检结果（按质检时间 / 创建时间倒序） */
-export function getPoLineLatestQcResult(po, line) {
-  const rows = listQcLinesForPurchaseOrderLine(po, line)
-  if (!rows.length) return ''
-  rows.sort((a, b) =>
-    String(b.inspectedAt || b.createdAt || '').localeCompare(
-      String(a.inspectedAt || a.createdAt || ''),
+const OPEN_QC_STATUSES = new Set(['质检中', '检验中', '检测中', '待质检'])
+
+function receiptMatchesPoLine(receiptLine, line) {
+  if (!receiptLine || !line) return false
+  if (line.id && (receiptLine.poLineId === line.id || receiptLine.id === line.id)) return true
+  const code = String(line.productCode || line.itemCode || '').trim()
+  if (!code) return false
+  return String(receiptLine.itemCode || receiptLine.productCode || '').trim() === code
+}
+
+function aggregateQcStatus(statuses) {
+  const list = (statuses || []).map((status) => String(status || '').trim()).filter(Boolean)
+  if (!list.length) return '未质检'
+  const open = list.some((status) => OPEN_QC_STATUSES.has(status))
+  const pending = list.some((status) => status === '未质检')
+  const fail = list.some((status) => status === '质检不通过' || status === '不合格')
+  const partial = list.some((status) => status === '部分通过' || status === '部分合格')
+  const pass = list.some(
+    (status) => status === '质检通过' || status === '合格' || status === '已完成',
+  )
+  if (open || (pending && (pass || fail || partial))) return '质检中'
+  if (fail && (pass || partial)) return '部分通过'
+  if (partial) return '部分通过'
+  if (fail) return '质检不通过'
+  if (list.some((status) => status === '质检通过' || status === '合格')) return '质检通过'
+  if (list.every((status) => status === '已完成')) return '已完成'
+  if (pending) return '未质检'
+  return list[0]
+}
+
+function latestText(values) {
+  const list = (values || [])
+    .map((value) => String(value || '').trim())
+    .filter(Boolean)
+    .sort()
+  return list.length ? list[list.length - 1] : ''
+}
+
+/** 采购行质检状态、结果、完成时间。有质检任务用任务，否则回落到关联收货单。 */
+export function getPoLineQcSnapshot(po, line) {
+  const taskRows = listQcLinesForPurchaseOrderLine(po, line)
+  if (taskRows.length) {
+    const sorted = [...taskRows].sort((a, b) =>
+      String(b.inspectedAt || b.createdAt || '').localeCompare(
+        String(a.inspectedAt || a.createdAt || ''),
+      ),
+    )
+    const withResult = sorted.find((row) =>
+      String(row.qcLine?.lineQcResult || row.task?.qcResult || '').trim(),
+    )
+    const picked = withResult || sorted[0]
+    return {
+      qcStatus: aggregateQcStatus(taskRows.map((row) => row.task?.qcStatus)),
+      qcResult: String(picked.qcLine?.lineQcResult || picked.task?.qcResult || '').trim(),
+      qcFinishedAt: latestText(taskRows.map((row) => row.inspectedAt)),
+    }
+  }
+  void purchaseReceiptState.receipts
+  const receipts = (purchaseReceiptState.receipts || []).filter((receipt) => {
+    if (!isRelatedPurchaseReceipt(receipt, po)) return false
+    const status = receipt.receiptStatus || ''
+    if (status === '作废' || status === '已作废' || status === '已取消') return false
+    return (receipt.lineItems || []).some((item) => receiptMatchesPoLine(item, line))
+  })
+  if (!receipts.length) {
+    return { qcStatus: '未质检', qcResult: '', qcFinishedAt: '' }
+  }
+  const sorted = [...receipts].sort((a, b) =>
+    String(b.inspectedAt || b.updatedAt || b.createdAt || '').localeCompare(
+      String(a.inspectedAt || a.updatedAt || a.createdAt || ''),
     ),
   )
-  const top = rows[0]
-  return String(top.qcLine?.lineQcResult || top.task?.qcResult || '').trim()
+  const withResult = sorted.find((receipt) => String(receipt.qcResult || '').trim())
+  return {
+    qcStatus: aggregateQcStatus(receipts.map((receipt) => receipt.qcStatus)),
+    qcResult: String((withResult || sorted[0]).qcResult || '').trim(),
+    qcFinishedAt: latestText(receipts.map((receipt) => receipt.inspectedAt)),
+  }
+}
+
+/** 最近一次质检结果（按质检时间 / 创建时间倒序） */
+export function getPoLineLatestQcResult(po, line) {
+  return getPoLineQcSnapshot(po, line).qcResult
 }
 
 /**

@@ -17,7 +17,7 @@ import {
 import { qcTemplateState } from '@/store/qcTemplateStore'
 
 const LIBRARY_SEED_KEY = 'i_doms_qc_field_library_seed_v'
-const LIBRARY_SEED_VERSION = '13'
+const LIBRARY_SEED_VERSION = '14'
 
 function nowText() {
   return dayjs().format('YYYY-MM-DD HH:mm:ss')

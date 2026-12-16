@@ -1197,6 +1197,12 @@ const routes = [
         meta: { title: '编辑采购申请', listPath: '/procurement/purchase-req' },
       },
       {
+        path: 'procurement/purchase-req/:id/approve',
+        name: 'procurement-purchase-req-approve',
+        component: () => import('@/views/procurement/PurchaseRequisitionDetailView.vue'),
+        meta: { title: '审核采购申请', listPath: '/procurement/purchase-req' },
+      },
+      {
         path: 'procurement/purchase-req/:id',
         name: 'procurement-purchase-req-detail',
         component: () => import('@/views/procurement/PurchaseRequisitionDetailView.vue'),

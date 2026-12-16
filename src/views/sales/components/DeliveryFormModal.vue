@@ -496,7 +496,7 @@ import {
   isShipAttachmentFeatureEnabled,
   functionParamState,
 } from '@/store/functionParamStore'
-import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 import {
   formatAllocationsBarcode,
   preallocateDeliveryBatches,
@@ -972,11 +972,11 @@ function isDeliveryLineIncluded(record) {
   return record?.selected !== false
 }
 
-/** 关联出库单已确认出库后，整单明细只读 */
+/** 关联出库单已有任一张非待出库后，整单明细只读 */
 function isOutboundConfirmedLocked() {
   if (!isEdit.value || !props.record) return false
-  const linked = findLinkedSalesOutbound(props.record)
-  return Boolean(linked && linked.status !== '待出库')
+  const linked = listLinkedSalesOutbounds(props.record)
+  return linked.some((o) => o.status !== '待出库')
 }
 
 function isDeliveryLineFieldsDisabled(record) {
@@ -1337,8 +1337,8 @@ function handleOk() {
   if (!validateShipAttachments()) return
 
   if (isEdit.value) {
-    const linked = findLinkedSalesOutbound(props.record)
-    if (linked && linked.status !== '待出库') {
+    const linked = listLinkedSalesOutbounds(props.record)
+    if (linked.some((o) => o.status !== '待出库')) {
       message.warning('关联出库单已出库，不允许修改发货数量。请新建发货单继续发剩余数量。')
       return
     }

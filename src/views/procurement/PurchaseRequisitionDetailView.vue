@@ -21,14 +21,16 @@
                 <a-button type="primary" @click="continuePoDraft">继续生成草稿</a-button>
                 <a-button danger @click="handleDeleteDraft">删除草稿</a-button>
               </template>
+              <template v-else-if="reviewMode">
+                <a-button danger :disabled="!canApprove" @click="handleReject">驳回</a-button>
+                <a-button type="primary" :disabled="!canApprove" @click="handlePass">通过</a-button>
+              </template>
               <template v-else>
                 <a-button v-if="canSubmit" type="primary" @click="handleSubmitAudit">
                   提交审核
                 </a-button>
                 <a-button v-if="canWithdraw" @click="handleWithdrawAudit">撤销审核</a-button>
-                <a-button v-if="canApprove" type="primary" @click="approveOpen = true">
-                  审核
-                </a-button>
+                <a-button v-if="canApprove" type="primary" @click="openApprove">审核</a-button>
                 <a-button v-if="canEdit" type="default" @click="openEdit"> 编辑 </a-button>
                 <a-button v-if="canVoid" class="btn-void" @click="handleInvalidate">
                   <InfoCircleOutlined />
@@ -123,8 +125,11 @@
                   <template v-else-if="column.key === 'orderSizeText'">
                     {{ line.orderSizeText || line.blankSizeText || '—' }}
                   </template>
+                  <template v-else-if="column.key === 'designatedSupplier'">
+                    {{ line.designatedSupplier ? '是' : '否' }}
+                  </template>
                   <template v-else-if="column.key === 'supplierName'">
-                    {{ line.supplierName || '—' }}
+                    {{ line.designatedSupplier ? line.supplierName || '—' : '—' }}
                   </template>
                   <template v-else-if="column.key === 'receivingLocationType'">
                     {{
@@ -204,11 +209,6 @@
     </a-spin>
 
     <PurchaseRequisitionPrintModal v-model:open="printModalOpen" :requisition="record" />
-    <PurchaseRequisitionApproveModal
-      v-model:open="approveOpen"
-      :records="record ? [record] : []"
-      @done="loadRecord"
-    />
   </div>
 </template>
 
@@ -236,6 +236,8 @@ import {
   withdrawPurchaseRequisitionApproval,
   canSubmitPurchaseRequisition,
   canWithdrawPurchaseRequisition,
+  approvePurchaseRequisition,
+  rejectPurchaseRequisition,
 } from '@/store/purchaseRequisitionStore'
 import {
   getPurchaseOrdersByRequisition,
@@ -248,7 +250,6 @@ import { tabStore, useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import PurchaseRequisitionBasicInfoSection from './components/PurchaseRequisitionBasicInfoSection.vue'
 import PurchaseRequisitionPrintModal from './components/PurchaseRequisitionPrintModal.vue'
-import PurchaseRequisitionApproveModal from './components/PurchaseRequisitionApproveModal.vue'
 import { canApprovePurchaseRequisition } from '@/constants/purchaseRequisition'
 import {
   normalizePurchaseReqUrgency,
@@ -257,7 +258,8 @@ import {
 
 const route = useRoute()
 const router = useRouter()
-const { openTab } = useTabs()
+const { openTab, closeTab } = useTabs()
+const reviewMode = computed(() => route.name === 'procurement-purchase-req-approve')
 
 const loading = ref(false)
 const record = ref(null)
@@ -293,11 +295,15 @@ function loadRecord() {
 
   if (record.value) {
     const tab = tabStore.tabs.find((t) => t.path === route.path)
-    if (tab) tab.title = `采购申请 ${record.value.reqNo}`
+    if (tab) {
+      tab.title = reviewMode.value
+        ? `审核采购申请 ${record.value.reqNo}`
+        : `采购申请 ${record.value.reqNo}`
+    }
   }
 }
 
-watch(() => route.params.id, loadRecord, { immediate: true })
+watch(() => [route.params.id, route.name], loadRecord, { immediate: true })
 
 const summary = computed(() => {
   const base = calcRequisitionDetailSummary(record.value)
@@ -358,7 +364,54 @@ const canVoid = computed(
     !isDraftLocked.value &&
     !['已作废', '处理完成'].includes(record.value.docStatus),
 )
-const approveOpen = ref(false)
+function openApprove() {
+  if (!record.value || !canApprove.value) {
+    message.warning('仅待审核的手工新增采购申请可审核')
+    return
+  }
+  const path = `/procurement/purchase-req/${record.value.id}/approve`
+  openTab(path, `审核采购申请 ${record.value.reqNo || ''}`.trim())
+  router.push(path)
+}
+
+function finishReview() {
+  const listPath = '/procurement/purchase-req'
+  closeTab(route.path)
+  openTab(listPath, '采购申请')
+  router.push(listPath)
+}
+
+function handlePass() {
+  if (!record.value) return
+  const saved = approvePurchaseRequisition(record.value.id)
+  if (!saved) {
+    message.warning('当前申请不可审核')
+    return
+  }
+  message.success('已通过')
+  finishReview()
+}
+
+function handleReject() {
+  if (!record.value) return
+  const reqNo = record.value.reqNo
+  Modal.confirm({
+    title: '驳回采购申请',
+    content: `确认驳回「${reqNo}」？`,
+    okText: '驳回',
+    okType: 'danger',
+    cancelText: '取消',
+    onOk: () => {
+      const saved = rejectPurchaseRequisition(record.value.id)
+      if (!saved) {
+        message.warning('当前申请不可审核')
+        return
+      }
+      message.success('已驳回')
+      finishReview()
+    },
+  })
+}
 
 function handleSubmitAudit() {
   if (!record.value) return

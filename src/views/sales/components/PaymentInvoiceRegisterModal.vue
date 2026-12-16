@@ -105,7 +105,7 @@
 
       <a-row :gutter="16">
         <a-col :span="8">
-          <a-form-item label="税率（%）">
+          <a-form-item label="税率">
             <a-input-number
               v-model:value="form.taxRate"
               :min="0"
@@ -113,6 +113,7 @@
               :precision="2"
               style="width: 100%"
               placeholder="选填"
+              addon-after="%"
               @change="onAmountOrRateChange"
             />
           </a-form-item>

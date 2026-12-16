@@ -1,12 +1,19 @@
 import dayjs from 'dayjs'
 import {
   calcPoLineAppliedOccupyQty,
+  calcPoLineInboundStatus,
   calcPoLineReceivedQty,
   formatInboundProgress,
 } from '@/utils/purchaseLineInbound'
+import { calcPoLineAccountedSettleQty } from '@/utils/purchaseOrderSettleAccount'
+import { calcPoLineQcReturnQty, getPoLineQcSnapshot } from '@/utils/purchaseOrderQc'
+import { calcPoLineReturnQty } from '@/utils/orderReturnLines'
 import { resolveLineInboundQcRequirement } from '@/utils/inboundQcRequirement'
-import { formatQty } from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit, roundNumber } from '@/utils/numberFormat'
 import { coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
+import { hasSettleUnit } from '@/utils/settleUnit'
+import { resolveApprovalTime } from '@/utils/dateTimeDisplay'
+import { normalizePurchaseOrderSource } from '@/mock/purchaseOrderOptions'
 
 function lineProductName(line) {
   return line.productName || line.itemName || ''
@@ -45,8 +52,48 @@ export function resolveInboundDatesForPoLine(
   return [...new Set(dates)].sort().join('、')
 }
 
+function listPurchaseSettles() {
+  // 延迟读取，避免与采购单、对账单互相引用
+  // eslint-disable-next-line global-require
+  const { purchaseSettleState } = require('@/store/purchaseSettleStore')
+  return purchaseSettleState?.settles || []
+}
+
+function lineReturnQty(order, line) {
+  return (calcPoLineReturnQty(order, line) || 0) + (calcPoLineQcReturnQty(order, line) || 0)
+}
+
+/**
+ * 结算数量：有结算单位时，结算数量减去按采购数量比例折算的退货量；
+ * 没有结算单位时，采购数量减退货数量。
+ */
+export function calcPurchaseDetailNetSettle(line, returnQty) {
+  const purchaseQty = Number(line?.purchaseQty) || 0
+  const returned = Number(returnQty) || 0
+  if (hasSettleUnit(line)) {
+    const settleQty = Number(line.settleQty) || 0
+    const ratio = purchaseQty > 0 ? settleQty / purchaseQty : 0
+    const returnSettle = ratio > 0 ? returned * ratio : returned
+    return {
+      qty: Math.max(0, roundNumber(settleQty - returnSettle, 4) || 0),
+      unit: line.settleUnit,
+    }
+  }
+  return {
+    qty: Math.max(0, roundNumber(purchaseQty - returned, 4) || 0),
+    unit: line.unit || '',
+  }
+}
+
+function sourceDocNo(order, line) {
+  const fromLine = String(line?.sourceReqNo || '').trim()
+  if (fromLine) return fromLine
+  return String(order?.reqNo || '').trim()
+}
+
 /** 将采购订单明细展开为行级列表 */
 export function buildPurchaseDetailLines(orders = [], inboundOrders = []) {
+  const settles = listPurchaseSettles()
   const rows = []
   for (const order of orders) {
     for (const line of order.lineItems || []) {
@@ -54,18 +101,34 @@ export function buildPurchaseDetailLines(orders = [], inboundOrders = []) {
       const purchaseQty = Number(line.purchaseQty) || 0
       const receivedQty = calcPoLineReceivedQty(order, line)
       const appliedInboundQty = calcPoLineAppliedOccupyQty(order, line)
+      const returnedQty = lineReturnQty(order, line)
+      const netSettle = calcPurchaseDetailNetSettle(line, returnedQty)
+      const accountedQty = calcPoLineAccountedSettleQty(line.id, settles)
+      const accountedUnit = hasSettleUnit(line) ? line.settleUnit : line.unit || ''
+      const qc = getPoLineQcSnapshot(order, line)
       rows.push({
         id: `${order.id}-${line.id}`,
         orderId: order.id,
         lineId: line.id,
         orderNo: order.orderNo,
+        supplier: order.supplier || '',
+        inboundStatus: line.inboundStatus || calcPoLineInboundStatus(order, line),
         inboundProgress: formatInboundProgress(receivedQty, appliedInboundQty, purchaseQty),
+        qcStatus: qc.qcStatus || '未质检',
+        qcResult: qc.qcResult || '',
         productName: lineProductName(line),
         productCode: itemCode,
         specModel: line.specModel || '',
-        material: line.material || '',
-        drawingNo: line.drawingNo || '',
         purchaseQty,
+        unit: line.unit || '',
+        purchaseQtyText: formatQtyWithUnit(purchaseQty, line.unit),
+        returnQty: returnedQty,
+        returnQtyText: formatQtyWithUnit(returnedQty, line.unit),
+        settleQty: netSettle.qty,
+        settleUnit: netSettle.unit,
+        settleQtyText: formatQtyWithUnit(netSettle.qty, netSettle.unit),
+        accountedQty,
+        accountedQtyText: formatQtyWithUnit(accountedQty, accountedUnit),
         unitPriceExTax: line.unitPriceExTax,
         taxRate: line.taxRate,
         unitPriceInTax: line.unitPriceInTax,
@@ -86,13 +149,17 @@ export function buildPurchaseDetailLines(orders = [], inboundOrders = []) {
           line.id,
           itemCode,
         ),
-        workOrderNo: order.workOrderNo || '',
-        salesOrderNo: order.salesOrderNo || '',
+        qcFinishedAt: qc.qcFinishedAt || '',
+        source: normalizePurchaseOrderSource(order.orderSource),
+        sourceDocNo: sourceDocNo(order, line),
         purchaser: order.purchaser || '',
         creator: order.creator || '',
         createdAt: order.createdAt || '',
+        approverName: order.approverName || '',
+        approvedAt: resolveApprovalTime(order),
+        workOrderNo: order.workOrderNo || '',
+        salesOrderNo: order.salesOrderNo || '',
         documentDate: order.documentDate || '',
-        supplier: order.supplier || '',
         status: order.status || '',
       })
     }
@@ -214,9 +281,11 @@ export function buildPurchaseDetailLineRowSpans(rows = []) {
 /** 订单级可合并列 */
 export const PURCHASE_LINE_ORDER_MERGE_KEYS = [
   'orderNo',
-  'status',
   'supplier',
+  'source',
   'purchaser',
-  'createdAt',
   'creator',
+  'createdAt',
+  'approverName',
+  'approvedAt',
 ]

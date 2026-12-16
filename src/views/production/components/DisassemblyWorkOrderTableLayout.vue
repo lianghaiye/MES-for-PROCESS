@@ -3,22 +3,29 @@
     <div class="table-toolbar">
       <span class="table-summary">共 {{ total }} 条工单</span>
       <div class="table-toolbar-right">
+        <a-radio-group
+          :value="layoutMode"
+          button-style="solid"
+          size="small"
+          class="layout-mode-switch"
+          @change="onLayoutModeChange"
+        >
+          <a-radio-button value="split">主从视图</a-radio-button>
+          <a-radio-button value="table">列表视图</a-radio-button>
+        </a-radio-group>
+        <ListDefaultViewPin
+          v-if="showDefaultViewPin"
+          v-model:open="defaultViewOpenProxy"
+          :current-mode="layoutMode"
+          :default-mode="defaultLayoutMode"
+          @change="(e) => emit('default-view-change', e)"
+        />
         <a-tooltip title="刷新">
           <a-button type="text" size="small" class="toolbar-icon-btn" @click="emit('refresh')">
             <ReloadOutlined />
           </a-button>
         </a-tooltip>
         <TableColumnSettingButton @click="columnDrawerOpen = true" />
-        <a-tooltip title="切换为卡片视图">
-          <a-button
-            type="text"
-            size="small"
-            class="toolbar-icon-btn"
-            @click="emit('toggle-layout')"
-          >
-            <AppstoreOutlined />
-          </a-button>
-        </a-tooltip>
       </div>
     </div>
 
@@ -99,10 +106,11 @@
 
 <script setup>
 import { computed } from 'vue'
-import { AppstoreOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
 import { statusColor, urgencyTagColor, urgencyLabel } from '@/utils/disassemblyWorkOrder'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
+import ListDefaultViewPin from '@/components/ListDefaultViewPin.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 
 const props = defineProps({
@@ -111,16 +119,31 @@ const props = defineProps({
   pagination: { type: Object, required: true },
   selectedIds: { type: Array, default: () => [] },
   activeId: { type: String, default: null },
+  layoutMode: { type: String, default: 'table' },
+  showDefaultViewPin: { type: Boolean, default: false },
+  defaultLayoutMode: { type: String, default: 'split' },
+  defaultViewPopoverOpen: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
   'refresh',
-  'toggle-layout',
+  'update:layoutMode',
+  'update:defaultViewPopoverOpen',
+  'default-view-change',
   'select',
   'action',
   'update:pagination',
   'update:selectedIds',
 ])
+
+const defaultViewOpenProxy = computed({
+  get: () => props.defaultViewPopoverOpen,
+  set: (v) => emit('update:defaultViewPopoverOpen', v),
+})
+
+function onLayoutModeChange(e) {
+  emit('update:layoutMode', e?.target?.value ?? e)
+}
 
 const baseColumns = [
   { title: '#', key: 'index', width: 56, align: 'center', fixed: 'left' },
@@ -185,6 +208,15 @@ function onPageSizeChange(_current, size) {
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+
+  .layout-mode-switch {
+    :deep(.ant-radio-button-wrapper) {
+      height: 28px;
+      line-height: 26px;
+      padding-inline: 10px;
+      font-size: 12px;
+    }
   }
 
   .toolbar-icon-btn {

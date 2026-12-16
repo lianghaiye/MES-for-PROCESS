@@ -4,6 +4,7 @@ import {
   recalcPurchaseOrderTotals,
   createPoLineItem,
   computePurchaseOrderOverdueStatus,
+  cloneProcessPurchaseOrders,
 } from '@/mock/purchaseOrders'
 import { round4 } from '@/utils/purchaseMerge'
 import { roundNumber } from '@/utils/numberFormat'
@@ -18,6 +19,11 @@ import { generateCodeByBusiness } from '@/store/codingRuleStore'
 import { estimateSettleQty, resolvePricingQty } from '@/utils/settleUnit'
 import { resolveDefaultWarehouseByMaterialCode } from '@/utils/warehouseResolver'
 import { INBOUND_LOCATION_TYPE, coerceReceivingLocationType } from '@/utils/inboundBatchDisplay'
+import { normalizePurchaseReqUrgency } from '@/constants/purchaseRequisition'
+import {
+  normalizePurchaseOrderSource,
+  normalizePurchaseOrderType,
+} from '@/mock/purchaseOrderOptions'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 import { ensureExecTrackingDemoPurchaseOrders } from '@/mock/execTrackingPurchaseOutsourceDemoSeed'
 
@@ -64,10 +70,39 @@ function persist() {
   safeSetItem(SEED_VERSION_KEY, CURRENT_SEED_VERSION)
 }
 
+function missingProcessDemoPurchaseOrders(list) {
+  const existing = new Set((list || []).map((order) => order.orderNo))
+  return cloneProcessPurchaseOrders().filter((order) => !existing.has(order.orderNo))
+}
+
+/** 列表进入时补齐流程行业演示采购订单。已有单号不重复插入。 */
+export function ensureProcessDemoPurchaseOrders() {
+  const missing = missingProcessDemoPurchaseOrders(purchaseOrderState.orders)
+  if (!missing.length) return
+  missing.forEach((order) => {
+    order.overdueStatus = computePurchaseOrderOverdueStatus(order)
+  })
+  purchaseOrderState.orders.unshift(...missing)
+}
+
 function initPurchaseOrders() {
   const base = shouldReseed() ? [] : loadFromStorage() || []
-  const orders = ensureExecTrackingDemoPurchaseOrders(base)
+  const withExec = ensureExecTrackingDemoPurchaseOrders(base)
+  const orders = [...missingProcessDemoPurchaseOrders(withExec), ...withExec]
   orders.forEach((order) => {
+    if (order) {
+      const rawType = String(order.applyType || '').trim()
+      const demoUrgency = {
+        'po-proc-black': '紧急',
+        'po-proc-solvent': '特急',
+        'po-proc-seal': '紧急',
+      }[order.id]
+      order.urgency = order.urgency
+        ? normalizePurchaseReqUrgency(order.urgency)
+        : demoUrgency || (rawType === '紧急采购' ? '紧急' : '正常')
+      order.applyType = normalizePurchaseOrderType(rawType)
+      order.orderSource = normalizePurchaseOrderSource(order.orderSource)
+    }
     if (!order || order.status === '草稿') {
       if (order) {
         order.overdueStatus = order.overdueStatus || '未逾期'
@@ -86,6 +121,21 @@ function initPurchaseOrders() {
     order.accountStatus = order.accountStatus || calcPoHeaderAccountStatus(order)
   })
   return orders
+}
+
+function highestPurchaseUrgency(lines) {
+  const rank = { 正常: 1, 紧急: 2, 特急: 3 }
+  return (lines || []).reduce((best, line) => {
+    const urgency = normalizePurchaseReqUrgency(line?.urgency)
+    return (rank[urgency] || 0) > (rank[best] || 0) ? urgency : best
+  }, '正常')
+}
+
+function sharedPurchaseType(lines) {
+  const types = [
+    ...new Set((lines || []).map((line) => normalizePurchaseOrderType(line?.purchaseType))),
+  ]
+  return types.length === 1 ? types[0] : '生产采购'
 }
 
 export function generatePurchaseOrderNo() {
@@ -696,7 +746,7 @@ export function createPurchaseOrdersFromMergedLines(mergedLines, options = {}) {
     const placeNames = [
       ...new Set(lineItems.map((line) => line.receivingWarehouse).filter(Boolean)),
     ]
-    const orderSource = salesNos.length ? '外购销售' : '采购申请'
+    const orderSource = '采购申请'
     const order = {
       id: `po-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       orderNo:
@@ -710,7 +760,8 @@ export function createPurchaseOrdersFromMergedLines(mergedLines, options = {}) {
       deliveryMethod: '定时交货',
       remark: first.remark || '',
       orderSource,
-      applyType: '日常采购',
+      applyType: sharedPurchaseType(lines),
+      urgency: highestPurchaseUrgency(lines),
       status,
       approvalResult: status === '草稿' ? '—' : '待审核',
       inboundStatus: status === '草稿' ? '—' : '待入库',
@@ -772,7 +823,8 @@ export function saveGeneratePurchaseOrderDraft({ rows, draftId, sourceReqIds }) 
     deliveryMethod: '定时交货',
     remark: `草稿：已编辑 ${list.length} 行`,
     orderSource: '采购申请',
-    applyType: '日常采购',
+    applyType: sharedPurchaseType(list),
+    urgency: highestPurchaseUrgency(list),
     status: '草稿',
     approvalResult: '—',
     inboundStatus: '—',
@@ -1209,7 +1261,8 @@ export function reassignPoLinesToSupplier(orderId, lineIds, newSupplier) {
       deliveryMethod: order.deliveryMethod || '定时交货',
       remark: order.remark || '',
       orderSource: order.orderSource || '采购申请',
-      applyType: order.applyType || '日常采购',
+      applyType: normalizePurchaseOrderType(order.applyType),
+      urgency: normalizePurchaseReqUrgency(order.urgency),
       status: '待提交',
       approvalResult: '',
       inboundStatus: '待入库',

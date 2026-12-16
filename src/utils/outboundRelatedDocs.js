@@ -8,7 +8,7 @@ import { factoryQcState, getFactoryQcById } from '@/store/factoryQcStore'
 import { deliveryOrderState, getDeliveryOrderById } from '@/store/deliveryOrderStore'
 import { getTransferOrderById, transferOrderState } from '@/store/transferOrderStore'
 import { getStocktakeOrderById, stocktakeOrderState } from '@/store/stocktakeOrderStore'
-import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { findLinkedSalesOutbound, listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 import {
   calcReturnQtySummary as calcPurchaseReturnQtySummary,
   formatReturnQtySummary as formatPurchaseReturnQtySummary,
@@ -238,19 +238,21 @@ export function listRelatedStocktakesForOutbound(outbound) {
   }))
 }
 
-/** 发货单关联的出厂质检（经销售出库） */
+/** 发货单关联的出厂质检（经销售出库，按仓可多张） */
 export function listFactoryQcForDelivery(delivery) {
   if (!delivery) return []
-  const ob = findLinkedSalesOutbound(delivery)
-  if (!ob) return []
+  const obs = listLinkedSalesOutbounds(delivery)
+  if (!obs.length) return []
 
+  const docNos = new Set(obs.map((o) => o.docNo).filter(Boolean))
   const byId = new Map()
-  if (ob.factoryQcId) {
+  obs.forEach((ob) => {
+    if (!ob.factoryQcId) return
     const one = getFactoryQcById(ob.factoryQcId)
     if (one) byId.set(one.id, one)
-  }
+  })
   ;(factoryQcState.records || []).forEach((r) => {
-    if (r.outboundDocNo === ob.docNo || r.sourceOrderNo === ob.docNo) {
+    if (docNos.has(r.outboundDocNo) || docNos.has(r.sourceOrderNo)) {
       byId.set(r.id, r)
     }
   })

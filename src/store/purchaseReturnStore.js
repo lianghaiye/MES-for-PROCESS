@@ -1,6 +1,7 @@
 import { reactive, watch } from 'vue'
 import dayjs from 'dayjs'
 import {
+  cloneProcessPurchaseReturns,
   createPurchaseReturn,
   createPurchaseReturnOutboundLine,
   createPurchaseReturnOutboundOrder,
@@ -147,9 +148,21 @@ function normalizeReturn(row) {
   return r
 }
 
+function missingProcessDemoReturns(list) {
+  const existing = new Set((list || []).map((row) => row.returnNo))
+  return cloneProcessPurchaseReturns().filter((row) => !existing.has(row.returnNo))
+}
+
+/** 列表进入时补齐从采购订单生成的多明细演示退货单。已有单号不重复插入。 */
+export function ensureProcessDemoPurchaseReturns() {
+  const missing = missingProcessDemoReturns(purchaseReturnState.returns)
+  if (!missing.length) return
+  purchaseReturnState.returns.unshift(...missing.map(normalizeReturn))
+}
+
 function initReturns() {
   const list = shouldReseed() ? [] : loadFromStorage() || []
-  return list.map(normalizeReturn)
+  return [...missingProcessDemoReturns(list), ...list].map(normalizeReturn)
 }
 
 export const purchaseReturnState = reactive({

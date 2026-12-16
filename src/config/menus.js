@@ -2,8 +2,8 @@
 export const topModules = [
   { key: 'home', label: '首页', path: '/home' },
   { key: 'product-process', label: '产品工艺', path: '/product-process' },
-  { key: 'sales', label: '销售管理', path: '/sales' },
   { key: 'contracts', label: '合同管理', path: '/contracts' },
+  { key: 'sales', label: '销售管理', path: '/sales' },
   { key: 'planning', label: '计划排产', path: '/planning' },
   { key: 'production', label: '生产管理', path: '/production' },
   { key: 'inventory', label: '库存管理', path: '/inventory' },
@@ -730,6 +730,7 @@ export const dynamicRouteTitles = [
   { pattern: /^\/sales\/order-changes\/[^/]+\/approve$/, title: '审核订单变更' },
   { pattern: /^\/sales\/order-changes\/(?!new$)[^/]+$/, title: '变更单详情' },
   { pattern: /^\/procurement\/purchase-req\/[^/]+\/edit$/, title: '编辑采购申请' },
+  { pattern: /^\/procurement\/purchase-req\/[^/]+\/approve$/, title: '审核采购申请' },
   { pattern: /^\/procurement\/purchase-req\/[^/]+$/, title: '采购申请详情' },
   { pattern: /^\/procurement\/purchase-orders\/[^/]+\/edit$/, title: '编辑采购单' },
   { pattern: /^\/procurement\/purchase-orders\/[^/]+\/approve$/, title: '审核采购单' },

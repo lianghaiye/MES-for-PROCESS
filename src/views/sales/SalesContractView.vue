@@ -137,6 +137,7 @@
             <ReloadOutlined />
           </a-button>
         </a-tooltip>
+        <TableColumnSettingButton @click="columnDrawerOpen = true" />
       </a-space>
     </div>
 
@@ -163,14 +164,14 @@
 
     <div class="table-card">
       <a-table
-        :columns="columns"
+        :columns="displayColumns"
         :data-source="pagedList"
         row-key="id"
         size="small"
         bordered
         :row-selection="rowSelection"
         :pagination="false"
-        :scroll="{ x: 2600 }"
+        :scroll="{ x: tableScrollX }"
       >
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">
@@ -289,6 +290,11 @@
       @signed="onSigned"
     />
     <ContractPaymentNodePresetModal v-model:open="presetModalOpen" />
+    <TableColumnSettingDrawer
+      v-model:open="columnDrawerOpen"
+      v-model:settings="columnSettings"
+      :default-settings="defaultColumnSettings"
+    />
   </div>
 </template>
 
@@ -346,6 +352,9 @@ import {
 import { findCreatePageByListPath } from '@/config/createPages'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { useTabs } from '@/composables/useTabs'
+import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
+import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import SalesContractFormModal from './components/SalesContractFormModal.vue'
 import SalesContractSignModal from './components/SalesContractSignModal.vue'
 import ContractPaymentNodePresetModal from './components/ContractPaymentNodePresetModal.vue'
@@ -400,10 +409,10 @@ watch(
   { immediate: true },
 )
 
-const columns = [
+const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
   { title: '状态', key: 'status', width: 90, fixed: 'left' },
-  { title: '收付款状态', key: 'paymentStatus', width: 100 },
+  { title: '收付款状态', key: 'paymentStatus', width: 110, fixed: 'left' },
   { title: '合同编号', key: 'contractNo', width: 150, fixed: 'left' },
   { title: '合同名称', dataIndex: 'contractName', width: 180, ellipsis: true },
   { title: '收支方向', dataIndex: 'cashDirection', width: 90 },
@@ -429,6 +438,9 @@ const columns = [
   { title: '审核时间', key: 'approvedAt', width: 140 },
   { title: '操作', key: 'actions', width: 220, fixed: 'right' },
 ]
+
+const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
+  useTableColumnSettings('sales-contract-ledger-v1', baseColumns, { minScrollX: 1600 })
 
 const rowSelection = computed(() => ({
   selectedRowKeys: selectedRowKeys.value,

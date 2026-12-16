@@ -257,7 +257,7 @@
           </a-form-item>
         </a-col>
         <a-col :span="8">
-          <a-form-item label="税率(%)" required>
+          <a-form-item label="税率" required>
             <a-input-number
               v-model:value="draft.taxRate"
               size="small"
@@ -265,6 +265,7 @@
               :max="100"
               :precision="2"
               style="width: 100%"
+              addon-after="%"
               @change="onTaxRateEdit"
             />
           </a-form-item>

@@ -114,7 +114,7 @@
         <a-button size="small" @click="handleGenerateOutbound">生成出库单</a-button>
         <a-dropdown>
           <a-button size="small">
-            打印
+            批量打印
             <DownOutlined />
           </a-button>
           <template #overlay>
@@ -139,21 +139,21 @@
         <span>
           当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项
           <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
-          共计 {{ filteredList.length }} 条数据。
+          共计 {{ filteredLineRows.length }} 条数据。
         </span>
       </template>
     </a-alert>
 
     <div class="table-card">
       <a-table
-        :columns="displayColumns"
-        :data-source="pagedList"
+        :columns="mergedDisplayColumns"
+        :data-source="pagedLineRows"
         row-key="id"
         size="small"
         bordered
         :pagination="false"
         :scroll="{ x: tableScrollX }"
-        :row-selection="rowSelection"
+        :row-selection="detailRowSelection"
       >
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">{{ rowIndex(index) }}</template>
@@ -180,27 +180,19 @@
             </a>
             <span v-else>{{ record.purchaseOrderNo || '—' }}</span>
           </template>
-          <template v-else-if="column.key === 'returnType'">
-            <span :title="formatReturnTypes(record)">{{ formatReturnTypes(record) || '—' }}</span>
-          </template>
-          <template v-else-if="column.key === 'productInfo'">
-            <span :title="formatReturnProductInfo(record)">{{
-              formatReturnProductInfo(record)
-            }}</span>
-          </template>
-          <template v-else-if="column.key === 'qtySummary'">
-            {{ formatReturnQtySummary(record) }}
+          <template v-else-if="column.key === 'returnQty'">
+            {{ record.returnQtyText }}
           </template>
           <template v-else-if="column.key === 'createdAt'">
-            {{ formatDateTimeMinute(record.createdAt) }}
+            {{ formatDateTimeMinute(record.createdAt) || '—' }}
           </template>
           <template v-else-if="column.key === 'updatedAt'">
-            {{ formatDateTimeMinute(record.updatedAt) }}
+            {{ formatDateTimeMinute(record.updatedAt) || '—' }}
           </template>
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
               <a-button
-                v-if="canEditPurchaseReturn(record)"
+                v-if="canEditPurchaseReturn(resolveReturnRecord(record))"
                 type="link"
                 size="small"
                 @click="handleEdit(record)"
@@ -208,23 +200,23 @@
                 编辑
               </a-button>
               <a-button
-                v-if="canConfirmUninboundPurchaseReturn(record)"
+                v-if="canConfirmUninboundPurchaseReturn(resolveReturnRecord(record))"
                 type="link"
                 size="small"
-                @click="handleConfirmUninboundRow(record)"
+                @click="handleConfirmUninboundRow(resolveReturnRecord(record))"
               >
                 确认
               </a-button>
               <a-button
-                v-if="canGeneratePurchaseReturnOutbound(record)"
+                v-if="canGeneratePurchaseReturnOutbound(resolveReturnRecord(record))"
                 type="link"
                 size="small"
-                @click="openGenerateOutbound(record)"
+                @click="openGenerateOutbound(resolveReturnRecord(record))"
               >
                 出库
               </a-button>
               <a-button
-                v-if="canVoidPurchaseReturn(record)"
+                v-if="canVoidPurchaseReturn(resolveReturnRecord(record))"
                 type="link"
                 size="small"
                 danger
@@ -232,19 +224,10 @@
               >
                 作废
               </a-button>
-              <span
-                v-if="
-                  !canEditPurchaseReturn(record) &&
-                  !canVoidPurchaseReturn(record) &&
-                  !canConfirmUninboundPurchaseReturn(record) &&
-                  !canGeneratePurchaseReturnOutbound(record)
-                "
-                class="action-disabled"
-              >
-                -
-              </span>
+              <a-button type="link" size="small" @click="openPrintForRow(record)">打印</a-button>
             </a-space>
           </template>
+          <template v-else>{{ record[column.dataIndex] || '—' }}</template>
         </template>
       </a-table>
 
@@ -252,7 +235,7 @@
         <a-pagination
           v-model:current="pagination.current"
           v-model:page-size="pagination.pageSize"
-          :total="filteredList.length"
+          :total="filteredLineRows.length"
           size="small"
           show-size-changer
           :page-size-options="['10', '20', '50', '100']"
@@ -284,17 +267,17 @@ export default { name: 'PurchaseReturnView' }
 </script>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { SearchOutlined, ReloadOutlined, DownOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import {
   filterPurchaseReturns,
-  formatReturnQtySummary,
   purchaseReturnStatusOptions,
   purchaseReturnOutboundStatusOptions,
 } from '@/mock/purchaseReturns'
 import {
+  ensureProcessDemoPurchaseReturns,
   purchaseReturnState,
   canEditPurchaseReturn,
   canVoidPurchaseReturn,
@@ -310,12 +293,26 @@ import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import PurchaseReturnPrintModal from './components/PurchaseReturnPrintModal.vue'
 import ReturnGenerateOutboundModal from './components/ReturnGenerateOutboundModal.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+import { useMergedDetailSelection } from '@/composables/useMergedDetailSelection'
 import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { findCreatePageByListPath } from '@/config/createPages'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
-import { formatReturnProductInfo } from '@/utils/returnProductInfo'
-import { formatReturnTypes } from '@/utils/purchaseReturnStock'
+import { formatQtyWithUnit } from '@/utils/purchaseReturnLine'
+
+/** 同一退货单可合并的单据级字段 */
+const RETURN_LINE_DOC_MERGE_KEYS = [
+  'status',
+  'outboundStatus',
+  'returnNo',
+  'purchaseOrderNo',
+  'supplier',
+  'creator',
+  'createdAt',
+  'updater',
+  'updatedAt',
+  'action',
+]
 
 const router = useRouter()
 const { openTab } = useTabs()
@@ -349,41 +346,114 @@ const operatorOpts = computed(() => listReturnOperators())
 
 const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '状态', key: 'status', width: 90 },
-  { title: '出库状态', key: 'outboundStatus', width: 100 },
-  { title: '退货单号', key: 'returnNo', dataIndex: 'returnNo', width: 150 },
+  { title: '状态', key: 'status', width: 90, fixed: 'left' },
+  { title: '退货单号', key: 'returnNo', dataIndex: 'returnNo', width: 150, fixed: 'left' },
   { title: '采购单号', key: 'purchaseOrderNo', dataIndex: 'purchaseOrderNo', width: 140 },
-  { title: '供应商', dataIndex: 'supplier', width: 160, ellipsis: true },
-  { title: '退货类型', key: 'returnType', width: 140, ellipsis: true },
-  { title: '产品信息', key: 'productInfo', width: 180, ellipsis: true },
-  { title: '退货数量', key: 'qtySummary', width: 120 },
-  { title: '出货仓库', dataIndex: 'shipWarehouse', width: 110 },
-  { title: '创建人', dataIndex: 'creator', width: 90 },
+  { title: '供应商', key: 'supplier', dataIndex: 'supplier', width: 160, ellipsis: true },
+  { title: '出库状态', key: 'outboundStatus', width: 100 },
+  { title: '退货类型', key: 'returnType', dataIndex: 'returnType', width: 120, ellipsis: true },
+  { title: '产品名称', key: 'productName', dataIndex: 'productName', width: 160, ellipsis: true },
+  { title: '产品编号', key: 'productCode', dataIndex: 'productCode', width: 120, ellipsis: true },
+  { title: '规格', key: 'specModel', dataIndex: 'specModel', width: 120, ellipsis: true },
+  { title: '退货数量', key: 'returnQty', width: 110, align: 'right' },
+  {
+    title: '出库仓库',
+    key: 'shipWarehouse',
+    dataIndex: 'shipWarehouse',
+    width: 120,
+    ellipsis: true,
+  },
+  { title: '创建人', key: 'creator', dataIndex: 'creator', width: 90 },
   { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 150 },
-  { title: '更新人', dataIndex: 'updater', width: 90 },
+  { title: '更新人', key: 'updater', dataIndex: 'updater', width: 90 },
   { title: '更新时间', key: 'updatedAt', dataIndex: 'updatedAt', width: 150 },
-  { title: '操作', key: 'action', width: 200, fixed: 'right' },
+  { title: '操作', key: 'action', width: 220, fixed: 'right' },
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-return-list-v6', baseColumns)
+  useTableColumnSettings('purchase-return-list-line-v4', baseColumns)
 
 const filteredList = computed(() =>
   filterPurchaseReturns(purchaseReturnState.returns, appliedFilters.value),
 )
 
-const pagedList = computed(() => {
-  const start = (pagination.current - 1) * pagination.pageSize
-  return filteredList.value.slice(start, start + pagination.pageSize)
+function textOrDash(value) {
+  const text = String(value ?? '').trim()
+  return text || '—'
+}
+
+const filteredLineRows = computed(() => {
+  const warehouse = appliedFilters.value.shipWarehouse
+  const rows = []
+  filteredList.value.forEach((row) => {
+    const lines = (row.lineItems || []).filter((line) => {
+      if (!warehouse) return true
+      return String(line.shipWarehouse || row.shipWarehouse || '').trim() === warehouse
+    })
+    lines.forEach((line, index) => {
+      rows.push({
+        id: line.id || `${row.id}-line-${index}`,
+        returnId: row.id,
+        status: row.status,
+        outboundStatus: row.outboundStatus,
+        returnNo: row.returnNo,
+        purchaseOrderNo: row.purchaseOrderNo,
+        purchaseOrderId: row.purchaseOrderId,
+        supplier: textOrDash(row.supplier),
+        returnType: textOrDash(line.returnType),
+        productName: textOrDash(line.productName || line.itemName),
+        productCode: textOrDash(line.productCode || line.itemCode),
+        specModel: textOrDash(line.specModel),
+        returnQtyText: formatQtyWithUnit(line.returnQty, line.unit),
+        shipWarehouse: textOrDash(line.shipWarehouse || row.shipWarehouse),
+        creator: textOrDash(row.creator),
+        createdAt: row.createdAt,
+        updater: textOrDash(row.updater),
+        updatedAt: row.updatedAt,
+      })
+    })
+  })
+  return rows
 })
 
-const rowSelection = computed(() => ({
-  fixed: true,
-  selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys) => {
-    selectedRowKeys.value = keys
-  },
-}))
+const pagedLineRows = computed(() => {
+  const start = (pagination.current - 1) * pagination.pageSize
+  return filteredLineRows.value.slice(start, start + pagination.pageSize)
+})
+
+const { detailRowSpans, detailRowSelection } = useMergedDetailSelection({
+  selectedKeysRef: selectedRowKeys,
+  pagedRows: pagedLineRows,
+  allRows: filteredLineRows,
+  getGroupId: (row) => String(row?.returnId || row?.returnNo || ''),
+  getRowKey: (row) => row.id,
+})
+
+const docMergeKeySet = new Set(RETURN_LINE_DOC_MERGE_KEYS)
+const mergedDisplayColumns = computed(() =>
+  displayColumns.value.map((col) => {
+    if (!docMergeKeySet.has(col.key)) return col
+    return {
+      ...col,
+      customCell: (_record, index) => ({
+        rowSpan: detailRowSpans.value[index] ?? 1,
+        style: { verticalAlign: 'middle' },
+      }),
+    }
+  }),
+)
+
+function selectedReturns() {
+  const seen = new Set()
+  const list = []
+  filteredLineRows.value.forEach((row) => {
+    if (!selectedRowKeys.value.includes(row.id) || !row.returnId || seen.has(row.returnId)) return
+    seen.add(row.returnId)
+    const record = purchaseReturnState.returns.find((item) => item.id === row.returnId)
+    if (record) list.push(record)
+  })
+  return list
+}
 
 function rowIndex(index) {
   return (pagination.current - 1) * pagination.pageSize + index + 1
@@ -410,6 +480,10 @@ function outboundStatusColor(status) {
   return map[status] || 'default'
 }
 
+onMounted(() => {
+  ensureProcessDemoPurchaseReturns()
+})
+
 function handleSearch() {
   appliedFilters.value = { ...filters }
   pagination.current = 1
@@ -434,11 +508,18 @@ function openCreate() {
   openCreateTab(router, openTab, { path: page.newPath, title: page.title })
 }
 
+function resolveReturnRecord(record) {
+  if (!record) return null
+  if (record.lineItems) return record
+  return purchaseReturnState.returns.find((item) => item.id === record.returnId) || null
+}
+
 function openDetail(record) {
-  if (!record?.id) return
-  const path = `/procurement/purchase-returns/${record.id}`
+  const id = record?.returnId || record?.id
+  if (!id) return
+  const path = `/procurement/purchase-returns/${id}`
   openTab(path, `采购退货 ${record.returnNo || ''}`)
-  router.push({ name: 'procurement-purchase-returns-detail', params: { id: record.id } })
+  router.push({ name: 'procurement-purchase-returns-detail', params: { id } })
 }
 
 function openPurchaseOrder(record) {
@@ -452,29 +533,41 @@ function openPurchaseOrder(record) {
 }
 
 function handleEdit(record) {
-  if (!canEditPurchaseReturn(record)) {
+  const row = resolveReturnRecord(record)
+  if (!canEditPurchaseReturn(row)) {
     message.warning('仅「新建」状态的退货单可编辑')
     return
   }
-  const path = `/procurement/purchase-returns/${record.id}/edit`
-  openTab(path, `编辑退货单 ${record.returnNo || ''}`)
-  router.push({ name: 'procurement-purchase-returns-edit', params: { id: record.id } })
+  const path = `/procurement/purchase-returns/${row.id}/edit`
+  openTab(path, `编辑退货单 ${row.returnNo || ''}`)
+  router.push({ name: 'procurement-purchase-returns-edit', params: { id: row.id } })
 }
 
 function handleVoid(record) {
-  if (!canVoidPurchaseReturn(record)) {
+  const row = resolveReturnRecord(record)
+  if (!canVoidPurchaseReturn(row)) {
     message.warning('仅「新建」状态的退货单可作废')
     return
   }
   Modal.confirm({
     title: '确认作废',
-    content: `确定作废退货单「${record.returnNo}」吗？`,
+    content: `确定作废退货单「${row.returnNo}」吗？`,
     okType: 'danger',
     onOk: () => {
-      const result = voidPurchaseReturn(record.id)
+      const result = voidPurchaseReturn(row.id)
       result.ok ? message.success(result.message) : message.warning(result.message)
     },
   })
+}
+
+function openPrintForRow(record) {
+  const row = resolveReturnRecord(record)
+  if (!row) {
+    message.warning('未找到退货单')
+    return
+  }
+  printReturns.value = [row]
+  printModalOpen.value = true
 }
 
 function handleConfirmUninboundRow(record) {
@@ -493,16 +586,12 @@ function handleConfirmUninboundRow(record) {
 }
 
 function handleConfirmUninbound() {
-  if (selectedRowKeys.value.length !== 1) {
+  const records = selectedReturns()
+  if (records.length !== 1) {
     message.warning('请勾选一条全部为未入库退货的「新建」退货单后再确认')
     return
   }
-  const record = purchaseReturnState.returns.find((r) => r.id === selectedRowKeys.value[0])
-  if (!record) {
-    message.warning('未找到退货单')
-    return
-  }
-  handleConfirmUninboundRow(record)
+  handleConfirmUninboundRow(records[0])
 }
 
 function openGenerateOutbound(record) {
@@ -515,16 +604,12 @@ function openGenerateOutbound(record) {
 }
 
 function handleGenerateOutbound() {
-  if (selectedRowKeys.value.length !== 1) {
+  const records = selectedReturns()
+  if (records.length !== 1) {
     message.warning('请勾选一条含已入库退货的「新建」退货单后再生成出库单')
     return
   }
-  const record = purchaseReturnState.returns.find((r) => r.id === selectedRowKeys.value[0])
-  if (!record) {
-    message.warning('未找到退货单')
-    return
-  }
-  openGenerateOutbound(record)
+  openGenerateOutbound(records[0])
 }
 
 function onOutboundConfirmed() {
@@ -538,15 +623,9 @@ function onPrintMenuClick({ key }) {
 }
 
 function openBatchPrint() {
-  if (!selectedRowKeys.value.length) {
-    message.warning('请先勾选要打印的退货单')
-    return
-  }
-  printReturns.value = selectedRowKeys.value
-    .map((id) => purchaseReturnState.returns.find((r) => r.id === id))
-    .filter(Boolean)
+  printReturns.value = selectedReturns()
   if (!printReturns.value.length) {
-    message.warning('未找到可打印的退货单')
+    message.warning('请先勾选要打印的退货单')
     return
   }
   printModalOpen.value = true
@@ -636,10 +715,6 @@ function openBatchPrint() {
 .link-code {
   color: #307068;
   cursor: pointer;
-}
-
-.action-disabled {
-  color: rgba(0, 0, 0, 0.25);
 }
 
 .table-pagination {

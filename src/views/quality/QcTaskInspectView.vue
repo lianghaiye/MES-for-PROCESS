@@ -173,6 +173,9 @@
                         style="width: 100%"
                         :formatter="qtyFormatter"
                         :parser="qtyParser"
+                        :addon-after="
+                          isQcInspectQtyField(field) ? lineUnitAddon(record) : undefined
+                        "
                         :placeholder="field.placeholder || `请输入${fieldLabel(field)}`"
                         @change="() => onFieldChange(record, field)"
                       />
@@ -440,7 +443,8 @@
                             :formatter="qtyFormatter"
                             :parser="qtyParser"
                             placeholder="数量"
-                            style="width: 120px"
+                            :addon-after="lineUnitAddon(record)"
+                            class="line-disposition-input"
                             @change="() => onDispositionQtyChange(record, 'accept')"
                           />
                         </div>
@@ -456,7 +460,8 @@
                             :formatter="qtyFormatter"
                             :parser="qtyParser"
                             placeholder="数量"
-                            style="width: 120px"
+                            :addon-after="lineUnitAddon(record)"
+                            class="line-disposition-input"
                             @change="() => onDispositionQtyChange(record, 'concession')"
                           />
                         </div>
@@ -475,7 +480,8 @@
                             :formatter="qtyFormatter"
                             :parser="qtyParser"
                             placeholder="数量"
-                            style="width: 120px"
+                            :addon-after="lineUnitAddon(record)"
+                            class="line-disposition-input"
                             @update:value="(v) => onRejectExchangeQtyChange(record, v)"
                           />
                         </div>
@@ -492,7 +498,8 @@
                               :formatter="qtyFormatter"
                               :parser="qtyParser"
                               placeholder="数量"
-                              style="width: 120px"
+                              :addon-after="lineUnitAddon(record)"
+                              class="line-disposition-input"
                               @change="() => onDispositionQtyChange(record, 'return')"
                             />
                           </div>
@@ -508,7 +515,8 @@
                               :formatter="qtyFormatter"
                               :parser="qtyParser"
                               placeholder="数量"
-                              style="width: 120px"
+                              :addon-after="lineUnitAddon(record)"
+                              class="line-disposition-input"
                               @change="() => onDispositionQtyChange(record, 'exchange')"
                             />
                           </div>
@@ -552,6 +560,7 @@ import {
   isQcInspectQtyField,
   isQcInspectRemarkField,
   isProcessAssayBizScope,
+  usesAssayInspectFields,
   inspectMethodFieldName,
   inspectMethodsForBizScope,
   inspectQtyFieldName,
@@ -1018,9 +1027,13 @@ function methodOptsFor(line) {
   const scope = task.value?.bizScope || bizScope.value
   const fields = resolveLineFields(line, task.value)
   const methodField = fields.find((f) => isQcInspectMethodField(f))
-  const opts = methodField?.options?.length
-    ? [...methodField.options]
-    : inspectMethodsForBizScope(scope)
+  const fromTpl = Array.isArray(methodField?.options) ? methodField.options.filter(Boolean) : []
+  const fromScope = inspectMethodsForBizScope(scope)
+  // 来料/外协：模板快照若仍只有抽检/全检，与默认细分选项并集，避免旧单看不到取样类方式
+  const opts =
+    fromTpl.length && usesAssayInspectFields(scope)
+      ? fromTpl
+      : [...new Set([...(fromTpl.length ? fromTpl : []), ...fromScope])]
   return opts.map((v) => ({ label: v, value: v }))
 }
 
@@ -1305,6 +1318,12 @@ function lineInspectQty(line) {
 function lineUnitText(line) {
   const unit = String(line?.unit || '').trim()
   return unit ? ` ${unit}` : ''
+}
+
+/** 数量输入框右侧单位（无单位时不显示 addon） */
+function lineUnitAddon(line) {
+  const unit = String(line?.unit || '').trim()
+  return unit || undefined
 }
 
 /** 来料合并桶：界面显示 returnQty+exchangeQty，编辑时全部写入 returnQty */
@@ -2147,6 +2166,10 @@ async function doSubmit() {
   font-size: 13px;
   color: rgba(0, 0, 0, 0.65);
   min-width: 56px;
+}
+
+.line-disposition-input {
+  width: 168px;
 }
 
 .line-disposition-hint {

@@ -170,7 +170,7 @@
                     </a-tag>
                   </template>
                   <template v-else-if="column.key === 'locationNo'">
-                    {{ formatOutboundLocationNoText(line, order.warehouse) }}
+                    {{ formatOutboundLocationNoText(line, record.warehouse) }}
                   </template>
                   <template v-else-if="column.key === 'applyQty'">
                     {{
@@ -215,6 +215,11 @@
                   </template>
                   <template v-else-if="column.key === 'content'">
                     {{ formatOutboundLineContentText(line) }}
+                  </template>
+                  <template v-else-if="column.key === 'batchAttrs'">
+                    <span :title="lineBatchAttrsText(line) || ''">{{
+                      lineBatchAttrsText(line) || '—'
+                    }}</span>
                   </template>
                   <template v-else-if="column.key === 'barcodeType'">
                     {{ line.barcodeType || '—' }}
@@ -775,11 +780,16 @@ import { outboundDetailLineColumns, filterOutboundLineColumns } from '@/utils/ou
 import {
   enrichOutboundLine,
   formatOutboundIssuedBatchText,
+  formatOutboundLineAttrText,
   formatOutboundLineContentText,
   formatOutboundLocationNoText,
   normalizePieceSerialNos,
   resolveOutboundStockUnit,
 } from '@/utils/outboundLineHelpers'
+
+function lineBatchAttrsText(line) {
+  return String(line?.batchAttrsText || '').trim() || formatOutboundLineAttrText(line) || ''
+}
 import { InfoCircleOutlined } from '@ant-design/icons-vue'
 import OutboundOrderBasicInfoSection from './components/OutboundOrderBasicInfoSection.vue'
 import OutboundRefuseModal from './components/OutboundRefuseModal.vue'

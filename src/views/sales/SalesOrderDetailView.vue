@@ -57,13 +57,6 @@
                 >
                   申请发货
                 </a-button>
-                <a-button
-                  v-if="openDemandIds.length"
-                  size="small"
-                  @click="handleParticipateScheduling"
-                >
-                  参与排产
-                </a-button>
                 <a-button size="small" @click="handleGenerateContract">生成合同</a-button>
                 <a-button size="small" @click="handleComplete">完成</a-button>
                 <a-button size="small" danger @click="handleTerminate">作废</a-button>
@@ -327,7 +320,7 @@
                     {{ formatLineQtyWithUnit(line, line.salesQty) }}
                   </template>
                   <template v-else-if="column.key === 'taxRate'">
-                    {{ formatQty(line.taxRate) }}
+                    {{ formatTaxRate(line.taxRate) }}
                   </template>
                   <template v-else-if="isMoneyColumn(column.key)">
                     {{ formatMoneyCell(line, column) }}
@@ -971,7 +964,7 @@
                     {{ row.nodeName || '—' }}
                   </template>
                   <template v-else-if="column.key === 'taxRate'">
-                    {{ row.taxRate != null && row.taxRate !== '' ? `${row.taxRate}%` : '—' }}
+                    {{ formatTaxRate(row.taxRate) }}
                   </template>
                   <template v-else-if="column.key === 'taxAmount'">
                     {{
@@ -1055,14 +1048,13 @@ export default { name: 'SalesOrderDetailView' }
 
 <script setup>
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
-import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit, formatTaxRate } from '@/utils/numberFormat'
 import {
   DEMAND_STATUS_COLOR,
   DEMAND_STATUS_LABEL,
   getDemandStatusForSalesLine,
   listDemandsBySalesOrder,
   listFeedPlansForSalesOrder,
-  listOpenDemandIdsBySalesOrder,
   salesDemandPoolState,
 } from '@/store/salesDemandPoolStore'
 import { feedPlanState } from '@/store/feedPlanStore'
@@ -1489,12 +1481,6 @@ const salesDemandRows = computed(() => {
   return listDemandsBySalesOrder(order.value.id)
 })
 
-const openDemandIds = computed(() => {
-  void salesDemandPoolState.demands
-  if (!order.value?.id) return []
-  return listOpenDemandIdsBySalesOrder(order.value.id)
-})
-
 const linePlanIncludeStatusMap = computed(() => {
   void salesDemandPoolState.demands
   const map = new Map()
@@ -1508,17 +1494,6 @@ const linePlanIncludeStatusMap = computed(() => {
 
 function linePlanIncludeStatus(line) {
   return linePlanIncludeStatusMap.value.get(line?.id) || null
-}
-
-function handleParticipateScheduling() {
-  const ids = openDemandIds.value
-  if (!ids.length) {
-    message.warning('本单暂无待排流程需求')
-    return
-  }
-  const path = `/planning/sales-demand-pool?salesOrderId=${encodeURIComponent(order.value.id)}&demandIds=${encodeURIComponent(ids.join(','))}&merge=1`
-  openTab('/planning/sales-demand-pool', '销售需求池')
-  router.push(path)
 }
 
 const linkedFeedPlans = computed(() => {

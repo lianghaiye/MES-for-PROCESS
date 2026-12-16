@@ -107,7 +107,7 @@
         </a-dropdown>
         <a-dropdown>
           <a-button size="small">
-            打印
+            批量打印
             <DownOutlined />
           </a-button>
           <template #overlay>

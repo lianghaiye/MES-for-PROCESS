@@ -10,6 +10,8 @@ import { salesPriceChangeState } from '@/store/salesPriceChangeStore'
 import { CONTRACT_CHANGE_STATUS, CONTRACT_STATUS } from '@/constants/salesContract'
 import { PRICE_CHANGE_STATUS } from '@/utils/salesPriceChange'
 import { purchaseOrderState } from '@/store/purchaseOrderStore'
+import { purchaseRequisitionState } from '@/store/purchaseRequisitionStore'
+import { canApprovePurchaseRequisition } from '@/constants/purchaseRequisition'
 import { outsourcingOrderState } from '@/store/outsourcingOrderStore'
 import { inboundOrderState } from '@/store/inboundOrderStore'
 import { outboundState } from '@/store/outboundStore'
@@ -44,6 +46,7 @@ const ORDER_APPROVE_BADGE_PATHS = [
   '/sales/order-changes',
   '/contracts',
   '/contracts/changes',
+  '/procurement/purchase-req',
   '/procurement/purchase-orders',
   '/procurement/outsourcing-orders',
 ]
@@ -108,6 +111,12 @@ function countOrderChangePendingApprove() {
 
 function countPurchasePendingApprove() {
   return (purchaseOrderState.orders || []).filter((o) => o.status === PENDING_APPROVE).length
+}
+
+function countPurchaseReqPendingApprove() {
+  return (purchaseRequisitionState.requisitions || []).filter((req) =>
+    canApprovePurchaseRequisition(req),
+  ).length
 }
 
 function countOutsourcingPendingApprove() {
@@ -188,6 +197,8 @@ export function countPendingByPath(path) {
       return countContractPendingApprove()
     case '/contracts/changes':
       return countContractChangePendingApprove()
+    case '/procurement/purchase-req':
+      return countPurchaseReqPendingApprove()
     case '/procurement/purchase-orders':
       return countPurchasePendingApprove()
     case '/procurement/outsourcing-orders':
@@ -234,6 +245,7 @@ export function useWorkOrderMenuBadges() {
     void salesContractState.contracts
     void salesContractChangeState.changes
     void purchaseOrderState.orders
+    void purchaseRequisitionState.requisitions
     void outsourcingOrderState.orders
 
     const map = {}

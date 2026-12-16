@@ -86,6 +86,24 @@
       </a-form>
     </div>
 
+    <div v-if="layoutMode === 'split'" class="layout-switch-bar">
+      <a-radio-group
+        :value="layoutMode"
+        button-style="solid"
+        size="small"
+        class="layout-mode-switch"
+        @change="onLayoutModeChange"
+      >
+        <a-radio-button value="split">主从视图</a-radio-button>
+        <a-radio-button value="table">列表视图</a-radio-button>
+      </a-radio-group>
+      <ListDefaultViewPin
+        v-model:open="defaultViewPopoverOpen"
+        :current-mode="layoutMode"
+        :default-mode="defaultLayoutMode"
+        @change="onDefaultLayoutChange"
+      />
+    </div>
     <div v-if="layoutMode === 'split'" class="master-detail">
       <div class="list-card">
         <div class="list-title-row">
@@ -98,11 +116,6 @@
           <span v-if="selectedIds.length" class="selected-count"
             >已选 {{ selectedIds.length }}</span
           >
-          <a-tooltip title="切换为列表视图">
-            <a-button type="text" size="small" class="layout-toggle-btn" @click="toggleLayout">
-              <TableOutlined />
-            </a-button>
-          </a-tooltip>
         </div>
         <div class="list-body">
           <div
@@ -194,8 +207,13 @@
         :pagination="pagination"
         :selected-ids="selectedIds"
         :active-id="selectedId"
+        :layout-mode="layoutMode"
+        show-default-view-pin
+        :default-layout-mode="defaultLayoutMode"
+        v-model:default-view-popover-open="defaultViewPopoverOpen"
         @refresh="handleSearch"
-        @toggle-layout="toggleLayout"
+        @update:layout-mode="onLayoutModeChange"
+        @default-view-change="onDefaultLayoutChange"
         @select="onTableRowSelect"
         @action="handleTableAction"
         @update:pagination="onTablePaginationUpdate"
@@ -253,8 +271,9 @@ import {
   PlusOutlined,
   SearchOutlined,
   ReloadOutlined,
-  TableOutlined,
 } from '@ant-design/icons-vue'
+import ListDefaultViewPin from '@/components/ListDefaultViewPin.vue'
+import { useListDefaultView } from '@/composables/useListDefaultView'
 import { workCenterOptions, personInChargeOptions } from '@/mock/workOrderOptions'
 import { getUrgencyOptions } from '@/constants/urgency'
 import {
@@ -281,10 +300,20 @@ import CreateDisassemblyWorkOrderModal from './components/CreateDisassemblyWorkO
 import DisassemblyWorkOrderDetailPanel from './components/DisassemblyWorkOrderDetailPanel.vue'
 import DisassemblyWorkOrderTableLayout from './components/DisassemblyWorkOrderTableLayout.vue'
 
-const LAYOUT_STORAGE_KEY = 'i_doms_dwo_layout'
-
 const router = useRouter()
 const { openTab } = useTabs()
+
+const {
+  currentMode: layoutMode,
+  defaultMode: defaultLayoutMode,
+  popoverOpen: defaultViewPopoverOpen,
+  setCurrentMode,
+  onDefaultChange: onDefaultLayoutChange,
+} = useListDefaultView('i_doms_dwo_layout', {
+  modes: ['split', 'table'],
+  labels: { split: '主从视图', table: '列表视图' },
+  fallback: 'split',
+})
 
 const filters = reactive({
   code: '',
@@ -301,7 +330,6 @@ const detailTab = ref('dispatch')
 const detailCollapsed = ref(false)
 const formOpen = ref(false)
 const editingRecord = ref(null)
-const layoutMode = ref(localStorage.getItem(LAYOUT_STORAGE_KEY) || 'split')
 const detailDrawerOpen = ref(false)
 const pagination = reactive({ current: 1, pageSize: 12 })
 
@@ -386,9 +414,9 @@ function selectOrder(id) {
   selectedId.value = id
 }
 
-function toggleLayout() {
-  layoutMode.value = layoutMode.value === 'split' ? 'table' : 'split'
-  localStorage.setItem(LAYOUT_STORAGE_KEY, layoutMode.value)
+function onLayoutModeChange(e) {
+  const next = e?.target?.value ?? e
+  setCurrentMode(next)
   if (layoutMode.value === 'split') {
     detailDrawerOpen.value = false
   } else {
@@ -682,6 +710,24 @@ function onDetailAction({ key, workOrder: wo }) {
   }
 }
 
+.layout-switch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px 0;
+}
+
+.layout-mode-switch {
+  :deep(.ant-radio-button-wrapper) {
+    height: 28px;
+    line-height: 26px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+}
+
 .master-detail {
   display: flex;
   gap: 8px;
@@ -714,16 +760,6 @@ function onDetailAction({ key, workOrder: wo }) {
     .selected-count {
       font-size: 12px;
       color: #307068;
-    }
-
-    .layout-toggle-btn {
-      margin-left: auto;
-      color: rgba(0, 0, 0, 0.45);
-      flex-shrink: 0;
-
-      &:hover {
-        color: #307068;
-      }
     }
   }
 

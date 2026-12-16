@@ -71,7 +71,9 @@
                     <td class="cell-num">{{ row.salesQty }}</td>
                     <td>{{ row.unit }}</td>
                     <td>{{ row.priceTier }}</td>
-                    <td class="cell-num">{{ row.taxRate }}</td>
+                    <td class="cell-num">
+                      {{ row.taxRate != null && row.taxRate !== '' ? `${row.taxRate}%` : '—' }}
+                    </td>
                     <td class="cell-num">{{ row.unitPriceExTax }}</td>
                     <td class="cell-num">{{ row.unitPriceInTax }}</td>
                     <td>{{ row.deliveryDate }}</td>

@@ -359,6 +359,9 @@
                 />
                 <span v-else>{{ record.newDeliveryDate || '—' }}</span>
               </template>
+              <template v-else-if="column.key === 'oldTaxRate'">
+                {{ formatTaxRate(record.oldTaxRate) }}
+              </template>
               <template v-else-if="column.key === 'newTaxRate'">
                 <a-input-number
                   v-if="!isLocked"
@@ -370,10 +373,11 @@
                   class="line-editor"
                   :class="{ 'cell-changed': taxChanged(record) }"
                   style="width: 100%"
+                  addon-after="%"
                   @change="() => onPriceChange(record, 'unitPrice')"
                 />
                 <span v-else :class="{ 'cell-changed': taxChanged(record) }">{{
-                  record.newTaxRate ?? '—'
+                  formatTaxRate(record.newTaxRate)
                 }}</span>
               </template>
               <template v-else-if="column.key === 'newPricingMode'">
@@ -571,11 +575,9 @@
         </a-button>
       </template>
       <template v-else-if="!readOnly">
-        <a-button size="small" :disabled="!activeOrder" @click="handleSaveDraft">
-          {{ isEditableExisting ? '保存' : '暂存' }}
-        </a-button>
+        <a-button size="small" :disabled="!activeOrder" @click="handleSaveDraft"> 保存 </a-button>
         <a-button type="primary" size="small" :disabled="!activeOrder" @click="handleSubmit">
-          提交审核
+          保存并提交
         </a-button>
       </template>
     </template>
@@ -597,7 +599,7 @@ import {
   round2,
 } from '@/utils/salesOrderPricing'
 import { functionParamState, isSalesOrderDiscountEnabled } from '@/store/functionParamStore'
-import { inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
+import { formatTaxRate, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import {
   ORDER_CHANGE_HEADER_KEYS,
   ORDER_CHANGE_HEADER_LABELS,
@@ -1108,8 +1110,8 @@ const allColumns = [
   },
   { title: '原交货日期', dataIndex: 'oldDeliveryDate', width: 110 },
   { title: '新交货日期', key: 'newDeliveryDate', width: 140 },
-  { title: '原税率(%)', dataIndex: 'oldTaxRate', width: 88, align: 'right' },
-  { title: '新税率(%)', key: 'newTaxRate', width: 100, align: 'right' },
+  { title: '原税率', key: 'oldTaxRate', dataIndex: 'oldTaxRate', width: 88, align: 'right' },
+  { title: '新税率', key: 'newTaxRate', width: 110, align: 'right' },
   { title: '计价方式', key: 'newPricingMode', width: 140 },
   { title: '价档/含量', key: 'newPriceTier', width: 160 },
   { title: '原单价（不含税）', key: 'oldUnitPriceExTax', width: 122, align: 'right' },

@@ -121,19 +121,15 @@
           <PlusOutlined />
           新增
         </a-button>
-        <a-button size="small" @click="openToolbarApprove">
+        <a-button size="small" @click="handleBatchApprove">
           <CheckOutlined />
-          审核
+          批量审批
         </a-button>
         <a-button size="small" @click="handleBatchSubmit">批量提交</a-button>
         <a-button size="small" @click="openToolbarPriceChange">订单变更</a-button>
-        <a-button size="small" @click="openReceiptModal">
-          <CheckCircleOutlined />
-          生成收货单
-        </a-button>
         <a-button size="small" @click="openInboundModal">
           <InboxOutlined />
-          生成入库单
+          采购入库 / 发起质检
         </a-button>
         <a-dropdown>
           <a-button size="small">
@@ -146,7 +142,6 @@
               <a-menu-item key="完成">完成</a-menu-item>
               <a-menu-item key="终结" danger>终结</a-menu-item>
               <a-menu-item key="打印采购单">打印采购订单明细</a-menu-item>
-              <a-menu-item key="批量审核">批量审核</a-menu-item>
               <a-menu-item key="批量作废">批量作废</a-menu-item>
             </a-menu>
           </template>
@@ -252,6 +247,11 @@
           <template v-else-if="column.key === 'status'">
             <a-tag :color="statusColor(displayStatus(record))">{{ displayStatus(record) }}</a-tag>
           </template>
+          <template v-else-if="column.key === 'urgency'">
+            <a-tag :color="purchaseReqUrgencyColor(record.urgency)">{{
+              record.urgency || '正常'
+            }}</a-tag>
+          </template>
           <template v-else-if="column.key === 'inboundStatus'">
             <a-tag :color="inboundColor(record.inboundStatus)">{{ record.inboundStatus }}</a-tag>
           </template>
@@ -339,24 +339,14 @@
               >
                 作废
               </a-button>
-              <template v-if="record.status === '进行中'">
-                <a-button
-                  v-if="canGenerateReceipt(record)"
-                  type="link"
-                  size="small"
-                  @click="openReceiptForRow(record)"
-                >
-                  收货
-                </a-button>
-                <a-button
-                  v-if="canGenerateInbound(record)"
-                  type="link"
-                  size="small"
-                  @click="openInboundForRow(record)"
-                >
-                  入库
-                </a-button>
-              </template>
+              <a-button
+                v-if="record.status === '进行中' && canGenerateInbound(record)"
+                type="link"
+                size="small"
+                @click="openInboundForRow(record)"
+              >
+                采购入库 / 发起质检
+              </a-button>
               <span v-if="!hasRowActions(record)" class="action-disabled">-</span>
             </a-space>
           </template>
@@ -401,6 +391,9 @@
           <template v-else-if="column.key === 'purchaseQty'">
             {{ formatQty(record.purchaseQty) }}
           </template>
+          <template v-else-if="column.key === 'taxRate' || column.dataIndex === 'taxRate'">
+            {{ formatTaxRate(record.taxRate) }}
+          </template>
           <template v-else-if="column.key === 'unitPriceExTax'">
             {{ formatQty(record.unitPriceExTax) }}
           </template>
@@ -440,12 +433,6 @@
         />
       </div>
     </div>
-
-    <GenerateReceiptModal
-      v-model:open="receiptModalOpen"
-      :purchase-orders="receiptOrders"
-      @confirmed="onReceiptConfirmed"
-    />
 
     <GenerateInboundOrderModal
       v-model:open="inboundModalOpen"
@@ -493,7 +480,6 @@ import {
   PushpinOutlined,
   DownOutlined,
   CheckOutlined,
-  CheckCircleOutlined,
   InboxOutlined,
 } from '@ant-design/icons-vue'
 import { filterPurchaseOrders, computePurchaseOrderOverdueStatus } from '@/mock/purchaseOrders'
@@ -515,11 +501,11 @@ import {
   withdrawPurchaseOrder,
   canResubmitPurchaseOrder,
   resubmitPurchaseOrder,
-  canGenerateReceipt,
   canGenerateInbound,
   canCompletePurchaseOrder,
   getPurchaseOrdersByIds,
   refreshPurchaseOrderOverdueStatusAll,
+  ensureProcessDemoPurchaseOrders,
   batchSubmitPurchaseOrders,
 } from '@/store/purchaseOrderStore'
 import {
@@ -531,7 +517,6 @@ import {
   inboundStatusOptions,
 } from '@/mock/purchaseOrderOptions'
 import { poLineAccountStatusColor } from '@/utils/purchaseLineInbound'
-import GenerateReceiptModal from './components/GenerateReceiptModal.vue'
 import GenerateInboundOrderModal from './components/GenerateInboundOrderModal.vue'
 import PurchaseOrderPrintModal from './components/PurchaseOrderPrintModal.vue'
 import PurchaseOrderStatsPanel from './components/PurchaseOrderStatsPanel.vue'
@@ -544,7 +529,7 @@ import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { findCreatePageByListPath } from '@/config/createPages'
 import { formatDateTimeMinute, resolveApprovalTime } from '@/utils/dateTimeDisplay'
-import { formatQty } from '@/utils/numberFormat'
+import { formatQty, formatTaxRate } from '@/utils/numberFormat'
 import { inboundLocationTypeLabel } from '@/utils/inboundBatchDisplay'
 import { purchaseReqUrgencyColor } from '@/constants/purchaseRequisition'
 import {
@@ -579,10 +564,8 @@ const {
   onDefaultListViewChange,
   bindResetOnModeChange,
 } = useDocLineListView('i_doms_purchase_order_list_view_default', 'order')
-const receiptModalOpen = ref(false)
 const inboundModalOpen = ref(false)
 const printModalOpen = ref(false)
-const receiptOrders = ref([])
 const inboundOrders = ref([])
 const printOrders = ref([])
 const priceChangeOpen = ref(false)
@@ -625,6 +608,7 @@ const baseColumns = [
   { title: '逾期状态', key: 'overdueStatus', width: 90 },
   { title: '采购申请单号', dataIndex: 'reqNo', width: 150, ellipsis: true },
   { title: '采购类型', dataIndex: 'applyType', width: 100 },
+  { title: '紧急度', key: 'urgency', dataIndex: 'urgency', width: 80 },
   { title: '供应商', dataIndex: 'supplier', width: 130, ellipsis: true },
   { title: '采购数量', key: 'purchaseQty', width: 120 },
   { title: '合同编号', dataIndex: 'contractNo', width: 120, ellipsis: true },
@@ -642,11 +626,11 @@ const baseColumns = [
   { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 140 },
   { title: '更新人', key: 'updater', dataIndex: 'updater', width: 90 },
   { title: '更新时间', key: 'updatedAt', dataIndex: 'updatedAt', width: 140 },
-  { title: '操作', key: 'action', width: 240, fixed: 'right' },
+  { title: '操作', key: 'action', width: 280, fixed: 'right' },
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-order-list-v12', baseColumns)
+  useTableColumnSettings('purchase-order-list-v13', baseColumns)
 
 const lineBaseColumns = [
   { title: '#', key: 'index', width: 48, align: 'center', fixed: 'left' },
@@ -659,7 +643,7 @@ const lineBaseColumns = [
   { title: '采购数量', key: 'purchaseQty', width: 100, align: 'right' },
   { title: '单位', dataIndex: 'unit', width: 72 },
   { title: '不含税单价', key: 'unitPriceExTax', width: 110, align: 'right' },
-  { title: '税率(%)', dataIndex: 'taxRate', width: 80, align: 'right' },
+  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 90, align: 'right' },
   { title: '含税单价', key: 'unitPriceInTax', width: 100, align: 'right' },
   { title: '总价（含税）', key: 'totalPriceInTax', width: 110, align: 'right' },
   { title: '总价（不含税）', key: 'totalPriceExTax', width: 120, align: 'right' },
@@ -852,7 +836,6 @@ function hasRowActions(record) {
     canWithdrawPurchaseOrder(record) ||
     canResubmitPurchaseOrder(record) ||
     canVoidPurchaseOrder(record) ||
-    canGenerateReceipt(record) ||
     canGenerateInbound(record) ||
     canCompletePurchaseOrder(record) ||
     canTerminatePurchaseOrder(record)
@@ -899,6 +882,7 @@ function handleReset() {
 }
 
 onMounted(() => {
+  ensureProcessDemoPurchaseOrders()
   refreshPurchaseOrderOverdueStatusAll()
 })
 
@@ -949,15 +933,6 @@ function openApproveForOrder(record) {
   router.push({ name: 'procurement-purchase-orders-approve', params: { id: record.id } })
 }
 
-function openToolbarApprove() {
-  const orders = selectedOrders()
-  if (orders.length !== 1) {
-    message.warning('请勾选一条待审核的采购单后再审核')
-    return
-  }
-  openApproveForOrder(orders[0])
-}
-
 function openEdit(record) {
   if (!canEditPurchaseOrder(record)) {
     message.warning('仅待提交 / 已拒绝的采购单可编辑')
@@ -967,29 +942,6 @@ function openEdit(record) {
     path: `/procurement/purchase-orders/${record.id}/edit`,
     title: `编辑采购单 ${record.orderNo || ''}`.trim(),
   })
-}
-
-function openReceiptModal() {
-  if (!selectedRowKeys.value.length) {
-    message.warning('请先勾选采购单后再生成收货单')
-    return
-  }
-  const selected = selectedOrders()
-  const blocked = selected.find((o) => getPendingPurchasePriceChangeBlock(o.id, '生成收货单'))
-  if (blocked) {
-    message.warning(getPendingPurchasePriceChangeBlock(blocked.id, '生成收货单'))
-    return
-  }
-  const targets = selected.filter(canGenerateReceipt)
-  if (!targets.length) {
-    message.warning('所选采购单均不可生成收货单（需进行中且仍有可收货数量）')
-    return
-  }
-  if (targets.length < selected.length) {
-    message.info(`已过滤 ${selected.length - targets.length} 条不可收货的采购单`)
-  }
-  receiptOrders.value = targets
-  receiptModalOpen.value = true
 }
 
 function openInboundModal() {
@@ -1013,20 +965,6 @@ function openInboundModal() {
   }
   inboundOrders.value = targets
   inboundModalOpen.value = true
-}
-
-function openReceiptForRow(record) {
-  const block = getPendingPurchasePriceChangeBlock(record?.id, '生成收货单')
-  if (block) {
-    message.warning(block)
-    return
-  }
-  if (!canGenerateReceipt(record)) {
-    message.warning('仅进行中且仍有可收货/入库数量的采购单可生成收货单')
-    return
-  }
-  receiptOrders.value = [record]
-  receiptModalOpen.value = true
 }
 
 function openInboundForRow(record) {
@@ -1076,10 +1014,6 @@ function onMoreMenuClick({ key }) {
   }
   if (key === '打印采购单') {
     openBatchPrint()
-    return
-  }
-  if (key === '批量审核') {
-    handleBatchApprove()
     return
   }
   if (key === '批量作废') {
@@ -1165,17 +1099,23 @@ function handleVoid(record) {
 
 function handleBatchApprove() {
   if (!selectedRowKeys.value.length) {
-    message.warning('请先选择要审核的采购单')
+    message.warning('请先选择要审批的采购单')
     return
   }
   const targets = selectedOrders().filter(canApprovePurchaseOrder)
   if (!targets.length) {
-    message.warning('所选采购单均不可审核')
+    message.warning('所选采购单均不可审批（仅待审核）')
     return
   }
-  targets.forEach((o) => approvePurchaseOrder(o.id))
-  message.success(`已审核通过 ${targets.length} 条采购单`)
-  selectedRowKeys.value = []
+  Modal.confirm({
+    title: '批量审批',
+    content: `确定审批通过选中的 ${targets.length} 条采购单吗？`,
+    onOk: () => {
+      targets.forEach((order) => approvePurchaseOrder(order.id))
+      message.success(`已审批通过 ${targets.length} 条采购单`)
+      selectedRowKeys.value = []
+    },
+  })
 }
 
 function handleBatchVoid() {
@@ -1342,10 +1282,6 @@ function handleTerminate() {
       selectedRowKeys.value = []
     },
   })
-}
-
-function onReceiptConfirmed() {
-  selectedRowKeys.value = []
 }
 
 function onInboundSaved() {

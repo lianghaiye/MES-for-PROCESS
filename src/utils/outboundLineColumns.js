@@ -17,14 +17,15 @@ export const outboundFormLineColumns = [
   { title: '条码类型', dataIndex: 'barcodeType', key: 'barcodeType', width: 96 },
   { title: '当前可用库存数', key: 'availableStockQty', width: 130, align: 'right' },
   { title: '当前仓库数量', key: 'warehouseStockQty', width: 130, align: 'right' },
-  { title: '出库位置', key: 'shipWarehouse', width: 120 },
+  // 一单一仓（发货/领料按仓拆单）：出库位置只在表头维护，明细不展示
   { title: '货位号', key: 'locationNo', dataIndex: 'locationNo', width: 110, ellipsis: true },
   /** 销售出库：发货申请量（含量拆批后各行仍带原申请量，只读） */
   { title: '申请出库数量', key: 'applyQty', width: 120, align: 'right' },
   /** 数量与单位合并展示，如「10 米」 */
-  { title: '出库数量', key: 'shipQty', width: 120 },
-  { title: '拣选批次', key: 'batchPick', width: 420 },
-  { title: '有效含量', key: 'content', width: 110, align: 'right' },
+  { title: '出库数量', key: 'shipQty', dataIndex: 'shipQty', width: 120 },
+  { title: '拣选批次', key: 'batchPick', dataIndex: 'batchPick', width: 420 },
+  { title: '有效含量', key: 'content', dataIndex: 'content', width: 110, align: 'right' },
+  { title: '批次属性', key: 'batchAttrs', dataIndex: 'batchAttrs', width: 180, ellipsis: true },
   {
     title: '包装形式',
     dataIndex: 'packagingForm',

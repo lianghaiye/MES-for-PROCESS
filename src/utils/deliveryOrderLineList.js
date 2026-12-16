@@ -4,14 +4,17 @@ import {
   resolveDeliveryPackSpecText,
 } from '@/utils/deliveryLine'
 import { formatOutboundQtyInt } from '@/utils/deliveryOrder'
-import { findLinkedSalesOutbound } from '@/utils/deliveryOutbound'
+import { listLinkedSalesOutbounds } from '@/utils/deliveryOutbound'
 
 function resolveLinkedOutboundMeta(order) {
-  const ob = findLinkedSalesOutbound(order)
-  if (!ob) return { outboundOrderId: '', outboundOrderNo: '' }
+  const obs = listLinkedSalesOutbounds(order)
+  if (!obs.length) return { outboundOrderId: '', outboundOrderNo: '' }
   return {
-    outboundOrderId: ob.id || '',
-    outboundOrderNo: ob.docNo || ob.outboundNo || '',
+    outboundOrderId: obs[0].id || '',
+    outboundOrderNo: obs
+      .map((o) => o.docNo || o.outboundNo || '')
+      .filter(Boolean)
+      .join('、'),
   }
 }
 

@@ -73,7 +73,7 @@
                   {{ line.sourceReqNo || (line.sourceReqNos || []).join(',') || '—' }}
                 </template>
                 <template v-else-if="column.key === 'taxRate'">
-                  {{ formatQty(line.taxRate) }}
+                  {{ formatTaxRate(line.taxRate) }}
                 </template>
                 <template v-else-if="column.key === 'unitPriceExTax'">
                   {{ formatMoney(line.unitPriceExTax) }}
@@ -158,7 +158,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { ArrowLeftOutlined } from '@ant-design/icons-vue'
-import { formatQty } from '@/utils/numberFormat'
+import { formatQty, formatTaxRate } from '@/utils/numberFormat'
 import {
   getPurchaseOrderById,
   canApprovePurchaseOrder,
@@ -221,7 +221,7 @@ const lineColumns = [
   { title: '结算单位', dataIndex: 'settleUnit', width: 80 },
   { title: '预计结算数量', dataIndex: 'settleQty', key: 'settleQty', width: 110, align: 'right' },
   { title: '不含税单价', key: 'unitPriceExTax', width: 100, align: 'right' },
-  { title: '税率(%)', dataIndex: 'taxRate', width: 80, align: 'right' },
+  { title: '税率', key: 'taxRate', dataIndex: 'taxRate', width: 90, align: 'right' },
   { title: '含税单价', key: 'unitPriceInTax', width: 100, align: 'right' },
   { title: '总价（不含税）', key: 'totalPriceExTax', width: 110, align: 'right' },
   { title: '总价（含税）', key: 'totalPriceInTax', width: 100, align: 'right' },

@@ -168,17 +168,22 @@
           <template v-if="column.key === 'index'">
             {{ rowIndex(index) }}
           </template>
-          <template v-else-if="column.key === 'status'">
-            <a-tag :color="statusColor(record.status)">{{ record.status || '—' }}</a-tag>
-          </template>
           <template v-else-if="column.key === 'orderNo'">
             <a class="link-code" @click="openPurchaseOrderDetail(record)">{{ record.orderNo }}</a>
           </template>
-          <template v-else-if="column.key === 'createdAt'">
-            {{ formatDateTimeMinute(record.createdAt) }}
+          <template v-else-if="column.key === 'inboundStatus'">
+            <a-tag :color="inboundStatusColor(record.inboundStatus)">
+              {{ record.inboundStatus || '—' }}
+            </a-tag>
           </template>
-          <template v-else-if="column.key === 'purchaseQty'">
-            {{ formatPurchaseDetailQty(record.purchaseQty) }}
+          <template v-else-if="column.key === 'qcStatus'">
+            <a-tag :color="qcStatusColor(record.qcStatus)">{{ record.qcStatus || '—' }}</a-tag>
+          </template>
+          <template v-else-if="column.key === 'qcResult'">
+            <a-tag v-if="record.qcResult" :color="qcResultColor(record.qcResult)">
+              {{ record.qcResult }}
+            </a-tag>
+            <span v-else>—</span>
           </template>
           <template v-else-if="column.key === 'unitPriceExTax'">
             {{ formatPurchaseDetailMoney(record.unitPriceExTax) }}
@@ -199,20 +204,19 @@
           <template v-else-if="column.key === 'totalPriceExTax'">
             {{ formatPurchaseDetailMoney(record.totalPriceExTax) }}
           </template>
-          <template v-else-if="column.key === 'receivedQty'">
-            {{ formatPurchaseDetailQty(record.receivedQty) }}
-          </template>
           <template v-else-if="column.key === 'deliveryDate'">
             {{ formatPurchaseDetailDate(record.deliveryDate) }}
           </template>
           <template v-else-if="column.key === 'inboundDate'">
             {{ record.inboundDate || '—' }}
           </template>
-          <template v-else-if="column.key === 'receivingLocationType'">
-            {{
-              formatReceivingLocationLabel(record.receivingLocationType, record.receivingWarehouse)
-            }}
+          <template v-else-if="column.key === 'qcFinishedAt'">
+            {{ formatDateTimeMinute(record.qcFinishedAt) }}
           </template>
+          <template v-else-if="column.key === 'createdAt'">
+            {{ formatDateTimeMinute(record.createdAt) }}
+          </template>
+          <template v-else>{{ record[column.dataIndex] || '—' }}</template>
         </template>
       </a-table>
 
@@ -259,11 +263,8 @@ import { purchaseOrderState } from '@/store/purchaseOrderStore'
 import { inboundOrderState } from '@/store/inboundOrderStore'
 import { purchaserOptions, supplierOptions } from '@/mock/purchaseOrderOptions'
 import { warehouseState } from '@/store/warehouseStore'
-import {
-  INBOUND_LOCATION_TYPE,
-  formatReceivingLocationLabel,
-  locationOptionsForType,
-} from '@/utils/inboundBatchDisplay'
+import { INBOUND_LOCATION_TYPE, locationOptionsForType } from '@/utils/inboundBatchDisplay'
+import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import ExportExcelModal from '@/components/ExportExcelModal.vue'
@@ -334,7 +335,7 @@ const {
   defaultExportFieldSettings,
   doExport,
 } = useListExport({
-  storageKey: 'purchase-detail-list',
+  storageKey: 'purchase-detail-list-v2',
   fieldDefinitions: purchaseDetailExportFields,
   getFilteredRows: () => filteredList.value,
   getSelectedRows: () =>
@@ -357,17 +358,10 @@ const rowSelection = computed(() => ({
 }))
 
 const baseColumns = [
-  { title: '#', key: 'index', width: 52, align: 'center', fixed: 'left' },
-  { title: '单据状态', key: 'status', dataIndex: 'status', width: 90, fixed: 'left' },
-  { title: '采购单号', key: 'orderNo', dataIndex: 'orderNo', width: 140, fixed: 'left' },
-  {
-    title: '供应商',
-    key: 'supplier',
-    dataIndex: 'supplier',
-    width: 140,
-    ellipsis: true,
-    fixed: 'left',
-  },
+  { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
+  { title: '采购单号', key: 'orderNo', dataIndex: 'orderNo', width: 150, fixed: 'left' },
+  { title: '供应商', key: 'supplier', dataIndex: 'supplier', width: 140, ellipsis: true },
+  { title: '入库状态', key: 'inboundStatus', width: 100 },
   {
     title: '入库进度',
     key: 'inboundProgress',
@@ -375,33 +369,71 @@ const baseColumns = [
     width: 180,
     ellipsis: true,
   },
-  { title: '产品名称', dataIndex: 'productName', width: 160, ellipsis: true },
-  { title: '规格型号', dataIndex: 'specModel', width: 120, ellipsis: true },
-  { title: '采购数量', key: 'purchaseQty', width: 96, align: 'right' },
-  { title: '采购单价（不含税）', key: 'unitPriceExTax', width: 130, align: 'right' },
+  { title: '质检状态', key: 'qcStatus', width: 100 },
+  { title: '质检结果', key: 'qcResult', width: 100 },
+  { title: '产品名称', key: 'productName', dataIndex: 'productName', width: 160, ellipsis: true },
+  { title: '产品编码', key: 'productCode', dataIndex: 'productCode', width: 120, ellipsis: true },
+  { title: '规格', key: 'specModel', dataIndex: 'specModel', width: 120, ellipsis: true },
+  {
+    title: '采购数量',
+    key: 'purchaseQtyText',
+    dataIndex: 'purchaseQtyText',
+    width: 120,
+    align: 'right',
+  },
+  {
+    title: '退货数量',
+    key: 'returnQtyText',
+    dataIndex: 'returnQtyText',
+    width: 120,
+    align: 'right',
+  },
+  {
+    title: '结算数量',
+    key: 'settleQtyText',
+    dataIndex: 'settleQtyText',
+    width: 140,
+    align: 'right',
+  },
+  {
+    title: '入账数量',
+    key: 'accountedQtyText',
+    dataIndex: 'accountedQtyText',
+    width: 120,
+    align: 'right',
+  },
+  { title: '采购单价（不含税）', key: 'unitPriceExTax', width: 140, align: 'right' },
   { title: '税率', key: 'taxRate', width: 72, align: 'right' },
-  { title: '采购单价（含税）', key: 'unitPriceInTax', width: 120, align: 'right' },
-  { title: '总价（含税）', key: 'totalPriceInTax', width: 110, align: 'right' },
+  { title: '采购单价（含税）', key: 'unitPriceInTax', width: 130, align: 'right' },
   { title: '总价（不含税）', key: 'totalPriceExTax', width: 120, align: 'right' },
-  { title: '收货位置', key: 'receivingLocationType', width: 90 },
-  { title: '收货仓库', dataIndex: 'receivingWarehouse', width: 100 },
+  { title: '总价（含税）', key: 'totalPriceInTax', width: 110, align: 'right' },
+  {
+    title: '收货仓库',
+    key: 'receivingWarehouse',
+    dataIndex: 'receivingWarehouse',
+    width: 110,
+    ellipsis: true,
+  },
   {
     title: '入库质检要求',
     key: 'inboundQcRequirement',
     dataIndex: 'inboundQcRequirement',
-    width: 110,
+    width: 120,
   },
-  { title: '入库数量', key: 'receivedQty', width: 96, align: 'right' },
   { title: '交货日期', key: 'deliveryDate', width: 110 },
-  { title: '入库日期', key: 'inboundDate', width: 110 },
-  { title: '关联销售单号', dataIndex: 'salesOrderNo', width: 130, ellipsis: true },
-  { title: '采购员', key: 'purchaser', dataIndex: 'purchaser', width: 88 },
+  { title: '入库日期', key: 'inboundDate', width: 120 },
+  { title: '质检完成时间', key: 'qcFinishedAt', width: 150 },
+  { title: '来源', key: 'source', dataIndex: 'source', width: 100 },
+  { title: '来源单号', key: 'sourceDocNo', dataIndex: 'sourceDocNo', width: 160, ellipsis: true },
+  { title: '采购员', key: 'purchaser', dataIndex: 'purchaser', width: 90 },
   { title: '创建人', key: 'creator', dataIndex: 'creator', width: 90 },
-  { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 140 },
+  { title: '创建时间', key: 'createdAt', width: 150 },
+  { title: '审核人', key: 'approverName', dataIndex: 'approverName', width: 90 },
+  { title: '审核时间', key: 'approvedAt', dataIndex: 'approvedAt', width: 150 },
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('purchase-detail-list-v6', baseColumns, { minScrollX: 3000 })
+  useTableColumnSettings('purchase-detail-list-v7', baseColumns, { minScrollX: 4200 })
 
 const pageOrderRowSpans = computed(() => buildPurchaseDetailLineRowSpans(pagedList.value))
 const orderMergeKeySet = new Set(PURCHASE_LINE_ORDER_MERGE_KEYS)
@@ -417,17 +449,35 @@ const mergedDisplayColumns = computed(() =>
     }
   }),
 )
-function statusColor(status) {
+function inboundStatusColor(status) {
   const map = {
-    待提交: 'default',
-    待审核: 'processing',
-    进行中: 'processing',
-    已完成: 'success',
-    已拒绝: 'error',
-    已作废: 'default',
-    草稿: 'default',
+    待入库: 'default',
+    部分入库: 'processing',
+    已入库: 'success',
   }
   return map[status] || 'default'
+}
+
+function qcStatusColor(status) {
+  const map = {
+    未质检: 'default',
+    待质检: 'warning',
+    质检中: 'processing',
+    检验中: 'processing',
+    质检通过: 'success',
+    已完成: 'success',
+    部分通过: 'warning',
+    质检不通过: 'error',
+    已终止: 'default',
+  }
+  return map[status] || 'default'
+}
+
+function qcResultColor(result) {
+  if (result === QC_TASK_RESULT.PASS || result === '合格') return 'success'
+  if (result === QC_TASK_RESULT.PARTIAL || result === '部分合格') return 'processing'
+  if (result === QC_TASK_RESULT.FAIL || result === '不合格') return 'error'
+  return 'default'
 }
 
 function rowIndex(index) {

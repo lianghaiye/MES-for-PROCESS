@@ -159,7 +159,7 @@
         </a-button>
         <a-button size="small" @click="openPrintModal">
           <PrinterOutlined />
-          打印
+          批量打印
         </a-button>
       </a-space>
       <a-space :size="8" class="toolbar-icons">
@@ -436,11 +436,6 @@
     />
 
     <PurchaseRequisitionPrintModal v-model:open="printModalOpen" :requisitions="printTargets" />
-    <PurchaseRequisitionApproveModal
-      v-model:open="approveOpen"
-      :records="approveTargets"
-      @done="onApproved"
-    />
   </div>
 </template>
 
@@ -506,7 +501,6 @@ import {
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import PurchaseRequisitionPrintModal from './components/PurchaseRequisitionPrintModal.vue'
-import PurchaseRequisitionApproveModal from './components/PurchaseRequisitionApproveModal.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { useDocLineListView } from '@/composables/useDocLineListView'
 import { useTabs } from '@/composables/useTabs'
@@ -555,8 +549,6 @@ bindResetOnModeChange(() => {
 })
 const printModalOpen = ref(false)
 const printTargets = ref([])
-const approveOpen = ref(false)
-const approveTargets = ref([])
 
 const purchaseTypeOpts = PURCHASE_REQ_TYPE_OPTIONS
 const urgencyOpts = PURCHASE_REQ_URGENCY_OPTIONS
@@ -839,16 +831,14 @@ function openApprove(record) {
   const rows = record
     ? [record]
     : getRequisitionsByIds(selectedRequisitionIds()).filter(canApprovePurchaseRequisition)
-  if (!rows.length) {
-    message.warning('请选择待审核的手工新增采购申请')
+  if (rows.length !== 1) {
+    message.warning('请选择一张待审核的手工新增采购申请')
     return
   }
-  approveTargets.value = rows
-  approveOpen.value = true
-}
-
-function onApproved() {
-  selectedRowKeys.value = []
+  const row = rows[0]
+  const path = `/procurement/purchase-req/${row.id}/approve`
+  openTab(path, `审核采购申请 ${row.reqNo || ''}`.trim())
+  router.push(path)
 }
 
 function handleCopySelected() {
