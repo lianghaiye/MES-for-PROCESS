@@ -2,18 +2,24 @@
   <div class="supplier-profile-page">
     <div class="filter-card">
       <a-form layout="inline" :model="filters" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+        <ListFilterBar
+          storage-key="supplier-profile-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #code>
             <a-form-item label="供应商编码">
               <a-input v-model:value="filters.code" allow-clear size="small" placeholder="请输入" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #name>
             <a-form-item label="供应商名称">
               <a-input v-model:value="filters.name" allow-clear size="small" placeholder="请输入" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #supplierCategoryId>
             <a-form-item label="供应商分类">
               <a-select
                 v-model:value="filters.supplierCategoryId"
@@ -24,16 +30,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">查询</a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -142,12 +140,18 @@ import { DownOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import { supplierState, deleteSupplier, setSuppliersStatus } from '@/store/supplierStore'
 import { getSupplierCategoryById, getSupplierCategoryOptions } from '@/store/supplierCategoryStore'
 import { supplierStatusColor } from '@/constants/supplierMaster'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 
 const router = useRouter()
 const { openTab } = useTabs()
 
 const filters = reactive({ code: '', name: '', supplierCategoryId: undefined })
+const filterFieldDefs = [
+  { key: 'code', label: '供应商编码', clearTo: '' },
+  { key: 'name', label: '供应商名称', clearTo: '' },
+  { key: 'supplierCategoryId', label: '供应商分类', clearTo: undefined },
+]
 const applied = reactive({ code: '', name: '', supplierCategoryId: undefined })
 const selectedRowKeys = ref([])
 

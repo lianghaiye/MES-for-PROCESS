@@ -11,7 +11,7 @@
     <div class="form-layout">
       <div class="section-block">
         <div class="section-title">基本信息</div>
-        <a-form :model="form" layout="inline" class="header-form">
+        <a-form :model="form" layout="inline" class="header-form horizontal-form">
           <a-row :gutter="[12, 12]" style="width: 100%">
             <a-col :span="8">
               <a-form-item label="调拨单号">
@@ -24,27 +24,49 @@
               </a-form-item>
             </a-col>
             <a-col :span="8">
-              <a-form-item label="调出仓库" required>
+              <a-form-item label="调出位置类型" required>
+                <a-select
+                  v-model:value="form.fromLocationType"
+                  size="small"
+                  :options="inboundLocationTypeOptions"
+                  @change="onFromLocationTypeChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="调出位置" required>
                 <a-select
                   v-model:value="form.fromWarehouse"
                   size="small"
                   allow-clear
                   show-search
-                  placeholder="请选择"
-                  :options="warehouseOpts"
+                  option-filter-prop="label"
+                  :placeholder="form.fromLocationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+                  :options="fromLocationOpts"
                   @change="onFromWarehouseChange"
                 />
               </a-form-item>
             </a-col>
             <a-col :span="8">
-              <a-form-item label="调入仓库" required>
+              <a-form-item label="调入位置类型" required>
+                <a-select
+                  v-model:value="form.toLocationType"
+                  size="small"
+                  :options="inboundLocationTypeOptions"
+                  @change="onToLocationTypeChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="调入位置" required>
                 <a-select
                   v-model:value="form.toWarehouse"
                   size="small"
                   allow-clear
                   show-search
-                  placeholder="请选择"
-                  :options="warehouseOpts"
+                  option-filter-prop="label"
+                  :placeholder="form.toLocationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+                  :options="toLocationOpts"
                 />
               </a-form-item>
             </a-col>
@@ -63,8 +85,8 @@
                 <a-input v-model:value="form.creator" size="small" />
               </a-form-item>
             </a-col>
-            <a-col :span="8">
-              <a-form-item label="备注">
+            <a-col :span="24">
+              <a-form-item label="备注" class="remark-item">
                 <a-input v-model:value="form.remark" size="small" />
               </a-form-item>
             </a-col>
@@ -85,7 +107,7 @@
               <PlusOutlined />
               从库存添加
             </a-button>
-            <span class="hint">默认展示全部库存；可按「自由备货 / 按单在库」筛选</span>
+            <span class="hint">从调出位置库存中添加明细</span>
           </a-space>
         </div>
         <a-table
@@ -99,25 +121,21 @@
         >
           <template #bodyCell="{ column, record, index }">
             <template v-if="column.key === 'index'">{{ index + 1 }}</template>
-            <template v-else-if="column.key === 'ownership'">
-              <a-tag :color="isDedicatedLine(record) ? 'orange' : 'blue'">
-                {{ isDedicatedLine(record) ? '按单' : '自由' }}
-              </a-tag>
-            </template>
             <template v-else-if="column.key === 'stockQty'">
               {{ formatStockQty(record) }}
             </template>
             <template v-else-if="column.key === 'qty'">
-              <a-input-number
-                v-model:value="record.qty"
-                :min="0.001"
-                :precision="4"
-                size="small"
-                style="width: 100%"
-              />
-            </template>
-            <template v-else-if="column.key === 'salesOrderNo'">
-              {{ isDedicatedLine(record) ? record.salesOrderNo || '—' : '—' }}
+              <div class="qty-with-unit">
+                <a-input-number
+                  v-model:value="record.qty"
+                  :min="0.001"
+                  :formatter="inputNumberFormatter"
+                  :parser="inputNumberParser"
+                  size="small"
+                  class="qty-input"
+                />
+                <span v-if="record.unit" class="qty-unit">{{ record.unit }}</span>
+              </div>
             </template>
             <template v-else-if="column.key === 'action'">
               <a class="danger-link" @click="removeLine(record.id)">删除</a>
@@ -155,15 +173,23 @@ import { CheckOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import TransferStockPickModal from '@/views/inventory/components/TransferStockPickModal.vue'
 import { useFormCreateModal } from '@/composables/useFormCreateModal'
-import { getWarehouseSelectOptions } from '@/store/warehouseStore'
+import { materialBatchState } from '@/store/materialBatchStore'
+import { warehouseState } from '@/store/warehouseStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  getInboundLocationSelectOptions,
+  resolveInboundLocationType,
+  clearLocationIfTypeMismatch,
+} from '@/utils/inboundBatchDisplay'
 import { createTransferLine } from '@/mock/transferOrders'
 import {
   addTransferOrder,
   updateTransferOrder,
   saveAndConfirmTransfer,
 } from '@/store/transferOrderStore'
+import { formatQtyWithUnit, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import {
-  isDedicatedInventoryLine,
   sortInventoryLinesByItemCode,
   buildItemCodeRowSpans,
   withProductMergeColumns,
@@ -195,6 +221,8 @@ const pickerOpen = ref(false)
 
 const form = reactive({
   docNo: '',
+  fromLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
+  toLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   fromWarehouse: undefined,
   toWarehouse: undefined,
   transferDate: dayjs().format('YYYY-MM-DD'),
@@ -203,17 +231,24 @@ const form = reactive({
   lineItems: [],
 })
 
-const warehouseOpts = computed(() => getWarehouseSelectOptions())
+const fromLocationOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  return getInboundLocationSelectOptions(form.fromLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
+})
+const toLocationOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  return getInboundLocationSelectOptions(form.toLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
+})
 
 const lineColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '归属', key: 'ownership', width: 72, align: 'center' },
   { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 140, ellipsis: true },
   { title: '编码', key: 'itemCode', dataIndex: 'itemCode', width: 130, ellipsis: true },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '当前库存数量', key: 'stockQty', width: 120, align: 'right' },
-  { title: '调拨数量', key: 'qty', width: 120 },
-  { title: '销售单号', key: 'salesOrderNo', dataIndex: 'salesOrderNo', width: 140, ellipsis: true },
+  { title: '调拨数量', key: 'qty', width: 150 },
   { title: '操作', key: 'action', width: 72, fixed: 'right' },
 ]
 
@@ -221,27 +256,20 @@ const displayLines = computed(() => sortInventoryLinesByItemCode(form.lineItems)
 const lineRowSpans = computed(() => buildItemCodeRowSpans(displayLines.value))
 const displayColumns = computed(() => withProductMergeColumns(lineColumns, lineRowSpans.value))
 
-function isDedicatedLine(record) {
-  return isDedicatedInventoryLine(record)
-}
-
 function displayCell(val) {
   const t = String(val ?? '').trim()
   return t || '—'
 }
 
 function formatStockQty(record) {
-  const qty = record?.bookQty
-  if (qty == null || qty === '') return '—'
-  const n = Number(qty)
-  const q = Number.isFinite(n) ? n : qty
-  const unit = String(record?.unit || '').trim()
-  return unit ? `${q} ${unit}` : String(q)
+  return formatQtyWithUnit(record?.bookQty, record?.unit)
 }
 
 function resetForm() {
   Object.assign(form, {
     docNo: '',
+    fromLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
+    toLocationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
     fromWarehouse: undefined,
     toWarehouse: undefined,
     transferDate: dayjs().format('YYYY-MM-DD'),
@@ -252,8 +280,12 @@ function resetForm() {
 }
 
 function loadEdit(record) {
+  const fromType = resolveInboundLocationType(record.fromWarehouse)
+  const toType = resolveInboundLocationType(record.toWarehouse)
   Object.assign(form, {
     docNo: record.docNo || '',
+    fromLocationType: fromType,
+    toLocationType: toType,
     fromWarehouse: record.fromWarehouse,
     toWarehouse: record.toWarehouse,
     transferDate: record.transferDate || dayjs().format('YYYY-MM-DD'),
@@ -273,13 +305,22 @@ watch(
   { immediate: true },
 )
 
+function onFromLocationTypeChange() {
+  form.fromWarehouse = clearLocationIfTypeMismatch(form.fromWarehouse, form.fromLocationType)
+  form.lineItems = []
+}
+
+function onToLocationTypeChange() {
+  form.toWarehouse = clearLocationIfTypeMismatch(form.toWarehouse, form.toLocationType)
+}
+
 function onFromWarehouseChange() {
   form.lineItems = []
 }
 
 function openPicker() {
   if (!form.fromWarehouse) {
-    message.warning('请先选择调出仓库')
+    message.warning('请先选择调出位置')
     return
   }
   pickerOpen.value = true
@@ -288,10 +329,7 @@ function openPicker() {
 function onPickerConfirm(rows) {
   ;(rows || []).forEach((row) => {
     const exists = form.lineItems.some(
-      (l) =>
-        l.itemCode === row.itemCode &&
-        (l.batchId || '') === (row.batchId || '') &&
-        (l.salesOrderNo || '') === (row.salesOrderNo || ''),
+      (l) => l.itemCode === row.itemCode && (l.batchId || '') === (row.batchId || ''),
     )
     if (exists) return
     form.lineItems.push(
@@ -400,5 +438,20 @@ function handleSaveAndConfirm() {
 .header-form :deep(.ant-form-item) {
   margin-bottom: 0;
   width: 100%;
+}
+.qty-with-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.qty-input {
+  flex: 1;
+  min-width: 0;
+}
+.qty-unit {
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
 }
 </style>

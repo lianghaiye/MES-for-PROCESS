@@ -2,6 +2,8 @@ import { reactive, watch } from 'vue'
 import dayjs from 'dayjs'
 import { compareExpiry, isIssueAllowedBatch, round3 } from '@/utils/processBatchMath'
 import { buildProcessInventoryLots, PROCESS_TANKS } from '@/mock/processInventorySeed'
+import { qtyToCapacityMeasure } from '@/utils/tankCapacity'
+import { findMasterItemByCode } from '@/utils/stockAlertDisplay'
 
 const STORAGE_KEY = 'i-doms-material-batch-v1'
 const SEED_VERSION_KEY = 'i-doms-material-batch-seed-v'
@@ -268,6 +270,8 @@ export function normalizeStockLocation(row = {}) {
     name: String(row.name || '').trim(),
     kind,
     capacity: Number(row.capacity) > 0 ? Number(row.capacity) : 0,
+    /** 罐容单位：L / m³ / kg；与设备公称容积单位同步 */
+    capacityUnit: String(row.capacityUnit || (kind === 'tank' ? 'L' : '')).trim(),
     equipmentId: String(row.equipmentId || '').trim(),
     code: String(row.code || '').trim(),
     /** 仓管员/管理员，与仓库 managerName 同语义；入库单取仓管员时会读这里 */
@@ -624,7 +628,6 @@ function resolveMasterProcessFlags(itemId) {
   const code = String(item?.code || '').trim()
   if (code) {
     try {
-      const { findMasterItemByCode } = require('@/utils/stockAlertDisplay')
       const hit = findMasterItemByCode(code)?.item
       if (hit && typeof hit.allowWorkshopStaging === 'boolean') {
         return {
@@ -708,6 +711,7 @@ export function upsertTankLocationFromEquipment(device) {
   if (!deviceId) return null
   const code = String(device.code || '').trim()
   const capacity = Number(device.nominalCapacity) > 0 ? Number(device.nominalCapacity) : 0
+  const capacityUnit = String(device.capacityUnit || 'L').trim() || 'L'
   // 库存责任人优先；未填时回落设备责任人，保证入罐单也能带出仓管员
   const managerName = String(device.stockKeeperName || device.responsible || '').trim()
   let tank =
@@ -728,6 +732,7 @@ export function upsertTankLocationFromEquipment(device) {
       name: device.name || code || '储罐',
       kind: 'tank',
       capacity: capacity || 1,
+      capacityUnit,
       equipmentId: deviceId,
       code,
       managerName,
@@ -742,6 +747,7 @@ export function upsertTankLocationFromEquipment(device) {
         name: device.name || tank.name,
         kind: 'tank',
         capacity: capacity > 0 ? capacity : tank.capacity,
+        capacityUnit: capacityUnit || tank.capacityUnit,
         equipmentId: deviceId,
         code: code || tank.code,
         managerName,
@@ -760,13 +766,62 @@ export function detachTankLocationFromEquipment(equipmentId) {
   return tank
 }
 
-export function tankLevel(locationId) {
-  refreshExpiry()
-  return round3(
-    materialBatchState.batches
-      .filter((b) => b.locationId === locationId && Number(b.qty) > 0)
-      .reduce((s, b) => s + Number(b.qty), 0),
+function resolveItemDensity(itemId) {
+  const item = findProcessItem(itemId)
+  const master = findMasterItemByCode(item?.code)?.item
+  const d = Number(master?.density ?? item?.density)
+  return d > 0 ? d : null
+}
+
+function resolveBatchQtyUnit(batch) {
+  return batch?.unit || findProcessItem(batch?.itemId)?.unit || 'kg'
+}
+
+/** 单笔数量换到罐容量纲；失败抛业务文案 */
+function measureForCapacity(tank, qty, qtyUnit, itemId) {
+  const result = qtyToCapacityMeasure(
+    qty,
+    qtyUnit,
+    tank.capacityUnit || 'L',
+    resolveItemDensity(itemId),
   )
+  if (!result.ok) throw new Error(result.message)
+  return result.value
+}
+
+/** 当前液位（罐容单位）。缺密度的批次不计入，详见 tankLevelDetail。 */
+export function tankLevel(locationId) {
+  return tankLevelDetail(locationId).level
+}
+
+/** 液位详情：数值 + 是否缺密度未计入 */
+export function tankLevelDetail(locationId) {
+  refreshExpiry()
+  const tank = materialBatchState.tanks.find((t) => t.id === locationId)
+  const capUnit = tank?.capacityUnit || 'L'
+  let sum = 0
+  let missingDensity = false
+  materialBatchState.batches
+    .filter((b) => b.locationId === locationId && Number(b.qty) > 0)
+    .forEach((b) => {
+      const result = qtyToCapacityMeasure(
+        Number(b.qty),
+        resolveBatchQtyUnit(b),
+        capUnit,
+        resolveItemDensity(b.itemId),
+      )
+      if (!result.ok) {
+        if (result.code === 'NEED_DENSITY') missingDensity = true
+        return
+      }
+      sum += result.value
+    })
+  return {
+    level: round3(sum),
+    capacity: Number(tank?.capacity) || 0,
+    capacityUnit: capUnit,
+    missingDensity,
+  }
 }
 
 export function tankFree(locationId) {
@@ -775,12 +830,16 @@ export function tankFree(locationId) {
   return round3(Number(tank.capacity) - tankLevel(locationId))
 }
 
-function assertCapacity(locationId, addQty) {
+function assertCapacity(locationId, addQty, meta = {}) {
   const tank = materialBatchState.tanks.find((t) => t.id === locationId)
   if (!tank) throw new Error('请选择储罐或料仓')
-  if (tankLevel(locationId) + Number(addQty) - 1e-9 > Number(tank.capacity)) {
+  const unit = meta.unit || findProcessItem(meta.itemId)?.unit || 'kg'
+  const addMeasure = measureForCapacity(tank, addQty, unit, meta.itemId)
+  const level = tankLevel(locationId)
+  if (level + addMeasure - 1e-9 > Number(tank.capacity)) {
+    const u = tank.capacityUnit || ''
     throw new Error(
-      `${tank.name} 罐容 ${tank.capacity}，当前液位 ${tankLevel(locationId)}，装不下 ${addQty}`,
+      `${tank.name} 罐容 ${tank.capacity}${u}，当前液位 ${level}${u}，装不下（折合 ${round3(addMeasure)}${u}）`,
     )
   }
 }
@@ -1171,7 +1230,7 @@ export function receiveMaterialBatch(payload) {
   if (!payload.supplierBatchNo?.trim()) throw new Error('请填写供应商批号')
   if (!payload.productionDate) throw new Error('请填写生产日期')
   if (!payload.expiryDate) throw new Error('请填写失效日期')
-  assertCapacity(payload.locationId, qty)
+  assertCapacity(payload.locationId, qty, { itemId: item.id, unit: item.unit })
   const row = batchRow({
     id: `mb-${Date.now()}`,
     batchNo: `RB${dayjs().format('YYYYMMDDHHmmss')}`,
@@ -1512,9 +1571,9 @@ export function transferTank({ batchId, toLocationId, qty }) {
   if (!(take > 0)) throw new Error('转移数量必须大于 0')
   if (take > Number(src.qty) + 1e-9) throw new Error('转移数量超过批次剩余重量')
   if (src.locationId === toLocationId) throw new Error('源罐和目标罐相同')
-  assertCapacity(toLocationId, take)
-  src.qty = round3(Number(src.qty) - take)
   const item = findProcessItem(src.itemId)
+  assertCapacity(toLocationId, take, { itemId: src.itemId, unit: item?.unit || src.unit })
+  src.qty = round3(Number(src.qty) - take)
   const row = batchRow({
     ...src,
     id: `mb-mv-${Date.now()}`,

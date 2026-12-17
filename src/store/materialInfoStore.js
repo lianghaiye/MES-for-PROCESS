@@ -13,7 +13,8 @@ import { persistJson } from '@/utils/safeStorage'
 const STORAGE_KEY = 'i_doms_material_info'
 /** v28：锂盐副产品/回收料角色口径（洗渣水、母液等） */
 /** v32：包装规格不再维护采购单价，取价统一走采购页/供应商价 */
-const DATA_VERSION = 32
+/** v33：去掉 RM-CAST-SETTLE；补三单位溶剂 RM-SOLVENT-TRIPLE */
+const DATA_VERSION = 33
 let codeSeq = 100048
 
 function cloneProcessMaterials() {

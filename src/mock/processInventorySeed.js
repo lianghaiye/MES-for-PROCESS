@@ -1,6 +1,6 @@
 /**
  * 按产品 / 配方主数据生成库存批次。
- * 同一份批次同时进入库存台账（库存明细）和原料批次（批次指令投料）。
+ * 同一份批次同时进入库存台账（库存明细）和流程批次（批次指令投料）。
  * 关键物料至少 3 个已放行批次，含量、效期不同，便于投料时挑选。
  */
 import dayjs from 'dayjs'
@@ -8,19 +8,82 @@ import { PROCESS_MASTER_ITEMS } from '@/mock/processMasterSeed'
 
 /** 演示用库存位置；managerName 与仓库管理员同语义，入罐/投料选位时可带出仓管员 */
 export const PROCESS_TANKS = [
-  { id: 'tank-resin', name: '树脂罐', kind: 'tank', capacity: 800, managerName: '储运班长' },
-  { id: 'tank-solvent', name: '溶剂罐', kind: 'tank', capacity: 600, managerName: '储运班长' },
-  { id: 'tank-alkyd', name: '树脂液罐', kind: 'tank', capacity: 400, managerName: '储运班长' },
-  { id: 'tank-paint', name: '成品漆罐', kind: 'tank', capacity: 400, managerName: '储运班长' },
+  {
+    id: 'tank-resin',
+    name: '树脂罐',
+    kind: 'tank',
+    capacity: 800,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
+  {
+    id: 'tank-solvent',
+    name: '溶剂罐',
+    kind: 'tank',
+    capacity: 600,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
+  {
+    id: 'tank-alkyd',
+    name: '树脂液罐',
+    kind: 'tank',
+    capacity: 400,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
+  {
+    id: 'tank-paint',
+    name: '成品漆罐',
+    kind: 'tank',
+    capacity: 400,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
   { id: 'silo-pigment', name: '颜料仓', kind: 'silo', capacity: 200, managerName: 'admin1' },
   { id: 'shelf-aux', name: '助剂架', kind: 'silo', capacity: 40, managerName: 'admin1' },
-  { id: 'tank-recycle', name: '回收稀料罐', kind: 'tank', capacity: 80, managerName: '储运班长' },
+  {
+    id: 'tank-recycle',
+    name: '回收稀料罐',
+    kind: 'tank',
+    capacity: 80,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
   { id: 'yard-black', name: '黑粉堆场', kind: 'silo', capacity: 500000, managerName: 'admin1' },
-  { id: 'tank-acid', name: '硫酸罐', kind: 'tank', capacity: 100000, managerName: '储运班长' },
+  {
+    id: 'tank-acid',
+    name: '硫酸罐',
+    kind: 'tank',
+    capacity: 100000,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
   { id: 'silo-wet', name: '湿法辅料仓', kind: 'silo', capacity: 40000, managerName: 'admin1' },
-  { id: 'tank-brine', name: '卤水罐', kind: 'tank', capacity: 120000, managerName: '储运班长' },
-  { id: 'tank-wash', name: '洗渣回水罐', kind: 'tank', capacity: 80000, managerName: '储运班长' },
-  { id: 'tank-mother', name: '沉锂母液罐', kind: 'tank', capacity: 60000, managerName: '储运班长' },
+  {
+    id: 'tank-brine',
+    name: '卤水罐',
+    kind: 'tank',
+    capacity: 120000,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
+  {
+    id: 'tank-wash',
+    name: '洗渣回水罐',
+    kind: 'tank',
+    capacity: 80000,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
+  {
+    id: 'tank-mother',
+    name: '沉锂母液罐',
+    kind: 'tank',
+    capacity: 60000,
+    capacityUnit: 'L',
+    managerName: '储运班长',
+  },
   { id: 'wh-licarbon', name: '工碳库', kind: 'silo', capacity: 40000, managerName: 'admin1' },
   { id: 'yard-waste', name: '渣场', kind: 'silo', capacity: 60000, managerName: 'admin1' },
 ]
@@ -822,35 +885,40 @@ export function buildProcessLotIncomingQcTasks() {
 
 /** 库存台账批次。数量记在 currentLength，与现有批次账本一致。 */
 export function cloneProcessStockBatches() {
-  return buildProcessInventoryLots().map((lot) => ({
-    id: `bat-${lot.id}`,
-    batchNo: lot.batchNo,
-    parentBatchId: '',
-    warehouse: lot.warehouse,
-    itemCode: lot.itemCode,
-    itemName: lot.itemName,
-    currentLength: lot.qty,
-    inboundQty: lot.qty,
-    inboundPurchaseQty: lot.qty,
-    purchaseUnit: lot.unit,
-    unit: lot.unit,
-    status: '在库',
-    sourceType:
+  return buildProcessInventoryLots().map((lot) => {
+    const sourceType =
       lot.sourceType === 'output'
         ? '产出入库'
         : lot.sourceType === 'customer'
           ? '客供入库'
-          : '采购入库',
-    sourceDocNo: lot.supplierBatchNo,
-    unitCost: lot.unitCost,
-    createdAt: `${lot.productionDate}T01:00:00.000Z`,
-    updatedAt: `${lot.receivedAt.replace(' ', 'T')}:00.000Z`,
-    attrs: {
-      specModel: lot.specModel,
-      content: lot.content,
-      expiryDate: lot.expiryDate,
-      supplierBatchNo: lot.supplierBatchNo,
-      processStatus: lot.status,
-    },
-  }))
+          : '采购入库'
+    const isPurchase = lot.sourceType === 'purchase' || lot.sourceType === 'customer'
+    return {
+      id: `bat-${lot.id}`,
+      batchNo: lot.batchNo,
+      parentBatchId: '',
+      warehouse: lot.warehouse,
+      itemCode: lot.itemCode,
+      itemName: lot.itemName,
+      currentLength: lot.qty,
+      inboundQty: lot.qty,
+      // 产出入库只记库存建账量；采购点收量仅采购/客供写入
+      inboundPurchaseQty: isPurchase ? lot.qty : null,
+      purchaseUnit: isPurchase ? lot.unit : undefined,
+      unit: lot.unit,
+      status: '在库',
+      sourceType,
+      sourceDocNo: lot.supplierBatchNo,
+      unitCost: lot.unitCost,
+      createdAt: `${lot.productionDate}T01:00:00.000Z`,
+      updatedAt: `${lot.receivedAt.replace(' ', 'T')}:00.000Z`,
+      attrs: {
+        specModel: lot.specModel,
+        content: lot.content,
+        expiryDate: lot.expiryDate,
+        supplierBatchNo: lot.supplierBatchNo,
+        processStatus: lot.status,
+      },
+    }
+  })
 }

@@ -14,8 +14,8 @@ import {
 import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 
 const STORAGE_KEY = 'i_doms_function_params'
-/** 尺寸辅助默认迁移版本：v4 确保「面积换算 / 重量计算」对换算工具可见 */
-const BLANK_SIZE_ASSIST_DEFAULTS_VERSION = 4
+/** 尺寸辅助默认迁移版本：v5 增加「尺寸→体积 / 体积互算」，并统一「源→目标」命名 */
+const BLANK_SIZE_ASSIST_DEFAULTS_VERSION = 5
 
 export const SALARY_PUSH_MODES = {
   ON_REPORT: 'on_report',
@@ -245,22 +245,29 @@ export const BLANK_SIZE_ASSIST_TYPES = {
   MILLILITER: 'milliliter',
   LITER: 'liter',
   PLATE_AREA_MEASURE: 'plateAreaMeasure',
+  DIM_TO_VOLUME: 'dimToVolume',
   BOM_WEIGHT_CALC: 'bomWeightCalc', // 存储键兼容；作用于 BOM 下料尺寸与采购订货换算
+  VOLUME_UNIT: 'volumeUnit',
 }
 
 export const BLANK_SIZE_ASSIST_OPTIONS = [
-  { value: BLANK_SIZE_ASSIST_TYPES.GRAM, label: '克' },
-  { value: BLANK_SIZE_ASSIST_TYPES.MILLILITER, label: '毫升' },
-  { value: BLANK_SIZE_ASSIST_TYPES.LITER, label: '升' },
-  { value: BLANK_SIZE_ASSIST_TYPES.PLATE_AREA_MEASURE, label: '面积换算' },
-  { value: BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC, label: '重量计算' },
+  { value: BLANK_SIZE_ASSIST_TYPES.GRAM, label: '重量互算' },
+  { value: BLANK_SIZE_ASSIST_TYPES.VOLUME_UNIT, label: '体积互算' },
+  { value: BLANK_SIZE_ASSIST_TYPES.MILLILITER, label: '毫升→公斤' },
+  { value: BLANK_SIZE_ASSIST_TYPES.LITER, label: '升→公斤' },
+  { value: BLANK_SIZE_ASSIST_TYPES.PLATE_AREA_MEASURE, label: '尺寸→面积' },
+  { value: BLANK_SIZE_ASSIST_TYPES.DIM_TO_VOLUME, label: '尺寸→体积' },
+  { value: BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC, label: '尺寸→重量' },
 ]
 
 export const BLANK_SIZE_ASSIST_DESCRIPTION =
   '控制换算工具里可选的换算方式，默认全部开启；勾选即显示，取消勾选则不显示。' +
-  '「克 / 毫升 / 升」：折算为公斤（毫升、升需填密度）；也作用于采购「订货换算」页签。' +
-  '「面积换算」：长 × 宽折合㎡，也作用于 BOM 下料尺寸与采购订货换算的面积计算。' +
-  '「重量计算」：按型材与密度估算公斤，也作用于 BOM 下料尺寸与采购订货换算的重量页签。'
+  '「重量互算」：克 / 公斤 / 吨互算；也作用于采购「订货换算」页签的克入口。' +
+  '「毫升/升→公斤」：体积×密度折公斤。' +
+  '「尺寸→面积」：长 × 宽折合㎡。' +
+  '「尺寸→体积」：按容器几何估算升/立方米。' +
+  '「尺寸→重量」：按容器与密度估算公斤。' +
+  '「体积互算」：毫升 / 升 / 立方米互算。'
 
 export const ENABLE_BOM_LEVEL_MTS_DESCRIPTION =
   '开启后，生产计划展开 BOM 时支持子件级按库存MTS：子件主数据为按库存MTS 且库存充足时，可不下推该层生产/采购需求；关闭则生产计划仍按订单展开，仅成品级计划策略生效。默认关闭。'
@@ -470,7 +477,9 @@ function createDefaultBlankSizeAssistTools() {
     [BLANK_SIZE_ASSIST_TYPES.MILLILITER]: true,
     [BLANK_SIZE_ASSIST_TYPES.LITER]: true,
     [BLANK_SIZE_ASSIST_TYPES.PLATE_AREA_MEASURE]: true,
+    [BLANK_SIZE_ASSIST_TYPES.DIM_TO_VOLUME]: true,
     [BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC]: true,
+    [BLANK_SIZE_ASSIST_TYPES.VOLUME_UNIT]: true,
   }
 }
 
@@ -1452,7 +1461,7 @@ export function setEnablePlateAreaMeasure(enabled) {
   )
 }
 
-/** 是否开放「重量计算」页签（BOM 下料尺寸 / 采购订货换算；默认开） */
+/** 是否开放「尺寸→重量」页签（BOM 下料尺寸 / 采购订货换算；默认开） */
 export function isBomWeightCalcEnabled() {
   return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.BOM_WEIGHT_CALC)
 }
@@ -1466,6 +1475,16 @@ export function setEnableBomWeightCalc(enabled) {
   return setBlankSizeAssistTools(
     BLANK_SIZE_ASSIST_OPTIONS.filter((item) => next[item.value]).map((item) => item.value),
   )
+}
+
+/** 是否开放「尺寸→体积」（换算工具；默认开） */
+export function isDimToVolumeEnabled() {
+  return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.DIM_TO_VOLUME)
+}
+
+/** 是否开放「体积互算」（换算工具；默认开） */
+export function isVolumeUnitConvertEnabled() {
+  return isConvertToolModeEnabled(BLANK_SIZE_ASSIST_TYPES.VOLUME_UNIT)
 }
 
 /** 生产计划是否启用 BOM 级 MTS（子件可按库存跳过排产） */

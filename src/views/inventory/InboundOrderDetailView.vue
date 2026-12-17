@@ -164,6 +164,11 @@
                   <template v-else-if="column.key === 'content'">
                     {{ formatContentPctText(line.content) }}
                   </template>
+                  <template v-else-if="column.key === 'batchAttrs'">
+                    <span :title="formatInboundLineAttrText(line) || ''">{{
+                      formatInboundLineAttrText(line) || '—'
+                    }}</span>
+                  </template>
                   <template v-else-if="column.key === 'productionDate'">
                     {{ line.productionDate || '—' }}
                   </template>
@@ -605,11 +610,6 @@
                     <template v-else-if="column.key === 'salesOrderNo'">
                       {{ batch.salesOrderNo || '—' }}
                     </template>
-                    <template v-else-if="column.key === 'ownership'">
-                      <a-tag :color="batch.salesOrderNo ? 'blue' : 'default'">
-                        {{ batch.salesOrderNo ? '按单' : '自由备货' }}
-                      </a-tag>
-                    </template>
                     <template v-else-if="column.key === 'status'">
                       <a-tag
                         :color="
@@ -727,6 +727,7 @@ import { listStockPieces, stockPieceState } from '@/store/stockPieceStore'
 import { resolveInboundSourceRoute } from '@/utils/inboundSourceLink'
 import {
   inboundDetailLineColumns,
+  formatInboundLineAttrText,
   RECEIVE_QTY_TIP,
   STOCK_UNIT_QTY_TIP,
   INBOUND_COST_PRICE_TIP,
@@ -791,7 +792,6 @@ const lineScrollX = computed(() => lineColumns.value.reduce((s, c) => s + (c.wid
 const batchColumns = [
   { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 130 },
   { title: '销售订单号', key: 'salesOrderNo', dataIndex: 'salesOrderNo', width: 130 },
-  { title: '归属', key: 'ownership', width: 88 },
   { title: '仓库', dataIndex: 'warehouse', key: 'warehouse', width: 100 },
   { title: '数量', key: 'currentLength', width: 140 },
   { title: '状态', key: 'status', width: 88 },

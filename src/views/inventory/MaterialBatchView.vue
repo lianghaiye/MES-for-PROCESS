@@ -2,7 +2,6 @@
   <div class="process-batch-page">
     <div class="table-card">
       <div class="toolbar">
-        <a-button type="primary" size="small" @click="open = true">登记收货批次</a-button>
         <a-space>
           <a-input-number v-model:value="shipQty" size="small" :min="0" placeholder="发货量" />
           <span class="item-select"
@@ -56,81 +55,13 @@
     </div>
 
     <a-modal
-      :open="open"
-      title="采购收货生成原料批次"
-      :width="640"
-      :mask-closable="false"
-      @cancel="open = false"
-      @ok="save"
-    >
-      <div class="modal-basic-card">
-        <a-form layout="inline" class="horizontal-form">
-          <a-row :gutter="[12, 8]" style="width: 100%">
-            <a-col :span="12">
-              <a-form-item label="物料" required>
-                <MasterItemSelect v-model="form.itemId" placeholder="请选择物料" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item label="数量" required>
-                <a-input-number
-                  v-model:value="form.qty"
-                  size="small"
-                  :min="0"
-                  style="width: 100%"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item label="供应商批号" required>
-                <a-input v-model:value="form.supplierBatchNo" size="small" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item :label="contentBasisLabel()">
-                <a-input-number
-                  v-model:value="form.content"
-                  size="small"
-                  :min="0"
-                  :max="1"
-                  :step="0.01"
-                  style="width: 100%"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item label="生产日期" required>
-                <a-input
-                  v-model:value="form.productionDate"
-                  size="small"
-                  placeholder="YYYY-MM-DD"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item label="失效日期" required>
-                <a-input v-model:value="form.expiryDate" size="small" placeholder="YYYY-MM-DD" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item label="储罐" required>
-                <a-select v-model:value="form.locationId" size="small" :options="tankOptions" />
-              </a-form-item>
-            </a-col>
-          </a-row>
-        </a-form>
-      </div>
-      <p class="hint">收货后默认待检。来料放行后才允许投料和发货。</p>
-    </a-modal>
-
-    <a-modal
       :open="traceOpen"
       title="批次追溯"
       :width="640"
       :footer="null"
       @cancel="traceOpen = false"
     >
-      <p>原料批次：{{ trace.batch?.batchNo || '—' }}</p>
+      <p>流程批次：{{ trace.batch?.batchNo || '—' }}</p>
       <p>投进指令：{{ feedText }}</p>
       <p>作为产出：{{ outputText }}</p>
       <p>返工指令：{{ reworkText }}</p>
@@ -139,8 +70,8 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
-import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
+import { computed, ref } from 'vue'
+import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { message } from 'ant-design-vue'
 import { itemLabel } from '@/store/processFormulaStore'
 import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
@@ -149,7 +80,6 @@ import {
   listMaterialBatches,
   listProcessItems,
   listTanks,
-  receiveMaterialBatch,
   setBatchStatus,
   shipByFefo,
 } from '@/store/materialBatchStore'
@@ -159,22 +89,11 @@ import { resolveExpiryAlert } from '@/utils/expiryAlert'
 import '@/styles/process-batch-page.less'
 import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 
-const open = ref(false)
 const shipQty = ref(10)
 const shipItem = ref('pi-solvent')
 const traceOpen = ref(false)
 const trace = ref({})
-const form = reactive({
-  itemId: 'pi-solvent',
-  qty: 50,
-  supplierBatchNo: '',
-  content: 0.8,
-  productionDate: '',
-  expiryDate: '',
-  locationId: 'silo-1',
-})
 
-const tankOptions = computed(() => listTanks().map((t) => ({ value: t.id, label: t.name })))
 const columns = computed(() =>
   withContentBasisTitles([
     { title: '批次号', dataIndex: 'batchNo', width: 160 },
@@ -205,15 +124,6 @@ function color(status) {
   if (status === 'released') return 'success'
   if (status === 'rejected' || status === 'expired') return 'error'
   return 'warning'
-}
-function save() {
-  try {
-    receiveMaterialBatch(form)
-    open.value = false
-    message.success('已生成待检原料批次')
-  } catch (error) {
-    message.error(error.message)
-  }
 }
 function pass(id) {
   try {
@@ -251,15 +161,6 @@ const reworkText = computed(
 </script>
 
 <style scoped>
-.modal-basic-card {
-  padding: 12px 16px;
-  border: 1px solid #e5e6eb;
-  border-radius: 8px;
-}
-.hint {
-  color: #4e5969;
-  font-size: 13px;
-}
 .item-select {
   display: inline-block;
   width: 180px;

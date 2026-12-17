@@ -58,16 +58,6 @@
       </a-form>
     </div>
 
-    <a-tabs
-      v-model:activeKey="ownershipTab"
-      size="small"
-      class="ownership-tabs detail-tabs detail-tabs-pill detail-tabs-pill--nav-only"
-    >
-      <a-tab-pane key="all" tab="全部" />
-      <a-tab-pane key="free" tab="自由备货" />
-      <a-tab-pane key="dedicated" tab="按单在库" />
-    </a-tabs>
-
     <div class="picker-body">
       <div class="table-panel">
         <div ref="tableWrapRef" class="table-wrap">
@@ -86,16 +76,8 @@
               <template v-if="column.key === 'index'">
                 {{ (page - 1) * pageSize + index + 1 }}
               </template>
-              <template v-else-if="column.key === 'ownership'">
-                <a-tag :color="record.dedicated ? 'orange' : 'blue'">
-                  {{ record.dedicated ? '按单' : '自由' }}
-                </a-tag>
-              </template>
               <template v-else-if="column.key === 'qtyText'">
                 {{ record.qtyText }}
-              </template>
-              <template v-else-if="column.key === 'salesOrderNo'">
-                {{ record.dedicated ? record.salesOrderNo || '—' : '—' }}
               </template>
               <template v-else>
                 {{ displayCell(record[column.dataIndex]) }}
@@ -134,10 +116,7 @@
             <div class="selected-item-main">
               <span class="selected-code">{{ item.itemCode }}</span>
               <span class="selected-name" :title="item.itemName">{{ item.itemName }}</span>
-              <span class="selected-meta">
-                {{ item.dedicated ? `按单 ${item.salesOrderNo || '—'}` : '自由备货' }}
-                · {{ item.qtyText }}
-              </span>
+              <span class="selected-meta">{{ item.qtyText }}</span>
             </div>
             <a-button
               type="text"
@@ -169,7 +148,7 @@ import { message } from 'ant-design-vue'
 import { CloseOutlined } from '@ant-design/icons-vue'
 import ListFilterBar from '@/components/ListFilterBar.vue'
 import { stockState } from '@/store/stockStore'
-import { listBatches, listFreeBatches, sumFreeQty } from '@/store/stockBatchStore'
+import { listBatches } from '@/store/stockBatchStore'
 import { getTransferSoftLockedQty, transferSoftLockState } from '@/store/transferSoftLockStore'
 import { findMasterItemByCode } from '@/utils/stockAlertDisplay'
 import { getWarehouseStockQty } from '@/utils/inboundLineHelpers'
@@ -186,8 +165,6 @@ const props = defineProps({
 
 const emit = defineEmits(['update:open', 'confirm'])
 
-/** 默认全部（自由备货 + 按单在库） */
-const ownershipTab = ref('all')
 const search = reactive(emptySearch())
 const applied = reactive(emptySearch())
 const selectedRowKeys = ref([])
@@ -216,12 +193,10 @@ const PRODUCT_MERGE_KEYS = new Set([
 
 const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '归属', key: 'ownership', width: 72, align: 'center' },
   { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 140, ellipsis: true },
   { title: '产品编码', key: 'itemCode', dataIndex: 'itemCode', width: 120 },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '库存数量', key: 'qtyText', width: 110, align: 'right' },
-  { title: '销售单号', key: 'salesOrderNo', dataIndex: 'salesOrderNo', width: 130 },
 ]
 
 const tableScrollX = computed(() => baseColumns.reduce((s, c) => s + (c.width || 90), 0))
@@ -247,16 +222,9 @@ function buildItemCodeRowSpans(rows = []) {
 }
 
 function sortRowsByItemCode(rows) {
-  return [...rows].sort((a, b) => {
-    const codeCmp = String(a.itemCode || '').localeCompare(String(b.itemCode || ''), 'zh-CN')
-    if (codeCmp !== 0) return codeCmp
-    // 同物料：自由备货在前，按单在库在后
-    return Number(Boolean(a.dedicated)) - Number(Boolean(b.dedicated))
-  })
-}
-
-function isDedicatedBatch(b) {
-  return Boolean(b?.salesOrderId || b?.salesOrderNo)
+  return [...rows].sort((a, b) =>
+    String(a.itemCode || '').localeCompare(String(b.itemCode || ''), 'zh-CN'),
+  )
 }
 
 function resolveItemMeta(itemCode, batch) {
@@ -295,30 +263,29 @@ function formatQtyText(qty, unit) {
   return u ? `${q} ${u}` : String(q)
 }
 
-function buildFreeRows(wh) {
+/** 本仓可调库存：按物料一行，合并全部在库批次（不再区分自由/按单） */
+function buildStockRows(wh) {
   const codes = new Set()
-  listFreeBatches({ warehouse: wh }).forEach((b) => {
-    if (!isDedicatedBatch(b)) codes.add(b.itemCode)
+  listBatches({ warehouse: wh, inStockOnly: true }).forEach((b) => {
+    if (b.itemCode) codes.add(b.itemCode)
   })
   ;(stockState.records || []).forEach((r) => {
     if (r.warehouse === wh && r.itemCode) codes.add(r.itemCode)
   })
   const rows = []
   codes.forEach((code) => {
-    const free = sumFreeQty({ warehouse: wh, itemCode: code })
+    const batches = listBatches({ warehouse: wh, itemCode: code, inStockOnly: true })
+    const batchQty = batches.reduce((s, b) => s + (Number(b.currentLength) || 0), 0)
     const whQty = getWarehouseStockQty(wh, code)
     const locked = props.ignoreSoftLock
       ? 0
       : getTransferSoftLockedQty({ warehouse: wh, itemCode: code })
-    const base = free > 0 ? free : whQty
+    const base = batchQty > 0 ? batchQty : whQty
     const qty = Math.max(0, base - locked)
     if (!(qty > 0)) return
-    const sample = listFreeBatches({ warehouse: wh, itemCode: code }).find(
-      (b) => !isDedicatedBatch(b),
-    )
-    const meta = resolveItemMeta(code, sample)
+    const meta = resolveItemMeta(code, batches[0])
     rows.push({
-      rowKey: `f-${code}`,
+      rowKey: `s-${code}`,
       itemCode: code,
       itemName: meta.itemName,
       qty,
@@ -341,54 +308,12 @@ function buildFreeRows(wh) {
   return rows
 }
 
-function buildDedicatedRows(wh) {
-  return listBatches({ warehouse: wh, inStockOnly: true })
-    .filter((b) => isDedicatedBatch(b))
-    .map((b) => {
-      const raw = Number(b.currentLength) || 0
-      const locked = props.ignoreSoftLock
-        ? 0
-        : getTransferSoftLockedQty({
-            warehouse: wh,
-            itemCode: b.itemCode,
-            batchId: b.id,
-          })
-      const qty = Math.max(0, raw - locked)
-      if (!(qty > 0)) return null
-      const meta = resolveItemMeta(b.itemCode, b)
-      return {
-        rowKey: `b-${b.id}`,
-        itemCode: b.itemCode,
-        itemName: meta.itemName,
-        qty,
-        unit: meta.unit,
-        qtyText: formatQtyText(qty, meta.unit),
-        batchId: b.id,
-        batchNo: b.batchNo || '',
-        salesOrderId: b.salesOrderId || '',
-        salesOrderNo: b.salesOrderNo || '',
-        salesLineId: b.salesLineId || '',
-        dedicated: true,
-        specModel: meta.specModel,
-        material: meta.material,
-        drawingNo: meta.drawingNo,
-        locationNo: meta.locationNo,
-        variantSummary: meta.variantSummary,
-        itemType: meta.itemType,
-      }
-    })
-    .filter(Boolean)
-}
-
 const allRows = computed(() => {
   const wh = String(props.warehouse || '').trim()
   if (!wh) return []
   void stockState.records
   void transferSoftLockState.locks
-  const tab = ownershipTab.value
-  if (tab === 'free') return buildFreeRows(wh)
-  if (tab === 'dedicated') return buildDedicatedRows(wh)
-  return [...buildFreeRows(wh), ...buildDedicatedRows(wh)]
+  return buildStockRows(wh)
 })
 
 function includesKw(hay, needle) {
@@ -507,7 +432,6 @@ function removeSelected(rowKey) {
 }
 
 function resetState() {
-  ownershipTab.value = 'all'
   Object.assign(search, emptySearch())
   Object.assign(applied, emptySearch())
   clearSelection()
@@ -527,10 +451,6 @@ watch(
     bindTableResize()
   },
 )
-
-watch(ownershipTab, () => {
-  page.value = 1
-})
 
 function handleCancel() {
   emit('update:open', false)
@@ -552,22 +472,6 @@ function handleConfirm() {
 <style lang="less" scoped>
 .filter-card {
   flex-shrink: 0;
-}
-
-.ownership-tabs {
-  flex-shrink: 0;
-  margin: 0 0 8px !important;
-
-  :deep(> .ant-tabs-nav) {
-    margin: 0 !important;
-  }
-
-  :deep(> .ant-tabs-content-holder) {
-    display: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    height: 0 !important;
-  }
 }
 
 .picker-body {

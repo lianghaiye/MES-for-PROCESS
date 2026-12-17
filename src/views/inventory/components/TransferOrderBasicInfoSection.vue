@@ -24,6 +24,7 @@
 <script setup>
 import { computed } from 'vue'
 import { transferSourceLabel, formatTransferQtyRatio } from '@/mock/transferOptions'
+import { INBOUND_LOCATION_TYPE, resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -54,12 +55,26 @@ const metaItems = computed(() => {
   ]
 })
 
+function locationTypeText(locationName) {
+  return resolveInboundLocationType(locationName) === INBOUND_LOCATION_TYPE.TANK ? '储罐' : '仓库'
+}
+
 const fields = computed(() => {
   const r = props.record
   const list = [
     { key: 'docNo', label: '调拨单号' },
-    { key: 'fromWarehouse', label: '调出仓库' },
-    { key: 'toWarehouse', label: '调入仓库' },
+    {
+      key: 'fromLocationType',
+      label: '调出位置类型',
+      format: () => locationTypeText(r.fromWarehouse),
+    },
+    { key: 'fromWarehouse', label: '调出位置' },
+    {
+      key: 'toLocationType',
+      label: '调入位置类型',
+      format: () => locationTypeText(r.toWarehouse),
+    },
+    { key: 'toWarehouse', label: '调入位置' },
     { key: 'transferDate', label: '调拨日期' },
     {
       key: 'sourceChannel',

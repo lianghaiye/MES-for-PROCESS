@@ -85,12 +85,17 @@ export function formatInboundQtyRatio(order, formatFn) {
   return `${fmt(calcInboundReceivedQty(order))}/${fmt(calcInboundOrderQty(order))}`
 }
 
-/** 待入库/部分入库单据 → 明细行 */
-export function flattenPendingInboundLines(orders = []) {
+/**
+ * 入库单 → 明细行。
+ * @param {object} [options]
+ * @param {string[]|null} [options.statuses] 仅这些状态；不传则全部状态（入库管理列表视图）
+ */
+export function flattenInboundLines(orders = [], options = {}) {
+  const statusFilter = Array.isArray(options.statuses) ? options.statuses : null
   const rows = []
   for (const order of orders || []) {
     const status = normalizeInboundStatus(order.status)
-    if (!PENDING_INBOUND_STATUSES.includes(status)) continue
+    if (statusFilter && !statusFilter.includes(status)) continue
     const inboundQtyTotalText = formatInboundQtyRatio(order, (v) => {
       const n = Number(v)
       return Number.isFinite(n) ? String(n) : '0'
@@ -110,6 +115,9 @@ export function flattenPendingInboundLines(orders = []) {
         lineStatus: '',
         qty: null,
         warehouse: order.warehouse || '',
+        productionDate: '',
+        expiryDate: '',
+        content: undefined,
         unit: '',
       })
       continue
@@ -137,6 +145,11 @@ export function flattenPendingInboundLines(orders = []) {
     })
   }
   return rows
+}
+
+/** 待入库/部分入库单据 → 明细行 */
+export function flattenPendingInboundLines(orders = []) {
+  return flattenInboundLines(orders, { statuses: PENDING_INBOUND_STATUSES })
 }
 
 export function filterPendingInboundLines(rows = [], filters = {}) {

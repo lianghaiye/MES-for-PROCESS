@@ -70,7 +70,6 @@ const fields = computed(() => {
     { key: 'docNo', label: '入库单号' },
     { key: 'inboundType', label: '入库类型' },
     { key: 'inboundDate', label: '入库日期' },
-    { key: 'deliveryDate', label: '送货日期' },
     { key: 'locationType', label: '位置类型', format: locationTypeText },
     { key: 'warehouse', label: '入库位置' },
     { key: 'warehouseKeeper', label: '仓管员' },
@@ -83,7 +82,6 @@ const fields = computed(() => {
     { key: 'sourceOrderNo', label: '源单号', slot: 'sourceOrderNo' },
     { key: 'sourceWorkshop', label: '来源车间' },
     { key: 'invoiceNo', label: '发票号码' },
-    { key: 'handler', label: '经手人' },
     { key: 'remark', label: '备注', fullRow: true },
   ]
 })

@@ -9,77 +9,105 @@
 
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form">
-        <ListFilterBar :field-count="9" @search="applySearch" @reset="resetSearch">
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.status"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="statusOptions"
-            />
-          </a-form-item>
-          <a-form-item label="计划号">
-            <a-input
-              v-model:value="filters.planNo"
-              allow-clear
-              size="small"
-              placeholder="请输入计划号"
-            />
-          </a-form-item>
-          <a-form-item label="主产品">
-            <a-input
-              v-model:value="filters.product"
-              allow-clear
-              size="small"
-              placeholder="编码 / 名称"
-            />
-          </a-form-item>
-          <a-form-item label="主原料">
-            <a-input
-              v-model:value="filters.material"
-              allow-clear
-              size="small"
-              placeholder="编码 / 名称"
-            />
-          </a-form-item>
-          <a-form-item label="批次">
-            <a-select
-              v-model:value="filters.batchStatus"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="batchStatusOptions"
-            />
-          </a-form-item>
-          <a-form-item label="期间类型">
-            <a-select
-              v-model:value="filters.periodType"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="periodOptions"
-            />
-          </a-form-item>
-          <a-form-item label="批次号">
-            <a-input
-              v-model:value="filters.batchNo"
-              allow-clear
-              size="small"
-              placeholder="请输入批次号"
-            />
-          </a-form-item>
-          <a-form-item label="创建人">
-            <a-input
-              v-model:value="filters.createdBy"
-              allow-clear
-              size="small"
-              placeholder="请输入创建人"
-            />
-          </a-form-item>
-          <a-form-item label="创建时间">
-            <a-range-picker v-model:value="filters.createdRange" size="small" style="width: 100%" />
-          </a-form-item>
+        <ListFilterBar
+          storage-key="feed-plan-list-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="applySearch"
+          @reset="resetSearch"
+        >
+          <template #status>
+            <a-form-item label="状态">
+              <a-select
+                v-model:value="filters.status"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="statusOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #planNo>
+            <a-form-item label="计划号">
+              <a-input
+                v-model:value="filters.planNo"
+                allow-clear
+                size="small"
+                placeholder="请输入计划号"
+              />
+            </a-form-item>
+          </template>
+          <template #product>
+            <a-form-item label="主产品">
+              <a-input
+                v-model:value="filters.product"
+                allow-clear
+                size="small"
+                placeholder="编码 / 名称"
+              />
+            </a-form-item>
+          </template>
+          <template #material>
+            <a-form-item label="主原料">
+              <a-input
+                v-model:value="filters.material"
+                allow-clear
+                size="small"
+                placeholder="编码 / 名称"
+              />
+            </a-form-item>
+          </template>
+          <template #batchStatus>
+            <a-form-item label="批次">
+              <a-select
+                v-model:value="filters.batchStatus"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="batchStatusOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #periodType>
+            <a-form-item label="期间类型">
+              <a-select
+                v-model:value="filters.periodType"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="periodOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #batchNo>
+            <a-form-item label="批次号">
+              <a-input
+                v-model:value="filters.batchNo"
+                allow-clear
+                size="small"
+                placeholder="请输入批次号"
+              />
+            </a-form-item>
+          </template>
+          <template #createdBy>
+            <a-form-item label="创建人">
+              <a-input
+                v-model:value="filters.createdBy"
+                allow-clear
+                size="small"
+                placeholder="请输入创建人"
+              />
+            </a-form-item>
+          </template>
+          <template #createdRange>
+            <a-form-item label="创建时间">
+              <a-range-picker
+                v-model:value="filters.createdRange"
+                size="small"
+                style="width: 100%"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -569,6 +597,18 @@ const emptyFilters = () => ({
   createdBy: '',
   createdRange: null,
 })
+const filterFieldDefs = [
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'planNo', label: '计划号', clearTo: '' },
+  { key: 'product', label: '主产品', clearTo: '' },
+  { key: 'material', label: '主原料', clearTo: '' },
+  { key: 'batchStatus', label: '批次', clearTo: undefined },
+  { key: 'periodType', label: '期间类型', clearTo: undefined },
+  { key: 'batchNo', label: '批次号', clearTo: '' },
+  { key: 'createdBy', label: '创建人', clearTo: '' },
+  { key: 'createdRange', label: '创建时间', clearTo: null },
+]
+
 const filters = reactive(emptyFilters())
 const applied = reactive(emptyFilters())
 

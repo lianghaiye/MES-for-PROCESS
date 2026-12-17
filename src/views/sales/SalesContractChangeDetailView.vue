@@ -133,6 +133,9 @@
                   <template v-else-if="column.key === 'variantAttr'">
                     {{ contractLineVariantText(row) || '—' }}
                   </template>
+                  <template v-else-if="column.key === 'qty'">
+                    {{ formatQtyWithUnit(row.qty, row.unit) }}
+                  </template>
                   <template v-else-if="column.key === 'inventoryQty'">
                     {{ contractInventoryText(row) }}
                   </template>
@@ -241,7 +244,7 @@ import {
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
-import { formatTaxRate } from '@/utils/numberFormat'
+import { formatQtyWithUnit, formatTaxRate } from '@/utils/numberFormat'
 import {
   cancelContractChange,
   diffContractSnapshots,
@@ -365,8 +368,7 @@ const lineColumns = [
   { title: '产品编码', dataIndex: 'productCode', width: 130 },
   { title: '规格', dataIndex: 'specModel', width: 120, ellipsis: true },
   { title: '变体属性', key: 'variantAttr', width: 140, ellipsis: true },
-  { title: '数量', dataIndex: 'qty', width: 90 },
-  { title: '单位', dataIndex: 'unit', width: 70 },
+  { title: '数量', key: 'qty', width: 120 },
   { title: '包装规格', dataIndex: 'packSpecText', width: 140, ellipsis: true },
   { title: '折合库存数量', key: 'inventoryQty', width: 150 },
   { title: '计价方式', key: 'pricingRule', width: 120 },

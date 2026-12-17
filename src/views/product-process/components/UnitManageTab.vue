@@ -171,7 +171,8 @@
             <a class="convert-link" @click="openConvertTool">换算工具</a>
           </div>
           <div class="field-extra">
-            体积↔重量可用换算工具按密度算出公斤数，再填入换算率（如 1 升 = 密度 kg）。
+            此处换算率只服务采购/结算与主单位互算。体积↔重量可用换算工具，优先带入产品「密度(kg/L)」算出公斤数再填入（如
+            1 升 = 密度 kg）。罐容/液位折体积请看基本信息里的密度，不要与本换算率混用。
           </div>
         </a-form-item>
         <a-form-item label="允许小数" required>
@@ -189,7 +190,7 @@
       :initial-mode="convertInitialMode"
       :initial-qty="1"
       :initial-density="convertInitialDensity"
-      tip="主单位为 kg 时：数量填 1、单位选升，折合公斤即「1 升 = N kg」的默认换算率。面积结果请勿当作换算率。"
+      tip="主单位为 kg 时：数量填 1、单位选升，折合公斤即「1 升 = N kg」的默认换算率（可预填产品密度）。面积结果请勿当作换算率。罐容校验请维护基本信息密度，不靠本换算率。"
       applyable
       apply-label="填入换算率"
       @apply="onConvertApply"
@@ -219,6 +220,8 @@ import {
 const props = defineProps({
   baseUnit: { type: String, default: undefined },
   auxUnits: { type: Array, default: () => [] },
+  /** 产品基本信息密度(kg/L)，换算工具预填用；与本页辅助换算率用途不同 */
+  productDensity: { type: [Number, String], default: null },
   unitOptions: { type: Array, default: () => [] },
   disabled: { type: Boolean, default: false },
 })
@@ -249,6 +252,8 @@ function resolveConvertUnitFromDraft() {
   const u = String(draft.unit || '').trim()
   if (u === '毫升' || u === 'mL' || u === 'ml') return 'mL'
   if (u === '克' || u === 'g') return 'g'
+  if (u === '吨' || u === 't' || u === 'T') return 't'
+  if (u === '公斤' || u === '千克' || u === 'kg' || u === 'KG') return 'kg'
   if (u === '升' || u === 'L' || u === 'l') return 'L'
   return 'L'
 }
@@ -256,14 +261,18 @@ function resolveConvertUnitFromDraft() {
 function openConvertTool() {
   const mode = resolveConvertUnitFromDraft()
   convertInitialMode.value = mode
+  const productD = Number(props.productDensity)
   const existing = Number(draft.rate)
-  convertInitialDensity.value = mode !== 'g' && existing > 0 ? existing : null
+  const isWeightMutual = ['g', 'kg', 't', 'weightUnit'].includes(mode)
+  if (!isWeightMutual && productD > 0) convertInitialDensity.value = productD
+  else if (!isWeightMutual && existing > 0) convertInitialDensity.value = existing
+  else convertInitialDensity.value = null
   convertOpen.value = true
 }
 
 function onConvertApply({ mode, value }) {
-  if (mode === 'area') {
-    message.warning('面积结果不能作为默认换算率，请用克/毫升/升或重量计算')
+  if (mode === 'area' || mode === 'volume' || mode === 'volumeUnit') {
+    message.warning('面积/体积结果不能作为默认换算率，请用重量互算、毫升→公斤、升→公斤或尺寸→重量')
     return
   }
   if (!(value > 0)) {

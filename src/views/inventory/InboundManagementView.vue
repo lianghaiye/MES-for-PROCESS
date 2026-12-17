@@ -3,95 +3,115 @@
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="9"
+          storage-key="inbound-mgmt-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
           search-text="搜索"
           reset-text="清空"
           @search="handleSearch"
           @reset="handleReset"
         >
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.status"
-              allow-clear
-              placeholder="请选择 状态"
-              size="small"
-              :options="statusOpts"
-            />
-          </a-form-item>
-          <a-form-item label="入库单号">
-            <a-input
-              v-model:value="filters.docNo"
-              allow-clear
-              placeholder="请输入 入库单号"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="入库类型">
-            <a-select
-              v-model:value="filters.inboundType"
-              allow-clear
-              placeholder="请选择 入库类型"
-              size="small"
-              :options="inboundTypeOpts"
-            />
-          </a-form-item>
-          <a-form-item label="位置类型">
-            <a-select
-              v-model:value="filters.locationType"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="locationTypeOpts"
-              @change="onFilterLocationTypeChange"
-            />
-          </a-form-item>
-          <a-form-item label="入库位置">
-            <a-select
-              v-model:value="filters.warehouse"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-              :placeholder="filters.locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
-              size="small"
-              :options="warehouseOpts"
-            />
-          </a-form-item>
-          <a-form-item label="入库时间">
-            <a-range-picker
-              v-model:value="filters.inboundDateRange"
-              size="small"
-              style="width: 100%"
-              :placeholder="['开始日期', '结束日期']"
-            />
-          </a-form-item>
-          <a-form-item label="申请部门">
-            <a-select
-              v-model:value="filters.requisitionDept"
-              allow-clear
-              placeholder="请选择 申请部门"
-              size="small"
-              :options="requisitionDeptOpts"
-            />
-          </a-form-item>
-          <a-form-item label="源单编号">
-            <a-input
-              v-model:value="filters.sourceOrderNo"
-              allow-clear
-              placeholder="请输入 源单编号"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="销售单号">
-            <a-input
-              v-model:value="filters.salesOrderNo"
-              allow-clear
-              placeholder="请输入 销售单号"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
+          <template #status>
+            <a-form-item label="状态">
+              <a-select
+                v-model:value="filters.status"
+                allow-clear
+                placeholder="请选择 状态"
+                size="small"
+                :options="statusOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #docNo>
+            <a-form-item label="入库单号">
+              <a-input
+                v-model:value="filters.docNo"
+                allow-clear
+                placeholder="请输入 入库单号"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #inboundType>
+            <a-form-item label="入库类型">
+              <a-select
+                v-model:value="filters.inboundType"
+                allow-clear
+                placeholder="请选择 入库类型"
+                size="small"
+                :options="inboundTypeOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #locationType>
+            <a-form-item label="位置类型">
+              <a-select
+                v-model:value="filters.locationType"
+                allow-clear
+                placeholder="请选择"
+                size="small"
+                :options="locationTypeOpts"
+                @change="onFilterLocationTypeChange"
+              />
+            </a-form-item>
+          </template>
+          <template #warehouse>
+            <a-form-item label="入库位置">
+              <a-select
+                v-model:value="filters.warehouse"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :placeholder="filters.locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+                size="small"
+                :options="warehouseOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #inboundDateRange>
+            <a-form-item label="入库时间">
+              <a-range-picker
+                v-model:value="filters.inboundDateRange"
+                size="small"
+                style="width: 100%"
+                :placeholder="['开始日期', '结束日期']"
+              />
+            </a-form-item>
+          </template>
+          <template #requisitionDept>
+            <a-form-item label="申请部门">
+              <a-select
+                v-model:value="filters.requisitionDept"
+                allow-clear
+                placeholder="请选择 申请部门"
+                size="small"
+                :options="requisitionDeptOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #sourceOrderNo>
+            <a-form-item label="源单编号">
+              <a-input
+                v-model:value="filters.sourceOrderNo"
+                allow-clear
+                placeholder="请输入 源单编号"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #salesOrderNo>
+            <a-form-item label="销售单号">
+              <a-input
+                v-model:value="filters.salesOrderNo"
+                allow-clear
+                placeholder="请输入 销售单号"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -177,7 +197,7 @@
           </div>
           <div class="list-body">
             <div
-              v-for="row in pagedList"
+              v-for="row in pagedOrders"
               :key="row.id"
               class="order-card"
               :class="{ active: selectedId === row.id, checked: selectedRowKeys.includes(row.id) }"
@@ -234,7 +254,7 @@
           <div class="list-pagination">
             <a-pagination
               v-model:current="pagination.current"
-              :total="filteredList.length"
+              :total="filteredOrders.length"
               :page-size="pagination.pageSize"
               size="small"
               simple
@@ -327,7 +347,8 @@
       <a-alert type="info" show-icon class="summary-bar" :banner="false">
         <template #message>
           <span>
-            当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项
+            列表按明细展示，共 {{ filteredLines.length }} 条；当前已选择
+            <strong>{{ selectedRowKeys.length }}</strong> 单
             <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
           </span>
         </template>
@@ -335,8 +356,8 @@
 
       <div class="table-card">
         <a-table
-          :columns="displayColumns"
-          :data-source="pagedList"
+          :columns="mergedDisplayColumns"
+          :data-source="pagedLines"
           row-key="id"
           size="small"
           bordered
@@ -345,7 +366,7 @@
           :row-selection="rowSelection"
           :custom-row="
             (record) => ({
-              onClick: () => selectOrder(record.id),
+              onClick: () => selectOrder(record.orderId),
             })
           "
         >
@@ -353,11 +374,38 @@
             <template v-if="column.key === 'index'">
               {{ rowIndex(index) }}
             </template>
+            <template v-else-if="column.key === 'status'">
+              <a-tag :color="statusColor(record.status)">{{ record.status }}</a-tag>
+            </template>
             <template v-else-if="column.key === 'docNo'">
-              <a class="link-code" @click.stop="goDetail(record)">{{ record.docNo }}</a>
+              <a class="link-code" @click.stop="goDetail(record)">{{ record.docNo || '—' }}</a>
             </template>
             <template v-else-if="column.key === 'inboundQtyTotal'">
-              {{ formatInboundQtyRatio(record, formatQty) }}
+              {{ record.inboundQtyTotal || '—' }}
+            </template>
+            <template v-else-if="column.key === 'itemName'">
+              {{ record.itemName || '—' }}
+            </template>
+            <template v-else-if="column.key === 'itemCode'">
+              {{ record.itemCode || '—' }}
+            </template>
+            <template v-else-if="column.key === 'specModel'">
+              {{ record.specModel || '—' }}
+            </template>
+            <template v-else-if="column.key === 'qty'">
+              {{ formatQtyWithUnit(record.qty, record.unit) }}
+            </template>
+            <template v-else-if="column.key === 'locationType'">
+              {{ locationTypeLabel(record.warehouse) }}
+            </template>
+            <template v-else-if="column.key === 'warehouse'">
+              {{ record.warehouse || '—' }}
+            </template>
+            <template v-else-if="column.key === 'productionDate'">
+              {{ record.productionDate || '—' }}
+            </template>
+            <template v-else-if="column.key === 'expiryDate'">
+              {{ record.expiryDate || '—' }}
             </template>
             <template v-else-if="column.key === 'sourceOrderNo'">
               <a v-if="record.sourceOrderNo" class="link-code" @click.stop="goSource(record)">
@@ -374,64 +422,65 @@
             <template v-else-if="column.key === 'supplier'">
               {{ record.inboundType === '采购入库' ? record.supplier || '—' : '—' }}
             </template>
-            <template v-else-if="column.key === 'inboundTime'">
-              {{ record.inboundDate || record.inboundTime || '—' }}
+            <template v-else-if="column.key === 'inboundDate'">
+              {{ record.inboundDate || '—' }}
             </template>
             <template v-else-if="column.key === 'sourceChannel'">
-              {{ inboundSourceLabel(record.sourceChannel) }}
+              {{ record.sourceChannelLabel || inboundSourceLabel(record.sourceChannel) || '—' }}
             </template>
-            <template v-else-if="column.key === 'status'">
-              <a-tag :color="statusColor(record.status)">{{ record.status }}</a-tag>
-            </template>
-            <template v-else-if="column.key === 'locationType'">
-              {{ locationTypeLabel(record.warehouse) }}
+            <template v-else-if="column.key === 'invoiceNo'">
+              {{ record.invoiceNo || '—' }}
             </template>
             <template v-else-if="column.key === 'action'">
               <a-space :size="0" wrap>
                 <a-button
-                  v-if="canEditInbound(record)"
+                  v-if="canEditInbound(resolveOrder(record))"
                   type="link"
                   size="small"
-                  @click.stop="openEdit(record)"
+                  @click.stop="openEdit(resolveOrder(record))"
                 >
                   编辑
                 </a-button>
-                <template v-if="canApproveInbound(record)">
-                  <a-button type="link" size="small" @click.stop="handleApprovePass(record)">
+                <template v-if="canApproveInbound(resolveOrder(record))">
+                  <a-button
+                    type="link"
+                    size="small"
+                    @click.stop="handleApprovePass(resolveOrder(record))"
+                  >
                     通过
                   </a-button>
                   <a-button
                     type="link"
                     size="small"
                     danger
-                    @click.stop="handleApproveReject(record)"
+                    @click.stop="handleApproveReject(resolveOrder(record))"
                   >
                     拒绝
                   </a-button>
                 </template>
                 <a-button
-                  v-if="canConfirmInbound(record)"
+                  v-if="canConfirmInbound(resolveOrder(record))"
                   type="link"
                   size="small"
-                  @click.stop="handleConfirmOne(record)"
+                  @click.stop="handleConfirmOne(resolveOrder(record))"
                 >
                   确认入库
                 </a-button>
                 <a-button
-                  v-if="canRefuseInbound(record)"
+                  v-if="canRefuseInbound(resolveOrder(record))"
                   type="link"
                   size="small"
                   danger
-                  @click.stop="openRefuse([record])"
+                  @click.stop="openRefuse([resolveOrder(record)])"
                 >
                   拒绝入库
                 </a-button>
                 <a-button
-                  v-if="canDeleteInbound(record)"
+                  v-if="canDeleteInbound(resolveOrder(record))"
                   type="link"
                   size="small"
                   danger
-                  @click.stop="confirmDelete(record)"
+                  @click.stop="confirmDelete(resolveOrder(record))"
                 >
                   删除
                 </a-button>
@@ -444,7 +493,7 @@
           <a-pagination
             v-model:current="pagination.current"
             v-model:page-size="pagination.pageSize"
-            :total="filteredList.length"
+            :total="filteredLines.length"
             size="small"
             show-size-changer
             :page-size-options="['10', '20', '50', '100']"
@@ -493,8 +542,14 @@ import {
   DownOutlined,
   EllipsisOutlined,
 } from '@ant-design/icons-vue'
-import { formatQty } from '@/utils/numberFormat'
-import { formatInboundQtyRatio } from '@/utils/pendingInboundLines'
+import { formatQty, formatQtyWithUnit } from '@/utils/numberFormat'
+import {
+  formatInboundQtyRatio,
+  flattenInboundLines,
+  comparePendingInboundLinesDefault,
+  buildPendingInboundLineRowSpans,
+  PENDING_INBOUND_ORDER_MERGE_KEYS,
+} from '@/utils/pendingInboundLines'
 import { filterInboundOrders } from '@/mock/inboundOrders'
 import {
   inboundTypeOptions,
@@ -568,6 +623,19 @@ const filters = reactive({
   salesOrderNo: '',
   status: undefined,
 })
+
+const filterFieldDefs = [
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'docNo', label: '入库单号', clearTo: '' },
+  { key: 'inboundType', label: '入库类型', clearTo: undefined },
+  { key: 'locationType', label: '位置类型', clearTo: undefined },
+  { key: 'warehouse', label: '入库位置', clearTo: undefined },
+  { key: 'inboundDateRange', label: '入库时间', clearTo: null },
+  { key: 'requisitionDept', label: '申请部门', clearTo: undefined },
+  { key: 'sourceOrderNo', label: '源单编号', clearTo: '' },
+  { key: 'salesOrderNo', label: '销售单号', clearTo: '' },
+]
+
 const appliedFilters = ref({ ...filters, inboundDateRange: null })
 const selectedRowKeys = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
@@ -599,35 +667,39 @@ function locationTypeLabel(warehouse) {
   return resolveInboundLocationType(warehouse) === INBOUND_LOCATION_TYPE.TANK ? '储罐' : '仓库'
 }
 
+/** 列表视图字段对齐待入库列表（明细行） */
 const baseColumns = [
-  { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '状态', key: 'status', width: 90, fixed: 'left' },
+  { title: '#', key: 'index', width: 52, align: 'center', fixed: 'left' },
+  { title: '状态', key: 'status', dataIndex: 'status', width: 100, fixed: 'left' },
   { title: '入库单号', key: 'docNo', dataIndex: 'docNo', width: 150, fixed: 'left' },
-  { title: '入库类型', dataIndex: 'inboundType', width: 100 },
-  { title: '位置类型', key: 'locationType', width: 90 },
-  { title: '入库位置', dataIndex: 'warehouse', width: 120 },
+  { title: '入库类型', key: 'inboundType', dataIndex: 'inboundType', width: 110 },
   { title: '入库数量', key: 'inboundQtyTotal', width: 120, align: 'right' },
-  { title: '源单号', key: 'sourceOrderNo', width: 140 },
+  { title: '物品名称', key: 'itemName', dataIndex: 'itemName', width: 140, ellipsis: true },
+  { title: '物品编码', key: 'itemCode', dataIndex: 'itemCode', width: 120, ellipsis: true },
+  { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
+  { title: '入库数量', key: 'qty', width: 110, align: 'right' },
+  { title: '位置类型', key: 'locationType', width: 90 },
+  { title: '入库位置', key: 'warehouse', dataIndex: 'warehouse', width: 120 },
+  { title: '生产日期', key: 'productionDate', dataIndex: 'productionDate', width: 120 },
+  { title: '失效日期', key: 'expiryDate', dataIndex: 'expiryDate', width: 120 },
+  { title: '源单号', key: 'sourceOrderNo', dataIndex: 'sourceOrderNo', width: 140, ellipsis: true },
   { title: '销售单号', key: 'salesOrderNo', dataIndex: 'salesOrderNo', width: 140, ellipsis: true },
-  { title: '合同编号', dataIndex: 'contractNo', width: 130, ellipsis: true },
-  { title: '申请部门', dataIndex: 'requisitionDept', width: 100, ellipsis: true },
   { title: '供应商', key: 'supplier', dataIndex: 'supplier', width: 120, ellipsis: true },
-  { title: '入库时间', key: 'inboundTime', width: 110 },
+  { title: '入库时间', key: 'inboundDate', dataIndex: 'inboundDate', width: 120 },
   { title: '来源', key: 'sourceChannel', width: 80 },
-  { title: '发票号', dataIndex: 'invoiceNo', width: 120 },
-  { title: '创建时间', dataIndex: 'createdAt', width: 160 },
-  { title: '创建人', dataIndex: 'creator', width: 80 },
-  { title: '操作时间', dataIndex: 'confirmedAt', width: 160 },
-  { title: '操作人', dataIndex: 'confirmer', width: 80 },
-  { title: '仓管员', dataIndex: 'warehouseKeeper', width: 80 },
-  { title: '备注', dataIndex: 'remark', width: 120, ellipsis: true },
-  { title: '操作', key: 'action', width: 260, fixed: 'right' },
+  { title: '发票号', key: 'invoiceNo', dataIndex: 'invoiceNo', width: 120, ellipsis: true },
+  { title: '创建时间', key: 'createdAt', dataIndex: 'createdAt', width: 160 },
+  { title: '创建人', key: 'creator', dataIndex: 'creator', width: 80 },
+  { title: '确认时间', key: 'confirmedAt', dataIndex: 'confirmedAt', width: 160 },
+  { title: '确认人', key: 'confirmer', dataIndex: 'confirmer', width: 80 },
+  { title: '仓管员', key: 'warehouseKeeper', dataIndex: 'warehouseKeeper', width: 80 },
+  { title: '操作', key: 'action', width: 240, fixed: 'right' },
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('inbound-list-v5', baseColumns, { minScrollX: 2500 })
+  useTableColumnSettings('inbound-list-v6-lines', baseColumns, { minScrollX: 3400 })
 
-const filteredList = computed(() => {
+const filteredOrders = computed(() => {
   const range = appliedFilters.value.inboundDateRange
   const inboundDateRange =
     range?.length === 2 ? [range[0].format('YYYY-MM-DD'), range[1].format('YYYY-MM-DD')] : null
@@ -637,10 +709,34 @@ const filteredList = computed(() => {
   })
 })
 
-const pagedList = computed(() => {
+const filteredLines = computed(() =>
+  [...flattenInboundLines(filteredOrders.value)].sort(comparePendingInboundLinesDefault),
+)
+
+const pagedOrders = computed(() => {
   const start = (pagination.current - 1) * pagination.pageSize
-  return filteredList.value.slice(start, start + pagination.pageSize)
+  return filteredOrders.value.slice(start, start + pagination.pageSize)
 })
+
+const pagedLines = computed(() => {
+  const start = (pagination.current - 1) * pagination.pageSize
+  return filteredLines.value.slice(start, start + pagination.pageSize)
+})
+
+const pageOrderRowSpans = computed(() => buildPendingInboundLineRowSpans(pagedLines.value))
+const orderMergeKeySet = new Set(PENDING_INBOUND_ORDER_MERGE_KEYS)
+const mergedDisplayColumns = computed(() =>
+  displayColumns.value.map((col) => {
+    if (!orderMergeKeySet.has(col.key)) return col
+    return {
+      ...col,
+      customCell: (_record, index) => ({
+        rowSpan: pageOrderRowSpans.value[index] ?? 1,
+        style: { verticalAlign: 'middle' },
+      }),
+    }
+  }),
+)
 
 const selectedRecord = computed(
   () => inboundOrderState.orders.find((o) => o.id === selectedId.value) || null,
@@ -648,24 +744,35 @@ const selectedRecord = computed(
 
 const allPageSelected = computed(
   () =>
-    pagedList.value.length > 0 &&
-    pagedList.value.every((row) => selectedRowKeys.value.includes(row.id)),
+    pagedOrders.value.length > 0 &&
+    pagedOrders.value.every((row) => selectedRowKeys.value.includes(row.id)),
 )
 const pageIndeterminate = computed(() => {
-  const n = pagedList.value.filter((row) => selectedRowKeys.value.includes(row.id)).length
-  return n > 0 && n < pagedList.value.length
+  const n = pagedOrders.value.filter((row) => selectedRowKeys.value.includes(row.id)).length
+  return n > 0 && n < pagedOrders.value.length
 })
 
 const rowSelection = computed(() => ({
   fixed: true,
-  selectedRowKeys: selectedRowKeys.value,
-  onChange: (keys) => {
-    selectedRowKeys.value = keys
+  selectedRowKeys: pagedLines.value
+    .filter((r) => selectedRowKeys.value.includes(r.orderId))
+    .map((r) => r.id),
+  onSelect: (record, selected) => {
+    toggleSelect(record.orderId, selected)
+  },
+  onSelectAll: (selected) => {
+    const pageOrderIds = [...new Set(pagedLines.value.map((r) => r.orderId).filter(Boolean))]
+    if (selected) {
+      selectedRowKeys.value = Array.from(new Set([...selectedRowKeys.value, ...pageOrderIds]))
+    } else {
+      const drop = new Set(pageOrderIds)
+      selectedRowKeys.value = selectedRowKeys.value.filter((id) => !drop.has(id))
+    }
   },
 }))
 
 watch(
-  filteredList,
+  filteredOrders,
   (list) => {
     if (!list.length) {
       selectedId.value = ''
@@ -678,6 +785,13 @@ watch(
   },
   { immediate: true },
 )
+
+function resolveOrder(record) {
+  if (!record) return null
+  if (Array.isArray(record.lineItems)) return record
+  const id = record.orderId || record.id
+  return inboundOrderState.orders.find((o) => o.id === id) || null
+}
 
 function rowIndex(index) {
   return (pagination.current - 1) * pagination.pageSize + index + 1
@@ -706,7 +820,7 @@ function toggleSelect(id, checked) {
 }
 
 function onToggleSelectAllPage(e) {
-  const ids = pagedList.value.map((r) => r.id)
+  const ids = pagedOrders.value.map((r) => r.id)
   if (e.target.checked) {
     selectedRowKeys.value = Array.from(new Set([...selectedRowKeys.value, ...ids]))
   } else {
@@ -775,16 +889,8 @@ function handleSearch() {
 }
 
 function handleReset() {
-  Object.assign(filters, {
-    docNo: '',
-    inboundType: undefined,
-    locationType: undefined,
-    warehouse: undefined,
-    inboundDateRange: null,
-    requisitionDept: undefined,
-    sourceOrderNo: '',
-    salesOrderNo: '',
-    status: undefined,
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
   })
   handleSearch()
 }
@@ -802,7 +908,7 @@ function openPrintOne(record) {
 
 function openPrintSelected() {
   const rows = selectedRowKeys.value.length
-    ? filteredList.value.filter((r) => selectedRowKeys.value.includes(r.id))
+    ? filteredOrders.value.filter((r) => selectedRowKeys.value.includes(r.id))
     : selectedRecord.value
       ? [selectedRecord.value]
       : []
@@ -826,22 +932,25 @@ function openCreate() {
 }
 
 function openEdit(record) {
-  if (!record?.id) return
+  const order = resolveOrder(record)
+  if (!order?.id) return
   openCreateTab(router, openTab, {
-    path: `/inventory/inbound/${record.id}/edit`,
-    title: `编辑入库单 ${record.docNo || ''}`.trim(),
+    path: `/inventory/inbound/${order.id}/edit`,
+    title: `编辑入库单 ${order.docNo || ''}`.trim(),
   })
 }
 
 function goDetail(record) {
-  if (!record?.id) return
-  const path = `/inventory/inbound/${record.id}`
-  openTab(path, record.docNo || '入库单详情')
+  const order = resolveOrder(record)
+  if (!order?.id) return
+  const path = `/inventory/inbound/${order.id}`
+  openTab(path, order.docNo || '入库单详情')
   router.push(path)
 }
 
 function goSource(record) {
-  const route = resolveInboundSourceRoute(record)
+  const order = resolveOrder(record) || record
+  const route = resolveInboundSourceRoute(order)
   if (route?.path) {
     router.push(route.path)
   } else {

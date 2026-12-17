@@ -16,6 +16,9 @@ const STORAGE_PREFIX = 'i_doms_list_filter_'
  * @param {object} [options.filters] 筛选项对象；应用配置时自动清空隐藏字段
  */
 export function useListFilterSettings(storageKey, fieldDefsOrRef, options = {}) {
+  const persistEnabled =
+    typeof storageKey === 'string' && !!storageKey && !storageKey.endsWith('-unused')
+
   function resolveDefs() {
     const raw =
       fieldDefsOrRef && typeof fieldDefsOrRef === 'object' && 'value' in fieldDefsOrRef
@@ -24,12 +27,17 @@ export function useListFilterSettings(storageKey, fieldDefsOrRef, options = {}) 
     return Array.isArray(raw) ? raw : []
   }
 
+  function resolveFilters() {
+    return typeof options.getFilters === 'function' ? options.getFilters() : options.filters
+  }
+
   function buildDefaults() {
     return createDefaultFilterSettings(resolveDefs())
   }
 
   function loadSettings() {
     const defaults = buildDefaults()
+    if (!persistEnabled) return JSON.parse(JSON.stringify(defaults))
     try {
       const raw = localStorage.getItem(STORAGE_PREFIX + storageKey)
       if (raw) {
@@ -62,6 +70,7 @@ export function useListFilterSettings(storageKey, fieldDefsOrRef, options = {}) 
   watch(
     filterSettings,
     (value) => {
+      if (!persistEnabled) return
       try {
         localStorage.setItem(STORAGE_PREFIX + storageKey, JSON.stringify(value))
       } catch {
@@ -74,8 +83,9 @@ export function useListFilterSettings(storageKey, fieldDefsOrRef, options = {}) 
   /** 弹窗确定：写入设置并清空隐藏字段值 */
   function applyFilterSettings(next) {
     filterSettings.value = mergeFilterSettings(buildDefaults(), next)
-    if (options.filters) {
-      clearHiddenFilterValues(options.filters, filterSettings.value, resolveDefs())
+    const filters = resolveFilters()
+    if (filters) {
+      clearHiddenFilterValues(filters, filterSettings.value, resolveDefs())
     }
   }
 

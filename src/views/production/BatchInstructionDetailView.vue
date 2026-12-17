@@ -755,50 +755,60 @@
           <div class="filter-card feed-tab-filter">
             <a-form layout="inline" class="filter-form horizontal-form">
               <ListFilterBar
-                :field-count="4"
+                storage-key="batch-instruction-detail-route-feed-tab-filter-v1"
+                :field-defs="routeFeedTabFilterFieldDefs"
+                :filters="routeFeedTabFilter"
                 search-text="搜索"
                 reset-text="重置"
                 @search="applyRouteFeedTabFilter"
                 @reset="resetRouteFeedTabFilter"
               >
-                <a-form-item label="配方">
-                  <a-select
-                    v-model:value="routeFeedTabFilter.formulaOrderId"
-                    allow-clear
-                    size="small"
-                    placeholder="全部配方"
-                    style="width: 100%"
-                    :options="routeFormulaOptions"
-                  />
-                </a-form-item>
-                <a-form-item label="阶段">
-                  <a-select
-                    v-model:value="routeFeedTabFilter.stepNo"
-                    allow-clear
-                    size="small"
-                    placeholder="全部阶段"
-                    style="width: 100%"
-                    :options="routeFeedTabStageOptions"
-                  />
-                </a-form-item>
-                <a-form-item label="物料名称">
-                  <a-input
-                    v-model:value="routeFeedTabFilter.itemName"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入"
-                    @press-enter="applyRouteFeedTabFilter"
-                  />
-                </a-form-item>
-                <a-form-item label="物料编号">
-                  <a-input
-                    v-model:value="routeFeedTabFilter.itemCode"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入"
-                    @press-enter="applyRouteFeedTabFilter"
-                  />
-                </a-form-item>
+                <template #formulaOrderId>
+                  <a-form-item label="配方">
+                    <a-select
+                      v-model:value="routeFeedTabFilter.formulaOrderId"
+                      allow-clear
+                      size="small"
+                      placeholder="全部配方"
+                      style="width: 100%"
+                      :options="routeFormulaOptions"
+                    />
+                  </a-form-item>
+                </template>
+                <template #stepNo>
+                  <a-form-item label="阶段">
+                    <a-select
+                      v-model:value="routeFeedTabFilter.stepNo"
+                      allow-clear
+                      size="small"
+                      placeholder="全部阶段"
+                      style="width: 100%"
+                      :options="routeFeedTabStageOptions"
+                    />
+                  </a-form-item>
+                </template>
+                <template #itemName>
+                  <a-form-item label="物料名称">
+                    <a-input
+                      v-model:value="routeFeedTabFilter.itemName"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入"
+                      @press-enter="applyRouteFeedTabFilter"
+                    />
+                  </a-form-item>
+                </template>
+                <template #itemCode>
+                  <a-form-item label="物料编号">
+                    <a-input
+                      v-model:value="routeFeedTabFilter.itemCode"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入"
+                      @press-enter="applyRouteFeedTabFilter"
+                    />
+                  </a-form-item>
+                </template>
               </ListFilterBar>
             </a-form>
           </div>
@@ -873,40 +883,48 @@
           <div class="filter-card feed-tab-filter">
             <a-form layout="inline" class="filter-form horizontal-form">
               <ListFilterBar
-                :field-count="3"
+                storage-key="batch-instruction-detail-feed-tab-filter-v1"
+                :field-defs="feedTabFilterFieldDefs"
+                :filters="feedTabFilter"
                 search-text="搜索"
                 reset-text="重置"
                 @search="applyFeedTabFilter"
                 @reset="resetFeedTabFilter"
               >
-                <a-form-item label="阶段">
-                  <a-select
-                    v-model:value="feedTabFilter.stepNo"
-                    allow-clear
-                    size="small"
-                    placeholder="全部阶段"
-                    style="width: 100%"
-                    :options="feedTabStageOptions"
-                  />
-                </a-form-item>
-                <a-form-item label="物料名称">
-                  <a-input
-                    v-model:value="feedTabFilter.itemName"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入"
-                    @press-enter="applyFeedTabFilter"
-                  />
-                </a-form-item>
-                <a-form-item label="物料编号">
-                  <a-input
-                    v-model:value="feedTabFilter.itemCode"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入"
-                    @press-enter="applyFeedTabFilter"
-                  />
-                </a-form-item>
+                <template #stepNo>
+                  <a-form-item label="阶段">
+                    <a-select
+                      v-model:value="feedTabFilter.stepNo"
+                      allow-clear
+                      size="small"
+                      placeholder="全部阶段"
+                      style="width: 100%"
+                      :options="feedTabStageOptions"
+                    />
+                  </a-form-item>
+                </template>
+                <template #itemName>
+                  <a-form-item label="物料名称">
+                    <a-input
+                      v-model:value="feedTabFilter.itemName"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入"
+                      @press-enter="applyFeedTabFilter"
+                    />
+                  </a-form-item>
+                </template>
+                <template #itemCode>
+                  <a-form-item label="物料编号">
+                    <a-input
+                      v-model:value="feedTabFilter.itemCode"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入"
+                      @press-enter="applyFeedTabFilter"
+                    />
+                  </a-form-item>
+                </template>
               </ListFilterBar>
             </a-form>
           </div>
@@ -1484,7 +1502,7 @@
             </template>
             <p class="section-hint">
               「处理状态」表示去向是否落地（待处理 / 待入库 / 已入库 / 下游待投 / 留位待判 /
-              待回用等）；「当前位置」为批次此刻所在仓/罐。「可否开下游」按配方与化验门禁判断。可多选待开产出后按下游基准批量开槽，够几槽开几张，不够一槽的留在储罐。「入库--仓库」「入库--储罐」生成生产入库单；下游待投与留位待判不进回流料池；硬门禁卡使用/确认去向，不卡登记选型。
+              待回用等）；「当前位置」为批次此刻所在仓/罐。单配方可在操作列开下游；可多选待开产出后按下游基准批量开槽。多配方已按路线生成各段，不另开下游。「入库--仓库」「入库--储罐」生成生产入库单；下游待投与留位待判不进回流料池；硬门禁卡使用/确认去向，不卡登记选型。
             </p>
             <a-form
               layout="inline"
@@ -1520,16 +1538,6 @@
                   placeholder="全部"
                   style="width: 120px"
                   :options="historyConclusionFilterOptions"
-                />
-              </a-form-item>
-              <a-form-item v-if="!isMultiRecipeOrder" label="可否开下游">
-                <a-select
-                  v-model:value="outFilterDraft.downstream"
-                  size="small"
-                  allow-clear
-                  placeholder="全部"
-                  style="width: 168px"
-                  :options="outDownstreamFilterOptions"
                 />
               </a-form-item>
               <a-form-item class="history-filter-actions">
@@ -1604,27 +1612,6 @@
                     </a-button>
                   </template>
                   <span v-else>—</span>
-                </template>
-                <template v-else-if="column.key === 'downstream'">
-                  <template v-if="record.openedDownstreamLinks?.length">
-                    <a-button
-                      v-for="link in record.openedDownstreamLinks"
-                      :key="link.orderId || link.batchNo"
-                      type="link"
-                      size="small"
-                      @click="goBatchOrder(link.orderId)"
-                    >
-                      下游 {{ link.batchNo }}
-                    </a-button>
-                  </template>
-                  <a-tag v-if="record.canSpawnBranch" color="processing">可开下游</a-tag>
-                  <span
-                    v-else-if="!record.openedDownstreamLinks?.length && record.downstreamSpawnLabel"
-                    class="muted"
-                    :title="record.spawnBlockedTip || ''"
-                    >{{ record.downstreamSpawnLabel }}</span
-                  >
-                  <span v-else-if="!record.openedDownstreamLinks?.length">—</span>
                 </template>
                 <template v-else-if="column.key === 'inbound'">
                   <template v-if="record.inboundLinks?.length">
@@ -2751,7 +2738,7 @@
           </a-row>
         </a-form>
         <p class="section-hint">
-          登记即选处理方式与位置：回用进回流料池；下游待投供下游预填源批（不进回流池）；用途未定时选留位待判，后再确认去向。硬门禁不挡选型，化验未合格前不可回流投/下游投/确认最终去向（废弃除外）。「可否开下游」只读预告。
+          登记即选处理方式与位置：回用进回流料池；下游待投供下游预填源批（不进回流池）；用途未定时选留位待判，后再确认去向。硬门禁不挡选型，化验未合格前不可回流投/下游投/确认最终去向（废弃除外）。每次过账勾选发起化验时，为本产出批单独建检单。
           <template v-if="order.productionRouteId">
             多配方选下游待投时，后段和别的配方都能扣这批剩余。不够再开一槽的量，别的配方投这一种料时也能选到。
           </template>
@@ -2829,14 +2816,6 @@
               :disabled="record.included === false"
               @change="onOutputDispositionChange(record)"
             />
-          </template>
-          <template v-else-if="column.key === 'downstreamPreview'">
-            <template v-for="preview in [outputDraftDownstreamPreview(record)]" :key="preview.key">
-              <a-tag v-if="preview.color" :color="preview.color" :title="preview.tip || ''">{{
-                preview.label
-              }}</a-tag>
-              <span v-else class="muted" :title="preview.tip || ''">{{ preview.label }}</span>
-            </template>
           </template>
           <template v-else-if="column.key === 'destinationKind'">
             <a-select
@@ -2979,23 +2958,11 @@
                   record.assayLocked ? '配方必检' : '发起化验'
                 }}</span>
               </div>
-              <div
-                v-if="
-                  (record.assayScopes || []).includes('成品检') && hasExistingOutputAssay(record)
-                "
-                class="output-assay-row"
-              >
-                <a-checkbox
-                  v-model:checked="record.forceNewAssay"
-                  :disabled="record.included === false"
-                />
-                <span class="output-assay-label">强制新建</span>
-              </div>
               <span
                 v-if="record.hasCompletedAssay && !(record.assayScopes || []).includes('成品检')"
                 class="muted"
               >
-                已有完成检单，可不发起
+                可带出含量；勾选发起则为本次产出新建检单
               </span>
             </div>
           </template>
@@ -3069,16 +3036,6 @@
               :options="historyConclusionFilterOptions"
             />
           </a-form-item>
-          <a-form-item v-if="!isMultiRecipeOrder" label="可否开下游">
-            <a-select
-              v-model:value="historyFilterDraft.downstream"
-              size="small"
-              allow-clear
-              placeholder="全部"
-              style="width: 168px"
-              :options="outDownstreamFilterOptions"
-            />
-          </a-form-item>
           <a-form-item class="history-filter-actions">
             <a-space :size="8">
               <a-button type="primary" size="small" html-type="submit">搜索</a-button>
@@ -3150,32 +3107,15 @@
               </template>
               <span v-else>—</span>
             </template>
-            <template v-else-if="column.key === 'downstream'">
-              <template v-if="record.openedDownstreamLinks?.length">
-                <div
-                  v-for="link in record.openedDownstreamLinks"
-                  :key="link.orderId || link.batchNo"
-                >
-                  <a-button type="link" size="small" @click="goBatchOrder(link.orderId)">
-                    下游 {{ link.batchNo }}
-                  </a-button>
-                </div>
-              </template>
-              <template v-if="record.canSpawnBranch && spawnBranchOrderEnabled">
-                <a-tag color="processing">可开下游</a-tag>
-                <a-button type="link" size="small" @click="spawnBranchOrder(record)"
-                  >开下游</a-button
-                >
-              </template>
-              <span
-                v-else-if="!record.openedDownstreamLinks?.length && record.downstreamSpawnLabel"
-                class="muted"
-                :title="record.spawnBlockedTip || ''"
-                >{{ record.downstreamSpawnLabel }}</span
-              >
-              <span v-else-if="!record.openedDownstreamLinks?.length">—</span>
-            </template>
             <template v-else-if="column.key === 'action'">
+              <a-button
+                v-if="record.canSpawnBranch && spawnBranchOrderEnabled"
+                type="link"
+                size="small"
+                @click="spawnBranchOrder(record)"
+              >
+                开下游
+              </a-button>
               <a-button
                 v-if="canDeleteOutputHistory(record)"
                 type="link"
@@ -3186,10 +3126,15 @@
               >
                 删除
               </a-button>
-              <span v-else-if="record.branchOrderId || record.branchBatchNo" class="muted"
+              <span
+                v-else-if="
+                  !(record.canSpawnBranch && spawnBranchOrderEnabled) &&
+                  (record.branchOrderId || record.branchBatchNo)
+                "
+                class="muted"
                 >已开下游</span
               >
-              <span v-else>—</span>
+              <span v-else-if="!(record.canSpawnBranch && spawnBranchOrderEnabled)">—</span>
             </template>
           </template>
         </a-table>
@@ -3540,6 +3485,7 @@ import {
   getStepQcLink,
   getStepQcRecords,
   isOutputAssayHardGate,
+  listOutputQcRecordsForRow,
   listRouteHoldChildren,
   backfillFeedContentFromAssay,
   backfillOutputContentFromAssay,
@@ -3701,10 +3647,6 @@ const order = computed(() => {
   if (!isRouteMain.value) return pageOrder.value
   return getBatchOrder(selectedChargeId.value) || pageOrder.value
 })
-/** 多配方路线主令或路线下子令（单配方才可另开下游指令） */
-const isMultiRecipeOrder = computed(
-  () => isRouteMain.value || Boolean(order.value?.productionRouteId),
-)
 /** 锚点段槽数由计划决定；仅后段可在本主指令下加槽 */
 const canAddExtraCharge = computed(() => {
   if (!isRouteMain.value || !routeCharges.value.length) return false
@@ -3952,38 +3894,28 @@ const ebrColumns = [
   { title: '值', dataIndex: 'value' },
   { title: '时间', dataIndex: 'at', width: 160 },
 ]
-const outDownstreamFilterOptions = [
-  { value: 'can_spawn', label: '可开下游' },
-  { value: 'spawned', label: '已开下游' },
-  { value: 'not_configured', label: '未配置下游' },
-  { value: 'blocked', label: '已配置暂不可开' },
-]
 /** 产出与追溯筛选（与登记弹窗「本阶段已登记明细」同一套条件） */
 const outFilterDraft = reactive({
   keyword: '',
   qcStatus: undefined,
   conclusion: undefined,
-  downstream: undefined,
 })
 const outFilterApplied = reactive({
   keyword: '',
   qcStatus: undefined,
   conclusion: undefined,
-  downstream: undefined,
 })
 
 function applyOutFilters() {
   outFilterApplied.keyword = String(outFilterDraft.keyword || '').trim()
   outFilterApplied.qcStatus = outFilterDraft.qcStatus
   outFilterApplied.conclusion = outFilterDraft.conclusion
-  outFilterApplied.downstream = outFilterDraft.downstream
 }
 
 function resetOutFilters() {
   outFilterDraft.keyword = ''
   outFilterDraft.qcStatus = undefined
   outFilterDraft.conclusion = undefined
-  outFilterDraft.downstream = undefined
   applyOutFilters()
 }
 
@@ -4007,9 +3939,8 @@ const outColumns = computed(() =>
     { title: '门禁', key: 'assayGate', width: 88 },
     { title: '检验结论', key: 'inspectConclusion', width: 100 },
     { title: '化验单号', key: 'qcLinks', width: 160 },
-    { title: '可否开下游', key: 'downstream', width: 160 },
     { title: '入库单号', key: 'inbound', width: 140 },
-    { title: '操作', key: 'action', width: 140, fixed: 'right' },
+    { title: '操作', key: 'action', width: 160, fixed: 'right' },
   ]),
 )
 const expectColumns = computed(() =>
@@ -4029,7 +3960,6 @@ const expectColumns = computed(() =>
     { title: '去向明细', key: 'destinationDetail', width: 220 },
     // 表头自定义勾选「全选发起」见 #headerCell；minWidth 防止「产出化验」被挤没
     { title: '产出化验', key: 'inboundQc', width: 168, minWidth: 168 },
-    { title: '可否开下游', key: 'downstreamPreview', width: 120 },
   ]),
 )
 /** 弹窗内「本阶段已登记明细」列（列宽按完整批号/单号留足，靠横向滚动，避免省略） */
@@ -4049,8 +3979,7 @@ const outputModalHistoryColumns = computed(() =>
     { title: '检单状态', key: 'qcTaskStatus', width: 96 },
     { title: '检单结论', key: 'inspectConclusion', width: 100 },
     { title: '化验单号', key: 'qcLinks', width: 168 },
-    { title: '可否开下游', key: 'downstream', width: 150 },
-    { title: '操作', key: 'action', width: 72, fixed: 'right' },
+    { title: '操作', key: 'action', width: 140, fixed: 'right' },
   ]),
 )
 
@@ -4058,13 +3987,11 @@ const historyFilterDraft = reactive({
   keyword: '',
   qcStatus: undefined,
   conclusion: undefined,
-  downstream: undefined,
 })
 const historyFilterApplied = reactive({
   keyword: '',
   qcStatus: undefined,
   conclusion: undefined,
-  downstream: undefined,
 })
 const historyQcStatusFilterOptions = [
   { value: '待质检', label: '待质检' },
@@ -4084,14 +4011,12 @@ function applyHistoryFilters() {
   historyFilterApplied.keyword = String(historyFilterDraft.keyword || '').trim()
   historyFilterApplied.qcStatus = historyFilterDraft.qcStatus
   historyFilterApplied.conclusion = historyFilterDraft.conclusion
-  historyFilterApplied.downstream = historyFilterDraft.downstream
 }
 
 function resetHistoryFilters() {
   historyFilterDraft.keyword = ''
   historyFilterDraft.qcStatus = undefined
   historyFilterDraft.conclusion = undefined
-  historyFilterDraft.downstream = undefined
   applyHistoryFilters()
 }
 const outputRelatedQcColumns = [
@@ -4647,6 +4572,13 @@ const routeStepConfirmSegments = computed(() =>
   groupRouteRowsByFormula(routeOverviewStepConfirmRows.value),
 )
 
+const routeFeedTabFilterFieldDefs = [
+  { key: 'formulaOrderId', label: '配方', clearTo: undefined },
+  { key: 'stepNo', label: '阶段', clearTo: undefined },
+  { key: 'itemName', label: '物料名称', clearTo: '' },
+  { key: 'itemCode', label: '物料编号', clearTo: '' },
+]
+
 /** 多配方投料明细 Tab 筛选（与单配方阶段/物料筛对齐，并增加配方） */
 const routeFeedTabFilter = reactive({
   formulaOrderId: undefined,
@@ -5155,6 +5087,12 @@ function toggleFeedPostingExpand(rowKey) {
   feedPostingExpandMap[rowKey] = !isFeedPostingExpanded(rowKey)
 }
 
+const feedTabFilterFieldDefs = [
+  { key: 'stepNo', label: '阶段', clearTo: undefined },
+  { key: 'itemName', label: '物料名称', clearTo: '' },
+  { key: 'itemCode', label: '物料编号', clearTo: '' },
+]
+
 const feedTabFilter = reactive({
   stepNo: undefined,
   itemName: '',
@@ -5560,12 +5498,7 @@ const hasPendingOutput = computed(() => {
 })
 
 function outputQcRecordsFor(row) {
-  return (order.value?.outputQcRecords || []).filter((qc) => {
-    if (qc.itemId !== row.itemId) return false
-    if (row.role && qc.role && qc.role !== row.role) return false
-    if (row.stepNo && qc.stepNo && Number(qc.stepNo) !== Number(row.stepNo)) return false
-    return Boolean(qc.taskId || qc.qcNo)
-  })
+  return listOutputQcRecordsForRow(order.value, row)
 }
 
 function outputQcLinksFor(row) {
@@ -5839,7 +5772,6 @@ const filteredOutRows = computed(() => {
     .toLowerCase()
   const qcStatus = outFilterApplied.qcStatus
   const conclusion = outFilterApplied.conclusion
-  const downstream = isMultiRecipeOrder.value ? undefined : outFilterApplied.downstream
   return (outRows.value || [])
     .filter((row) => {
       if (keyword) {
@@ -5854,7 +5786,6 @@ const filteredOutRows = computed(() => {
         const text = row.inspectConclusion || '—'
         if (text !== conclusion) return false
       }
-      if (downstream && row.downstreamSpawnKey !== downstream) return false
       return true
     })
     .map((row, index) => ({ ...row, seq: index + 1 }))
@@ -6323,34 +6254,6 @@ function draftSpawnPlanRows() {
   return [...(order.value.expectedOutputs || []), ...formulaPlans]
 }
 
-/**
- * 本次登记「可否开下游」只读预告（尚未过账无 batchId）：
- * 配方未配下游 → 未配置下游；废弃 → 不可开；其余已配置 → 可开下游。
- * 与已登记明细同一套回补；硬门禁另须化验合格后再开（此处不预判检单）。
- */
-function outputDraftDownstreamPreview(record) {
-  if (!record || record.included === false) {
-    return { key: 'none', label: '—', color: undefined }
-  }
-  if (order.value?.productionRouteId) {
-    const disposition = normalizeOutputDisposition(record.disposition)
-    if (disposition !== 'hold_feed') return { key: 'none', label: '—', color: undefined }
-    const child = listRouteHoldChildren(order.value, record.itemId)[0]
-    if (!child) return { key: 'not_configured', label: '没有后段', color: undefined }
-    const who = `${child.formulaName || '后段'}，其它配方投这一种料也能扣`
-    return { key: 'route_hold', label: '交给后段', color: 'processing', tip: who }
-  }
-  const spawnSource = withDownstreamSpawnFromPlan(record, draftSpawnPlanRows())
-  if (!hasDownstreamSpawnConfig(spawnSource)) {
-    return { key: 'not_configured', label: '未配置下游', color: undefined }
-  }
-  const disposition = normalizeOutputDisposition(record.disposition)
-  if (disposition === 'scrap') {
-    return { key: 'blocked', label: '废弃不可开', color: undefined }
-  }
-  return { key: 'can_spawn', label: '可开下游', color: 'processing' }
-}
-
 function onOutputDraftGateChange(record, gateMode) {
   if (!record || record.assayLocked) return
   record.assayHardGate = normalizeProcessGate(gateMode) === PROCESS_GATE_HARD
@@ -6507,7 +6410,6 @@ function onOutputAssayCheck(record, checked) {
   if (record?.assayLocked) return
   record.assayScopes = checked ? ['成品检'] : []
   if (!checked) {
-    record.forceNewAssay = false
     record.assayHardGate = false
   } else if (record.assayHardGate == null) {
     // 默认硬门禁，可在门禁列改成「记录」
@@ -6579,15 +6481,10 @@ function onOutputAssayCheckAll(checked) {
   })
 }
 
-/** 同物料同角色同阶段是否已有有效产出化验单（用于显示「强制新建」） */
-function hasExistingOutputAssay(record) {
-  return listOutputAssayRecordsFor(record).length > 0
-}
-
-/** 本物料本阶段产出化验记录（成品检、未终止） */
-function listOutputAssayRecordsFor(record) {
+/** 同物料同角色同阶段已完成的产出检（仅用于滞后带出含量，不再跨批共用检单） */
+function findLatestCompletedOutputAssay(record) {
   const stepNo = Number(record?.stepNo || outputForm.stepNo)
-  return (order.value?.outputQcRecords || []).filter((qc) => {
+  const rows = (order.value?.outputQcRecords || []).filter((qc) => {
     if (qc.itemId !== record?.itemId) return false
     if (record?.role && qc.role && qc.role !== record.role) return false
     if (stepNo > 0 && qc.stepNo && Number(qc.stepNo) !== stepNo) return false
@@ -6598,11 +6495,6 @@ function listOutputAssayRecordsFor(record) {
     if (task && task.qcStatus === QC_TASK_STATUS.CANCELLED) return false
     return true
   })
-}
-
-/** 最新一张已完成的产出检（滞后登记：可带出含量、默认不发起） */
-function findLatestCompletedOutputAssay(record) {
-  const rows = listOutputAssayRecordsFor(record)
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const qc = rows[i]
     const task = qc.taskId ? getQcTaskById(qc.taskId) : null
@@ -6704,7 +6596,6 @@ function buildOutputDrafts() {
       assayLocked,
       assayHardGate,
       assayScopes,
-      forceNewAssay: false,
       ...spawnCfg,
     }
   })
@@ -7721,7 +7612,6 @@ const filteredOutputModalHistoryRows = computed(() => {
     .toLowerCase()
   const qcStatus = historyFilterApplied.qcStatus
   const conclusion = historyFilterApplied.conclusion
-  const downstream = isMultiRecipeOrder.value ? undefined : historyFilterApplied.downstream
   return (outputModalHistoryRows.value || [])
     .filter((row) => {
       if (keyword) {
@@ -7736,7 +7626,6 @@ const filteredOutputModalHistoryRows = computed(() => {
         const text = row.inspectConclusion || '—'
         if (text !== conclusion) return false
       }
-      if (downstream && row.downstreamSpawnKey !== downstream) return false
       return true
     })
     .map((row, index) => ({ ...row, seq: index + 1 }))
@@ -8314,8 +8203,9 @@ function saveOutput({ close = true } = {}) {
     outputSaving.value = false
     return
   }
+  let postedOutputs = []
   try {
-    postOutput(order.value.id, {
+    const posted = postOutput(order.value.id, {
       deviation: deviation.value,
       stepNo: outputForm.stepNo,
       rows: postedRows.map((row) => {
@@ -8341,6 +8231,7 @@ function saveOutput({ close = true } = {}) {
         }
       }),
     })
+    postedOutputs = posted?.created || []
   } catch (error) {
     message.error(error.message)
     outputSaving.value = false
@@ -8354,9 +8245,9 @@ function saveOutput({ close = true } = {}) {
   const created = []
   const skipped = []
   const failed = []
-  postedRows.forEach((row) => {
+  postedRows.forEach((row, index) => {
+    const outRow = postedOutputs[index]
     ;(row.assayScopes || []).forEach((bizScope) => {
-      const forceNew = Boolean(row.forceNewAssay)
       const result = createOutputInboundQc({
         orderId: order.value.id,
         stepNo: row.stepNo || outputForm.stepNo,
@@ -8364,13 +8255,14 @@ function saveOutput({ close = true } = {}) {
         role: row.role,
         inspectQty: row.actual,
         bizScope,
-        forceNew,
+        outputBatchId: outRow?.batchId || '',
+        outputId: outRow?.id || '',
+        outputBatchNo: outRow?.batchNo || '',
       })
       const label = `${row.item} · ${qcBizScopeLabel(bizScope)}`
       if (!result.ok) failed.push(`${label}：${result.message || '生成失败'}`)
-      else if (result.created) {
-        created.push(forceNew ? `${result.task.qcNo}（强制新建）` : result.task.qcNo)
-      } else skipped.push(result.task?.qcNo || label)
+      else if (result.created) created.push(result.task.qcNo)
+      else skipped.push(result.task?.qcNo || label)
     })
   })
   assayListTick.value += 1
@@ -8404,9 +8296,7 @@ function saveOutput({ close = true } = {}) {
     return
   }
   if (skipped.length) {
-    message.success(
-      `${lead}。已关联既有化验单 ${skipped.join('、')}（多次过账共用，未新建）${contentTip}${stayTip}`,
-    )
+    message.success(`${lead}。已关联本产出批化验单 ${skipped.join('、')}${contentTip}${stayTip}`)
     return
   }
   message.success(
@@ -8975,11 +8865,21 @@ function finishMain() {
 .formula-kv {
   column-gap: 20px;
   row-gap: 10px;
+
+  /* 字段名浅于字段值（text-2 / text-1），避免键值同色难扫读 */
+  .k {
+    color: #4e5969;
+  }
+
+  .v {
+    color: #1f2329;
+  }
 }
 
 .formula-kv > div {
   font-size: 14px;
   line-height: 22px;
+  color: #1f2329;
 }
 
 .formula-kv-full {

@@ -1040,6 +1040,10 @@ export function attachOutputInboundQc(orderId, record = {}) {
     taskId: record.taskId || '',
     qcNo: record.qcNo || '',
     qcStatus: record.qcStatus || '待质检',
+    /** 绑定具体产出库存批，避免同物料多次登记共用一张检单 */
+    outputBatchId: String(record.outputBatchId || '').trim(),
+    outputId: String(record.outputId || '').trim(),
+    outputBatchNo: String(record.outputBatchNo || '').trim(),
     updatedAt: dayjs().format('YYYY-MM-DD HH:mm:ss'),
   }
   order.outputQcRecords.push(row)
@@ -1085,6 +1089,8 @@ export function syncBatchOutputQcFromTask(task) {
         role: matchedQc?.role || '',
         content: frac,
         overwrite: true,
+        outputId: matchedQc?.outputId || '',
+        batchId: matchedQc?.outputBatchId || '',
       })
     }
     applyOutputQcAttrs(order, task, {
@@ -3211,7 +3217,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
   tryAutoCompleteOrder(order.id)
   releaseHeldChildren(order)
   releaseSharedTankHolds(created.map((row) => row.itemId))
-  return order
+  return { order, created }
 }
 
 /** 撤销产出时拆掉关联的待入库生产入库明细；已确认入库则拒绝。 */
@@ -3743,16 +3749,35 @@ export function isOutputAssayHardGate(order, outputRow) {
  * （确认最终去向、回流投料、开再提、发货选批等）。
  * @param {{ action?: string }} [options] action 用于文案，如「确认该去向」「回用或再提」
  */
+/** 产出行关联的产出化验记录：优先按产出批 / 产出行 id；历史无绑定则回落物料+角色+阶段 */
+export function listOutputQcRecordsForRow(order, outputRow) {
+  if (!order || !outputRow) return []
+  const outBatch = String(outputRow.batchId || '').trim()
+  const outId = String(outputRow.id || '').trim()
+  return (order.outputQcRecords || []).filter((row) => {
+    if (row.itemId !== outputRow.itemId) return false
+    if (outputRow.role && row.role && row.role !== outputRow.role) return false
+    if (outputRow.stepNo && row.stepNo && Number(row.stepNo) !== Number(outputRow.stepNo)) {
+      return false
+    }
+    if (!row.taskId && !row.qcNo) return false
+    const qcBatch = String(row.outputBatchId || '').trim()
+    const qcOut = String(row.outputId || '').trim()
+    if (qcBatch || qcOut) {
+      if (outBatch && qcBatch && qcBatch === outBatch) return true
+      if (outId && qcOut && qcOut === outId) return true
+      return false
+    }
+    // 历史数据未绑产出批：仍按物料+角色+阶段（旧共用检单）
+    return true
+  })
+}
+
 export function assertSideOutputAssayAllowsUse(order, outputRow, options = {}) {
   if (!order || !outputRow) return
   if (!isOutputAssayHardGate(order, outputRow)) return
   const action = String(options.action || '继续').trim() || '继续'
-  const records = (order.outputQcRecords || []).filter(
-    (row) =>
-      row.itemId === outputRow.itemId &&
-      (!outputRow.role || row.role === outputRow.role) &&
-      (!outputRow.stepNo || Number(row.stepNo) === Number(outputRow.stepNo)),
-  )
+  const records = listOutputQcRecordsForRow(order, outputRow)
   if (!records.length) {
     throw new Error(`${itemLabel(outputRow.itemId)} 已挂产出化验硬门禁，请先完成化验再${action}`)
   }

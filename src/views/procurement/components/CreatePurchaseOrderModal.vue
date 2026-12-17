@@ -55,6 +55,17 @@
                   />
                 </a-form-item>
               </a-col>
+              <a-col v-if="linkedSalesOrderSummary" :span="24" class="sales-order-summary-col">
+                <div class="sales-order-summary">
+                  <span>订单号：{{ linkedSalesOrderSummary.orderNo }}</span>
+                  <span class="summary-sep">/</span>
+                  <span>客户名称：{{ linkedSalesOrderSummary.customerName }}</span>
+                  <span class="summary-sep">/</span>
+                  <span>交期：{{ linkedSalesOrderSummary.deliveryDate }}</span>
+                  <span class="summary-sep">/</span>
+                  <span>业务员：{{ linkedSalesOrderSummary.salesperson }}</span>
+                </div>
+              </a-col>
               <a-col :span="6">
                 <a-form-item label="合同编号">
                   <ContractSelect
@@ -855,6 +866,7 @@ import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.v
 import ContractSelect from '@/views/sales/components/ContractSelect.vue'
 import { getSalesContractByNo, resolveContractPrice } from '@/store/salesContractStore'
 import { CONTRACT_CASH_DIRECTION, CONTRACT_TYPE } from '@/constants/salesContract'
+import { findSalesOrderByOrderNo } from '@/store/salesOrderStore'
 import SalesOrderSearchSelect from './SalesOrderSearchSelect.vue'
 import PurchaseOrderLineEditModal from './PurchaseOrderLineEditModal.vue'
 import InventoryLineEditableCell from '@/views/inventory/components/InventoryLineEditableCell.vue'
@@ -1788,6 +1800,34 @@ function addBlankLine() {
   form.lineItems.push(line)
 }
 
+function displaySalesOrderSummary(val) {
+  const text = String(val ?? '').trim()
+  return text || '—'
+}
+
+function resolveSalesOrderDeliveryDate(order) {
+  if (!order) return ''
+  const header = String(order.deliveryDate || '').slice(0, 10)
+  if (header) return header
+  const dates = (order.lineItems || [])
+    .map((line) => String(line.deliveryDate || '').slice(0, 10))
+    .filter(Boolean)
+    .sort()
+  return dates[0] || String(order.reminderDate || '').slice(0, 10)
+}
+
+const linkedSalesOrderSummary = computed(() => {
+  const orderNo = String(form.salesOrderNo || '').trim()
+  if (!orderNo) return null
+  const order = findSalesOrderByOrderNo(orderNo)
+  return {
+    orderNo,
+    customerName: displaySalesOrderSummary(order?.customerName),
+    deliveryDate: displaySalesOrderSummary(resolveSalesOrderDeliveryDate(order)),
+    salesperson: displaySalesOrderSummary(order?.salesperson),
+  }
+})
+
 function onSalesOrderNoChange(orderNo) {
   const prev = form.salesOrderNo
   const next = orderNo || ''
@@ -2222,6 +2262,29 @@ function handleSave() {
     display: flex;
     flex-direction: column;
     margin-bottom: 0;
+  }
+}
+
+.sales-order-summary-col {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sales-order-summary {
+  margin: 0 0 -6px;
+  padding: 6px 12px;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--text-1, #1f2329);
+  background: var(--primary-bg, #e7f3f1);
+  border-radius: 4px;
+  white-space: nowrap;
+
+  .summary-sep {
+    margin: 0 8px;
+    color: rgba(0, 0, 0, 0.25);
   }
 }
 

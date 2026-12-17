@@ -21,7 +21,12 @@ import {
 import { applyInboundBatchesFromRoots } from '@/store/stockBatchStore'
 import { buildLineUomConvert } from '@/utils/batchUomConvert'
 import { generateCodeByBusiness } from '@/store/codingRuleStore'
-import { isOneItemOneCodeBarcode } from '@/utils/variableLengthMaterial'
+import {
+  isOneItemOneCodeBarcode,
+  sumPieceValues,
+  validateVariableLengthInboundLine,
+} from '@/utils/variableLengthMaterial'
+import { usesInboundPieceEntry } from '@/utils/inboundLineHelpers'
 import { materialInfoState } from '@/store/materialInfoStore'
 import {
   findSalesOrderByNoOrId,
@@ -145,6 +150,10 @@ export const inboundOrderState = reactive({
  * @returns {number} 本次写入条数
  */
 export function ensureDemoProcessInboundOrders() {
+  const obsoleteIds = new Set(['ib-demo-settle-pending'])
+  if (obsoleteIds.size) {
+    inboundOrderState.orders = inboundOrderState.orders.filter((o) => !obsoleteIds.has(o.id))
+  }
   const seeds = buildProcessDemoInboundOrders().map(normalizeLegacyOrder)
   let count = 0
   seeds.forEach((seed) => {
@@ -452,30 +461,71 @@ export function deleteInboundOrder(id) {
 
 function prepareAndApplyInboundLine(order, line) {
   const mat = materialInfoState.materials.find((m) => m.code === line.itemCode)
-  // 流程型：采购辅助单位≠库存时按库存数量入账，关闭旧双单位按件展开
-  if (mat?.purchaseUnit && mat?.inventoryUnit && mat.purchaseUnit !== mat.inventoryUnit) {
+  // 双单位无固定换算率：按件展开；有固定换算率则按库存数量直接入账
+  if (usesInboundPieceEntry(line, mat) || line.isVariableLength) {
+    line.isVariableLength = true
+    line.unit = mat?.stockUnit || mat?.inventoryUnit || line.unit || '米'
+    line.stockUnit = line.unit
+    if (mat?.purchaseUnit) line.purchaseUnit = mat.purchaseUnit
+
+    if (
+      (!line.pieceValues || !line.pieceValues.length) &&
+      (!line.pieceLengths || !line.pieceLengths.length) &&
+      (!line.pieceWeights || !line.pieceWeights.length) &&
+      Number(line.purchaseQty) > 0 &&
+      (Number(line.uniformValue) > 0 ||
+        Number(line.uniformLength) > 0 ||
+        Number(line.uniformWeight) > 0) &&
+      !line.inboundEntryMode
+    ) {
+      const n = Number(line.purchaseQty)
+      const per = Number(line.uniformValue ?? line.uniformLength ?? line.uniformWeight)
+      line.pieceValues = Array.from({ length: n }, () => per)
+      line.pieceLengths = line.pieceValues
+      line.inboundEntryMode = 'uniform'
+    }
+
+    const check = validateVariableLengthInboundLine(line, line.unit)
+    if (!check.ok) {
+      return { ok: false, message: `${line.itemName || line.itemCode}：${check.message}` }
+    }
+    const vlPieces = line.pieceValues?.length
+      ? line.pieceValues
+      : line.pieceWeights?.length
+        ? line.pieceWeights
+        : line.pieceLengths
+    line.stockQty = sumPieceValues(vlPieces)
+    line.qty = line.stockQty
+  } else if (mat?.purchaseUnit && mat?.inventoryUnit && mat.purchaseUnit !== mat.inventoryUnit) {
     line.purchaseUnit = mat.purchaseUnit
     line.stockUnit = mat.stockUnit || mat.inventoryUnit
     line.unit = line.stockUnit
+    line.isVariableLength = false
+    line.inboundEntryMode = undefined
   }
-  line.isVariableLength = false
-  line.inboundEntryMode = undefined
 
   const warehouse = line.warehouse || order.warehouse
   const barcodeType = line.barcodeType || mat?.barcodeType || '一批一码'
   line.barcodeType = barcodeType
 
-  const qty = Number(line.qty ?? line.shipQty) || 0
-  if (!(qty > 0)) return { ok: true, skipped: true }
-  line.stockQty = qty
-  line.qty = qty
-
   let pieceValues
-  if (isOneItemOneCodeBarcode(barcodeType)) {
-    const n = Math.max(1, Math.round(qty))
-    pieceValues = Array.from({ length: n }, () => 1)
+  if (line.isVariableLength) {
+    pieceValues = line.pieceValues?.length
+      ? line.pieceValues
+      : line.pieceWeights?.length
+        ? line.pieceWeights
+        : line.pieceLengths
   } else {
-    pieceValues = [qty]
+    const qty = Number(line.qty ?? line.shipQty) || 0
+    if (!(qty > 0)) return { ok: true, skipped: true }
+    line.stockQty = qty
+    line.qty = qty
+    if (isOneItemOneCodeBarcode(barcodeType)) {
+      const n = Math.max(1, Math.round(qty))
+      pieceValues = Array.from({ length: n }, () => 1)
+    } else {
+      pieceValues = [qty]
+    }
   }
   if (!pieceValues?.length) return { ok: true, skipped: true }
 
@@ -1202,7 +1252,6 @@ export function buildDefaultPurchaseInboundLines(order) {
           unitPrice != null ? Math.round(Number(unitPrice) * remaining * 100) / 100 : null,
         warehouse,
         qty: remaining,
-        isVariableLength: false,
         settleUnit: settleUnit || '',
         settleQty,
         standardUnitWeight: line.standardUnitWeight,

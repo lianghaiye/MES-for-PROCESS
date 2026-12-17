@@ -1,6 +1,7 @@
 import { resolveOutboundLocationNo } from '@/utils/outboundLineHelpers'
 import { demoStockQty } from '@/utils/productionPlanWorkItem'
 import { lineVariantSummary } from '@/utils/spuLineResolve'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 const PRODUCT_TYPE = {
   PRODUCT: '产品',
@@ -192,6 +193,12 @@ function matchCodeKeyword(row, keyword) {
 export function filterInventoryDetailLines(rows, filters = {}) {
   return rows.filter((row) => {
     if (filters.warehouse && row.warehouse !== filters.warehouse) return false
+    if (
+      filters.locationType &&
+      resolveInboundLocationType(row.warehouse) !== filters.locationType
+    ) {
+      return false
+    }
 
     if (filters.itemCode && !matchCodeKeyword(row, filters.itemCode)) return false
 

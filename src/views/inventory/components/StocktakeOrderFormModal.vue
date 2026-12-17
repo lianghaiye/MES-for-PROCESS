@@ -11,7 +11,7 @@
     <div class="form-layout">
       <div class="section-block">
         <div class="section-title">基本信息</div>
-        <a-form :model="form" layout="inline" class="header-form">
+        <a-form :model="form" layout="inline" class="header-form horizontal-form">
           <a-row :gutter="[12, 12]" style="width: 100%">
             <a-col :span="8">
               <a-form-item label="盘点单号">
@@ -24,14 +24,25 @@
               </a-form-item>
             </a-col>
             <a-col :span="8">
-              <a-form-item label="盘点仓库" required>
+              <a-form-item label="位置类型" required>
+                <a-select
+                  v-model:value="form.locationType"
+                  size="small"
+                  :options="inboundLocationTypeOptions"
+                  @change="onLocationTypeChange"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="盘点位置" required>
                 <a-select
                   v-model:value="form.warehouse"
                   size="small"
                   allow-clear
                   show-search
-                  placeholder="请选择"
-                  :options="warehouseOpts"
+                  option-filter-prop="label"
+                  :placeholder="form.locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+                  :options="locationOpts"
                   @change="onWarehouseChange"
                 />
               </a-form-item>
@@ -61,8 +72,8 @@
                 <a-input v-model:value="form.creator" size="small" />
               </a-form-item>
             </a-col>
-            <a-col :span="8">
-              <a-form-item label="备注">
+            <a-col :span="24">
+              <a-form-item label="备注" class="remark-item">
                 <a-input v-model:value="form.remark" size="small" />
               </a-form-item>
             </a-col>
@@ -76,15 +87,15 @@
           <a-space wrap>
             <a-button type="primary" size="small" :disabled="!form.warehouse" @click="openPicker">
               <PlusOutlined />
-              选择本仓物品
+              选择本位置物品
             </a-button>
             <a-button size="small" :disabled="!form.warehouse" @click="openMasterPicker">
               从主数据添加
             </a-button>
             <a-button size="small" :disabled="!form.warehouse" @click="loadWarehouseStock">
-              加载本仓库存
+              加载本位置库存
             </a-button>
-            <span class="hint">默认自由+按单分行；实盘默认同账面，差异 = 实盘 − 账面</span>
+            <span class="hint">实盘默认同账面，差异 = 实盘 − 账面</span>
           </a-space>
         </div>
         <a-table
@@ -98,32 +109,27 @@
         >
           <template #bodyCell="{ column, record, index }">
             <template v-if="column.key === 'index'">{{ index + 1 }}</template>
-            <template v-else-if="column.key === 'ownership'">
-              <a-tag :color="isDedicated(record) ? 'orange' : 'blue'">
-                {{ isDedicated(record) ? '按单' : '自由' }}
-              </a-tag>
-            </template>
             <template v-else-if="column.key === 'bookQty'">
               {{ formatBookQty(record) }}
             </template>
             <template v-else-if="column.key === 'actualQty'">
-              <a-input-number
-                v-model:value="record.actualQty"
-                :min="0"
-                :formatter="inputNumberFormatter"
-                :parser="inputNumberParser"
-                size="small"
-                style="width: 100%"
-                @change="() => syncDiff(record)"
-              />
+              <div class="qty-with-unit">
+                <a-input-number
+                  v-model:value="record.actualQty"
+                  :min="0"
+                  :formatter="inputNumberFormatter"
+                  :parser="inputNumberParser"
+                  size="small"
+                  class="qty-input"
+                  @change="() => syncDiff(record)"
+                />
+                <span v-if="record.unit" class="qty-unit">{{ record.unit }}</span>
+              </div>
             </template>
             <template v-else-if="column.key === 'diffQty'">
               <span :class="{ 'diff-pos': record.diffQty > 0, 'diff-neg': record.diffQty < 0 }">
-                {{ formatQty(record.diffQty) }}
+                {{ formatQtyWithUnit(record.diffQty, record.unit) }}
               </span>
-            </template>
-            <template v-else-if="column.key === 'salesOrderNo'">
-              {{ isDedicated(record) ? record.salesOrderNo || '—' : '—' }}
             </template>
             <template v-else-if="column.key === 'action'">
               <a class="danger-link" @click="removeLine(record.id)">删除</a>
@@ -147,7 +153,7 @@
 
   <TransferStockPickModal
     v-model:open="pickerOpen"
-    title="选择本仓物品"
+    title="选择本位置物品"
     :warehouse="form.warehouse"
     ignore-soft-lock
     @confirm="onPickerConfirm"
@@ -172,10 +178,18 @@ import FormCreateShell from '@/components/FormCreateShell.vue'
 import { useFormCreateModal } from '@/composables/useFormCreateModal'
 import TransferStockPickModal from '@/views/inventory/components/TransferStockPickModal.vue'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
-import { formatQty, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
-import { getWarehouseSelectOptions } from '@/store/warehouseStore'
+import { formatQtyWithUnit, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
+import { warehouseState } from '@/store/warehouseStore'
+import { materialBatchState } from '@/store/materialBatchStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  getInboundLocationSelectOptions,
+  resolveInboundLocationType,
+  clearLocationIfTypeMismatch,
+} from '@/utils/inboundBatchDisplay'
 import { stockState } from '@/store/stockStore'
-import { listBatches, listFreeBatches, sumFreeQty } from '@/store/stockBatchStore'
+import { listBatches } from '@/store/stockBatchStore'
 import { createStocktakeLine } from '@/mock/stocktakeOrders'
 import { STOCKTAKE_TYPE, stocktakeTypeOptions } from '@/mock/stocktakeOptions'
 import { addStocktakeOrder, updateStocktakeOrder } from '@/store/stocktakeOrderStore'
@@ -183,7 +197,6 @@ import { getWarehouseStockQty } from '@/utils/inboundLineHelpers'
 import { findMasterItemByCode } from '@/utils/stockAlertDisplay'
 import { lineVariantSummary } from '@/utils/spuLineResolve'
 import {
-  isDedicatedInventoryLine,
   sortInventoryLinesByItemCode,
   buildItemCodeRowSpans,
   withProductMergeColumns,
@@ -216,6 +229,7 @@ const masterPickerOpen = ref(false)
 
 const form = reactive({
   docNo: '',
+  locationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
   warehouse: undefined,
   stocktakeDate: dayjs().format('YYYY-MM-DD'),
   stocktakeType: STOCKTAKE_TYPE.OTHER,
@@ -224,19 +238,21 @@ const form = reactive({
   lineItems: [],
 })
 
-const warehouseOpts = computed(() => getWarehouseSelectOptions())
+const locationOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  return getInboundLocationSelectOptions(form.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE)
+})
 const typeOpts = stocktakeTypeOptions.map((v) => ({ label: v, value: v }))
 
 const lineColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '归属', key: 'ownership', width: 72, align: 'center' },
   { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 140, ellipsis: true },
   { title: '编码', key: 'itemCode', dataIndex: 'itemCode', width: 130, ellipsis: true },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '当前账面数量', key: 'bookQty', width: 120, align: 'right' },
-  { title: '实盘', key: 'actualQty', width: 120 },
+  { title: '实盘', key: 'actualQty', width: 150 },
   { title: '差异', key: 'diffQty', width: 88, align: 'right' },
-  { title: '销售单号', key: 'salesOrderNo', width: 140, ellipsis: true },
   { title: '操作', key: 'action', width: 72, fixed: 'right' },
 ]
 
@@ -244,26 +260,13 @@ const displayLines = computed(() => sortInventoryLinesByItemCode(form.lineItems)
 const lineRowSpans = computed(() => buildItemCodeRowSpans(displayLines.value))
 const displayColumns = computed(() => withProductMergeColumns(lineColumns, lineRowSpans.value))
 
-function isDedicated(record) {
-  return isDedicatedInventoryLine(record)
-}
-
 function displayCell(val) {
   const t = String(val ?? '').trim()
   return t || '—'
 }
 
 function formatBookQty(record) {
-  const qty = record?.bookQty
-  if (qty == null || qty === '') return '—'
-  return formatQtyWithUnitSafe(qty, record?.unit)
-}
-
-function formatQtyWithUnitSafe(qty, unit) {
-  const q = formatQty(qty)
-  const u = String(unit || '').trim()
-  if (q === '—') return u ? `— ${u}` : '—'
-  return u ? `${q} ${u}` : q
+  return formatQtyWithUnit(record?.bookQty, record?.unit)
 }
 
 function resolveItemMeta(itemCode, batch) {
@@ -288,27 +291,25 @@ function resolveItemMeta(itemCode, batch) {
   }
 }
 
-/** 加载本仓：自由+按单分行（账面不扣软锁） */
+/** 加载本仓：按物料一行，合计全部在库批次（账面不扣软锁） */
 function buildStockRows(wh) {
-  const rows = []
   const codes = new Set()
-  listFreeBatches({ warehouse: wh }).forEach((b) => {
-    if (!(b.salesOrderId || b.salesOrderNo)) codes.add(b.itemCode)
+  listBatches({ warehouse: wh, inStockOnly: true }).forEach((b) => {
+    if (b.itemCode) codes.add(b.itemCode)
   })
   ;(stockState.records || []).forEach((r) => {
     if (r.warehouse === wh && r.itemCode) codes.add(r.itemCode)
   })
+  const rows = []
   codes.forEach((code) => {
-    const free = sumFreeQty({ warehouse: wh, itemCode: code })
+    const batches = listBatches({ warehouse: wh, itemCode: code, inStockOnly: true })
+    const batchQty = batches.reduce((s, b) => s + (Number(b.currentLength) || 0), 0)
     const whQty = getWarehouseStockQty(wh, code)
-    const qty = free > 0 ? free : whQty
+    const qty = batchQty > 0 ? batchQty : whQty
     if (!(qty > 0)) return
-    const sample = listFreeBatches({ warehouse: wh, itemCode: code }).find(
-      (b) => !(b.salesOrderId || b.salesOrderNo),
-    )
-    const meta = resolveItemMeta(code, sample)
+    const meta = resolveItemMeta(code, batches[0])
     rows.push({
-      rowKey: `f-${code}`,
+      rowKey: `s-${code}`,
       itemCode: code,
       itemName: meta.itemName,
       qty,
@@ -319,31 +320,6 @@ function buildStockRows(wh) {
       salesOrderNo: '',
       salesLineId: '',
       dedicated: false,
-      specModel: meta.specModel,
-      material: meta.material,
-      variantSummary: meta.variantSummary,
-      itemType: meta.itemType,
-      locationNo: meta.locationNo,
-    })
-  })
-
-  listBatches({ warehouse: wh, inStockOnly: true }).forEach((b) => {
-    if (!(b.salesOrderId || b.salesOrderNo)) return
-    const qty = Number(b.currentLength) || 0
-    if (!(qty > 0)) return
-    const meta = resolveItemMeta(b.itemCode, b)
-    rows.push({
-      rowKey: `b-${b.id}`,
-      itemCode: b.itemCode,
-      itemName: meta.itemName,
-      qty,
-      unit: meta.unit,
-      batchId: b.id,
-      batchNo: b.batchNo || '',
-      salesOrderId: b.salesOrderId || '',
-      salesOrderNo: b.salesOrderNo || '',
-      salesLineId: b.salesLineId || '',
-      dedicated: true,
       specModel: meta.specModel,
       material: meta.material,
       variantSummary: meta.variantSummary,
@@ -363,6 +339,7 @@ function syncDiff(record) {
 function resetForm() {
   Object.assign(form, {
     docNo: '',
+    locationType: INBOUND_LOCATION_TYPE.WAREHOUSE,
     warehouse: undefined,
     stocktakeDate: dayjs().format('YYYY-MM-DD'),
     stocktakeType: STOCKTAKE_TYPE.OTHER,
@@ -375,6 +352,7 @@ function resetForm() {
 function loadEdit(record) {
   Object.assign(form, {
     docNo: record.docNo || '',
+    locationType: resolveInboundLocationType(record.warehouse),
     warehouse: record.warehouse,
     stocktakeDate: record.stocktakeDate || dayjs().format('YYYY-MM-DD'),
     stocktakeType: record.stocktakeType || STOCKTAKE_TYPE.OTHER,
@@ -394,13 +372,18 @@ watch(
   { immediate: true },
 )
 
+function onLocationTypeChange() {
+  form.warehouse = clearLocationIfTypeMismatch(form.warehouse, form.locationType)
+  form.lineItems = []
+}
+
 function onWarehouseChange() {
   form.lineItems = []
 }
 
 function openPicker() {
   if (!form.warehouse) {
-    message.warning('请先选择盘点仓库')
+    message.warning('请先选择盘点位置')
     return
   }
   pickerOpen.value = true
@@ -408,19 +391,19 @@ function openPicker() {
 
 function openMasterPicker() {
   if (!form.warehouse) {
-    message.warning('请先选择盘点仓库')
+    message.warning('请先选择盘点位置')
     return
   }
   masterPickerOpen.value = true
 }
 
 function pushStockRow(row) {
-  const exists = form.lineItems.some(
-    (l) =>
-      l.itemCode === row.itemCode &&
-      (l.batchId || '') === (row.batchId || '') &&
-      (l.salesOrderNo || '') === (row.salesOrderNo || ''),
-  )
+  const exists = form.lineItems.some((l) => {
+    if (row.batchId) {
+      return l.itemCode === row.itemCode && (l.batchId || '') === row.batchId
+    }
+    return l.itemCode === row.itemCode && !l.batchId
+  })
   if (exists) return false
   form.lineItems.push(
     createStocktakeLine({
@@ -464,13 +447,17 @@ function onMasterConfirm(rows) {
     }
     const code = row.code || row.itemCode
     if (!code) return
-    const free = sumFreeQty({ warehouse: form.warehouse, itemCode: code })
     const whQty = getWarehouseStockQty(form.warehouse, code)
-    if (free > 0 || whQty > 0) {
+    const batchQty = listBatches({
+      warehouse: form.warehouse,
+      itemCode: code,
+      inStockOnly: true,
+    }).reduce((s, b) => s + (Number(b.currentLength) || 0), 0)
+    if (batchQty > 0 || whQty > 0) {
       skipped += 1
       return
     }
-    const exists = form.lineItems.some((l) => l.itemCode === code && !isDedicated(l) && !l.batchId)
+    const exists = form.lineItems.some((l) => l.itemCode === code && !l.batchId)
     if (exists) {
       skipped += 1
       return
@@ -498,7 +485,7 @@ function onMasterConfirm(rows) {
 
 function loadWarehouseStock() {
   if (!form.warehouse) {
-    message.warning('请先选择盘点仓库')
+    message.warning('请先选择盘点位置')
     return
   }
   const rows = buildStockRows(form.warehouse)
@@ -506,7 +493,7 @@ function loadWarehouseStock() {
   rows.forEach((row) => {
     if (pushStockRow(row)) n += 1
   })
-  message.success(n ? `已加载 ${n} 行本仓库存` : '无可加载库存或均已在清单中')
+  message.success(n ? `已加载 ${n} 行本位置库存` : '无可加载库存或均已在清单中')
 }
 
 function removeLine(id) {
@@ -585,5 +572,20 @@ function handleSave() {
 .header-form :deep(.ant-form-item) {
   margin-bottom: 0;
   width: 100%;
+}
+.qty-with-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.qty-input {
+  flex: 1;
+  min-width: 0;
+}
+.qty-unit {
+  flex: 0 0 auto;
+  color: rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
 }
 </style>

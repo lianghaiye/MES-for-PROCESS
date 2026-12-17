@@ -3,74 +3,94 @@
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="7"
+          storage-key="light-instruction-list-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
           search-text="查询"
           reset-text="重置"
           @search="applySearch"
           @reset="resetSearch"
         >
-          <a-form-item label="指令号">
-            <a-input
-              v-model:value="filters.keyword"
-              size="small"
-              allow-clear
-              placeholder="指令号 / 成品"
-              @press-enter="applySearch"
-            />
-          </a-form-item>
-          <a-form-item label="类型">
-            <a-select
-              v-model:value="filters.lightType"
-              size="small"
-              allow-clear
-              placeholder="全部"
-              style="width: 100%"
-              :options="typeOptions"
-            />
-          </a-form-item>
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.status"
-              size="small"
-              allow-clear
-              placeholder="全部"
-              style="width: 100%"
-              :options="statusOptions"
-            />
-          </a-form-item>
-          <a-form-item label="客户">
-            <a-input
-              v-model:value="filters.customer"
-              size="small"
-              allow-clear
-              placeholder="客户"
-              @press-enter="applySearch"
-            />
-          </a-form-item>
-          <a-form-item label="销售订单">
-            <a-input
-              v-model:value="filters.salesOrder"
-              size="small"
-              allow-clear
-              placeholder="订单号"
-              @press-enter="applySearch"
-            />
-          </a-form-item>
-          <a-form-item label="工作中心">
-            <a-select
-              v-model:value="filters.workCenterId"
-              size="small"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-              placeholder="全部"
-              style="width: 100%"
-              :options="centerOptions"
-            />
-          </a-form-item>
-          <a-form-item label="创建时间">
-            <a-range-picker v-model:value="filters.createdRange" size="small" style="width: 100%" />
-          </a-form-item>
+          <template #keyword>
+            <a-form-item label="指令号">
+              <a-input
+                v-model:value="filters.keyword"
+                size="small"
+                allow-clear
+                placeholder="指令号 / 成品"
+                @press-enter="applySearch"
+              />
+            </a-form-item>
+          </template>
+          <template #lightType>
+            <a-form-item label="类型">
+              <a-select
+                v-model:value="filters.lightType"
+                size="small"
+                allow-clear
+                placeholder="全部"
+                style="width: 100%"
+                :options="typeOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #status>
+            <a-form-item label="状态">
+              <a-select
+                v-model:value="filters.status"
+                size="small"
+                allow-clear
+                placeholder="全部"
+                style="width: 100%"
+                :options="statusOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #customer>
+            <a-form-item label="客户">
+              <a-input
+                v-model:value="filters.customer"
+                size="small"
+                allow-clear
+                placeholder="客户"
+                @press-enter="applySearch"
+              />
+            </a-form-item>
+          </template>
+          <template #salesOrder>
+            <a-form-item label="销售订单">
+              <a-input
+                v-model:value="filters.salesOrder"
+                size="small"
+                allow-clear
+                placeholder="订单号"
+                @press-enter="applySearch"
+              />
+            </a-form-item>
+          </template>
+          <template #workCenterId>
+            <a-form-item label="工作中心">
+              <a-select
+                v-model:value="filters.workCenterId"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="全部"
+                style="width: 100%"
+                :options="centerOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #createdRange>
+            <a-form-item label="创建时间">
+              <a-range-picker
+                v-model:value="filters.createdRange"
+                size="small"
+                style="width: 100%"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -178,6 +198,16 @@ const { openTab } = useTabs()
 const formOpen = ref(false)
 const editId = ref('')
 const selectedRowKeys = ref([])
+
+const filterFieldDefs = [
+  { key: 'keyword', label: '指令号', clearTo: '' },
+  { key: 'lightType', label: '类型', clearTo: undefined },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'customer', label: '客户', clearTo: '' },
+  { key: 'salesOrder', label: '销售订单', clearTo: '' },
+  { key: 'workCenterId', label: '工作中心', clearTo: undefined },
+  { key: 'createdRange', label: '创建时间', clearTo: null },
+]
 
 const filters = reactive({
   keyword: '',

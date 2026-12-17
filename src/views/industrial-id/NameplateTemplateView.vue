@@ -6,66 +6,86 @@
         <div class="page-card">
           <div class="filter-card">
             <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-              <ListFilterBar :field-count="7" @search="handleSearch" @reset="handleReset">
-                <a-form-item label="状态">
-                  <a-select
-                    v-model:value="filters.status"
-                    allow-clear
-                    size="small"
-                    placeholder="请选择"
-                    :options="statusOpts"
-                  />
-                </a-form-item>
-                <a-form-item label="类型">
-                  <a-select
-                    v-model:value="filters.type"
-                    allow-clear
-                    size="small"
-                    placeholder="请选择"
-                    :options="typeOpts"
-                  />
-                </a-form-item>
-                <a-form-item label="编码">
-                  <a-input
-                    v-model:value="filters.code"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入"
-                  />
-                </a-form-item>
-                <a-form-item label="名称">
-                  <a-input
-                    v-model:value="filters.name"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入"
-                  />
-                </a-form-item>
-                <a-form-item label="适用范围">
-                  <a-select
-                    v-model:value="filters.scope"
-                    allow-clear
-                    size="small"
-                    placeholder="请选择"
-                    :options="scopeFilterOpts"
-                  />
-                </a-form-item>
-                <a-form-item label="创建人">
-                  <a-input
-                    v-model:value="filters.creator"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入"
-                  />
-                </a-form-item>
-                <a-form-item label="创建时间">
-                  <a-range-picker
-                    v-model:value="filters.dateRange"
-                    size="small"
-                    style="width: 100%"
-                    value-format="YYYY-MM-DD"
-                  />
-                </a-form-item>
+              <ListFilterBar
+                storage-key="nameplate-template-filter-v1"
+                :field-defs="filterFieldDefs"
+                :filters="filters"
+                @search="handleSearch"
+                @reset="handleReset"
+              >
+                <template #status>
+                  <a-form-item label="状态">
+                    <a-select
+                      v-model:value="filters.status"
+                      allow-clear
+                      size="small"
+                      placeholder="请选择"
+                      :options="statusOpts"
+                    />
+                  </a-form-item>
+                </template>
+                <template #type>
+                  <a-form-item label="类型">
+                    <a-select
+                      v-model:value="filters.type"
+                      allow-clear
+                      size="small"
+                      placeholder="请选择"
+                      :options="typeOpts"
+                    />
+                  </a-form-item>
+                </template>
+                <template #code>
+                  <a-form-item label="编码">
+                    <a-input
+                      v-model:value="filters.code"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入"
+                    />
+                  </a-form-item>
+                </template>
+                <template #name>
+                  <a-form-item label="名称">
+                    <a-input
+                      v-model:value="filters.name"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入"
+                    />
+                  </a-form-item>
+                </template>
+                <template #scope>
+                  <a-form-item label="适用范围">
+                    <a-select
+                      v-model:value="filters.scope"
+                      allow-clear
+                      size="small"
+                      placeholder="请选择"
+                      :options="scopeFilterOpts"
+                    />
+                  </a-form-item>
+                </template>
+                <template #creator>
+                  <a-form-item label="创建人">
+                    <a-input
+                      v-model:value="filters.creator"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入"
+                    />
+                  </a-form-item>
+                </template>
+                <template #dateRange>
+                  <a-form-item label="创建时间">
+                    <a-range-picker
+                      v-model:value="filters.dateRange"
+                      size="small"
+                      style="width: 100%"
+                      value-format="YYYY-MM-DD"
+                    />
+                  </a-form-item>
+                </template>
               </ListFilterBar>
             </a-form>
           </div>
@@ -680,6 +700,15 @@ export default {
       currentView: 'list',
       filters: emptyFilters(),
       appliedFilters: emptyFilters(),
+      filterFieldDefs: [
+        { key: 'status', label: '状态', clearTo: undefined },
+        { key: 'type', label: '类型', clearTo: undefined },
+        { key: 'code', label: '编码', clearTo: '' },
+        { key: 'name', label: '名称', clearTo: '' },
+        { key: 'scope', label: '适用范围', clearTo: undefined },
+        { key: 'creator', label: '创建人', clearTo: '' },
+        { key: 'dateRange', label: '创建时间', clearTo: undefined },
+      ],
       // 预设模板列表
       templates: [
         {

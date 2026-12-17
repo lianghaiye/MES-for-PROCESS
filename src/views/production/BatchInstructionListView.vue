@@ -3,94 +3,112 @@
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="8"
+          storage-key="batch-instruction-list-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
           search-text="查询"
           reset-text="重置"
           @search="applySearch"
           @reset="resetSearch"
         >
-          <a-form-item label="批次号">
-            <a-input
-              v-model:value="filters.keyword"
-              size="small"
-              allow-clear
-              placeholder="批次号"
-              @press-enter="applySearch"
-            />
-          </a-form-item>
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.status"
-              size="small"
-              allow-clear
-              placeholder="全部"
-              style="width: 100%"
-              :options="statusOptions"
-            />
-          </a-form-item>
-          <a-form-item label="主产品">
-            <a-select
-              v-model:value="filters.itemId"
-              size="small"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-              placeholder="全部"
-              style="width: 100%"
-              :options="productOptions"
-            />
-          </a-form-item>
-          <a-form-item label="配方">
-            <a-select
-              v-model:value="filters.formulaId"
-              size="small"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-              placeholder="全部"
-              style="width: 100%"
-              :options="formulaOptions"
-            />
-          </a-form-item>
-          <a-form-item label="来源">
-            <a-select
-              v-model:value="filters.sourceType"
-              size="small"
-              allow-clear
-              placeholder="全部"
-              style="width: 100%"
-              :options="BATCH_ORDER_SOURCE_OPTIONS"
-            />
-          </a-form-item>
-          <a-form-item label="来源计划">
-            <a-input
-              v-model:value="filters.sourcePlan"
-              size="small"
-              allow-clear
-              placeholder="计划号 / 来源文案，模糊搜索"
-              @press-enter="applySearch"
-            />
-          </a-form-item>
-          <a-form-item label="工作中心">
-            <a-select
-              v-model:value="filters.workCenterId"
-              size="small"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-              placeholder="全部"
-              style="width: 100%"
-              :options="workCenterOptions"
-            />
-          </a-form-item>
-          <a-form-item label="创建时间">
-            <a-range-picker
-              v-model:value="filters.createdRange"
-              size="small"
-              style="width: 100%"
-              :placeholder="['开始日期', '结束日期']"
-            />
-          </a-form-item>
+          <template #keyword>
+            <a-form-item label="批次号">
+              <a-input
+                v-model:value="filters.keyword"
+                size="small"
+                allow-clear
+                placeholder="批次号"
+                @press-enter="applySearch"
+              />
+            </a-form-item>
+          </template>
+          <template #status>
+            <a-form-item label="状态">
+              <a-select
+                v-model:value="filters.status"
+                size="small"
+                allow-clear
+                placeholder="全部"
+                style="width: 100%"
+                :options="statusOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #itemId>
+            <a-form-item label="主产品">
+              <a-select
+                v-model:value="filters.itemId"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="全部"
+                style="width: 100%"
+                :options="productOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #formulaId>
+            <a-form-item label="配方">
+              <a-select
+                v-model:value="filters.formulaId"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="全部"
+                style="width: 100%"
+                :options="formulaOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #sourceType>
+            <a-form-item label="来源">
+              <a-select
+                v-model:value="filters.sourceType"
+                size="small"
+                allow-clear
+                placeholder="全部"
+                style="width: 100%"
+                :options="BATCH_ORDER_SOURCE_OPTIONS"
+              />
+            </a-form-item>
+          </template>
+          <template #sourcePlan>
+            <a-form-item label="来源计划">
+              <a-input
+                v-model:value="filters.sourcePlan"
+                size="small"
+                allow-clear
+                placeholder="计划号 / 来源文案，模糊搜索"
+                @press-enter="applySearch"
+              />
+            </a-form-item>
+          </template>
+          <template #workCenterId>
+            <a-form-item label="工作中心">
+              <a-select
+                v-model:value="filters.workCenterId"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                placeholder="全部"
+                style="width: 100%"
+                :options="workCenterOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #createdRange>
+            <a-form-item label="创建时间">
+              <a-range-picker
+                v-model:value="filters.createdRange"
+                size="small"
+                style="width: 100%"
+                :placeholder="['开始日期', '结束日期']"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -334,6 +352,17 @@ const statusOptions = Object.entries(ORDER_STATUS_LABEL).map(([value, label]) =>
   value,
   label,
 }))
+
+const filterFieldDefs = [
+  { key: 'keyword', label: '批次号', clearTo: '' },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'itemId', label: '主产品', clearTo: undefined },
+  { key: 'formulaId', label: '配方', clearTo: undefined },
+  { key: 'sourceType', label: '来源', clearTo: undefined },
+  { key: 'sourcePlan', label: '来源计划', clearTo: '' },
+  { key: 'workCenterId', label: '工作中心', clearTo: undefined },
+  { key: 'createdRange', label: '创建时间', clearTo: null },
+]
 
 const filters = reactive({
   keyword: '',

@@ -3,104 +3,126 @@
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="10"
+          storage-key="pending-outbound-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
           search-text="搜索"
           reset-text="清空"
           @search="handleSearch"
           @reset="handleReset"
         >
-          <a-form-item label="出库单号">
-            <a-input
-              v-model:value="filters.docNo"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="出库类型">
-            <a-select
-              v-model:value="filters.outboundType"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="outboundTypeOpts"
-            />
-          </a-form-item>
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.status"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="statusOpts"
-            />
-          </a-form-item>
-          <a-form-item label="源单号">
-            <a-input
-              v-model:value="filters.sourceOrderNo"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="位置类型">
-            <a-select
-              v-model:value="filters.locationType"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="locationTypeOpts"
-              @change="onFilterLocationTypeChange"
-            />
-          </a-form-item>
-          <a-form-item label="出库位置">
-            <a-select
-              v-model:value="filters.warehouse"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-              :placeholder="filters.locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
-              size="small"
-              :options="warehouseOpts"
-            />
-          </a-form-item>
-          <a-form-item label="物品名称">
-            <a-input
-              v-model:value="filters.itemName"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="物品编码">
-            <a-input
-              v-model:value="filters.itemCode"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="规格型号">
-            <a-input
-              v-model:value="filters.specModel"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="创建时间">
-            <a-range-picker
-              v-model:value="filters.createdAtRange"
-              size="small"
-              style="width: 100%"
-              :placeholder="['开始日期', '结束日期']"
-            />
-          </a-form-item>
+          <template #docNo>
+            <a-form-item label="出库单号">
+              <a-input
+                v-model:value="filters.docNo"
+                allow-clear
+                placeholder="请输入"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #outboundType>
+            <a-form-item label="出库类型">
+              <a-select
+                v-model:value="filters.outboundType"
+                allow-clear
+                placeholder="请选择"
+                size="small"
+                :options="outboundTypeOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #status>
+            <a-form-item label="状态">
+              <a-select
+                v-model:value="filters.status"
+                allow-clear
+                placeholder="请选择"
+                size="small"
+                :options="statusOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #sourceOrderNo>
+            <a-form-item label="源单号">
+              <a-input
+                v-model:value="filters.sourceOrderNo"
+                allow-clear
+                placeholder="请输入"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #locationType>
+            <a-form-item label="位置类型">
+              <a-select
+                v-model:value="filters.locationType"
+                allow-clear
+                placeholder="请选择"
+                size="small"
+                :options="locationTypeOpts"
+                @change="onFilterLocationTypeChange"
+              />
+            </a-form-item>
+          </template>
+          <template #warehouse>
+            <a-form-item label="出库位置">
+              <a-select
+                v-model:value="filters.warehouse"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :placeholder="filters.locationType === 'tank' ? '请选择储罐' : '请选择仓库'"
+                size="small"
+                :options="warehouseOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #itemName>
+            <a-form-item label="物品名称">
+              <a-input
+                v-model:value="filters.itemName"
+                allow-clear
+                placeholder="请输入"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #itemCode>
+            <a-form-item label="物品编码">
+              <a-input
+                v-model:value="filters.itemCode"
+                allow-clear
+                placeholder="请输入"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #specModel>
+            <a-form-item label="规格型号">
+              <a-input
+                v-model:value="filters.specModel"
+                allow-clear
+                placeholder="请输入"
+                size="small"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #createdAtRange>
+            <a-form-item label="创建时间">
+              <a-range-picker
+                v-model:value="filters.createdAtRange"
+                size="small"
+                style="width: 100%"
+                :placeholder="['开始日期', '结束日期']"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -608,6 +630,20 @@ const filters = reactive({
   material: '',
   createdAtRange: null,
 })
+
+const filterFieldDefs = [
+  { key: 'docNo', label: '出库单号', clearTo: '' },
+  { key: 'outboundType', label: '出库类型', clearTo: undefined },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'sourceOrderNo', label: '源单号', clearTo: '' },
+  { key: 'locationType', label: '位置类型', clearTo: undefined },
+  { key: 'warehouse', label: '出库位置', clearTo: undefined },
+  { key: 'itemName', label: '物品名称', clearTo: '' },
+  { key: 'itemCode', label: '物品编码', clearTo: '' },
+  { key: 'specModel', label: '规格型号', clearTo: '' },
+  { key: 'createdAtRange', label: '创建时间', clearTo: null },
+]
+
 const appliedFilters = ref({ ...filters })
 const selectedOrderIds = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
@@ -850,19 +886,10 @@ function handleSearch() {
 }
 
 function handleReset() {
-  Object.assign(filters, {
-    docNo: '',
-    outboundType: undefined,
-    status: undefined,
-    sourceOrderNo: '',
-    itemName: '',
-    itemCode: '',
-    locationType: undefined,
-    warehouse: undefined,
-    specModel: '',
-    material: '',
-    createdAtRange: null,
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
   })
+  filters.material = ''
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

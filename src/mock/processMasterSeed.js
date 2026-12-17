@@ -88,14 +88,15 @@ function packAuxFromSpecs(row) {
 
 /**
  * 补齐库存单位与采购单位扁平字段。
- * 流程型入库已不走 isVariableLength 按件填法，标志固定为 false。
+ * 采购≠库存一律标 isVariableLength，入库走三种填法（默认合计，有换算率可预填）。
  */
 function withDualUnitFlags(row) {
   const inv = String(row.inventoryUnit || '').trim()
   const pur = String(row.purchaseUnit || inv || '').trim()
+  const dual = Boolean(inv && pur && inv !== pur)
   return {
     ...row,
-    isVariableLength: false,
+    isVariableLength: dual,
     stockUnit: inv,
     purchaseUnit: pur || inv,
   }
@@ -871,6 +872,55 @@ const PROCESS_MASTER_ROWS = [
     techParams: '按含量折算。配比 0.3，损耗 0.02，允差 ±5%。',
     remark: '采购按升计量，库存按公斤。1 升 = 0.86 kg（密度）。',
     purchaseUnitPrice: 6.2,
+    canSell: false,
+    canProduce: false,
+    canPurchase: true,
+    isProductMaterial: false,
+    production: {
+      planStrategy: 'stock',
+      replenishQty: 400,
+      defaultWarehouse: '原料仓',
+      defaultSupplier: '采购供应商B',
+      isKeyPart: false,
+      isAuxiliary: false,
+      isHazardous: true,
+      inboundQcRequirement: '抽检',
+      standardCycleDays: 5,
+    },
+    alert: alertOf({ min: 150, max: 2500, defect: 0.5 }),
+    purchaseSuppliers: [supplier('采购供应商B', 6.2, 5)],
+  },
+  {
+    /** 三单位演示：采购升 ≠ 库存 kg ≠ 结算吨 */
+    ...common,
+    id: 'pi-solvent-triple',
+    code: 'RM-SOLVENT-TRIPLE',
+    name: '二甲苯（三单位）',
+    specModel: '含量 80% · 升/kg/吨',
+    productAttribute: '标准产品',
+    materialType: '原材料',
+    supplyForm: '外购',
+    categoryKey: 'cat-solvent',
+    categoryName: '溶剂',
+    inventoryUnit: 'kg',
+    density: 0.86,
+    content: 0.8,
+    settleUnit: '吨',
+    settleConvertType: 'floating',
+    /** 预估：1 升采购 ≈ 0.00086 吨结算（密度 0.86 kg/L ÷ 1000） */
+    standardUnitWeight: 0.00086,
+    barcodeType: '一批一码',
+    shelfLifeDays: 720,
+    recheckDays: 365,
+    storageCondition: ['常温密封', '防火防静电'],
+    packSpecs: packRows('pi-solvent-triple', [
+      { name: '200L桶', unit: '桶', qty: 172, remark: '200 L × 密度 0.86' },
+      { name: '散装槽车', bulk: true },
+    ]),
+    techParams: '采购按升、库存按公斤、结算按吨过磅。',
+    remark: '【三单位演示】采购升 / 库存 kg / 结算吨；1 升 = 0.86 kg。',
+    purchaseUnitPrice: 6.2,
+    unitPrice: 6200,
     canSell: false,
     canProduce: false,
     canPurchase: true,

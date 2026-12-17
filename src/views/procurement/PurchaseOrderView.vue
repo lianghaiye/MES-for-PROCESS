@@ -3,8 +3,16 @@
     <PurchaseOrderStatsPanel />
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="purchase-order-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #orderNo>
             <a-form-item label="采购单号">
               <a-input
                 v-model:value="filters.orderNo"
@@ -13,8 +21,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #supplier>
             <a-form-item label="供应商">
               <a-select
                 v-model:value="filters.supplier"
@@ -25,8 +33,8 @@
                 :options="supplierOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #reqNo>
             <a-form-item label="申请单号">
               <a-input
                 v-model:value="filters.reqNo"
@@ -35,8 +43,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -46,8 +54,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #inboundStatus>
             <a-form-item label="入库状态">
               <a-select
                 v-model:value="filters.inboundStatus"
@@ -57,8 +65,8 @@
                 :options="inboundStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #orderSource>
             <a-form-item label="订单来源">
               <a-select
                 v-model:value="filters.orderSource"
@@ -68,8 +76,8 @@
                 :options="sourceOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #overdueStatus>
             <a-form-item label="逾期状态">
               <a-select
                 v-model:value="filters.overdueStatus"
@@ -79,8 +87,8 @@
                 :options="overdueOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #accountStatus>
             <a-form-item label="入账状态">
               <a-select
                 v-model:value="filters.accountStatus"
@@ -90,8 +98,8 @@
                 :options="accountStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #documentDateRange>
             <a-form-item label="单据日期">
               <a-range-picker
                 v-model:value="filters.documentDateRange"
@@ -99,19 +107,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -475,7 +472,6 @@ import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import {
   PlusOutlined,
-  SearchOutlined,
   ReloadOutlined,
   PushpinOutlined,
   DownOutlined,
@@ -521,6 +517,7 @@ import GenerateInboundOrderModal from './components/GenerateInboundOrderModal.vu
 import PurchaseOrderPrintModal from './components/PurchaseOrderPrintModal.vue'
 import PurchaseOrderStatsPanel from './components/PurchaseOrderStatsPanel.vue'
 import PurchasePriceChangeModal from './components/PurchasePriceChangeModal.vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
@@ -555,6 +552,19 @@ const filters = reactive({
   accountStatus: undefined,
   documentDateRange: null,
 })
+
+const filterFieldDefs = [
+  { key: 'orderNo', label: '采购单号', clearTo: '' },
+  { key: 'supplier', label: '供应商', clearTo: undefined },
+  { key: 'reqNo', label: '申请单号', clearTo: '' },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'inboundStatus', label: '入库状态', clearTo: undefined },
+  { key: 'orderSource', label: '订单来源', clearTo: undefined },
+  { key: 'overdueStatus', label: '逾期状态', clearTo: undefined },
+  { key: 'accountStatus', label: '入账状态', clearTo: undefined },
+  { key: 'documentDateRange', label: '单据日期', clearTo: null },
+]
+
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const {
@@ -868,15 +878,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.orderNo = ''
-  filters.supplier = undefined
-  filters.reqNo = ''
-  filters.status = undefined
-  filters.inboundStatus = undefined
-  filters.orderSource = undefined
-  filters.overdueStatus = undefined
-  filters.accountStatus = undefined
-  filters.documentDateRange = null
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

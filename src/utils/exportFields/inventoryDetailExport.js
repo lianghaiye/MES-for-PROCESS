@@ -3,11 +3,6 @@ import { formatInventoryMoney, formatInventoryQtyWithUnit } from '@/utils/invent
 
 export const inventoryDetailExportFields = [
   { key: 'warehouse', title: '所属仓库', getValue: (row) => cell(row, 'warehouse') },
-  {
-    key: 'ownership',
-    title: '归属',
-    getValue: (row) => (row.dedicated || row.salesOrderNo || row.salesOrderId ? '按单' : '自由'),
-  },
   { key: 'itemName', title: '产品名称', getValue: (row) => cell(row, 'itemName') },
   { key: 'itemCode', title: '产品编码', getValue: (row) => cell(row, 'itemCode') },
   { key: 'materialType', title: '类型', getValue: (row) => cell(row, 'materialType') },
@@ -16,11 +11,6 @@ export const inventoryDetailExportFields = [
     key: 'stockQty',
     title: '数量',
     getValue: (row) => formatInventoryQtyWithUnit(row.stockQty, row.unit),
-  },
-  {
-    key: 'salesOrderNo',
-    title: '销售订单号',
-    getValue: (row) => cell(row, 'salesOrderNo') || '—',
   },
   {
     key: 'softAllocated',

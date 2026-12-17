@@ -60,39 +60,47 @@
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="3"
+          storage-key="pending-io-summary-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
           search-text="搜索"
           reset-text="清空"
           @search="handleSearch"
           @reset="handleReset"
         >
-          <a-form-item label="物品编码">
-            <a-input
-              v-model:value="filters.itemCode"
-              allow-clear
-              size="small"
-              placeholder="请输入"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="物品名称">
-            <a-input
-              v-model:value="filters.itemName"
-              allow-clear
-              size="small"
-              placeholder="请输入"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="仓库">
-            <a-select
-              v-model:value="filters.warehouse"
-              allow-clear
-              size="small"
-              placeholder="请选择"
-              :options="warehouseOpts"
-            />
-          </a-form-item>
+          <template #itemCode>
+            <a-form-item label="物品编码">
+              <a-input
+                v-model:value="filters.itemCode"
+                allow-clear
+                size="small"
+                placeholder="请输入"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #itemName>
+            <a-form-item label="物品名称">
+              <a-input
+                v-model:value="filters.itemName"
+                allow-clear
+                size="small"
+                placeholder="请输入"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #warehouse>
+            <a-form-item label="仓库">
+              <a-select
+                v-model:value="filters.warehouse"
+                allow-clear
+                size="small"
+                placeholder="请选择"
+                :options="warehouseOpts"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -202,6 +210,12 @@ const filters = reactive({
   itemName: '',
   warehouse: undefined,
 })
+
+const filterFieldDefs = [
+  { key: 'itemCode', label: '物品编码', clearTo: '' },
+  { key: 'itemName', label: '物品名称', clearTo: '' },
+  { key: 'warehouse', label: '仓库', clearTo: undefined },
+]
 
 /** 点搜索后同时作用到四个指标和当前列表 */
 const appliedFilters = ref({ itemCode: '', itemName: '', warehouse: '' })
@@ -369,9 +383,9 @@ function handleSearch() {
 
 /** 清空搜索条件 */
 function handleReset() {
-  filters.itemCode = ''
-  filters.itemName = ''
-  filters.warehouse = undefined
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   handleSearch()
 }
 

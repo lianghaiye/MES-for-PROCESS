@@ -58,19 +58,11 @@
               >
                 <template #bodyCell="{ column, record: line, index }">
                   <template v-if="column.key === 'index'">{{ index + 1 }}</template>
-                  <template v-else-if="column.key === 'ownership'">
-                    <a-tag :color="isDedicatedLine(line) ? 'orange' : 'blue'">
-                      {{ isDedicatedLine(line) ? '按单' : '自由' }}
-                    </a-tag>
-                  </template>
                   <template v-else-if="column.key === 'stockQty'">
                     {{ formatStockQty(line) }}
                   </template>
                   <template v-else-if="column.key === 'qty'">
                     {{ formatLineQty(line.qty, line.unit) }}
-                  </template>
-                  <template v-else-if="column.key === 'salesOrderNo'">
-                    {{ isDedicatedLine(line) ? line.salesOrderNo || '—' : '—' }}
                   </template>
                   <template v-else>
                     {{ displayCell(line[column.dataIndex]) }}
@@ -164,7 +156,6 @@ import { getOutboundOrderById, outboundState } from '@/store/outboundStore'
 import InventoryDocRefuseModal from './components/InventoryDocRefuseModal.vue'
 import TransferOrderBasicInfoSection from './components/TransferOrderBasicInfoSection.vue'
 import {
-  isDedicatedInventoryLine,
   sortInventoryLinesByItemCode,
   buildItemCodeRowSpans,
   withProductMergeColumns,
@@ -185,13 +176,11 @@ const record = computed(() => {
 
 const lineColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '归属', key: 'ownership', width: 72, align: 'center' },
   { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 140, ellipsis: true },
   { title: '编码', key: 'itemCode', dataIndex: 'itemCode', width: 130, ellipsis: true },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '当前库存数量', key: 'stockQty', width: 120, align: 'right' },
   { title: '调拨数量', key: 'qty', width: 120, align: 'right' },
-  { title: '销售单号', key: 'salesOrderNo', width: 140, ellipsis: true },
 ]
 
 const displayLines = computed(() => sortInventoryLinesByItemCode(record.value?.lineItems || []))
@@ -274,21 +263,13 @@ const relatedDocs = computed(() => {
   return rows
 })
 
-function isDedicatedLine(line) {
-  return isDedicatedInventoryLine(line)
-}
-
 function displayCell(val) {
   const t = String(val ?? '').trim()
   return t || '—'
 }
 
 function formatLineQty(qty, unit) {
-  if (qty == null || qty === '') return '—'
-  const n = Number(qty)
-  const q = Number.isFinite(n) ? n : qty
-  const u = String(unit || '').trim()
-  return u ? `${q} ${u}` : String(q)
+  return formatQtyWithUnit(qty, unit)
 }
 
 function formatStockQty(line) {

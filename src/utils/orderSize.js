@@ -80,15 +80,18 @@ export function ensureOrderSizeDefaults(line) {
   return line
 }
 
-/** 克/毫升/升 展示文案 */
-export function formatOrderMassConvertText({ mode, qty, density, kg } = {}) {
+/** 重量互算 / 毫升/升→公斤 展示文案 */
+export function formatOrderMassConvertText({ mode, qty, density, kg, massUnit } = {}) {
   const unit = String(mode || '')
   const q = Number(qty)
   const k = Number(kg)
   if (!(q > 0) || !(k > 0) || !isOrderMassConvertMode(unit)) return ''
   const qtyText = formatNumber(q, 4, { empty: '' })
   const kgText = formatNumber(k, 4, { empty: '' })
-  if (unit === 'g') return `${qtyText} g（折合 ${kgText} kg）`
+  if (unit === 'g') {
+    const mu = ['g', 'kg', 't'].includes(String(massUnit || '')) ? massUnit : 'g'
+    return `${qtyText} ${mu}（折合 ${kgText} kg）`
+  }
   const dens = Number(density)
   const densText = dens > 0 ? formatNumber(dens, 4, { empty: '' }) : '—'
   return `${qtyText} ${unit} × ${densText} kg/L（折合 ${kgText} kg）`

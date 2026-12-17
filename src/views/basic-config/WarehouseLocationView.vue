@@ -2,51 +2,67 @@
   <div class="location-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <ListFilterBar :field-count="5" @search="handleSearch" @reset="handleReset">
-          <a-form-item label="所属仓库">
-            <a-select
-              v-model:value="filters.warehouseId"
-              allow-clear
-              size="small"
-              placeholder="全部仓库"
-              :options="warehouseOpts"
-            />
-          </a-form-item>
-          <a-form-item label="货位编码">
-            <a-input
-              v-model:value="filters.code"
-              allow-clear
-              size="small"
-              placeholder="请输入货位编码"
-            />
-          </a-form-item>
-          <a-form-item label="库区">
-            <a-select
-              v-model:value="filters.zone"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="zoneOpts"
-            />
-          </a-form-item>
-          <a-form-item label="货位类型">
-            <a-select
-              v-model:value="filters.locationType"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="typeOpts"
-            />
-          </a-form-item>
-          <a-form-item label="占用状态">
-            <a-select
-              v-model:value="filters.occupyStatus"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="occupyOpts"
-            />
-          </a-form-item>
+        <ListFilterBar
+          storage-key="warehouse-location-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #warehouseId>
+            <a-form-item label="所属仓库">
+              <a-select
+                v-model:value="filters.warehouseId"
+                allow-clear
+                size="small"
+                placeholder="全部仓库"
+                :options="warehouseOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #code>
+            <a-form-item label="货位编码">
+              <a-input
+                v-model:value="filters.code"
+                allow-clear
+                size="small"
+                placeholder="请输入货位编码"
+              />
+            </a-form-item>
+          </template>
+          <template #zone>
+            <a-form-item label="库区">
+              <a-select
+                v-model:value="filters.zone"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="zoneOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #locationType>
+            <a-form-item label="货位类型">
+              <a-select
+                v-model:value="filters.locationType"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="typeOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #occupyStatus>
+            <a-form-item label="占用状态">
+              <a-select
+                v-model:value="filters.occupyStatus"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="occupyOpts"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -187,6 +203,14 @@ const filters = reactive({
   locationType: undefined,
   occupyStatus: undefined,
 })
+
+const filterFieldDefs = [
+  { key: 'warehouseId', label: '所属仓库', clearTo: undefined },
+  { key: 'code', label: '货位编码', clearTo: '' },
+  { key: 'zone', label: '库区', clearTo: undefined },
+  { key: 'locationType', label: '货位类型', clearTo: undefined },
+  { key: 'occupyStatus', label: '占用状态', clearTo: undefined },
+]
 const applied = reactive({ ...filters })
 const pagination = reactive({ current: 1, pageSize: 10 })
 const modalOpen = ref(false)

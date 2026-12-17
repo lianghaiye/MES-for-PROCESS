@@ -95,7 +95,6 @@ export function buildInboundOrderPrintPayload(row, options = {}) {
     { label: '入库仓库', value: row.warehouse },
     { label: '仓管员', value: row.warehouseKeeper },
     { label: '入库日期', value: row.inboundDate },
-    { label: '交货日期', value: row.deliveryDate },
     { label: '源单编号', value: row.sourceOrderNo },
     { label: '销售订单', value: row.salesOrderNo },
     { label: '合同编号', value: row.contractNo },

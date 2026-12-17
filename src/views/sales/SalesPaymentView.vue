@@ -4,8 +4,16 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="5">
+        <ListFilterBar
+          storage-key="sales-payment-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #paymentStatus>
             <a-form-item label="回款状态">
               <a-select
                 v-model:value="filters.paymentStatus"
@@ -15,8 +23,8 @@
                 :options="contractPaymentStatusOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="5">
+          </template>
+          <template #customerName>
             <a-form-item label="客户名称">
               <a-input
                 v-model:value="filters.customerName"
@@ -25,8 +33,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="5">
+          </template>
+          <template #contractNo>
             <a-form-item :label="docNoFilterLabel">
               <a-input
                 v-model:value="filters.contractNo"
@@ -35,9 +43,9 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="listTab !== 'order'" :xs="24" :sm="12" :md="5">
-            <a-form-item label="合同名称">
+          </template>
+          <template #contractName>
+            <a-form-item v-if="listTab !== 'order'" label="合同名称">
               <a-input
                 v-model:value="filters.contractName"
                 allow-clear
@@ -45,19 +53,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="4">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -378,7 +375,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'
 import { message } from 'ant-design-vue'
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   addSalesPayment,
   buildContractPaymentSummary,
@@ -433,6 +431,14 @@ const filters = reactive({
   /** month = 仅本月到期未收 */
   due: undefined,
 })
+
+const filterFieldDefs = [
+  { key: 'paymentStatus', label: '回款状态', clearTo: undefined },
+  { key: 'customerName', label: '客户名称', clearTo: '' },
+  { key: 'contractNo', label: '合同/订单号', clearTo: '' },
+  { key: 'contractName', label: '合同名称', clearTo: '', defaultVisible: true },
+]
+
 const appliedFilters = ref({ ...filters })
 const pagination = reactive({ current: 1, pageSize: 10 })
 const tick = ref(0)
@@ -518,8 +524,8 @@ const actionColumn = { title: '操作', key: 'actions', width: 220, fixed: 'righ
 
 const allBaseColumns = [
   ...statusColumns,
-  { title: '挂接方式', key: 'linkType', width: 110 },
   { title: '单据号', key: 'contractNo', width: 180, fixed: 'left' },
+  { title: '挂接方式', key: 'linkType', width: 110 },
   { title: '客户名称', key: 'customerName', width: 160, ellipsis: true },
   { title: '合同名称', key: 'contractName', width: 160, ellipsis: true },
   ...moneyColumns,
@@ -772,10 +778,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.paymentStatus = undefined
-  filters.customerName = ''
-  filters.contractNo = ''
-  filters.contractName = ''
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   filters.due = undefined
   handleSearch()
 }

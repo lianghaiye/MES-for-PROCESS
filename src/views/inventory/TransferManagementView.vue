@@ -2,42 +2,16 @@
   <div class="transfer-page list-page">
     <div class="filter-card">
       <a-form layout="inline" :model="filters" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="调拨单号">
-              <a-input
-                v-model:value="filters.docNo"
-                size="small"
-                allow-clear
-                placeholder="请输入 调拨单号"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="调出仓库">
-              <a-select
-                v-model:value="filters.fromWarehouse"
-                size="small"
-                allow-clear
-                show-search
-                placeholder="请选择 调出仓库"
-                :options="warehouseOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="调入仓库">
-              <a-select
-                v-model:value="filters.toWarehouse"
-                size="small"
-                allow-clear
-                show-search
-                placeholder="请选择 调入仓库"
-                :options="warehouseOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="transfer-management-filter-v2"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -47,19 +21,68 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
+          </template>
+          <template #docNo>
+            <a-form-item label="调拨单号">
+              <a-input
+                v-model:value="filters.docNo"
+                size="small"
+                allow-clear
+                placeholder="请输入 调拨单号"
+              />
             </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+          <template #fromLocationType>
+            <a-form-item label="调出位置类型">
+              <a-select
+                v-model:value="filters.fromLocationType"
+                size="small"
+                allow-clear
+                placeholder="请选择"
+                :options="locationTypeOpts"
+                @change="onFromLocationTypeChange"
+              />
+            </a-form-item>
+          </template>
+          <template #fromWarehouse>
+            <a-form-item label="调出位置">
+              <a-select
+                v-model:value="filters.fromWarehouse"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :placeholder="filters.fromLocationType === 'tank' ? '请选择储罐' : '请选择调出位置'"
+                :options="fromLocationOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #toLocationType>
+            <a-form-item label="调入位置类型">
+              <a-select
+                v-model:value="filters.toLocationType"
+                size="small"
+                allow-clear
+                placeholder="请选择"
+                :options="locationTypeOpts"
+                @change="onToLocationTypeChange"
+              />
+            </a-form-item>
+          </template>
+          <template #toWarehouse>
+            <a-form-item label="调入位置">
+              <a-select
+                v-model:value="filters.toWarehouse"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :placeholder="filters.toLocationType === 'tank' ? '请选择储罐' : '请选择调入位置'"
+                :options="toLocationOpts"
+              />
+            </a-form-item>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -102,7 +125,7 @@
         bordered
         :pagination="false"
         :row-selection="rowSelection"
-        :scroll="{ x: 1680 }"
+        :scroll="{ x: 1900 }"
       >
         <template #bodyCell="{ column, record, index }">
           <template v-if="column.key === 'index'">{{ rowIndex(index) }}</template>
@@ -114,6 +137,12 @@
           </template>
           <template v-else-if="column.key === 'sourceChannel'">
             {{ transferSourceLabel(record.sourceChannel) }}
+          </template>
+          <template v-else-if="column.key === 'fromLocationType'">
+            {{ locationTypeLabel(record.fromWarehouse) }}
+          </template>
+          <template v-else-if="column.key === 'toLocationType'">
+            {{ locationTypeLabel(record.toWarehouse) }}
           </template>
           <template v-else-if="column.key === 'transferQty'">
             <a-tooltip title="已签收数量 / 全部数量">
@@ -188,14 +217,17 @@
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
+import { PlusOutlined, CheckOutlined, StopOutlined, DeleteOutlined } from '@ant-design/icons-vue'
+import { warehouseState } from '@/store/warehouseStore'
+import { materialBatchState } from '@/store/materialBatchStore'
 import {
-  PlusOutlined,
-  SearchOutlined,
-  CheckOutlined,
-  StopOutlined,
-  DeleteOutlined,
-} from '@ant-design/icons-vue'
-import { getWarehouseSelectOptions } from '@/store/warehouseStore'
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  getInboundLocationSelectOptions,
+  resolveInboundLocationType,
+  clearLocationIfTypeMismatch,
+  inboundLocationTypeLabel,
+} from '@/utils/inboundBatchDisplay'
 import {
   transferStatusColor,
   transferSourceLabel,
@@ -216,6 +248,7 @@ import {
 import { findCreatePageByListPath } from '@/config/createPages'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { useTabs } from '@/composables/useTabs'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import InventoryDocRefuseModal from './components/InventoryDocRefuseModal.vue'
 
 defineOptions({ name: 'TransferManagementView' })
@@ -224,18 +257,50 @@ const router = useRouter()
 const { openTab } = useTabs()
 
 const filters = reactive({
-  docNo: '',
-  fromWarehouse: undefined,
-  toWarehouse: undefined,
   status: undefined,
+  docNo: '',
+  fromLocationType: undefined,
+  fromWarehouse: undefined,
+  toLocationType: undefined,
+  toWarehouse: undefined,
 })
+const filterFieldDefs = [
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'docNo', label: '调拨单号', clearTo: '' },
+  { key: 'fromLocationType', label: '调出位置类型', clearTo: undefined },
+  { key: 'fromWarehouse', label: '调出位置', clearTo: undefined },
+  { key: 'toLocationType', label: '调入位置类型', clearTo: undefined },
+  { key: 'toWarehouse', label: '调入位置', clearTo: undefined },
+]
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
 const voidModalOpen = ref(false)
 const voidTargets = ref([])
 
-const warehouseOpts = computed(() => getWarehouseSelectOptions())
+const locationTypeOpts = inboundLocationTypeOptions
+const fromLocationOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  if (filters.fromLocationType) {
+    return getInboundLocationSelectOptions(filters.fromLocationType)
+  }
+  return [
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE),
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK),
+  ]
+})
+const toLocationOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  if (filters.toLocationType) {
+    return getInboundLocationSelectOptions(filters.toLocationType)
+  }
+  return [
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE),
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK),
+  ]
+})
 const statusOpts = transferStatusOptions.map((v) => ({ label: v, value: v }))
 const voidDocNos = computed(() => voidTargets.value.map((o) => o.docNo || o.id))
 
@@ -244,8 +309,10 @@ const columns = [
   { title: '调拨单号', key: 'docNo', width: 160, fixed: 'left' },
   { title: '状态', key: 'status', width: 100 },
   { title: '来源', key: 'sourceChannel', width: 72 },
-  { title: '调出仓库', dataIndex: 'fromWarehouse', width: 110 },
-  { title: '调入仓库', dataIndex: 'toWarehouse', width: 110 },
+  { title: '调出位置类型', key: 'fromLocationType', width: 110 },
+  { title: '调出位置', dataIndex: 'fromWarehouse', width: 110 },
+  { title: '调入位置类型', key: 'toLocationType', width: 110 },
+  { title: '调入位置', dataIndex: 'toWarehouse', width: 110 },
   { title: '调拨数量', key: 'transferQty', width: 130, align: 'right' },
   { title: '调拨日期', dataIndex: 'transferDate', width: 110 },
   { title: '创建人', key: 'creator', width: 90 },
@@ -278,17 +345,34 @@ function rowIndex(index) {
   return (pagination.current - 1) * pagination.pageSize + index + 1
 }
 
+function locationTypeLabel(locationName) {
+  return inboundLocationTypeLabel(resolveInboundLocationType(locationName))
+}
+
+function onFromLocationTypeChange() {
+  filters.fromWarehouse = clearLocationIfTypeMismatch(
+    filters.fromWarehouse,
+    filters.fromLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE,
+  )
+  if (!filters.fromLocationType) filters.fromWarehouse = undefined
+}
+
+function onToLocationTypeChange() {
+  filters.toWarehouse = clearLocationIfTypeMismatch(
+    filters.toWarehouse,
+    filters.toLocationType || INBOUND_LOCATION_TYPE.WAREHOUSE,
+  )
+  if (!filters.toLocationType) filters.toWarehouse = undefined
+}
+
 function handleSearch() {
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }
 
 function handleReset() {
-  Object.assign(filters, {
-    docNo: '',
-    fromWarehouse: undefined,
-    toWarehouse: undefined,
-    status: undefined,
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
   })
   handleSearch()
 }

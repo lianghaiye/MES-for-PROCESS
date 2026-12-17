@@ -4,8 +4,16 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="delivery-management-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #deliveryCode>
             <a-form-item label="发货单号">
               <a-input
                 v-model:value="filters.deliveryCode"
@@ -14,8 +22,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #sourceOrderNo>
             <a-form-item label="源单号">
               <a-input
                 v-model:value="filters.sourceOrderNo"
@@ -24,8 +32,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #customerName>
             <a-form-item label="客户名称">
               <a-select
                 v-model:value="filters.customerName"
@@ -35,8 +43,8 @@
                 :options="customerOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #salesperson>
             <a-form-item label="业务员">
               <a-select
                 v-model:value="filters.salesperson"
@@ -47,8 +55,8 @@
                 :options="salespersonOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #deliveryStatus>
             <a-form-item label="发货状态">
               <a-select
                 v-model:value="filters.deliveryStatus"
@@ -58,8 +66,8 @@
                 :options="deliveryStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #productName>
             <a-form-item label="产品名称">
               <a-input
                 v-model:value="filters.productName"
@@ -68,8 +76,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #productCode>
             <a-form-item label="产品编码">
               <a-input
                 v-model:value="filters.productCode"
@@ -78,8 +86,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #documentDateRange>
             <a-form-item label="单据日期">
               <a-range-picker
                 v-model:value="filters.documentDateRange"
@@ -87,19 +95,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="10">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -518,13 +515,8 @@ export default { name: 'DeliveryManagementView' }
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import {
-  SearchOutlined,
-  ReloadOutlined,
-  PlusOutlined,
-  DownOutlined,
-  PushpinOutlined,
-} from '@ant-design/icons-vue'
+import { ReloadOutlined, PlusOutlined, DownOutlined, PushpinOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 import { customerOptions, salespersonOptions } from '@/mock/salesOrderOptions'
 import {
@@ -611,6 +603,18 @@ const filters = reactive({
   productCode: '',
   documentDateRange: null,
 })
+
+const filterFieldDefs = [
+  { key: 'deliveryCode', label: '发货单号', clearTo: '' },
+  { key: 'sourceOrderNo', label: '源单号', clearTo: '' },
+  { key: 'customerName', label: '客户名称', clearTo: undefined },
+  { key: 'salesperson', label: '业务员', clearTo: undefined },
+  { key: 'deliveryStatus', label: '发货状态', clearTo: undefined },
+  { key: 'productName', label: '产品名称', clearTo: '' },
+  { key: 'productCode', label: '产品编码', clearTo: '' },
+  { key: 'documentDateRange', label: '单据日期', clearTo: null },
+]
+
 const appliedFilters = ref({ ...filters })
 const pagination = reactive({ current: 1, pageSize: 10 })
 const selectedRowKeys = ref([])
@@ -987,14 +991,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.deliveryCode = ''
-  filters.sourceOrderNo = ''
-  filters.customerName = undefined
-  filters.salesperson = undefined
-  filters.deliveryStatus = undefined
-  filters.productName = ''
-  filters.productCode = ''
-  filters.documentDateRange = null
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

@@ -467,16 +467,12 @@
         <div v-else class="section-block">
           <div class="section-title-row">
             <span class="section-title">合同明细</span>
-            <a-space :size="8" wrap>
+            <a-space :size="8">
               <a-button type="primary" size="small" @click="openProductPicker">
                 <PlusOutlined />
                 从主数据添加
               </a-button>
               <a-button size="small" @click="addLineRow">+ 手工行</a-button>
-              <a-button size="small" @click="form.taxInclusive = !form.taxInclusive">
-                切换为：{{ form.taxInclusive ? '计算不含税' : '计算含税' }}
-              </a-button>
-              <span class="tax-hint">{{ taxModeHint }}</span>
             </a-space>
           </div>
           <a-table
@@ -528,16 +524,26 @@
                   v-model:value="record.qty"
                   size="small"
                   :min="0"
-                  :precision="3"
+                  :precision="4"
+                  :formatter="inputNumberFormatter"
+                  :parser="inputNumberParser"
                   style="width: 100%"
                   @change="() => onLineQtyChange(record)"
-                />
-              </template>
-              <template v-else-if="column.key === 'unit'">
-                <span v-if="isMasterContractLine(record)" class="readonly-cell">{{
-                  record.unit || '—'
-                }}</span>
-                <a-input v-else v-model:value="record.unit" size="small" />
+                >
+                  <template #addonAfter>
+                    <span v-if="isMasterContractLine(record)" class="qty-unit-text">{{
+                      record.unit || '—'
+                    }}</span>
+                    <a-input
+                      v-else
+                      v-model:value="record.unit"
+                      size="small"
+                      :bordered="false"
+                      placeholder="单位"
+                      class="qty-unit-addon"
+                    />
+                  </template>
+                </a-input-number>
               </template>
               <template v-else-if="column.key === 'packSpec'">
                 <a-select
@@ -861,6 +867,12 @@ import { settlementCycleOptions } from '@/constants/customerMaster'
 import { salespersonOptions } from '@/mock/salesOrderOptions'
 import { normalizeDiscountRate } from '@/utils/salesOrderPricing'
 import {
+  formatQty,
+  inputNumberFormatter,
+  inputNumberParser,
+  roundNumber,
+} from '@/utils/numberFormat'
+import {
   CONTRACT_LINE_COLUMNS,
   SALES_PRICING_MODE_OPTIONS,
   applyContractPackChange,
@@ -1012,12 +1024,6 @@ const sourceOrderHint = computed(() => {
   return `来源销售订单：${form.sourceSalesOrderNo}（保存后将回写合同编号到该订单）`
 })
 
-const taxModeHint = computed(() =>
-  form.taxInclusive !== false
-    ? '当前：按单价（含税）录入，系统自动反算不含税金额'
-    : '当前：按单价（不含税）录入，系统自动反算含税金额',
-)
-
 const fileList = computed(() =>
   (form.attachments || []).map((f, i) => ({
     uid: f.id || `att-${i}`,
@@ -1037,7 +1043,7 @@ const lineSummary = computed(() => {
   })
   const amount = form.taxInclusive !== false ? amountInTax : amountExTax
   return {
-    qty: Math.round(qty * 1000) / 1000,
+    qty: roundNumber(qty, 4),
     amountInTax: round2(amountInTax),
     amountExTax: round2(amountExTax),
     amount: round2(amount),
@@ -1066,14 +1072,6 @@ function formatMoney(val) {
   return Number(val).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })
-}
-
-function formatQty(val) {
-  if (val == null || val === '') return '—'
-  return Number(val).toLocaleString(undefined, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 3,
   })
 }
 
@@ -1753,13 +1751,20 @@ function handleSave(submit) {
   margin-top: 8px;
 }
 
-.tax-hint {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-}
-
 .readonly-cell {
   color: rgba(0, 0, 0, 0.88);
+}
+
+.qty-unit-text {
+  display: inline-block;
+  min-width: 24px;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.qty-unit-addon {
+  width: 52px;
+  padding: 0 4px;
+  text-align: center;
 }
 
 .service-content-field {

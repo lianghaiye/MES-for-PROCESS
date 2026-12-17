@@ -2,8 +2,16 @@
   <div class="purchase-req-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="purchase-requisition-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #reqNo>
             <a-form-item label="申请单号">
               <a-input
                 v-model:value="filters.reqNo"
@@ -12,8 +20,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #salesOrderNo>
             <a-form-item label="销售单号">
               <a-input
                 v-model:value="filters.salesOrderNo"
@@ -22,8 +30,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #source>
             <a-form-item label="来源">
               <a-select
                 v-model:value="filters.source"
@@ -33,8 +41,8 @@
                 :options="sourceOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #sourceOrderNo>
             <a-form-item label="来源单号">
               <a-input
                 v-model:value="filters.sourceOrderNo"
@@ -43,8 +51,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #purchaseType>
             <a-form-item label="采购类型">
               <a-select
                 v-model:value="filters.purchaseType"
@@ -54,8 +62,8 @@
                 :options="purchaseTypeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #urgency>
             <a-form-item label="紧急度">
               <a-select
                 v-model:value="filters.urgency"
@@ -65,8 +73,8 @@
                 :options="urgencyOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #docStatus>
             <a-form-item label="单据状态">
               <a-select
                 v-model:value="filters.docStatus"
@@ -76,8 +84,8 @@
                 :options="docStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #orderDateRange>
             <a-form-item label="订单日期">
               <a-range-picker
                 v-model:value="filters.orderDateRange"
@@ -85,8 +93,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #deliveryDateRange>
             <a-form-item label="交货日期">
               <a-range-picker
                 v-model:value="filters.deliveryDateRange"
@@ -94,8 +102,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #overdueStatus>
             <a-form-item label="逾期状态">
               <a-select
                 v-model:value="filters.overdueStatus"
@@ -105,8 +113,8 @@
                 :options="overdueOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #operator>
             <a-form-item label="更新人">
               <a-select
                 v-model:value="filters.operator"
@@ -116,19 +124,8 @@
                 :options="operatorOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -451,7 +448,6 @@ import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import {
   PlusOutlined,
-  SearchOutlined,
   ReloadOutlined,
   PushpinOutlined,
   StopOutlined,
@@ -459,6 +455,7 @@ import {
   CheckOutlined,
   PrinterOutlined,
 } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { filterPurchaseRequisitions } from '@/mock/purchaseRequisitions'
 import {
   purchaseRequisitionState,
@@ -532,6 +529,20 @@ const filters = reactive({
   overdueStatus: undefined,
   operator: undefined,
 })
+const filterFieldDefs = [
+  { key: 'reqNo', label: '申请单号', clearTo: '' },
+  { key: 'salesOrderNo', label: '销售单号', clearTo: '' },
+  { key: 'source', label: '来源', clearTo: undefined },
+  { key: 'sourceOrderNo', label: '来源单号', clearTo: '' },
+  { key: 'purchaseType', label: '采购类型', clearTo: undefined },
+  { key: 'urgency', label: '紧急度', clearTo: undefined },
+  { key: 'docStatus', label: '单据状态', clearTo: undefined },
+  { key: 'orderDateRange', label: '订单日期', clearTo: null },
+  { key: 'deliveryDateRange', label: '交货日期', clearTo: null },
+  { key: 'overdueStatus', label: '逾期状态', clearTo: undefined },
+  { key: 'operator', label: '更新人', clearTo: undefined },
+]
+
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const {
@@ -792,17 +803,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.reqNo = ''
-  filters.salesOrderNo = ''
-  filters.source = undefined
-  filters.sourceOrderNo = ''
-  filters.purchaseType = undefined
-  filters.urgency = undefined
-  filters.docStatus = undefined
-  filters.orderDateRange = null
-  filters.deliveryDateRange = null
-  filters.overdueStatus = undefined
-  filters.operator = undefined
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

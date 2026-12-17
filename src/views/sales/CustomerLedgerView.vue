@@ -11,8 +11,16 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="customer-ledger-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #year>
             <a-form-item label="年份">
               <a-select
                 v-model:value="filters.year"
@@ -22,8 +30,8 @@
                 @change="onYearChange"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #month>
             <a-form-item label="账期">
               <a-select
                 v-model:value="filters.month"
@@ -32,8 +40,8 @@
                 :options="monthOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #customerKeyword>
             <a-form-item label="客户">
               <a-input
                 v-model:value="filters.customerKeyword"
@@ -42,19 +50,8 @@
                 placeholder="名称/编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -278,7 +275,8 @@ export default { name: 'CustomerLedgerView' }
 import { computed, reactive, ref } from 'vue'
 import dayjs from 'dayjs'
 import { useRouter } from 'vue-router'
-import { DownOutlined, ReloadOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons-vue'
+import { DownOutlined, ReloadOutlined, UpOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import ListPeriodStatsPanel from '@/components/ListPeriodStatsPanel.vue'
 import {
   listCustomerLedgerSummaries,
@@ -298,6 +296,12 @@ const filters = reactive({
   month: dayjs().month() + 1,
   customerKeyword: '',
 })
+
+const filterFieldDefs = [
+  { key: 'year', label: '年份' },
+  { key: 'month', label: '账期' },
+  { key: 'customerKeyword', label: '客户', clearTo: '' },
+]
 
 const applied = ref({
   year: filters.year,

@@ -2,8 +2,14 @@
   <div class="unit-mgmt-page">
     <div class="filter-card">
       <a-form layout="inline" :model="filters" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+        <ListFilterBar
+          storage-key="unit-management-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #name>
             <a-form-item label="单位名称">
               <a-input
                 v-model:value="filters.name"
@@ -12,8 +18,8 @@
                 placeholder="名称/编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #scope>
             <a-form-item label="适用类型">
               <a-select
                 v-model:value="filters.scope"
@@ -23,8 +29,8 @@
                 :options="scopeFilterOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -34,16 +40,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">查询</a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -112,9 +110,15 @@ import {
   setUnitStatus,
   formatUnitRoundingRule,
 } from '@/store/unitStore'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import UnitFormModal from './components/UnitFormModal.vue'
 
 const filters = reactive({ name: '', scope: undefined, status: undefined })
+const filterFieldDefs = [
+  { key: 'name', label: '单位名称', clearTo: '' },
+  { key: 'scope', label: '适用类型', clearTo: undefined },
+  { key: 'status', label: '状态', clearTo: undefined },
+]
 const applied = reactive({ name: '', scope: undefined, status: undefined })
 const modalOpen = ref(false)
 const editRecord = ref(null)

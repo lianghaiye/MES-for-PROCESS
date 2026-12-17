@@ -92,24 +92,16 @@
               >
                 <template #bodyCell="{ column, record: line, index }">
                   <template v-if="column.key === 'index'">{{ index + 1 }}</template>
-                  <template v-else-if="column.key === 'ownership'">
-                    <a-tag :color="isDedicated(line) ? 'orange' : 'blue'">
-                      {{ isDedicated(line) ? '按单' : '自由' }}
-                    </a-tag>
-                  </template>
                   <template v-else-if="column.key === 'bookQty'">
                     {{ formatBookQty(line) }}
                   </template>
                   <template v-else-if="column.key === 'actualQty'">
-                    {{ formatQty(line.actualQty) }}
+                    {{ formatQtyWithUnit(line.actualQty, line.unit) }}
                   </template>
                   <template v-else-if="column.key === 'diffQty'">
                     <span :class="{ pos: line.diffQty > 0, neg: line.diffQty < 0 }">{{
-                      formatQty(line.diffQty)
+                      formatQtyWithUnit(line.diffQty, line.unit)
                     }}</span>
-                  </template>
-                  <template v-else-if="column.key === 'salesOrderNo'">
-                    {{ isDedicated(line) ? line.salesOrderNo || '—' : '—' }}
                   </template>
                   <template v-else>
                     {{ displayCell(line[column.dataIndex]) }}
@@ -228,7 +220,6 @@ import InventoryDocRefuseModal from './components/InventoryDocRefuseModal.vue'
 import StocktakePostModeModal from './components/StocktakePostModeModal.vue'
 import StocktakeOrderBasicInfoSection from './components/StocktakeOrderBasicInfoSection.vue'
 import {
-  isDedicatedInventoryLine,
   sortInventoryLinesByItemCode,
   buildItemCodeRowSpans,
   withProductMergeColumns,
@@ -261,14 +252,12 @@ const postingTag = computed(() => {
 
 const lineColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '归属', key: 'ownership', width: 72, align: 'center' },
   { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 140, ellipsis: true },
   { title: '编码', key: 'itemCode', dataIndex: 'itemCode', width: 130, ellipsis: true },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 110, ellipsis: true },
   { title: '当前账面数量', key: 'bookQty', width: 120, align: 'right' },
   { title: '实盘', key: 'actualQty', width: 100, align: 'right' },
   { title: '差异', key: 'diffQty', width: 88, align: 'right' },
-  { title: '销售单号', key: 'salesOrderNo', width: 140, ellipsis: true },
 ]
 
 const displayLines = computed(() => sortInventoryLinesByItemCode(record.value?.lineItems || []))
@@ -278,7 +267,7 @@ const displayColumns = computed(() => withProductMergeColumns(lineColumns, lineR
 const relatedColumns = [
   { title: '单据类型', key: 'docType', width: 110 },
   { title: '单据编号', key: 'docNo', width: 180 },
-  { title: '盘点仓库', dataIndex: 'warehouse', width: 120, ellipsis: true },
+  { title: '盘点位置', dataIndex: 'warehouse', width: 120, ellipsis: true },
   { title: '数量', key: 'qtySummary', width: 160 },
   { title: '单据日期', dataIndex: 'docDate', width: 170 },
   { title: '创建人', dataIndex: 'creator', width: 100 },
@@ -351,21 +340,13 @@ const relatedDocs = computed(() => {
   return rows
 })
 
-function isDedicated(line) {
-  return isDedicatedInventoryLine(line)
-}
-
 function displayCell(val) {
   const t = String(val ?? '').trim()
   return t || '—'
 }
 
 function formatBookQty(line) {
-  const qty = line?.bookQty
-  if (qty == null || qty === '') return '—'
-  const q = formatQty(qty)
-  const unit = String(line?.unit || '').trim()
-  return unit ? `${q} ${unit}` : q
+  return formatQtyWithUnit(line?.bookQty, line?.unit)
 }
 
 function goBack() {

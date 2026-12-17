@@ -110,6 +110,11 @@ export const sideMenus = {
       label: '待处置产出',
       path: '/production/pending-output',
     },
+    {
+      key: 'material-batches',
+      label: '流程批次',
+      path: '/inventory/material-batches',
+    },
     { key: 'rework-orders', label: '返工管理', path: '/production/rework-orders' },
     {
       key: 'material-requisition',
@@ -146,7 +151,6 @@ export const sideMenus = {
     { key: 'inbound', label: '入库管理', path: '/inventory/inbound' },
     { key: 'transfer', label: '调拨管理', path: '/inventory/transfer' },
     { key: 'stocktake', label: '盘点管理', path: '/inventory/stocktake' },
-    { key: 'material-batches', label: '原料批次', path: '/inventory/material-batches' },
     { key: 'expiry-alerts', label: '效期预警', path: '/inventory/expiry-alerts' },
     { key: 'tanks', label: '储罐液位', path: '/inventory/tanks' },
     { key: 'stock-detail', label: '库存明细', path: '/inventory/stock-detail' },
@@ -584,7 +588,7 @@ export const routeTitles = {
   '/inventory/transfer': '调拨管理',
   '/inventory/transfer/:id': '调拨单详情',
   '/inventory/stocktake': '盘点管理',
-  '/inventory/material-batches': '原料批次',
+  '/inventory/material-batches': '流程批次',
   '/inventory/expiry-alerts': '效期预警',
   '/inventory/tanks': '储罐液位',
   '/inventory/stocktake/:id': '盘点单详情',

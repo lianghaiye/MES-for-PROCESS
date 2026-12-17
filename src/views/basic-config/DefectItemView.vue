@@ -2,8 +2,14 @@
   <div class="defect-item-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8">
+        <ListFilterBar
+          storage-key="defect-item-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #code>
             <a-form-item label="不良品项编号">
               <a-input
                 v-model:value="filters.code"
@@ -12,8 +18,8 @@
                 placeholder="请输入不良品项编号"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #name>
             <a-form-item label="不良品项名称">
               <a-input
                 v-model:value="filters.name"
@@ -22,22 +28,8 @@
                 placeholder="请输入不良品项名称"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  查询
-                </a-button>
-                <a-button size="small" @click="handleReset">
-                  <DeleteOutlined />
-                  清空
-                </a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -132,14 +124,13 @@ import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import {
-  DeleteOutlined,
   ExportOutlined,
   ImportOutlined,
   PlusOutlined,
   ReloadOutlined,
-  SearchOutlined,
   SettingOutlined,
 } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import DefectItemFormModal from './components/DefectItemFormModal.vue'
 import CompanyDefectWageSettingsModal from './components/CompanyDefectWageSettingsModal.vue'
 import CompanyDefectWageSettingsPanel from './components/CompanyDefectWageSettingsPanel.vue'
@@ -152,6 +143,10 @@ const router = useRouter()
 const { openTab } = useTabs()
 
 const filters = reactive({ code: '', name: '' })
+const filterFieldDefs = [
+  { key: 'code', label: '不良品项编号', clearTo: '' },
+  { key: 'name', label: '不良品项名称', clearTo: '' },
+]
 const applied = reactive({ code: '', name: '' })
 const selectedRowKeys = ref([])
 const modalOpen = ref(false)

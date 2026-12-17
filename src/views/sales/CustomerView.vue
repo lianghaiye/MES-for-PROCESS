@@ -2,15 +2,21 @@
   <div class="customer-page">
     <div class="filter-card">
       <a-form layout="inline" :model="filters" class="filter-form horizontal-form">
-        <a-form-item label="客户名称">
-          <a-input v-model:value="filters.name" allow-clear size="small" placeholder="请输入" />
-        </a-form-item>
-        <a-form-item>
-          <a-space>
-            <a-button type="primary" size="small" @click="handleSearch">查询</a-button>
-            <a-button size="small" @click="handleReset">清空</a-button>
-          </a-space>
-        </a-form-item>
+        <ListFilterBar
+          storage-key="customer-list-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="查询"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #name>
+            <a-form-item label="客户名称">
+              <a-input v-model:value="filters.name" allow-clear size="small" placeholder="请输入" />
+            </a-form-item>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -58,9 +64,12 @@ import { Modal, message } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import { customerState, deleteCustomer } from '@/store/customerStore'
 import { formatDiscountRatePercent } from '@/utils/salesOrderPricing'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import CustomerFormModal from './components/CustomerFormModal.vue'
 
 const filters = reactive({ name: '' })
+
+const filterFieldDefs = [{ key: 'name', label: '客户名称', clearTo: '' }]
 const applied = reactive({ name: '' })
 const modalOpen = ref(false)
 const editRecord = ref(null)
@@ -92,7 +101,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.name = ''
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   applied.name = ''
 }
 

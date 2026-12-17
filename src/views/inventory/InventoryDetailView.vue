@@ -10,19 +10,41 @@
     <template v-if="viewTab === 'ledger'">
       <div class="filter-card">
         <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-          <a-row :gutter="[12, 8]" style="width: 100%">
-            <a-col :xs="24" :sm="12" :md="6">
-              <a-form-item label="所属仓库">
+          <ListFilterBar
+            storage-key="inventory-detail-ledger-filter-v2"
+            :field-defs="ledgerFilterFieldDefs"
+            :filters="filters"
+            search-text="搜索"
+            reset-text="清空"
+            @search="handleSearch"
+            @reset="handleReset"
+          >
+            <template #locationType>
+              <a-form-item label="位置类型">
                 <a-select
-                  v-model:value="filters.warehouse"
+                  v-model:value="filters.locationType"
                   allow-clear
                   placeholder="请选择"
                   size="small"
-                  :options="warehouseOpts"
+                  :options="locationTypeOpts"
+                  @change="onLedgerLocationTypeChange"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #warehouse>
+              <a-form-item label="位置">
+                <a-select
+                  v-model:value="filters.warehouse"
+                  allow-clear
+                  show-search
+                  option-filter-prop="label"
+                  :placeholder="filters.locationType === 'tank' ? '请选择储罐' : '请选择位置'"
+                  size="small"
+                  :options="ledgerLocationOpts"
+                />
+              </a-form-item>
+            </template>
+            <template #materialType>
               <a-form-item label="类型">
                 <a-select
                   v-model:value="filters.materialType"
@@ -32,8 +54,8 @@
                   :options="materialTypeOpts"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #itemCode>
               <a-form-item label="产品编码">
                 <a-input
                   v-model:value="filters.itemCode"
@@ -42,8 +64,8 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #itemName>
               <a-form-item label="产品名称">
                 <a-input
                   v-model:value="filters.itemName"
@@ -52,8 +74,8 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #specModel>
               <a-form-item label="规格型号">
                 <a-input
                   v-model:value="filters.specModel"
@@ -62,8 +84,8 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="8">
+            </template>
+            <template #stockQtyMin>
               <a-form-item label="库存数量">
                 <a-space :size="4">
                   <a-input-number
@@ -83,19 +105,8 @@
                   />
                 </a-space>
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
-              <a-form-item class="filter-actions-item">
-                <a-space>
-                  <a-button type="primary" size="small" @click="handleSearch">
-                    <SearchOutlined />
-                    搜索
-                  </a-button>
-                  <a-button size="small" @click="handleReset">清空</a-button>
-                </a-space>
-              </a-form-item>
-            </a-col>
-          </a-row>
+            </template>
+          </ListFilterBar>
         </a-form>
       </div>
 
@@ -108,12 +119,6 @@
           <template #overlay>
             <a-menu @click="onBatchMenu">
               <a-menu-item key="export">导出</a-menu-item>
-              <a-menu-item key="toFree" :disabled="!selectedDedicatedRows.length">
-                转自由
-              </a-menu-item>
-              <a-menu-item key="toOrder" :disabled="!selectedDedicatedRows.length">
-                转他单
-              </a-menu-item>
             </a-menu>
           </template>
         </a-dropdown>
@@ -132,7 +137,6 @@
           <span>
             当前表格已选择 <strong>{{ selectedRowKeys.length }}</strong> 项
             <a-button type="link" size="small" @click="selectedRowKeys = []">清空</a-button>
-            · 同物料自由/按单分行展示；按单行可直接转自由、转他单
           </span>
         </template>
       </a-alert>
@@ -152,11 +156,6 @@
             <template v-if="column.key === 'index'">
               {{ rowIndex(index) }}
             </template>
-            <template v-else-if="column.key === 'ownership'">
-              <a-tag :color="record.dedicated ? 'orange' : 'blue'">
-                {{ record.dedicated ? '按单' : '自由' }}
-              </a-tag>
-            </template>
             <template v-else-if="column.key === 'materialType'">
               {{ record.materialType || '—' }}
             </template>
@@ -168,9 +167,6 @@
             </template>
             <template v-else-if="column.key === 'stockQty'">
               {{ formatInventoryQtyWithUnit(record.stockQty, record.unit) }}
-            </template>
-            <template v-else-if="column.key === 'salesOrderNo'">
-              {{ record.dedicated ? record.salesOrderNo || '—' : '—' }}
             </template>
             <template v-else-if="column.key === 'softAllocated'">
               {{ formatInventoryQtyWithUnit(record.softAllocated, record.unit) }}
@@ -185,15 +181,7 @@
               {{ formatInventoryMoney(record.totalAmount) }}
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-space :size="8">
-                <a v-if="record.dedicated" @click="openListOwnershipTransfer(record, 'free')">
-                  转自由
-                </a>
-                <a v-if="record.dedicated" @click="openListOwnershipTransfer(record, 'order')">
-                  转他单
-                </a>
-                <a @click="openBatchDrawer(record)">查看批次</a>
-              </a-space>
+              <a @click="openBatchDrawer(record)">查看批次</a>
             </template>
           </template>
         </a-table>
@@ -202,7 +190,7 @@
           <a-pagination
             v-model:current="pagination.current"
             v-model:page-size="pagination.pageSize"
-            :total="ownershipLines.length"
+            :total="filteredList.length"
             size="small"
             show-size-changer
             :page-size-options="['10', '20', '50', '100']"
@@ -216,8 +204,28 @@
     <template v-else>
       <div class="filter-card">
         <a-form :model="batchFilters" layout="inline" class="filter-form horizontal-form">
-          <a-row :gutter="[12, 8]" style="width: 100%">
-            <a-col :xs="24" :sm="12" :md="6">
+          <ListFilterBar
+            storage-key="inventory-detail-batch-filter-v2"
+            :field-defs="batchFilterFieldDefs"
+            :filters="batchFilters"
+            search-text="搜索"
+            reset-text="清空"
+            @search="handleBatchSearch"
+            @reset="handleBatchReset"
+          >
+            <template #locationType>
+              <a-form-item label="位置类型">
+                <a-select
+                  v-model:value="batchFilters.locationType"
+                  allow-clear
+                  placeholder="请选择"
+                  size="small"
+                  :options="locationTypeOpts"
+                  @change="onBatchLocationTypeChange"
+                />
+              </a-form-item>
+            </template>
+            <template #salesOrderNo>
               <a-form-item label="销售订单号">
                 <a-input
                   v-model:value="batchFilters.salesOrderNo"
@@ -226,8 +234,8 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #batchNo>
               <a-form-item label="批次号">
                 <a-input
                   v-model:value="batchFilters.batchNo"
@@ -236,8 +244,8 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #itemCode>
               <a-form-item label="产品编码">
                 <a-input
                   v-model:value="batchFilters.itemCode"
@@ -246,8 +254,8 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #itemName>
               <a-form-item label="产品名称">
                 <a-input
                   v-model:value="batchFilters.itemName"
@@ -256,8 +264,8 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
+            </template>
+            <template #specModel>
               <a-form-item label="规格型号">
                 <a-input
                   v-model:value="batchFilters.specModel"
@@ -266,38 +274,21 @@
                   size="small"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
-              <a-form-item label="仓库">
+            </template>
+            <template #warehouse>
+              <a-form-item label="位置">
                 <a-select
                   v-model:value="batchFilters.warehouse"
                   allow-clear
-                  placeholder="请选择"
+                  show-search
+                  option-filter-prop="label"
+                  :placeholder="batchFilters.locationType === 'tank' ? '请选择储罐' : '请选择位置'"
                   size="small"
-                  :options="warehouseOpts"
+                  :options="batchLocationOpts"
                 />
               </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
-              <a-form-item label="归属">
-                <a-select
-                  v-model:value="batchFilters.ownership"
-                  allow-clear
-                  placeholder="全部"
-                  size="small"
-                  :options="ownershipOpts"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :xs="24" :sm="12" :md="6">
-              <a-form-item>
-                <a-space>
-                  <a-button type="primary" size="small" @click="handleBatchSearch">搜索</a-button>
-                  <a-button size="small" @click="handleBatchReset">清空</a-button>
-                </a-space>
-              </a-form-item>
-            </a-col>
-          </a-row>
+            </template>
+          </ListFilterBar>
         </a-form>
       </div>
       <div class="table-card">
@@ -311,12 +302,7 @@
           :pagination="{ pageSize: 15 }"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'ownership'">
-              <a-tag :color="record.salesOrderNo ? 'orange' : 'blue'">
-                {{ record.salesOrderNo ? '按单' : '自由' }}
-              </a-tag>
-            </template>
-            <template v-else-if="column.key === 'createdAt'">
+            <template v-if="column.key === 'createdAt'">
               {{ formatBatchTime(record.createdAt) }}
             </template>
             <template v-else-if="column.key === 'currentLength'">
@@ -343,10 +329,8 @@
       :width="batchDrawerWidth"
       root-class-name="batch-view-drawer"
       destroy-on-close
+      @close="softAllocDetailOpen = false"
     >
-      <template #extra>
-        <a-button size="small" @click="closeBatchDrawer">返回列表</a-button>
-      </template>
       <div v-if="batchDrawerRow" class="batch-soft-summary">
         <span
           >在库合计
@@ -394,31 +378,9 @@
               <a-radio-button value="inStock">仅在库</a-radio-button>
               <a-radio-button value="all">含已出库</a-radio-button>
             </a-radio-group>
-            <a-space size="small" class="ownership-actions">
-              <a-button
-                size="small"
-                :disabled="!drawerSelectedDedicatedBatches.length"
-                @click="openDrawerOwnershipTransfer('free')"
-              >
-                转自由
-              </a-button>
-              <a-button
-                size="small"
-                type="primary"
-                :disabled="!drawerSelectedDedicatedBatches.length"
-                @click="openDrawerOwnershipTransfer('order')"
-              >
-                转他单
-              </a-button>
-            </a-space>
             <span class="fifo-hint">排序：{{ drawerIssueRuleLabel }}</span>
           </div>
-          <a-alert
-            type="info"
-            show-icon
-            class="batch-soft-tip"
-            message="本页为批次快照：入库建批 + 出库扣减后的本批余量。在库数量是当前还剩多少（库存单位）；点收数量是本批建账时的采购单位点数；采购≠库存时另显示入库数量（建账时折成库存单位的量）。有结算单位时另显示结算数量、批次单量。出入库痕迹请看「物料流水」。"
-          />
+          <a-alert type="info" show-icon class="batch-soft-tip" :message="drawerBatchTip" />
           <a-table
             :columns="drawerBatchColumns"
             :data-source="drawerBatches"
@@ -428,10 +390,19 @@
             :pagination="false"
             :scroll="{ x: drawerBatchTableScrollX }"
             :expandable="drawerBatchExpandable"
-            :row-selection="drawerBatchRowSelection"
           >
+            <template #expandColumnTitle></template>
             <template #headerCell="{ column }">
-              <template v-if="column.key === 'currentLength'">
+              <template v-if="isExpandHeaderColumn(column)" />
+              <template v-else-if="column.key === 'fifoIndex'">
+                <span class="col-title-with-tip">
+                  FEFO序
+                  <a-tooltip :title="BATCH_ISSUE_ORDER_TIP">
+                    <InfoCircleOutlined class="col-tip-icon" />
+                  </a-tooltip>
+                </span>
+              </template>
+              <template v-else-if="column.key === 'currentLength'">
                 <span class="col-title-with-tip">
                   在库数量
                   <a-tooltip :title="BATCH_ON_HAND_QTY_TIP">
@@ -441,34 +412,28 @@
               </template>
               <template v-else-if="column.key === 'inboundQty'">
                 <span class="col-title-with-tip">
-                  点收数量
-                  <a-tooltip :title="BATCH_RECEIVE_QTY_TIP">
+                  {{ drawerInboundQtyTitle }}
+                  <a-tooltip :title="drawerInboundQtyTip">
                     <InfoCircleOutlined class="col-tip-icon" />
                   </a-tooltip>
                 </span>
               </template>
-              <template v-else>{{ column.title }}</template>
+              <template v-else-if="typeof column.title === 'string'">{{ column.title }}</template>
             </template>
             <template #bodyCell="{ column, record, index }">
               <template v-if="column.key === 'fifoIndex'">
                 {{ index + 1 }}
               </template>
-              <template v-else-if="column.key === 'ownership'">
-                <a-tag :color="record.salesOrderNo ? 'orange' : 'blue'">
-                  {{ record.salesOrderNo ? '按单' : '自由' }}
-                </a-tag>
-              </template>
               <template v-else-if="column.key === 'createdAt'">
                 {{ formatBatchTime(record.createdAt) }}
+              </template>
+              <template v-else-if="column.key === 'expiryDate'">
+                {{ formatBatchExpiryDate(record) }}
               </template>
               <template v-else-if="column.key === 'sourceDocNo'">
                 <span class="ellipsis-cell" :title="record.sourceDocNo || ''">{{
                   record.sourceDocNo || '—'
                 }}</span>
-              </template>
-              <template v-else-if="column.key === 'remnant'">
-                <a-tag v-if="isRemnantBatch(record)" color="orange">余料</a-tag>
-                <span v-else class="muted">—</span>
               </template>
               <template v-else-if="column.key === 'pieceManage'">
                 <template v-if="isPieceManagedBatch(record)">
@@ -512,7 +477,8 @@
                 </a-tag>
               </template>
             </template>
-            <template #expandedRowRender="{ record }">
+            <!-- 无按件批次时不挂展开槽，避免空「+」与表头 [""] -->
+            <template v-if="drawerHasPieceManagedBatch" #expandedRowRender="{ record }">
               <div v-if="isPieceManagedBatch(record)" class="batch-expand">
                 <div class="expand-title">在库件码（FIFO 件序）</div>
                 <a-table
@@ -527,10 +493,6 @@
                   <template #bodyCell="{ column, record: piece }">
                     <template v-if="column.key === 'pieceQty'">
                       {{ formatInventoryQtyWithUnit(piece.pieceQty, piece.unit || record.unit) }}
-                    </template>
-                    <template v-else-if="column.key === 'remnant'">
-                      <a-tag v-if="piece.remnant" color="orange">余料</a-tag>
-                      <span v-else class="muted">—</span>
                     </template>
                     <template v-else-if="column.key === 'createdAt'">
                       {{ formatBatchTime(piece.createdAt) }}
@@ -649,13 +611,6 @@
       :selected-count="selectedRowKeys.length"
       @export="doExport"
     />
-
-    <BatchOwnershipTransferModal
-      v-model:open="ownershipTransferOpen"
-      :mode="ownershipTransferMode"
-      :payload="ownershipTransferPayload"
-      @done="onOwnershipTransferDone"
-    />
   </div>
 </template>
 
@@ -669,29 +624,18 @@ import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
-import { message } from 'ant-design-vue'
-import {
-  SearchOutlined,
-  ReloadOutlined,
-  DownOutlined,
-  InfoCircleOutlined,
-} from '@ant-design/icons-vue'
+import { ReloadOutlined, DownOutlined, InfoCircleOutlined } from '@ant-design/icons-vue'
 import { stockState } from '@/store/stockStore'
 import {
   listBatches,
-  listFreeBatches,
-  listDedicatedBatches,
-  getBatchById,
   stockBatchState,
   BATCH_STATUS,
-  sumFreeQty,
-  sumDedicatedQty,
   sumOnHandBatchCost,
 } from '@/store/stockBatchStore'
 import { isPieceManagedBatch, listStockPieces, stockPieceState } from '@/store/stockPieceStore'
 import { outboundState } from '@/store/outboundStore'
 import { getOutboundIssueRule, OUTBOUND_ISSUE_RULE_OPTIONS } from '@/store/functionParamStore'
-import { sortBatchesByIssueRule } from '@/utils/outboundBatchAllocate'
+import { sortBatchesByIssueRule, resolveStockBatchExpiryDate } from '@/utils/outboundBatchAllocate'
 import { productInfoState } from '@/store/productInfoStore'
 import { materialInfoState } from '@/store/materialInfoStore'
 import {
@@ -700,10 +644,17 @@ import {
   salesStockAllocationState,
 } from '@/store/salesStockAllocationStore'
 import { warehouseOptions } from '@/mock/purchaseOrderOptions'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  getInboundLocationSelectOptions,
+  resolveInboundLocationType,
+  clearLocationIfTypeMismatch,
+} from '@/utils/inboundBatchDisplay'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import ExportExcelModal from '@/components/ExportExcelModal.vue'
-import BatchOwnershipTransferModal from '@/views/inventory/components/BatchOwnershipTransferModal.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { useListExport } from '@/composables/useListExport'
 import { useDrawerWidth } from '@/composables/useDrawerWidth'
@@ -730,6 +681,7 @@ const route = useRoute()
 const router = useRouter()
 const viewTab = ref('ledger')
 const filters = reactive({
+  locationType: undefined,
   warehouse: undefined,
   materialType: undefined,
   itemCode: '',
@@ -738,21 +690,40 @@ const filters = reactive({
   stockQtyMin: undefined,
   stockQtyMax: undefined,
 })
+const ledgerFilterFieldDefs = [
+  { key: 'locationType', label: '位置类型', clearTo: undefined },
+  { key: 'warehouse', label: '位置', clearTo: undefined },
+  { key: 'materialType', label: '类型', clearTo: undefined },
+  { key: 'itemCode', label: '产品编码', clearTo: '' },
+  { key: 'itemName', label: '产品名称', clearTo: '' },
+  { key: 'specModel', label: '规格型号', clearTo: '' },
+  { key: 'stockQtyMin', label: '库存数量', clearTo: undefined },
+]
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
 
 const materialTypeOpts = inventoryMaterialTypeOptions.map((v) => ({ label: v, value: v }))
+const locationTypeOpts = inboundLocationTypeOptions
 
 const batchFilters = reactive({
+  locationType: undefined,
   salesOrderNo: '',
   batchNo: '',
   itemCode: '',
   itemName: '',
   specModel: '',
   warehouse: undefined,
-  ownership: undefined,
 })
+const batchFilterFieldDefs = [
+  { key: 'locationType', label: '位置类型', clearTo: undefined },
+  { key: 'salesOrderNo', label: '销售订单号', clearTo: '' },
+  { key: 'batchNo', label: '批次号', clearTo: '' },
+  { key: 'itemCode', label: '产品编码', clearTo: '' },
+  { key: 'itemName', label: '产品名称', clearTo: '' },
+  { key: 'specModel', label: '规格型号', clearTo: '' },
+  { key: 'warehouse', label: '位置', clearTo: undefined },
+]
 const appliedBatchFilters = ref({ ...batchFilters })
 
 const batchDrawerOpen = ref(false)
@@ -769,10 +740,26 @@ const drawerFlowTypeOpts = [
 ]
 
 const warehouseOpts = warehouseOptions.map((w) => ({ label: w.label, value: w.value }))
-const ownershipOpts = [
-  { label: '按单', value: 'dedicated' },
-  { label: '自由备货', value: 'free' },
-]
+
+const ledgerLocationOpts = computed(() => {
+  if (filters.locationType) {
+    return getInboundLocationSelectOptions(filters.locationType)
+  }
+  return [
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE),
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK),
+  ]
+})
+
+const batchLocationOpts = computed(() => {
+  if (batchFilters.locationType) {
+    return getInboundLocationSelectOptions(batchFilters.locationType)
+  }
+  return [
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE),
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK),
+  ]
+})
 
 const allLines = computed(() => {
   void stockBatchState.batches
@@ -786,13 +773,9 @@ const allLines = computed(() => {
   const rows = base.map((row) => {
     const softAllocated = getSoftAllocatedQtyByItemCode(row.itemCode)
     const stockQty = Number(row.stockQty) || 0
-    const freeQty = sumFreeQty({ warehouse: row.warehouse, itemCode: row.itemCode })
-    const dedicatedQty = sumDedicatedQty({ warehouse: row.warehouse, itemCode: row.itemCode })
     const batchCost = sumOnHandBatchCost({ warehouse: row.warehouse, itemCode: row.itemCode })
     return {
       ...row,
-      freeQty,
-      dedicatedQty,
       softAllocated,
       availableQty: Math.max(0, stockQty - softAllocated),
       // 批次实际成本：有批成本则用加权平均单价与金额；否则不展示标准单价冒充库存金额
@@ -810,97 +793,6 @@ const allLines = computed(() => {
 
 const filteredList = computed(() =>
   filterInventoryDetailLines(allLines.value, appliedFilters.value),
-)
-
-/** 台账行展开为自由/按单分行（同仓同料合并展示） */
-const ownershipLines = computed(() => {
-  void stockBatchState.batches
-  const lines = []
-  for (const row of filteredList.value) {
-    const freeBatches = listFreeBatches({
-      warehouse: row.warehouse,
-      itemCode: row.itemCode,
-      inStockOnly: true,
-    })
-    const dedicatedBatches = listDedicatedBatches({
-      warehouse: row.warehouse,
-      itemCode: row.itemCode,
-      inStockOnly: true,
-    })
-    const freeQty = freeBatches.reduce((s, b) => s + (Number(b.currentLength) || 0), 0)
-    const dedicatedGroups = new Map()
-    for (const b of dedicatedBatches) {
-      const gKey = `${b.salesOrderId || ''}|${b.salesOrderNo || ''}|${b.salesLineId || ''}`
-      let g = dedicatedGroups.get(gKey)
-      if (!g) {
-        g = {
-          salesOrderId: b.salesOrderId || '',
-          salesOrderNo: b.salesOrderNo || '',
-          salesLineId: b.salesLineId || '',
-          qty: 0,
-          batchIds: [],
-        }
-        dedicatedGroups.set(gKey, g)
-      }
-      g.qty += Number(b.currentLength) || 0
-      g.batchIds.push(b.id)
-    }
-
-    const base = {
-      ledgerId: row.id,
-      ledgerStockQty: row.stockQty,
-      warehouse: row.warehouse,
-      itemName: row.itemName,
-      itemCode: row.itemCode,
-      materialType: row.materialType,
-      specModel: row.specModel,
-      material: row.material,
-      variantSummary: row.variantSummary,
-      drawingNo: row.drawingNo,
-      unit: row.unit,
-      locationNo: row.locationNo,
-      softAllocated: row.softAllocated,
-      availableQty: row.availableQty,
-      unitPrice: row.unitPrice,
-      totalAmount: row.totalAmount,
-      freeQty: row.freeQty,
-      dedicatedQty: row.dedicatedQty,
-    }
-
-    const hasDedicated = [...dedicatedGroups.values()].some((g) => g.qty > 0)
-    const freeRowQty = freeQty > 0 ? freeQty : !hasDedicated ? Number(row.stockQty) || 0 : 0
-    if (freeRowQty > 0 || !hasDedicated) {
-      lines.push({
-        ...base,
-        id: `${row.id}__free`,
-        dedicated: false,
-        stockQty: freeRowQty,
-        salesOrderId: '',
-        salesOrderNo: '',
-        salesLineId: '',
-        batchIds: freeBatches.map((b) => b.id),
-      })
-    }
-
-    for (const g of dedicatedGroups.values()) {
-      if (!(g.qty > 0)) continue
-      lines.push({
-        ...base,
-        id: `${row.id}__d__${g.salesOrderId || g.salesOrderNo || 'x'}__${g.salesLineId || '0'}`,
-        dedicated: true,
-        stockQty: g.qty,
-        salesOrderId: g.salesOrderId,
-        salesOrderNo: g.salesOrderNo,
-        salesLineId: g.salesLineId,
-        batchIds: g.batchIds,
-      })
-    }
-  }
-  return lines
-})
-
-const selectedDedicatedRows = computed(() =>
-  ownershipLines.value.filter((r) => selectedRowKeys.value.includes(r.id) && r.dedicated),
 )
 
 const filteredBatchRows = computed(() => {
@@ -938,8 +830,9 @@ const filteredBatchRows = computed(() => {
         return false
     }
     if (f.warehouse && b.warehouse !== f.warehouse) return false
-    if (f.ownership === 'dedicated' && !(b.salesOrderId || b.salesOrderNo)) return false
-    if (f.ownership === 'free' && (b.salesOrderId || b.salesOrderNo)) return false
+    if (f.locationType && resolveInboundLocationType(b.warehouse) !== f.locationType) {
+      return false
+    }
     return true
   })
 })
@@ -963,7 +856,6 @@ const batchQueryColumns = computed(() =>
   withContentBasisTitles([
     { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 140 },
     { title: '入库时间', key: 'createdAt', dataIndex: 'createdAt', width: 150 },
-    { title: '归属', key: 'ownership', width: 96 },
     { title: '销售订单号', dataIndex: 'salesOrderNo', key: 'salesOrderNo', width: 130 },
     { title: '仓库', dataIndex: 'warehouse', key: 'warehouse', width: 100 },
     { title: '产品编码', dataIndex: 'itemCode', key: 'itemCode', width: 130 },
@@ -991,141 +883,24 @@ const drawerBatches = computed(() => {
   return sortBatchesByIssueRule(list, getOutboundIssueRule())
 })
 
-const drawerSelectedBatchKeys = ref([])
-const ownershipTransferOpen = ref(false)
-const ownershipTransferMode = ref('free')
-const ownershipTransferPayload = ref(null)
-
-const drawerSelectedDedicatedBatches = computed(() => {
-  const keySet = new Set(drawerSelectedBatchKeys.value)
-  return drawerBatches.value.filter(
-    (b) =>
-      keySet.has(b.id) && b.status === BATCH_STATUS.IN_STOCK && (b.salesOrderId || b.salesOrderNo),
-  )
-})
-
-const drawerBatchRowSelection = computed(() => ({
-  selectedRowKeys: drawerSelectedBatchKeys.value,
-  onChange: (keys) => {
-    drawerSelectedBatchKeys.value = keys
-  },
-  getCheckboxProps: (record) => ({
-    disabled:
-      record.status !== BATCH_STATUS.IN_STOCK || !(record.salesOrderId || record.salesOrderNo),
-  }),
-}))
-
-watch(
-  () => [
-    batchDrawerRow.value?.id,
-    drawerBatchScope.value,
-    drawerBatches.value.map((b) => b.id).join(','),
-  ],
-  () => {
-    drawerSelectedBatchKeys.value = []
-  },
-)
-
-function openOwnershipTransfer(mode, batches, meta = {}) {
-  const list = (batches || []).filter(Boolean)
-  if (!list.length) {
-    message.warning('请先勾选在库的按单批次')
-    return
-  }
-  ownershipTransferMode.value = mode === 'order' ? 'order' : 'free'
-  ownershipTransferPayload.value = {
-    batches: list.map((b) => ({ ...b })),
-    warehouse: meta.warehouse || list[0].warehouse,
-    itemCode: meta.itemCode || list[0].itemCode,
-    itemName: meta.itemName || list[0].itemName,
-    unit: meta.unit || list[0].unit,
-  }
-  ownershipTransferOpen.value = true
-}
-
-function openDrawerOwnershipTransfer(mode) {
-  openOwnershipTransfer(mode, drawerSelectedDedicatedBatches.value, {
-    warehouse: batchDrawerRow.value?.warehouse,
-    itemCode: batchDrawerRow.value?.itemCode,
-    itemName: batchDrawerRow.value?.itemName,
-    unit: batchDrawerRow.value?.unit,
-  })
-}
-
-function resolveOwnershipBatches(record) {
-  const ids = record?.batchIds || []
-  const fromIds = ids.map((id) => getBatchById(id)).filter(Boolean)
-  if (fromIds.length) return fromIds
-  if (!record?.dedicated) return []
-  return listDedicatedBatches({
-    warehouse: record.warehouse,
-    itemCode: record.itemCode,
-    salesOrderId: record.salesOrderId || undefined,
-    salesOrderNo: record.salesOrderId ? undefined : record.salesOrderNo || undefined,
-    salesLineId: record.salesLineId || undefined,
-    inStockOnly: true,
-  })
-}
-
-function openListOwnershipTransfer(record, mode) {
-  if (!record?.dedicated) {
-    message.warning('仅按单库存可转移归属')
-    return
-  }
-  const batches = resolveOwnershipBatches(record)
-  if (!batches.length) {
-    message.warning('未找到可转移的按单批次')
-    return
-  }
-  openOwnershipTransfer(mode, batches, {
-    warehouse: record.warehouse,
-    itemCode: record.itemCode,
-    itemName: record.itemName,
-    unit: record.unit,
-  })
-}
-
-function openSelectedOwnershipTransfer(mode) {
-  const rows = selectedDedicatedRows.value
-  if (!rows.length) {
-    message.warning('请先勾选按单行')
-    return
-  }
-  const first = rows[0]
-  const mixed = rows.some(
-    (r) =>
-      r.warehouse !== first.warehouse ||
-      r.itemCode !== first.itemCode ||
-      (r.salesOrderId || '') !== (first.salesOrderId || '') ||
-      (r.salesOrderNo || '') !== (first.salesOrderNo || '') ||
-      (r.salesLineId || '') !== (first.salesLineId || ''),
-  )
-  if (mixed) {
-    message.warning('请选择同一仓库、同一物料、同一销售行的按单行再批量转移')
-    return
-  }
-  const batchMap = new Map()
-  for (const r of rows) {
-    for (const b of resolveOwnershipBatches(r)) batchMap.set(b.id, b)
-  }
-  openOwnershipTransfer(mode, [...batchMap.values()], {
-    warehouse: first.warehouse,
-    itemCode: first.itemCode,
-    itemName: first.itemName,
-    unit: first.unit,
-  })
-}
-
-function onOwnershipTransferDone() {
-  drawerSelectedBatchKeys.value = []
-  selectedRowKeys.value = []
-}
-
 const drawerHasSalesOrder = computed(() =>
   drawerBatches.value.some((b) => b.salesOrderNo || b.salesOrderId),
 )
 
-/** 抽屉物料口径：采购≠库存才拆两列入库；有结算单位才出结算列 */
+/** 点收/采购双单位仅适用于采购类来源；产出/生产入库不套采购单位 */
+function isPurchaseReceiveSource(sourceType) {
+  const t = String(sourceType || '')
+  return (
+    t.includes('采购') ||
+    t.includes('外协') ||
+    t.includes('客供') ||
+    t.includes('调拨入') ||
+    t === 'inbound' ||
+    t === 'purchase'
+  )
+}
+
+/** 抽屉物料口径：有采购类批次且采购≠库存才拆两列；有结算单位才出结算列 */
 const drawerItemUnits = computed(() => {
   const row = batchDrawerRow.value
   if (!row) {
@@ -1144,7 +919,10 @@ const drawerItemUnits = computed(() => {
   const stockUnit = String(row.unit || master.inventoryUnit || master.stockUnit || '').trim()
   const purchaseUnit = String(master.purchaseUnit || '').trim()
   const settleUnit = String(master.settleUnit || '').trim()
-  const hasPurchaseSplit = Boolean(purchaseUnit && stockUnit && purchaseUnit !== stockUnit)
+  const hasPurchaseBatch = drawerBatches.value.some((b) => isPurchaseReceiveSource(b.sourceType))
+  const hasPurchaseSplit = Boolean(
+    hasPurchaseBatch && purchaseUnit && stockUnit && purchaseUnit !== stockUnit,
+  )
   const hasSettleOnBatches = drawerBatches.value.some((b) => hasBatchUomConvert(b))
   return {
     stockUnit,
@@ -1157,16 +935,41 @@ const drawerItemUnits = computed(() => {
 
 const BATCH_ON_HAND_QTY_TIP =
   '本批当前还剩多少，按库存单位计。入库建批后出库会扣减本列；顶栏「在库合计」为本列在库批次之和。'
-const BATCH_RECEIVE_QTY_TIP =
-  '本批建账时点收的数量，出库不扣。采购单位与库存单位相同时即当时入账量；不相同时按采购单位显示，并另列「入库数量」表示折成库存单位的建账量。'
+const BATCH_ISSUE_ORDER_TIP =
+  '近效先出（FEFO）优先序：失效日期近的在前，同效期再按批次号；不是按入库时间先后编号。'
+
+const drawerInboundQtyTitle = computed(() =>
+  drawerItemUnits.value.hasPurchaseSplit ? '点收数量' : '建账数量',
+)
+
+const drawerInboundQtyTip = computed(() =>
+  drawerItemUnits.value.hasPurchaseSplit
+    ? '本批建账时的采购单位点数，出库不扣。采购≠库存时另列「入库数量」为折成库存单位的建账量。'
+    : '本批建账时的入账数量（库存单位），出库不扣。产出/生产入库不按采购单位点收。',
+)
+
+const drawerBatchTip = computed(() => {
+  const base =
+    '本页为批次快照：入库建批 + 出库扣减后的本批余量。在库数量是当前还剩多少（库存单位）。'
+  const qtyPart = drawerItemUnits.value.hasPurchaseSplit
+    ? '点收数量是采购单位点数；采购≠库存时另显示入库数量（建账时折成库存单位的量）。'
+    : '建账数量是本批建账时的入账量（库存单位）；产出/生产入库不展示采购点收。'
+  const settlePart = drawerItemUnits.value.hasSettle ? '有结算单位时另显示结算数量、批次单量。' : ''
+  return `${base}${qtyPart}${settlePart}出入库痕迹请看「物料流水」。`
+})
 
 const drawerBatchColumns = computed(() => {
   const cols = [
-    { title: 'FIFO序', key: 'fifoIndex', width: 72, align: 'center' },
+    {
+      title: 'FEFO序',
+      key: 'fifoIndex',
+      width: 96,
+      align: 'center',
+      className: 'col-nowrap',
+    },
     { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 140 },
     { title: '入库时间', key: 'createdAt', width: 150 },
-    { title: '余料', key: 'remnant', width: 72 },
-    { title: '归属', key: 'ownership', width: 88 },
+    { title: '失效日期', key: 'expiryDate', width: 110 },
   ]
   if (drawerHasSalesOrder.value) {
     cols.push({
@@ -1184,7 +987,7 @@ const drawerBatchColumns = computed(() => {
     { title: '有效含量', key: 'content', width: 80, align: 'right' },
     { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
     { title: '批次成本', key: 'unitCost', width: 100, align: 'right' },
-    { title: '点收数量', key: 'inboundQty', width: 110, align: 'right' },
+    { title: drawerInboundQtyTitle.value, key: 'inboundQty', width: 110, align: 'right' },
   )
   if (drawerItemUnits.value.hasPurchaseSplit) {
     cols.push({ title: '入库数量', key: 'inboundStockQty', width: 118, align: 'right' })
@@ -1209,9 +1012,7 @@ const drawerBatchTableScrollX = computed(() =>
 const drawerPieceColumns = [
   { title: '件码', dataIndex: 'serialNo', key: 'serialNo', width: 160 },
   { title: '数量', key: 'pieceQty', width: 100, align: 'right' },
-  { title: '余料', key: 'remnant', width: 72 },
   { title: '入库时间', key: 'createdAt', width: 150 },
-  { title: '来源批次', dataIndex: 'remnantFromSerialNo', key: 'remnantFromSerialNo', width: 140 },
 ]
 
 const drawerFlowColumns = [
@@ -1384,25 +1185,47 @@ const drawerIssueRuleLabel = computed(() => {
   return hit?.label || '先进先出'
 })
 
-const drawerBatchExpandable = computed(() => ({
-  rowExpandable: (record) => isPieceManagedBatch(record),
-  /** 非按件管理不渲染展开图标，避免空加号 */
-  expandIcon: ({ expanded, onExpand, record }) => {
-    if (!isPieceManagedBatch(record)) return null
-    return h('button', {
-      type: 'button',
-      class: [
-        'ant-table-row-expand-icon',
-        expanded ? 'ant-table-row-expand-icon-expanded' : 'ant-table-row-expand-icon-collapsed',
-      ],
-      'aria-label': expanded ? '关闭行' : '展开行',
-      onClick: (e) => {
-        e.stopPropagation()
-        onExpand(record, e)
-      },
-    })
-  },
-}))
+/** 展开列默认 title 为 ['']，自定义 headerCell 若直接插值会显示成 [""] */
+function isExpandHeaderColumn(column) {
+  if (!column) return false
+  if (Array.isArray(column.title)) return true
+  if (
+    typeof column.title !== 'string' &&
+    column.title != null &&
+    !column.key &&
+    !column.dataIndex
+  ) {
+    return true
+  }
+  return false
+}
+
+const drawerHasPieceManagedBatch = computed(() =>
+  drawerBatches.value.some((b) => isPieceManagedBatch(b)),
+)
+
+const drawerBatchExpandable = computed(() => {
+  if (!drawerHasPieceManagedBatch.value) return undefined
+  return {
+    columnTitle: '',
+    rowExpandable: (record) => isPieceManagedBatch(record),
+    expandIcon: ({ expanded, onExpand, record }) => {
+      if (!isPieceManagedBatch(record)) return null
+      return h('button', {
+        type: 'button',
+        class: [
+          'ant-table-row-expand-icon',
+          expanded ? 'ant-table-row-expand-icon-expanded' : 'ant-table-row-expand-icon-collapsed',
+        ],
+        'aria-label': expanded ? '关闭行' : '展开行',
+        onClick: (e) => {
+          e.stopPropagation()
+          onExpand(record, e)
+        },
+      })
+    },
+  }
+})
 
 /** 本物料全部批次（含已出库），供流水拼装 */
 const drawerAllBatchesForItem = computed(() => {
@@ -1480,9 +1303,7 @@ const drawerFlowRows = computed(() => {
       docType: batch.sourceType || '入库',
       docNo: batch.sourceDocNo || '',
       orderId: '',
-      remark: isRemnantBatch(batch)
-        ? `余料建批${batch.attrs?.remnantFrom ? `（来自 ${batch.attrs.remnantFrom}）` : ''}`
-        : '批次建档',
+      remark: '批次建档',
     })
 
     const issuedPieces = listStockPieces({ batchId: batch.id }).filter(
@@ -1507,7 +1328,7 @@ const drawerFlowRows = computed(() => {
         docType: '件码出库',
         docNo: p.issueDocNo || '',
         orderId: '',
-        remark: p.remnant ? '余料件出库' : '',
+        remark: '',
       })
     }
   }
@@ -1566,15 +1387,15 @@ const {
 } = useListExport({
   storageKey: 'inventory-detail-list',
   fieldDefinitions: inventoryDetailExportFields,
-  getFilteredRows: () => ownershipLines.value,
+  getFilteredRows: () => filteredList.value,
   getSelectedRows: () =>
-    ownershipLines.value.filter((item) => selectedRowKeys.value.includes(item.id)),
+    filteredList.value.filter((item) => selectedRowKeys.value.includes(item.id)),
   fileNamePrefix: '库存明细',
 })
 
 const pagedList = computed(() => {
   const start = (pagination.current - 1) * pagination.pageSize
-  return ownershipLines.value.slice(start, start + pagination.pageSize)
+  return filteredList.value.slice(start, start + pagination.pageSize)
 })
 
 const pageItemRowSpans = computed(() =>
@@ -1592,30 +1413,22 @@ const rowSelection = computed(() => ({
 
 const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
-  { title: '归属', key: 'ownership', width: 72, align: 'center', fixed: 'left' },
   { title: '所属仓库', key: 'warehouse', dataIndex: 'warehouse', width: 100 },
   { title: '产品名称', key: 'itemName', dataIndex: 'itemName', width: 160, ellipsis: true },
   { title: '产品编码', key: 'itemCode', dataIndex: 'itemCode', width: 130, ellipsis: true },
   { title: '类型', key: 'materialType', width: 88, align: 'center' },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 120, ellipsis: true },
   { title: '数量', key: 'stockQty', width: 110, align: 'right' },
-  {
-    title: '销售订单号',
-    key: 'salesOrderNo',
-    dataIndex: 'salesOrderNo',
-    width: 140,
-    ellipsis: true,
-  },
   { title: '软占用', key: 'softAllocated', width: 100, align: 'right' },
   { title: '可用', key: 'availableQty', width: 100, align: 'right' },
   { title: '库位', key: 'locationNo', dataIndex: 'locationNo', width: 100 },
   { title: '成本单价', key: 'unitPrice', width: 100, align: 'right' },
   { title: '库存总金额', key: 'totalAmount', width: 120, align: 'right' },
-  { title: '操作', key: 'action', width: 200, fixed: 'right' },
+  { title: '操作', key: 'action', width: 100, fixed: 'right' },
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('inventory-detail-list-v9', baseColumns, { minScrollX: 1600 })
+  useTableColumnSettings('inventory-detail-list-v10', baseColumns, { minScrollX: 1500 })
 
 const mergedDisplayColumns = computed(() =>
   displayColumns.value.map((col) => {
@@ -1649,18 +1462,21 @@ function handleSearch() {
 }
 
 function handleReset() {
-  Object.assign(filters, {
-    warehouse: undefined,
-    materialType: undefined,
-    itemCode: '',
-    itemName: '',
-    specModel: '',
-    stockQtyMin: undefined,
-    stockQtyMax: undefined,
+  ledgerFilterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
   })
+  filters.stockQtyMax = undefined
   appliedFilters.value = { ...filters }
   pagination.current = 1
   selectedRowKeys.value = []
+}
+
+function onLedgerLocationTypeChange() {
+  filters.warehouse = clearLocationIfTypeMismatch(
+    filters.warehouse,
+    filters.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE,
+  )
+  if (!filters.locationType) filters.warehouse = undefined
 }
 
 function handleBatchSearch() {
@@ -1668,34 +1484,27 @@ function handleBatchSearch() {
 }
 
 function handleBatchReset() {
-  Object.assign(batchFilters, {
-    salesOrderNo: '',
-    batchNo: '',
-    itemCode: '',
-    itemName: '',
-    specModel: '',
-    warehouse: undefined,
-    ownership: undefined,
+  batchFilterFieldDefs.forEach((def) => {
+    batchFilters[def.key] = def.clearTo
   })
   appliedBatchFilters.value = { ...batchFilters }
 }
 
+function onBatchLocationTypeChange() {
+  batchFilters.warehouse = clearLocationIfTypeMismatch(
+    batchFilters.warehouse,
+    batchFilters.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE,
+  )
+  if (!batchFilters.locationType) batchFilters.warehouse = undefined
+}
+
 function openBatchDrawer(record) {
-  batchDrawerRow.value = {
-    ...record,
-    id: record.ledgerId || record.id,
-    stockQty: record.ledgerStockQty ?? record.stockQty,
-  }
+  batchDrawerRow.value = { ...record }
   drawerInnerTab.value = 'batches'
   drawerBatchScope.value = 'inStock'
   drawerFlowBatchNo.value = ''
   drawerFlowType.value = undefined
   batchDrawerOpen.value = true
-  softAllocDetailOpen.value = false
-}
-
-function closeBatchDrawer() {
-  batchDrawerOpen.value = false
   softAllocDetailOpen.value = false
 }
 
@@ -1705,8 +1514,11 @@ function formatBatchTime(val) {
   return d.isValid() ? d.format('YYYY-MM-DD HH:mm') : String(val)
 }
 
-function isRemnantBatch(batch) {
-  return Boolean(batch?.attrs?.remnant)
+function formatBatchExpiryDate(batch) {
+  const raw = resolveStockBatchExpiryDate(batch)
+  if (!raw) return '—'
+  const d = dayjs(raw)
+  return d.isValid() ? d.format('YYYY-MM-DD') : raw
 }
 
 function pieceCountOf(batch) {
@@ -1747,8 +1559,6 @@ function goSalesOrderDetail(id) {
 
 function onBatchMenu({ key }) {
   if (key === 'export') openExportModal()
-  else if (key === 'toFree') openSelectedOwnershipTransfer('free')
-  else if (key === 'toOrder') openSelectedOwnershipTransfer('order')
 }
 
 watch(
@@ -1919,10 +1729,6 @@ watch(
   margin-bottom: 10px;
 }
 
-.ownership-actions {
-  margin-left: 4px;
-}
-
 .fifo-hint {
   margin-left: auto;
   font-size: 12px;
@@ -1976,13 +1782,21 @@ watch(
 .col-title-with-tip {
   display: inline-flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .col-tip-icon {
   color: rgba(0, 0, 0, 0.45);
   font-size: 12px;
   cursor: help;
+  flex-shrink: 0;
+}
+
+:deep(th.col-nowrap),
+:deep(td.col-nowrap) {
+  white-space: nowrap;
 }
 </style>
 

@@ -24,6 +24,7 @@
 <script setup>
 import { computed } from 'vue'
 import { stocktakeSourceLabel } from '@/mock/stocktakeOptions'
+import { INBOUND_LOCATION_TYPE, resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -50,11 +51,20 @@ const metaItems = computed(() => {
   ]
 })
 
+function locationTypeText(locationName) {
+  return resolveInboundLocationType(locationName) === INBOUND_LOCATION_TYPE.TANK ? '储罐' : '仓库'
+}
+
 const fields = computed(() => {
   const r = props.record
   const list = [
     { key: 'docNo', label: '盘点单号' },
-    { key: 'warehouse', label: '盘点仓库' },
+    {
+      key: 'locationType',
+      label: '位置类型',
+      format: () => locationTypeText(r.warehouse),
+    },
+    { key: 'warehouse', label: '盘点位置' },
     { key: 'stocktakeType', label: '盘点类型' },
     { key: 'stocktakeDate', label: '盘点日期' },
     {

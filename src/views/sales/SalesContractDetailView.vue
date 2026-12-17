@@ -183,6 +183,9 @@
                   <template v-else-if="column.key === 'variantAttr'">
                     {{ contractLineVariantText(row) || '—' }}
                   </template>
+                  <template v-else-if="column.key === 'qty'">
+                    {{ formatQtyWithUnit(row.qty, row.unit) }}
+                  </template>
                   <template v-else-if="column.key === 'inventoryQty'">
                     {{ contractInventoryText(row) }}
                   </template>
@@ -595,7 +598,7 @@ import {
 } from '@/constants/salesContract'
 import { salesDeliveryStatusColor, salesOrderStatusColor } from '@/utils/salesOrderStatus'
 import { calcOrderAmounts } from '@/utils/salesOrderPricing'
-import { formatQty, formatTaxRate } from '@/utils/numberFormat'
+import { formatQty, formatQtyWithUnit, formatTaxRate } from '@/utils/numberFormat'
 import { useTabs } from '@/composables/useTabs'
 import SalesContractFormModal from './components/SalesContractFormModal.vue'
 import SalesContractBasicInfoSection from './components/SalesContractBasicInfoSection.vue'
@@ -700,8 +703,7 @@ const lineColumns = [
   { title: '产品编码', dataIndex: 'productCode', width: 130 },
   { title: '规格', dataIndex: 'specModel', width: 120, ellipsis: true },
   { title: '变体属性', key: 'variantAttr', width: 140, ellipsis: true },
-  { title: '数量', dataIndex: 'qty', width: 90 },
-  { title: '单位', dataIndex: 'unit', width: 70 },
+  { title: '数量', key: 'qty', width: 120 },
   { title: '包装规格', dataIndex: 'packSpecText', width: 140, ellipsis: true },
   { title: '折合库存数量', key: 'inventoryQty', width: 150 },
   { title: '计价方式', key: 'pricingRule', width: 120 },

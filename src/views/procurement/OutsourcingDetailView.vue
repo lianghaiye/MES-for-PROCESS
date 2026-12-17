@@ -2,8 +2,16 @@
   <div class="outsourcing-detail-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="outsourcing-detail-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #orderNo>
             <a-form-item label="外协单号">
               <a-input
                 v-model:value="filters.orderNo"
@@ -12,8 +20,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #supplier>
             <a-form-item label="供应商">
               <a-select
                 v-model:value="filters.supplier"
@@ -25,8 +33,8 @@
                 :options="supplierOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #productName>
             <a-form-item label="产品名称">
               <a-input
                 v-model:value="filters.productName"
@@ -35,8 +43,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #specModel>
             <a-form-item label="规格型号">
               <a-input
                 v-model:value="filters.specModel"
@@ -45,8 +53,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #receivingWarehouse>
             <a-form-item label="收货仓库">
               <a-select
                 v-model:value="filters.receivingWarehouse"
@@ -56,8 +64,8 @@
                 :options="warehouseOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #documentDateRange>
             <a-form-item label="计划交期">
               <a-range-picker
                 v-model:value="filters.documentDateRange"
@@ -65,8 +73,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #contactPerson>
             <a-form-item label="联系人">
               <a-select
                 v-model:value="filters.contactPerson"
@@ -76,19 +84,8 @@
                 :options="contactPersonOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -242,7 +239,8 @@ export default { name: 'OutsourcingDetailView' }
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined, DownOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined, DownOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   outsourcingOrderState,
   listOutsourcingOperators,
@@ -283,6 +281,16 @@ const filters = reactive({
   documentDateRange: null,
   contactPerson: undefined,
 })
+const filterFieldDefs = [
+  { key: 'orderNo', label: '外协单号', clearTo: '' },
+  { key: 'supplier', label: '供应商', clearTo: undefined },
+  { key: 'productName', label: '产品名称', clearTo: '' },
+  { key: 'specModel', label: '规格型号', clearTo: '' },
+  { key: 'receivingWarehouse', label: '收货仓库', clearTo: undefined },
+  { key: 'documentDateRange', label: '计划交期', clearTo: null },
+  { key: 'contactPerson', label: '联系人', clearTo: undefined },
+]
+
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
@@ -411,14 +419,8 @@ function handleSearch() {
 }
 
 function handleReset() {
-  Object.assign(filters, {
-    orderNo: '',
-    supplier: undefined,
-    productName: '',
-    specModel: '',
-    receivingWarehouse: undefined,
-    documentDateRange: null,
-    contactPerson: undefined,
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
   })
   appliedFilters.value = { ...filters }
   pagination.current = 1

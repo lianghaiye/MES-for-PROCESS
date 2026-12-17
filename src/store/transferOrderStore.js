@@ -18,6 +18,7 @@ import {
   appendTransferOperationLog,
   backfillTransferOperationLogs,
 } from '@/utils/transferOperationLog'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 
 const STORAGE_KEY = 'i_doms_transfer_orders'
 const SEED_VERSION_KEY = 'i_doms_transfer_orders_seed_v'
@@ -112,8 +113,8 @@ export function recomputeTransferOrderStatus(order, operator = 'admin1') {
 export function addTransferOrder(payload) {
   const fromWarehouse = String(payload.fromWarehouse || '').trim()
   const toWarehouse = String(payload.toWarehouse || '').trim()
-  if (!fromWarehouse || !toWarehouse) return { ok: false, message: '请选择调出/调入仓库' }
-  if (fromWarehouse === toWarehouse) return { ok: false, message: '调出仓库与调入仓库不能相同' }
+  if (!fromWarehouse || !toWarehouse) return { ok: false, message: '请选择调出/调入位置' }
+  if (fromWarehouse === toWarehouse) return { ok: false, message: '调出位置与调入位置不能相同' }
   if (!payload.lineItems?.length) return { ok: false, message: '请至少添加一条明细' }
 
   const docNo = String(payload.docNo || '').trim() || generateTransferNo()
@@ -154,8 +155,8 @@ export function updateTransferOrder(id, patch) {
   if (!canEditTransfer(order)) return { ok: false, message: '当前状态不可编辑' }
   const fromWarehouse = String((patch.fromWarehouse ?? order.fromWarehouse) || '').trim()
   const toWarehouse = String((patch.toWarehouse ?? order.toWarehouse) || '').trim()
-  if (!fromWarehouse || !toWarehouse) return { ok: false, message: '请选择调出/调入仓库' }
-  if (fromWarehouse === toWarehouse) return { ok: false, message: '调出仓库与调入仓库不能相同' }
+  if (!fromWarehouse || !toWarehouse) return { ok: false, message: '请选择调出/调入位置' }
+  if (fromWarehouse === toWarehouse) return { ok: false, message: '调出位置与调入位置不能相同' }
   if (patch.lineItems) {
     patch.lineItems = patch.lineItems.map((l) =>
       createTransferLine({
@@ -304,6 +305,18 @@ export function filterTransferOrders(orders, filters = {}) {
     if (filters.fromWarehouse && o.fromWarehouse !== filters.fromWarehouse) return false
     if (filters.toWarehouse && o.toWarehouse !== filters.toWarehouse) return false
     if (filters.status && o.status !== filters.status) return false
+    if (
+      filters.fromLocationType &&
+      resolveInboundLocationType(o.fromWarehouse) !== filters.fromLocationType
+    ) {
+      return false
+    }
+    if (
+      filters.toLocationType &&
+      resolveInboundLocationType(o.toWarehouse) !== filters.toLocationType
+    ) {
+      return false
+    }
     if (filters.applicant && !String(o.applicant || '').includes(String(filters.applicant).trim()))
       return false
     if (filters.dateRange?.length === 2) {

@@ -2,8 +2,15 @@
   <div class="business-dict-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+        <ListFilterBar
+          storage-key="business-dict-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #keyword>
             <a-form-item label="关键字">
               <a-input
                 v-model:value="filters.keyword"
@@ -12,8 +19,8 @@
                 placeholder="系统字典编号 / 名称"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #module>
             <a-form-item label="所属模块">
               <a-select
                 v-model:value="filters.module"
@@ -25,8 +32,8 @@
                 option-filter-prop="label"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #bizStatus>
             <a-form-item label="业务状态">
               <a-select
                 v-model:value="filters.bizStatus"
@@ -36,19 +43,8 @@
                 :options="bizStatusFilterOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -217,7 +213,8 @@ export default { name: 'BusinessDictView' }
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   DICT_STATUS,
   DICT_MODULE_OPTIONS,
@@ -236,6 +233,11 @@ import {
 import DictItemsConfigDrawer from '@/views/system/components/DictItemsConfigDrawer.vue'
 
 const filters = reactive({ keyword: '', module: undefined, bizStatus: undefined })
+const filterFieldDefs = [
+  { key: 'keyword', label: '关键字', clearTo: '' },
+  { key: 'module', label: '所属模块', clearTo: undefined },
+  { key: 'bizStatus', label: '业务状态', clearTo: undefined },
+]
 const applied = ref({ keyword: '', module: undefined, bizStatus: undefined })
 const pagination = reactive({ current: 1, pageSize: 10 })
 const configOpen = ref(false)

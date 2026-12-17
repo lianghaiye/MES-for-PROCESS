@@ -1,9 +1,15 @@
 <template>
   <div class="param-unit-page">
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="process-param-unit-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #keyword>
             <a-form-item label="单位">
               <a-input
                 v-model:value="filters.keyword"
@@ -12,8 +18,8 @@
                 placeholder="符号/编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #category>
             <a-form-item label="类别">
               <a-select
                 v-model:value="filters.category"
@@ -23,8 +29,8 @@
                 :options="categoryOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -34,16 +40,8 @@
                 :options="statusOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">查询</a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -86,6 +84,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { Modal, message } from 'ant-design-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import ProcessParamUnitFormModal from './components/ProcessParamUnitFormModal.vue'
 import {
   PARAM_UNIT_CATEGORIES,
@@ -97,6 +96,11 @@ import {
 } from '@/store/processParamUnitStore'
 
 const filters = reactive({ keyword: '', category: undefined, status: undefined })
+const filterFieldDefs = [
+  { key: 'keyword', label: '单位', clearTo: '' },
+  { key: 'category', label: '类别', clearTo: undefined },
+  { key: 'status', label: '状态', clearTo: undefined },
+]
 const applied = reactive({ keyword: '', category: undefined, status: undefined })
 const modalOpen = ref(false)
 const editRecord = ref(null)

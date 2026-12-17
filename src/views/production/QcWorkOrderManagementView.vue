@@ -3,18 +3,26 @@
     <!-- 筛选区 -->
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[8, 6]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+        <ListFilterBar
+          storage-key="qc-work-order-list-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="查询"
+          reset-text="重置"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #code>
             <a-form-item label="工单编号">
               <a-input v-model:value="filters.code" allow-clear placeholder="请输入" size="small" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #name>
             <a-form-item label="工单名称">
               <a-input v-model:value="filters.name" allow-clear placeholder="请输入" size="small" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #salesOrderNo>
             <a-form-item label="销售订单号">
               <a-input
                 v-model:value="filters.salesOrderNo"
@@ -23,8 +31,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -34,8 +42,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #execStatus>
             <a-form-item label="执行状态">
               <a-select
                 v-model:value="filters.execStatus"
@@ -45,8 +53,8 @@
                 :options="execStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #orderCategory>
             <a-form-item label="工单类别">
               <a-select
                 v-model:value="filters.orderCategory"
@@ -56,8 +64,8 @@
                 :options="categoryOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #workCenter>
             <a-form-item label="工作中心">
               <a-select
                 v-model:value="filters.workCenter"
@@ -67,44 +75,33 @@
                 :options="workCenterOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :span="24">
-            <div class="filter-footer">
-              <a-space :size="8">
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  查询
-                </a-button>
-                <a-button size="small" @click="handleReset">
-                  <ReloadOutlined />
-                  重置
-                </a-button>
-              </a-space>
-              <a-space :size="8">
-                <a-button type="primary" size="small" @click="openCreate">
-                  <PlusOutlined />
-                  新增工单
-                </a-button>
-                <a-dropdown>
-                  <a-button size="small">
-                    批量操作
-                    <DownOutlined />
-                  </a-button>
-                  <template #overlay>
-                    <a-menu @click="onBatchMenu">
-                      <a-menu-item key="import">批量导入</a-menu-item>
-                      <a-menu-item key="export">批量导出</a-menu-item>
-                    </a-menu>
-                  </template>
-                </a-dropdown>
-                <a-button class="batch-dispatch-btn" size="small" @click="handleBatchDispatch">
-                  批量下发
-                </a-button>
-              </a-space>
-            </div>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
+    </div>
+
+    <div class="toolbar-row">
+      <a-space wrap :size="8">
+        <a-button type="primary" size="small" @click="openCreate">
+          <PlusOutlined />
+          新增工单
+        </a-button>
+        <a-dropdown>
+          <a-button size="small">
+            批量操作
+            <DownOutlined />
+          </a-button>
+          <template #overlay>
+            <a-menu @click="onBatchMenu">
+              <a-menu-item key="import">批量导入</a-menu-item>
+              <a-menu-item key="export">批量导出</a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
+        <a-button class="batch-dispatch-btn" size="small" @click="handleBatchDispatch">
+          批量下发
+        </a-button>
+      </a-space>
     </div>
 
     <!-- 主从布局 / 列表布局 -->
@@ -294,13 +291,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
-import {
-  DownOutlined,
-  EllipsisOutlined,
-  PlusOutlined,
-  SearchOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons-vue'
+import { DownOutlined, EllipsisOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import ListDefaultViewPin from '@/components/ListDefaultViewPin.vue'
 import { useListDefaultView } from '@/composables/useListDefaultView'
 import {
@@ -342,6 +334,16 @@ const {
   labels: { split: '主从视图', table: '列表视图' },
   fallback: 'split',
 })
+
+const filterFieldDefs = [
+  { key: 'code', label: '工单编号', clearTo: '' },
+  { key: 'name', label: '工单名称', clearTo: '' },
+  { key: 'salesOrderNo', label: '销售订单号', clearTo: '' },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'execStatus', label: '执行状态', clearTo: undefined },
+  { key: 'orderCategory', label: '工单类别', clearTo: undefined },
+  { key: 'workCenter', label: '工作中心', clearTo: undefined },
+]
 
 const filters = reactive({
   code: '',
@@ -729,13 +731,17 @@ function onDetailAction({ key, workOrder: wo }) {
   margin-bottom: 8px;
 }
 
-.filter-footer {
+.toolbar-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 2px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 
   .batch-dispatch-btn {
     color: #d48806;
@@ -1006,7 +1012,7 @@ function onDetailAction({ key, workOrder: wo }) {
     max-height: 240px;
   }
 
-  .filter-footer {
+  .toolbar-row {
     flex-direction: column;
     align-items: stretch;
 

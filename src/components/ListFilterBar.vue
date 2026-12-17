@@ -3,11 +3,17 @@
     class="list-filter-bar"
     :class="{
       'is-collapsed': !expanded && collapsible,
-      'is-compact': collapsible && effectiveCount < 10,
     }"
   >
     <div ref="fieldsEl" class="list-filter-fields">
-      <slot />
+      <template v-if="hasConfigurableFilters">
+        <ListFilterFields :keys="visibleFilterKeys">
+          <template v-for="key in fieldDefKeys" :key="key" #[key]>
+            <slot :name="key" />
+          </template>
+        </ListFilterFields>
+      </template>
+      <slot v-else />
       <div class="list-filter-actions-cell">
         <a-button type="primary" size="small" @click="emit('search')">
           <SearchOutlined />
@@ -17,14 +23,13 @@
           <ReloadOutlined />
           {{ resetText }}
         </a-button>
-        <!-- 条件设置：弹窗内自定义显隐/排序，入口固定在查询/重置旁 -->
         <a-button
-          v-if="showFilterSetting"
+          v-if="effectiveShowFilterSetting"
           type="link"
           size="small"
           class="list-filter-setting"
           title="条件设置"
-          @click="emit('open-filter-setting')"
+          @click="onOpenFilterSetting"
         >
           <SettingOutlined />
         </a-button>
@@ -44,6 +49,13 @@
     <div v-if="$slots.toolbar" class="list-filter-toolbar">
       <slot name="toolbar" />
     </div>
+    <ListFilterSettingModal
+      v-if="hasConfigurableFilters"
+      v-model:open="filterSettingOpen"
+      :settings="filterSettings"
+      :default-settings="defaultFilterSettings"
+      @apply="applyFilterSettings"
+    />
   </div>
 </template>
 
@@ -52,7 +64,7 @@ export default { name: 'ListFilterBar' }
 </script>
 
 <script setup>
-import { computed, nextTick, onMounted, onUpdated, ref } from 'vue'
+import { computed, nextTick, onMounted, onUpdated, ref, useSlots } from 'vue'
 import {
   SearchOutlined,
   ReloadOutlined,
@@ -60,31 +72,77 @@ import {
   DownOutlined,
   SettingOutlined,
 } from '@ant-design/icons-vue'
+import ListFilterFields from '@/components/ListFilterFields.vue'
+import ListFilterSettingModal from '@/components/ListFilterSettingModal.vue'
+import { useListFilterSettings } from '@/composables/useListFilterSettings'
 
 const props = defineProps({
   /**
-   * 条件数 ≥ 该值时显示展开/收起。
-   * 默认 5：收起态最多展示 4 个，第 5 个起默认隐藏；≥10 时收起态最多展示 9 个。
+   * 条件数 > 该值时显示展开/收起。
+   * 默认 4：收起态最多展示 4 个；展开后全显。
    */
-  collapseCount: { type: Number, default: 5 },
+  collapseCount: { type: Number, default: 4 },
   searchText: { type: String, default: '查询' },
   resetText: { type: String, default: '重置' },
   /** 若已知字段数可传入，避免依赖 DOM 计数；自定义条件时传「可见条件数」 */
   fieldCount: { type: Number, default: null },
   /** 是否显示「条件设置」入口（弹窗自定义显隐/排序） */
   showFilterSetting: { type: Boolean, default: false },
+  /**
+   * 传入后启用内置条件设置：按 fieldDefs + 同名插槽渲染，并挂载设置弹窗。
+   * 例：storage-key="sales-order-list-filter-v1"
+   */
+  storageKey: { type: String, default: '' },
+  /** 与 storageKey 配套：[{ key, label, clearTo? }] */
+  fieldDefs: { type: Array, default: () => [] },
+  /** 与 storageKey 配套：筛选项对象，隐藏条件时自动清空 */
+  filters: { type: Object, default: null },
 })
 
 const emit = defineEmits(['search', 'reset', 'open-filter-setting'])
 
+const slots = useSlots()
 const fieldsEl = ref(null)
 const measuredCount = ref(0)
 const expanded = ref(false)
 
+const hasConfigurableFilters = computed(
+  () => !!(props.storageKey && Array.isArray(props.fieldDefs) && props.fieldDefs.length),
+)
+
+const fieldDefKeys = computed(() =>
+  hasConfigurableFilters.value ? props.fieldDefs.map((d) => d.key).filter(Boolean) : [],
+)
+
+const fieldDefsRef = computed(() => props.fieldDefs || [])
+
+const {
+  filterSettings,
+  filterSettingOpen,
+  defaultFilterSettings,
+  visibleFilterKeys,
+  visibleFilterCount,
+  applyFilterSettings,
+  openFilterSetting,
+} = useListFilterSettings(props.storageKey || 'list-filter-bar-unused', fieldDefsRef, {
+  getFilters: () => props.filters || undefined,
+})
+
+const effectiveShowFilterSetting = computed(
+  () => props.showFilterSetting || hasConfigurableFilters.value,
+)
+
+function onOpenFilterSetting() {
+  if (hasConfigurableFilters.value) {
+    openFilterSetting()
+    return
+  }
+  emit('open-filter-setting')
+}
+
 function measureFields() {
   const root = fieldsEl.value
   if (!root) return
-  // ListFilterFields 使用 display:contents 时，条件在 .list-filter-fields-inner 内
   const nodes = Array.from(
     root.querySelectorAll(
       ':scope > .ant-form-item, :scope > .list-filter-item, :scope > .list-filter-fields-inner > .ant-form-item, :scope > .list-filter-fields-inner > .list-filter-item',
@@ -96,16 +154,21 @@ function measureFields() {
 onMounted(() => nextTick(measureFields))
 onUpdated(() => nextTick(measureFields))
 
-const effectiveCount = computed(() =>
-  props.fieldCount != null ? props.fieldCount : measuredCount.value,
-)
-/** ≥ collapseCount（默认 5）才出现展开/收起；默认收起 */
-const collapsible = computed(() => effectiveCount.value >= props.collapseCount)
+const effectiveCount = computed(() => {
+  if (hasConfigurableFilters.value) return visibleFilterCount.value
+  if (props.fieldCount != null) return props.fieldCount
+  return measuredCount.value
+})
+
+/** 条件数超过收起上限才出现展开/收起；默认收起 */
+const collapsible = computed(() => effectiveCount.value > props.collapseCount)
+
+// 避免 unused（部分构建会提示 slots 未读）
+void slots
 </script>
 
 <style lang="less">
-/* 全局：列表筛选一行 5 个；按钮固定第二行末尾并右对齐 */
-/* 条件节点：直挂 或 ListFilterFields(display:contents) 内层 */
+/* 全局：列表筛选一行 5 个；收起默认只显 4 个，按钮钉在第一行末尾 */
 @filter-field: ~'> .ant-form-item, > .list-filter-item, > .list-filter-fields-inner > .ant-form-item, > .list-filter-fields-inner > .list-filter-item';
 
 .list-filter-bar {
@@ -135,20 +198,20 @@ const collapsible = computed(() => effectiveCount.value >= props.collapseCount)
       flex-wrap: nowrap;
     }
 
-    /* 四字标签在 14px 密度约需 80px，过窄会溢出盖住相邻控件 */
     .ant-form-item-label {
-      flex: 0 0 80px !important;
-      width: 80px !important;
-      max-width: 80px !important;
+      /* 6 字标签（如「调出位置类型」）需约 96px，避免首字被裁切 */
+      flex: 0 0 96px !important;
+      width: 96px !important;
+      max-width: 96px !important;
       text-align: right !important;
       padding-inline-end: 0 !important;
-      overflow: hidden;
+      overflow: visible;
 
       > label {
         justify-content: flex-end !important;
         width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        overflow: visible;
+        white-space: nowrap;
 
         &::after {
           margin-inline: 2px 4px !important;
@@ -193,26 +256,11 @@ const collapsible = computed(() => effectiveCount.value >= props.collapseCount)
   }
 }
 
-/* ≥10 收起：按钮在第二行末尾 */
-.list-filter-bar.is-collapsed:not(.is-compact) .list-filter-fields > .list-filter-actions-cell {
-  grid-row: 2;
-}
-
-/* 5～9 收起：按钮在第一行末尾 */
-.list-filter-bar.is-collapsed.is-compact .list-filter-fields > .list-filter-actions-cell {
+.list-filter-bar.is-collapsed .list-filter-fields > .list-filter-actions-cell {
   grid-row: 1;
 }
 
-.list-filter-bar.is-collapsed:not(.is-compact) .list-filter-fields {
-  > .ant-form-item:nth-child(n + 10),
-  > .list-filter-item:nth-child(n + 10),
-  > .list-filter-fields-inner > .ant-form-item:nth-child(n + 10),
-  > .list-filter-fields-inner > .list-filter-item:nth-child(n + 10) {
-    display: none !important;
-  }
-}
-
-.list-filter-bar.is-collapsed.is-compact .list-filter-fields {
+.list-filter-bar.is-collapsed .list-filter-fields {
   > .ant-form-item:nth-child(n + 5),
   > .list-filter-item:nth-child(n + 5),
   > .list-filter-fields-inner > .ant-form-item:nth-child(n + 5),
@@ -249,16 +297,15 @@ const collapsible = computed(() => effectiveCount.value >= props.collapseCount)
     }
   }
 
-  .list-filter-bar.is-collapsed .list-filter-fields > .list-filter-actions-cell,
-  .list-filter-bar.is-collapsed.is-compact .list-filter-fields > .list-filter-actions-cell {
+  .list-filter-bar.is-collapsed .list-filter-fields > .list-filter-actions-cell {
     grid-row: 2;
   }
 
   .list-filter-bar.is-collapsed .list-filter-fields {
-    > .ant-form-item:nth-child(n + 6),
-    > .list-filter-item:nth-child(n + 6),
-    > .list-filter-fields-inner > .ant-form-item:nth-child(n + 6),
-    > .list-filter-fields-inner > .list-filter-item:nth-child(n + 6) {
+    > .ant-form-item:nth-child(n + 4),
+    > .list-filter-item:nth-child(n + 4),
+    > .list-filter-fields-inner > .ant-form-item:nth-child(n + 4),
+    > .list-filter-fields-inner > .list-filter-item:nth-child(n + 4) {
       display: none !important;
     }
   }

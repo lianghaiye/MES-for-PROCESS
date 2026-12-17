@@ -1012,10 +1012,8 @@ function buildPurchaseInboundLine(line, order) {
     appliedInboundQty: applied,
     poPurchaseQty,
     locked,
-    isVariableLength: false,
     purchaseQty: undefined,
     totalValue: undefined,
-    inboundEntryMode: undefined,
     inboundQcRequirement: resolveEditableInboundQcRequirement(line),
     settleUnit: settleUnit || '',
     settleQty: settleUnit
@@ -1235,7 +1233,6 @@ function mapSubmitLine(line) {
     locationType: coerceReceivingLocationType(line.locationType, line.warehouse),
     warehouse: line.warehouse,
     qty: Number(line.qty),
-    isVariableLength: false,
     settleUnit: line.settleUnit || '',
     settleQty: line.settleQty,
     standardUnitWeight: line.standardUnitWeight,

@@ -2,8 +2,16 @@
   <div class="purchase-return-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="purchase-return-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -13,8 +21,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #returnNo>
             <a-form-item label="退货单号">
               <a-input
                 v-model:value="filters.returnNo"
@@ -23,8 +31,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #purchaseOrderNo>
             <a-form-item label="采购单号">
               <a-input
                 v-model:value="filters.purchaseOrderNo"
@@ -33,8 +41,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #supplier>
             <a-form-item label="供应商">
               <a-select
                 v-model:value="filters.supplier"
@@ -45,8 +53,8 @@
                 :options="supplierOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #shipWarehouse>
             <a-form-item label="出货仓库">
               <a-select
                 v-model:value="filters.shipWarehouse"
@@ -56,8 +64,8 @@
                 :options="warehouseOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #outboundStatus>
             <a-form-item label="出库状态">
               <a-select
                 v-model:value="filters.outboundStatus"
@@ -67,8 +75,8 @@
                 :options="outboundStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #createdAtRange>
             <a-form-item label="创建日期">
               <a-range-picker
                 v-model:value="filters.createdAtRange"
@@ -76,8 +84,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #operator>
             <a-form-item label="操作人">
               <a-select
                 v-model:value="filters.operator"
@@ -88,19 +96,8 @@
                 :options="operatorOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -270,7 +267,8 @@ export default { name: 'PurchaseReturnView' }
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined, DownOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined, DownOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   filterPurchaseReturns,
   purchaseReturnStatusOptions,
@@ -327,6 +325,18 @@ const filters = reactive({
   createdAtRange: undefined,
   operator: undefined,
 })
+
+const filterFieldDefs = [
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'returnNo', label: '退货单号', clearTo: '' },
+  { key: 'purchaseOrderNo', label: '采购单号', clearTo: '' },
+  { key: 'supplier', label: '供应商', clearTo: undefined },
+  { key: 'shipWarehouse', label: '出货仓库', clearTo: undefined },
+  { key: 'outboundStatus', label: '出库状态', clearTo: undefined },
+  { key: 'createdAtRange', label: '创建日期', clearTo: undefined },
+  { key: 'operator', label: '操作人', clearTo: undefined },
+]
+
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const printModalOpen = ref(false)
@@ -490,14 +500,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.status = undefined
-  filters.returnNo = ''
-  filters.purchaseOrderNo = ''
-  filters.supplier = undefined
-  filters.shipWarehouse = undefined
-  filters.outboundStatus = undefined
-  filters.createdAtRange = undefined
-  filters.operator = undefined
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

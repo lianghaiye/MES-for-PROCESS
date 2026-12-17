@@ -2,8 +2,16 @@
   <div class="io-detail-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="io-completed-detail-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="重置"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #docNo>
             <a-form-item :label="docNoLabel">
               <a-input
                 v-model:value="filters.docNo"
@@ -12,8 +20,8 @@
                 :placeholder="`请输入${docNoLabel}`"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #docType>
             <a-form-item :label="docTypeLabel">
               <a-select
                 v-model:value="filters.docType"
@@ -23,8 +31,8 @@
                 :options="docTypeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemName>
             <a-form-item label="物品名称">
               <a-input
                 v-model:value="filters.itemName"
@@ -33,8 +41,8 @@
                 placeholder="请输入物品名称"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemCode>
             <a-form-item label="物品编码">
               <a-input
                 v-model:value="filters.itemCode"
@@ -43,8 +51,8 @@
                 placeholder="请输入物品编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemType>
             <a-form-item label="物品类型">
               <a-select
                 v-model:value="filters.itemType"
@@ -54,8 +62,8 @@
                 :options="itemTypeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #warehouse>
             <a-form-item label="仓库">
               <a-select
                 v-model:value="filters.warehouse"
@@ -66,8 +74,8 @@
                 :options="warehouseOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #barcodeBatchNo>
             <a-form-item label="条码/批次号">
               <a-input
                 v-model:value="filters.barcodeBatchNo"
@@ -76,8 +84,8 @@
                 placeholder="请输入条码编号/批次号"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #postingDateRange>
             <a-form-item label="过账日期">
               <a-range-picker
                 v-model:value="filters.postingDateRange"
@@ -85,22 +93,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item" label=" ">
-              <a-space :size="8">
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">
-                  <ReloadOutlined />
-                  重置
-                </a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -200,7 +194,8 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { useListExport } from '@/composables/useListExport'
@@ -245,6 +240,16 @@ const filters = reactive({
   barcodeBatchNo: '',
   postingDateRange: undefined,
 })
+const filterFieldDefs = [
+  { key: 'docNo', label: '单号', clearTo: '' },
+  { key: 'docType', label: '单据类型', clearTo: undefined },
+  { key: 'itemName', label: '物品名称', clearTo: '' },
+  { key: 'itemCode', label: '物品编码', clearTo: '' },
+  { key: 'itemType', label: '物品类型', clearTo: undefined },
+  { key: 'warehouse', label: '仓库', clearTo: undefined },
+  { key: 'barcodeBatchNo', label: '条码/批次号', clearTo: '' },
+  { key: 'postingDateRange', label: '过账日期', clearTo: undefined },
+]
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })

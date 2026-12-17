@@ -761,8 +761,8 @@ const OUTPUT_INBOUND_ASSAY_SCOPES = new Set(['成品检'])
 
 /**
  * 产出确认后按勾选生成产出化验单（仅成品检）。
- * 同一批次、同一阶段、同一物料+角色：默认只保留一张有效检单（待检或已完成均不重复建），
- * 以便多次产出过账共用一张；传 forceNew 才新建复检。
+ * 口径：每个产出库存批各自一张检单（按 outputBatchId / outputId 绑定）；不再跨多次过账共用。
+ * 同一产出批已有未终止检单时幂等返回，避免双击重复建。
  * 过程检在工序化验清单发起；出厂化验走销售出库/发货。
  */
 export function createOutputInboundQc({
@@ -772,7 +772,9 @@ export function createOutputInboundQc({
   role,
   inspectQty,
   bizScope = '成品检',
-  forceNew = false,
+  outputBatchId = '',
+  outputId = '',
+  outputBatchNo = '',
 } = {}) {
   let getBatchOrder
   let attachOutputInboundQc
@@ -794,20 +796,24 @@ export function createOutputInboundQc({
   )
   if (!output) return { ok: false, message: '该物料不在本配方产出里' }
 
-  const records = (order.outputQcRecords || []).filter(
-    (row) =>
-      row.itemId === itemId &&
-      row.role === role &&
-      Number(row.stepNo) === Number(step.stepNo) &&
-      (row.bizScope || '成品检') === bizScope,
-  )
-  const reusable = [...records].reverse().find((row) => {
-    const prev = resolveQcTask(row.taskId, row.qcNo)
-    return prev && prev.qcStatus !== QC_TASK_STATUS.CANCELLED
-  })
-  if (reusable && !forceNew) {
-    const task = resolveQcTask(reusable.taskId, reusable.qcNo)
-    if (task) return { ok: true, task, created: false }
+  const batchKey = String(outputBatchId || '').trim()
+  const outKey = String(outputId || '').trim()
+  const batchNoText = String(outputBatchNo || '').trim()
+  if (batchKey || outKey) {
+    const existing = [...(order.outputQcRecords || [])].reverse().find((row) => {
+      if (row.itemId !== itemId || row.role !== role) return false
+      if (Number(row.stepNo) !== Number(step.stepNo)) return false
+      if ((row.bizScope || '成品检') !== bizScope) return false
+      if (batchKey && String(row.outputBatchId || '') === batchKey) return true
+      if (outKey && String(row.outputId || '') === outKey) return true
+      return false
+    })
+    if (existing) {
+      const prev = resolveQcTask(existing.taskId, existing.qcNo)
+      if (prev && prev.qcStatus !== QC_TASK_STATUS.CANCELLED) {
+        return { ok: true, task: prev, created: false }
+      }
+    }
   }
 
   const item = resolveBatchItemProfile(itemId)
@@ -833,8 +839,9 @@ export function createOutputInboundQc({
   const sheetConclusionOptionItems = normalizeSheetConclusionOptionItems(
     template.sheetConclusionOptionItems,
   )
+  const bindKey = batchKey || outKey || `${Date.now()}`
   const line = createQcTaskLineItem({
-    sourceLineId: `batch-output-${order.id}-${step.stepNo}-${role}-${bizScope}-${itemId}`,
+    sourceLineId: `batch-output-${order.id}-${step.stepNo}-${role}-${bizScope}-${itemId}-${bindKey}`,
     itemCode,
     itemName,
     unit,
@@ -857,6 +864,7 @@ export function createOutputInboundQc({
   })
   const summary = summarizeTaskTemplates([line])
   const roleText = OUTPUT_ROLE_LABEL[role] || '产出'
+  const outBatchHint = batchNoText ? ` · 产出批 ${batchNoText}` : ''
   const task = addQcTask({
     bizScope,
     sourceType: 'batch_output',
@@ -876,7 +884,7 @@ export function createOutputInboundQc({
     scheduleQty: planned,
     assayType,
     assaySchemeName: bizScope,
-    remark: `批次 ${order.batchNo} · ${roleText} ${itemName || itemCode} · ${bizScope}`,
+    remark: `批次 ${order.batchNo}${outBatchHint} · ${roleText} ${itemName || itemCode} · ${bizScope}`,
     multiTemplate: summary.multiTemplate,
     templateId: summary.templateId,
     templateCode: summary.templateCode,
@@ -900,6 +908,9 @@ export function createOutputInboundQc({
     taskId: task.id,
     qcNo: task.qcNo,
     qcStatus: task.qcStatus,
+    outputBatchId: batchKey,
+    outputId: outKey,
+    outputBatchNo: batchNoText,
   })
   return { ok: true, task, created: true }
 }

@@ -498,16 +498,12 @@
           <div v-else class="section-block">
             <div class="section-title-row">
               <span class="section-title">合同明细</span>
-              <a-space :size="8" wrap>
+              <a-space :size="8">
                 <a-button type="primary" size="small" @click="openProductPicker">
                   <PlusOutlined />
                   从主数据添加
                 </a-button>
                 <a-button size="small" @click="addLineRow">+ 手工行</a-button>
-                <a-button size="small" @click="toggleTaxMode">
-                  切换为：{{ form.after.taxInclusive ? '计算不含税' : '计算含税' }}
-                </a-button>
-                <span class="tax-hint">{{ taxModeHint }}</span>
               </a-space>
             </div>
             <a-table
@@ -564,16 +560,26 @@
                     v-model:value="record.qty"
                     size="small"
                     :min="0"
-                    :precision="3"
+                    :precision="4"
+                    :formatter="inputNumberFormatter"
+                    :parser="inputNumberParser"
                     style="width: 100%"
                     @change="() => onLineQtyChange(record)"
-                  />
-                </template>
-                <template v-else-if="column.key === 'unit'">
-                  <span v-if="isMasterContractLine(record)" class="readonly-cell">{{
-                    record.unit || '—'
-                  }}</span>
-                  <a-input v-else v-model:value="record.unit" size="small" />
+                  >
+                    <template #addonAfter>
+                      <span v-if="isMasterContractLine(record)" class="qty-unit-text">{{
+                        record.unit || '—'
+                      }}</span>
+                      <a-input
+                        v-else
+                        v-model:value="record.unit"
+                        size="small"
+                        :bordered="false"
+                        placeholder="单位"
+                        class="qty-unit-addon"
+                      />
+                    </template>
+                  </a-input-number>
                 </template>
                 <template v-else-if="column.key === 'packSpec'">
                   <a-select
@@ -923,6 +929,12 @@ import {
 } from '@/store/salesContractChangeStore'
 import { normalizeDiscountRate } from '@/utils/salesOrderPricing'
 import {
+  formatQty,
+  inputNumberFormatter,
+  inputNumberParser,
+  roundNumber,
+} from '@/utils/numberFormat'
+import {
   CONTRACT_LINE_COLUMNS,
   SALES_PRICING_MODE_OPTIONS,
   applyContractPackChange,
@@ -1095,11 +1107,6 @@ const priceColumns = [
 ]
 
 const lineColumns = CONTRACT_LINE_COLUMNS
-const taxModeHint = computed(() =>
-  form.after.taxInclusive !== false
-    ? '当前：按单价（含税）录入，系统自动反算不含税金额'
-    : '当前：按单价（不含税）录入，系统自动反算含税金额',
-)
 
 const nodeColumns = [
   { title: '节点名称', key: 'name', width: 110 },
@@ -1136,14 +1143,6 @@ function formatMoney(val) {
   })
 }
 
-function formatQty(val) {
-  if (val == null || val === '') return '—'
-  return Number(val).toLocaleString(undefined, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 3,
-  })
-}
-
 const lineSummary = computed(() => {
   let qty = 0
   let amountInTax = 0
@@ -1155,7 +1154,7 @@ const lineSummary = computed(() => {
   })
   const amount = form.after.taxInclusive !== false ? amountInTax : amountExTax
   return {
-    qty: Math.round(qty * 1000) / 1000,
+    qty: roundNumber(qty, 4),
     amountInTax: round2(amountInTax),
     amountExTax: round2(amountExTax),
     amount: round2(amount),
@@ -1309,11 +1308,6 @@ function lineCodeTaken(code, exceptId) {
   const text = String(code || '').trim()
   if (!text) return false
   return form.after.lineItems.some((line) => line.id !== exceptId && line.productCode === text)
-}
-
-function toggleTaxMode() {
-  form.after.taxInclusive = !form.after.taxInclusive
-  onTaxInclusiveChange()
 }
 
 function onTaxInclusiveChange() {
@@ -1896,13 +1890,20 @@ function handleSave(submit) {
   margin-bottom: 0;
 }
 
-.tax-hint {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-}
-
 .readonly-cell {
   color: rgba(0, 0, 0, 0.88);
+}
+
+.qty-unit-text {
+  display: inline-block;
+  min-width: 24px;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.qty-unit-addon {
+  width: 52px;
+  padding: 0 4px;
+  text-align: center;
 }
 
 .change-fieldset {

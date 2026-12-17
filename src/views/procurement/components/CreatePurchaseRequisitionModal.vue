@@ -59,6 +59,17 @@
                 />
               </a-form-item>
             </a-col>
+            <a-col v-if="linkedSalesOrderSummary" :span="24" class="sales-order-summary-col">
+              <div class="sales-order-summary">
+                <span>订单号：{{ linkedSalesOrderSummary.orderNo }}</span>
+                <span class="summary-sep">/</span>
+                <span>客户名称：{{ linkedSalesOrderSummary.customerName }}</span>
+                <span class="summary-sep">/</span>
+                <span>交期：{{ linkedSalesOrderSummary.deliveryDate }}</span>
+                <span class="summary-sep">/</span>
+                <span>业务员：{{ linkedSalesOrderSummary.salesperson }}</span>
+              </div>
+            </a-col>
             <a-col :span="6">
               <a-form-item label="期望到货日期" required>
                 <a-date-picker
@@ -116,26 +127,6 @@
                   placeholder="请输入备注"
                 />
               </a-form-item>
-            </a-col>
-            <a-col v-if="linkedSalesOrderSummary" :span="24">
-              <div class="sales-order-summary">
-                <span class="summary-item">
-                  <span class="summary-label">订单号</span>
-                  <span class="summary-value">{{ linkedSalesOrderSummary.orderNo }}</span>
-                </span>
-                <span class="summary-item">
-                  <span class="summary-label">客户名称</span>
-                  <span class="summary-value">{{ linkedSalesOrderSummary.customerName }}</span>
-                </span>
-                <span class="summary-item">
-                  <span class="summary-label">交期</span>
-                  <span class="summary-value">{{ linkedSalesOrderSummary.deliveryDate }}</span>
-                </span>
-                <span class="summary-item">
-                  <span class="summary-label">业务员</span>
-                  <span class="summary-value">{{ linkedSalesOrderSummary.salesperson }}</span>
-                </span>
-              </div>
             </a-col>
           </a-row>
         </a-form>
@@ -1185,31 +1176,27 @@ function handleSave(submit = false) {
   }
 }
 
+.sales-order-summary-col {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .sales-order-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 24px;
-  padding: 8px 16px;
-  background: #e6f4ff;
-  border-radius: 4px;
-  font-size: 14px;
+  margin: 0 0 -6px;
+  padding: 6px 12px;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 13px;
   line-height: 22px;
-}
-
-.summary-item {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--text-1, #1f2329);
+  background: var(--primary-bg, #e7f3f1);
+  border-radius: 4px;
   white-space: nowrap;
-}
 
-.summary-label {
-  margin-right: 8px;
-  color: #4e5969;
-}
-
-.summary-value {
-  color: #1f2329;
+  .summary-sep {
+    margin: 0 8px;
+    color: rgba(0, 0, 0, 0.25);
+  }
 }
 
 .header-form {

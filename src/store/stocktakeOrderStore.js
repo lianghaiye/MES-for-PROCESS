@@ -21,6 +21,7 @@ import {
   stocktakePostModeLabel,
 } from '@/utils/stocktakeConfirm'
 import { isStocktakeAutoPostOnApprove } from '@/store/stocktakeSettingsStore'
+import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 import {
   appendStocktakeOperationLog,
@@ -147,7 +148,7 @@ export function canPostStocktake(order) {
 
 export function addStocktakeOrder(payload) {
   const warehouse = String(payload.warehouse || '').trim()
-  if (!warehouse) return { ok: false, message: '请选择盘点仓库' }
+  if (!warehouse) return { ok: false, message: '请选择盘点位置' }
   if (!payload.lineItems?.length) return { ok: false, message: '请至少添加一条明细' }
 
   const docNo = String(payload.docNo || '').trim() || generateStocktakeNo()
@@ -185,7 +186,7 @@ export function addStocktakeOrder(payload) {
     action: '创建',
     operator: row.creator || row.applicant || 'admin1',
     operatedAt: row.createdAt,
-    remark: `创建盘点单 ${row.docNo}，仓库 ${row.warehouse}，类型 ${row.stocktakeType || '—'}`,
+    remark: `创建盘点单 ${row.docNo}，位置 ${row.warehouse}，类型 ${row.stocktakeType || '—'}`,
   })
   stocktakeOrderState.orders.unshift(row)
   return { ok: true, order: row }
@@ -196,7 +197,7 @@ export function updateStocktakeOrder(id, patch) {
   if (!order) return { ok: false, message: '盘点单不存在' }
   if (!canEditStocktake(order)) return { ok: false, message: '当前状态不可编辑' }
   const warehouse = String((patch.warehouse ?? order.warehouse) || '').trim()
-  if (!warehouse) return { ok: false, message: '请选择盘点仓库' }
+  if (!warehouse) return { ok: false, message: '请选择盘点位置' }
   if (patch.lineItems) {
     patch.lineItems = patch.lineItems.map((l) => {
       const bookQty = Number(l.bookQty) || 0
@@ -465,6 +466,9 @@ export function filterStocktakeOrders(orders, filters = {}) {
     const status = normalizeStocktakeStatus(o.status)
     if (filters.docNo && !String(o.docNo || '').includes(String(filters.docNo).trim())) return false
     if (filters.warehouse && o.warehouse !== filters.warehouse) return false
+    if (filters.locationType && resolveInboundLocationType(o.warehouse) !== filters.locationType) {
+      return false
+    }
     if (filters.status && status !== filters.status && o.status !== filters.status) return false
     if (filters.postingStatus) {
       const ps = o.postingStatus || ''

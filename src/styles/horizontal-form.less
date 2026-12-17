@@ -256,42 +256,22 @@
   align-items: center;
 }
 
-/* 收起（≥10）：按钮钉在第二行末尾（前 9 个条件 + 按钮） */
+/* 收起：按钮钉在第一行末尾（前 4 个条件 + 按钮） */
 .filter-card
   .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed:not(.is-filter-compact)
+  > .ant-row.is-filter-collapsed
   > .ant-col.ant-col-24:has(.filter-actions-item),
 .filter-card
   .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed:not(.is-filter-compact)
+  > .ant-row.is-filter-collapsed
   > .ant-col:has(.filter-actions-item),
 .filter-card
   .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed:not(.is-filter-compact)
+  > .ant-row.is-filter-collapsed
   > .ant-col:has(.filter-footer),
 .filter-card
   .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed:not(.is-filter-compact)
-  > .ant-col:has(.filter-actions) {
-  grid-row: 2;
-}
-
-/* 收起（5～9 紧凑）：按钮钉在第一行末尾（前 4 个条件 + 按钮） */
-.filter-card
-  .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed.is-filter-compact
-  > .ant-col.ant-col-24:has(.filter-actions-item),
-.filter-card
-  .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed.is-filter-compact
-  > .ant-col:has(.filter-actions-item),
-.filter-card
-  .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed.is-filter-compact
-  > .ant-col:has(.filter-footer),
-.filter-card
-  .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed.is-filter-compact
+  > .ant-row.is-filter-collapsed
   > .ant-col:has(.filter-actions) {
   grid-row: 1;
 }
@@ -393,20 +373,10 @@
   transform: translateY(-0.5px);
 }
 
-/* 收起（≥10）：隐藏第 10 个及以后的条件 */
+/* 收起：隐藏第 5 个及以后的条件（默认只显 4 个） */
 .filter-card
   .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed:not(.is-filter-compact)
-  > .ant-col:not(:has(.filter-actions-item)):not(:has(.filter-footer)):not(
-    :has(.filter-actions)
-  ):nth-child(n + 10) {
-  display: none !important;
-}
-
-/* 收起（5～9 紧凑）：隐藏第 5 个及以后的条件 */
-.filter-card
-  .filter-form.horizontal-form
-  > .ant-row.is-filter-collapsed.is-filter-compact
+  > .ant-row.is-filter-collapsed
   > .ant-col:not(:has(.filter-actions-item)):not(:has(.filter-footer)):not(
     :has(.filter-actions)
   ):nth-child(n + 5) {
@@ -473,7 +443,7 @@
     > .ant-row.is-filter-collapsed
     > .ant-col:not(:has(.filter-actions-item)):not(:has(.filter-footer)):not(
       :has(.filter-actions)
-    ):nth-child(n + 6) {
+    ):nth-child(n + 4) {
     display: none !important;
   }
 }
@@ -496,7 +466,7 @@
     > .ant-row.is-filter-collapsed
     > .ant-col:not(:has(.filter-actions-item)):not(:has(.filter-footer)):not(
       :has(.filter-actions)
-    ):nth-child(n + 10) {
+    ):nth-child(n + 5) {
     display: none !important;
   }
 }
@@ -569,18 +539,9 @@
   grid-row: 1;
 }
 
-/* 收起（≥10）：隐藏第 10 个起的条件；按钮在第二行 */
+/* 收起：隐藏第 5 个起的条件；按钮在第一行末尾 */
 .filter-card
-  .filter-form.list-filter-inline-grid.is-filter-collapsed:not(.is-filter-compact)
-  > .ant-form-item:not(.filter-actions-item):not(.filter-actions):not(:has(.ant-space)):nth-child(
-    n + 10
-  ) {
-  display: none !important;
-}
-
-/* 收起（5～9 紧凑）：隐藏第 5 个起的条件；按钮在第一行末尾 */
-.filter-card
-  .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+  .filter-form.list-filter-inline-grid.is-filter-collapsed
   > .ant-form-item:not(.filter-actions-item):not(.filter-actions):not(:has(.ant-space)):nth-child(
     n + 5
   ) {
@@ -588,16 +549,16 @@
 }
 
 .filter-card
-  .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+  .filter-form.list-filter-inline-grid.is-filter-collapsed
   > .ant-form-item:has(.ant-space),
 .filter-card
-  .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+  .filter-form.list-filter-inline-grid.is-filter-collapsed
   > .ant-form-item.filter-actions-item,
 .filter-card
-  .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+  .filter-form.list-filter-inline-grid.is-filter-collapsed
   > .ant-form-item.filter-actions,
 .filter-card
-  .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+  .filter-form.list-filter-inline-grid.is-filter-collapsed
   > .ant-form-item:not(:has(.ant-form-item-label)) {
   grid-row: 1;
 }
@@ -633,16 +594,16 @@
   }
 
   .filter-card
-    .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+    .filter-form.list-filter-inline-grid.is-filter-collapsed
     > .ant-form-item:has(.ant-space),
   .filter-card
-    .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+    .filter-form.list-filter-inline-grid.is-filter-collapsed
     > .ant-form-item.filter-actions-item,
   .filter-card
-    .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+    .filter-form.list-filter-inline-grid.is-filter-collapsed
     > .ant-form-item.filter-actions,
   .filter-card
-    .filter-form.list-filter-inline-grid.is-filter-collapsed.is-filter-compact
+    .filter-form.list-filter-inline-grid.is-filter-collapsed
     > .ant-form-item:not(:has(.ant-form-item-label)) {
     grid-row: 2;
   }

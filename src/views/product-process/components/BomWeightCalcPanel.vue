@@ -1,14 +1,14 @@
 <template>
   <div class="weight-calc-panel">
     <div class="weight-calc-head">
-      <span class="weight-calc-title">重量计算</span>
+      <span class="weight-calc-title">{{ isVolumeMode ? '尺寸→体积' : '尺寸→重量' }}</span>
       <span class="weight-calc-sub">尺寸与其它页签共用，改一处即可</span>
     </div>
 
     <a-form layout="vertical" class="weight-calc-form" size="small">
       <a-row :gutter="[12, 4]">
-        <a-col :span="12">
-          <a-form-item label="型材类型">
+        <a-col :span="isVolumeMode ? 24 : 12">
+          <a-form-item label="容器类型">
             <a-select
               v-model:value="profile"
               :options="profileSelectOpts"
@@ -18,8 +18,8 @@
             />
           </a-form-item>
         </a-col>
-        <a-col :span="12">
-          <a-form-item label="材料密度">
+        <a-col v-if="!isVolumeMode" :span="12">
+          <a-form-item label="物料密度">
             <div class="density-row">
               <a-select
                 v-model:value="densityPreset"
@@ -32,7 +32,7 @@
               <a-input-number
                 v-model:value="density"
                 :min="0.01"
-                :max="30"
+                :max="5"
                 :precision="3"
                 :disabled="densityPreset !== 'custom'"
                 class="density-input"
@@ -84,16 +84,36 @@
     </a-form>
 
     <div class="weight-result">
-      <template v-if="result.ok">
-        <span
-          >单件约
-          <strong>{{ formatNumber(result.pieceWeightKg, 4, { empty: '' }) }}</strong> kg</span
-        >
-        <span v-if="qty > 1" class="weight-total">
-          · 合计 <strong>{{ formatNumber(result.weightKg, 4, { empty: '' }) }}</strong> kg
-        </span>
+      <template v-if="isVolumeMode">
+        <template v-if="volumeResult.ok">
+          <span
+            >单件约
+            <strong>{{ formatNumber(volumeResult.pieceVolumeL, 4, { empty: '' }) }}</strong> L
+            <span class="weight-sub">
+              （{{ formatNumber(volumeResult.pieceVolumeL / 1000, 6, { empty: '' }) }}
+              m³）
+            </span>
+          </span>
+          <span v-if="qty > 1" class="weight-total">
+            · 合计 <strong>{{ formatNumber(volumeResult.volumeL, 4, { empty: '' }) }}</strong> L
+          </span>
+        </template>
+        <span v-else class="weight-hint">{{
+          volumeResult.message || '填写尺寸后自动计算体积'
+        }}</span>
       </template>
-      <span v-else class="weight-hint">{{ result.message || '填写尺寸后自动计算重量' }}</span>
+      <template v-else>
+        <template v-if="result.ok">
+          <span
+            >单件约
+            <strong>{{ formatNumber(result.pieceWeightKg, 4, { empty: '' }) }}</strong> kg</span
+          >
+          <span v-if="qty > 1" class="weight-total">
+            · 合计 <strong>{{ formatNumber(result.weightKg, 4, { empty: '' }) }}</strong> kg
+          </span>
+        </template>
+        <span v-else class="weight-hint">{{ result.message || '填写尺寸后自动计算重量' }}</span>
+      </template>
     </div>
   </div>
 </template>
@@ -111,7 +131,10 @@ import {
   METAL_PROFILE_OPTIONS,
   METAL_DENSITY_PRESETS,
   calcMetalWeight,
+  calcMetalVolume,
   getMetalProfile,
+  resolveDensityPresetKey,
+  resolveProfileValue,
   suggestedBlankModeForProfile,
 } from '@/utils/metalWeightCalc'
 import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
@@ -119,13 +142,17 @@ import { formatNumber, inputNumberFormatter, inputNumberParser } from '@/utils/n
 const props = defineProps({
   /** 与通用/面积计算共用的下料尺寸 draft */
   blankSize: { type: Object, required: true },
+  /** weight=尺寸→重量；volume=尺寸→体积 */
+  variant: { type: String, default: 'weight' },
 })
 
 const emit = defineEmits(['suggest-mode', 'update-field', 'update-unit'])
 
-const profile = ref(METAL_PROFILE.PLATE)
-const densityPreset = ref('carbon')
-const density = ref(7.85)
+const isVolumeMode = computed(() => props.variant === 'volume')
+
+const profile = ref(METAL_PROFILE.CYLINDER_TANK)
+const densityPreset = ref('water')
+const density = ref(1.0)
 const qty = ref(1)
 
 const profileSelectOpts = METAL_PROFILE_OPTIONS.map((p) => ({
@@ -140,7 +167,7 @@ const densitySelectOpts = METAL_DENSITY_PRESETS.map((p) => ({
 
 const currentProfile = computed(() => getMetalProfile(profile.value))
 
-const result = computed(() => {
+function buildValuesUnits() {
   const bs = props.blankSize || emptyBlankSize()
   const values = {}
   const units = {}
@@ -148,9 +175,24 @@ const result = computed(() => {
     values[f.key] = bs[f.key]
     units[f.key] = bs.units?.[f.key] || DEFAULT_BLANK_SIZE_UNIT
   }
+  return { values, units }
+}
+
+const result = computed(() => {
+  const { values, units } = buildValuesUnits()
   return calcMetalWeight({
     profile: profile.value,
     density: density.value,
+    qty: qty.value,
+    values,
+    units,
+  })
+})
+
+const volumeResult = computed(() => {
+  const { values, units } = buildValuesUnits()
+  return calcMetalVolume({
+    profile: profile.value,
     qty: qty.value,
     values,
     units,
@@ -180,11 +222,14 @@ function onUnitChange(fieldKey, nextUnit) {
 }
 
 function onProfileChange() {
+  profile.value = resolveProfileValue(profile.value)
   emit('suggest-mode', suggestedBlankModeForProfile(profile.value))
 }
 
 function onDensityPresetChange(preset) {
-  const hit = METAL_DENSITY_PRESETS.find((p) => p.key === preset)
+  const key = resolveDensityPresetKey(preset)
+  densityPreset.value = key
+  const hit = METAL_DENSITY_PRESETS.find((p) => p.key === key)
   if (hit?.density != null) density.value = hit.density
 }
 
@@ -192,14 +237,17 @@ function onDensityManualChange() {
   densityPreset.value = 'custom'
 }
 
-/** 供下料弹窗确认时校验并取单件重量 */
+/** 供确认时校验并取结果 */
 function getConfirmState() {
-  const bs = props.blankSize || emptyBlankSize()
-  const values = {}
-  const units = {}
-  for (const f of currentProfile.value.fields) {
-    values[f.key] = bs[f.key]
-    units[f.key] = bs.units?.[f.key] || DEFAULT_BLANK_SIZE_UNIT
+  const { values, units } = buildValuesUnits()
+  if (isVolumeMode.value) {
+    const calc = calcMetalVolume({
+      profile: profile.value,
+      qty: qty.value,
+      values,
+      units,
+    })
+    return { calc, profile: profile.value, variant: 'volume' }
   }
   const calc = calcMetalWeight({
     profile: profile.value,
@@ -208,7 +256,7 @@ function getConfirmState() {
     values,
     units,
   })
-  return { calc, profile: profile.value, density: density.value }
+  return { calc, profile: profile.value, density: density.value, variant: 'weight' }
 }
 
 defineExpose({ getConfirmState })
@@ -252,55 +300,43 @@ defineExpose({ getConfirmState })
 }
 .density-input {
   flex: 0 0 140px;
-  width: 140px !important;
 }
 .profile-hint {
   margin: 0 0 8px;
   font-size: 12px;
   color: rgba(0, 0, 0, 0.45);
 }
+.blank-size-field {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.blank-size-input {
+  flex: 1;
+  min-width: 0;
+}
+.blank-size-unit {
+  flex: 0 0 72px;
+}
 .req-mark {
   color: #ff4d4f;
   margin-left: 2px;
 }
-.blank-size-field {
-  display: flex;
-  width: 100%;
-  align-items: stretch;
-}
-.blank-size-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  width: auto !important;
-}
-.blank-size-field :deep(.ant-input-number) {
-  flex: 1 1 auto;
-  min-width: 0;
-  width: auto !important;
-  border-top-right-radius: 0 !important;
-  border-bottom-right-radius: 0 !important;
-}
-.blank-size-unit {
-  flex: 0 0 72px;
-  width: 72px !important;
-}
-.blank-size-unit :deep(.ant-select-selector) {
-  border-top-left-radius: 0 !important;
-  border-bottom-left-radius: 0 !important;
-}
 .weight-result {
-  margin-top: 4px;
+  margin-top: 8px;
   padding: 8px 10px;
-  background: #fff;
-  border-radius: 4px;
+  background: #e7f2f0;
+  border: 1px solid #a9c6c2;
+  border-radius: 6px;
   font-size: 13px;
-  color: rgba(0, 0, 0, 0.65);
-}
-.weight-result strong {
-  color: #d46b08;
+  color: rgba(0, 0, 0, 0.88);
 }
 .weight-total {
   margin-left: 4px;
+}
+.weight-sub {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
 }
 .weight-hint {
   color: rgba(0, 0, 0, 0.45);

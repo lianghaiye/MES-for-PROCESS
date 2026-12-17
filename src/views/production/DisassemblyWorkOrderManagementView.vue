@@ -2,8 +2,16 @@
   <div class="work-order-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[8, 6]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+        <ListFilterBar
+          storage-key="disassembly-work-order-list-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="查询"
+          reset-text="重置"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #code>
             <a-form-item label="单据编号">
               <a-input
                 v-model:value="filters.code"
@@ -12,8 +20,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #status>
             <a-form-item label="工单状态">
               <a-select
                 v-model:value="filters.status"
@@ -23,8 +31,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #itemName>
             <a-form-item label="物品名称">
               <a-input
                 v-model:value="filters.itemName"
@@ -33,13 +41,13 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #urgency>
             <a-form-item label="紧急度">
               <a-select v-model:value="filters.urgency" size="small" :options="urgencyFilterOpts" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="4">
+          </template>
+          <template #workCenter>
             <a-form-item label="工作中心">
               <a-select
                 v-model:value="filters.workCenter"
@@ -49,8 +57,8 @@
                 :options="workCenterOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="6">
+          </template>
+          <template #documentDateRange>
             <a-form-item label="工单日期">
               <a-range-picker
                 v-model:value="filters.documentDateRange"
@@ -58,32 +66,21 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :span="24">
-            <div class="filter-footer">
-              <a-space :size="8">
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  查询
-                </a-button>
-                <a-button size="small" @click="handleReset">
-                  <ReloadOutlined />
-                  重置
-                </a-button>
-              </a-space>
-              <a-space :size="8">
-                <a-button type="primary" size="small" @click="openCreate">
-                  <PlusOutlined />
-                  新增
-                </a-button>
-                <a-button class="batch-dispatch-btn" size="small" @click="handleBatchDispatch">
-                  批量下发
-                </a-button>
-              </a-space>
-            </div>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
+    </div>
+
+    <div class="toolbar-row">
+      <a-space wrap :size="8">
+        <a-button type="primary" size="small" @click="openCreate">
+          <PlusOutlined />
+          新增
+        </a-button>
+        <a-button class="batch-dispatch-btn" size="small" @click="handleBatchDispatch">
+          批量下发
+        </a-button>
+      </a-space>
     </div>
 
     <div v-if="layoutMode === 'split'" class="layout-switch-bar">
@@ -266,12 +263,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
-import {
-  EllipsisOutlined,
-  PlusOutlined,
-  SearchOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons-vue'
+import { EllipsisOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import ListDefaultViewPin from '@/components/ListDefaultViewPin.vue'
 import { useListDefaultView } from '@/composables/useListDefaultView'
 import { workCenterOptions, personInChargeOptions } from '@/mock/workOrderOptions'
@@ -314,6 +307,15 @@ const {
   labels: { split: '主从视图', table: '列表视图' },
   fallback: 'split',
 })
+
+const filterFieldDefs = [
+  { key: 'code', label: '单据编号', clearTo: '' },
+  { key: 'status', label: '工单状态', clearTo: undefined },
+  { key: 'itemName', label: '物品名称', clearTo: '' },
+  { key: 'urgency', label: '紧急度', clearTo: '全部' },
+  { key: 'workCenter', label: '工作中心', clearTo: undefined },
+  { key: 'documentDateRange', label: '工单日期', clearTo: null },
+]
 
 const filters = reactive({
   code: '',
@@ -641,13 +643,17 @@ function onDetailAction({ key, workOrder: wo }) {
   margin-bottom: 8px;
 }
 
-.filter-footer {
+.toolbar-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 2px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 
   .batch-dispatch-btn {
     color: #d48806;
@@ -910,7 +916,7 @@ function onDetailAction({ key, workOrder: wo }) {
     max-height: 240px;
   }
 
-  .filter-footer {
+  .toolbar-row {
     flex-direction: column;
     align-items: stretch;
 

@@ -4,124 +4,160 @@
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="13"
+          :field-count="visibleFilterCount"
+          show-filter-setting
           search-text="搜索"
           reset-text="清空"
           @search="handleSearch"
           @reset="handleReset"
+          @open-filter-setting="openFilterSetting"
         >
-          <a-form-item label="销售单号">
-            <a-input
-              v-model:value="filters.orderNo"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-            />
-          </a-form-item>
-          <a-form-item label="合同编号">
-            <a-input
-              v-model:value="filters.contractNo"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-            />
-          </a-form-item>
-          <a-form-item label="客户名称">
-            <a-select
-              v-model:value="filters.customerName"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="customerOpts"
-            />
-          </a-form-item>
-          <a-form-item label="产品名称">
-            <a-input
-              v-model:value="filters.productName"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-            />
-          </a-form-item>
-          <a-form-item label="产品编码">
-            <a-input
-              v-model:value="filters.productCode"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-            />
-          </a-form-item>
-          <a-form-item label="规格型号">
-            <a-input
-              v-model:value="filters.specModel"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-            />
-          </a-form-item>
-          <a-form-item label="材质">
-            <a-input
-              v-model:value="filters.material"
-              allow-clear
-              placeholder="请输入"
-              size="small"
-            />
-          </a-form-item>
-          <a-form-item label="订单来源">
-            <a-select
-              v-model:value="filters.orderSource"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="orderSourceOpts"
-            />
-          </a-form-item>
-          <a-form-item label="业务员">
-            <a-select
-              v-model:value="filters.salesperson"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              show-search
-              :options="salespersonOpts"
-            />
-          </a-form-item>
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.progressStatus"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="progressStatusOpts"
-            />
-          </a-form-item>
-          <a-form-item label="发货状态">
-            <a-select
-              v-model:value="filters.deliveryStatus"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="deliveryStatusOpts"
-            />
-          </a-form-item>
-          <a-form-item label="逾期状态">
-            <a-select
-              v-model:value="filters.overdueStatus"
-              allow-clear
-              placeholder="请选择"
-              size="small"
-              :options="overdueStatusOpts"
-            />
-          </a-form-item>
-          <a-form-item label="单据日期">
-            <a-range-picker
-              v-model:value="filters.documentDateRange"
-              size="small"
-              style="width: 100%"
-            />
-          </a-form-item>
+          <ListFilterFields :keys="visibleFilterKeys">
+            <template #orderNo>
+              <a-form-item label="销售单号">
+                <a-input
+                  v-model:value="filters.orderNo"
+                  allow-clear
+                  placeholder="请输入"
+                  size="small"
+                />
+              </a-form-item>
+            </template>
+            <template #contractNo>
+              <a-form-item label="合同编号">
+                <a-input
+                  v-model:value="filters.contractNo"
+                  allow-clear
+                  placeholder="请输入"
+                  size="small"
+                />
+              </a-form-item>
+            </template>
+            <template #customerName>
+              <a-form-item label="客户名称">
+                <a-select
+                  v-model:value="filters.customerName"
+                  allow-clear
+                  placeholder="请选择"
+                  size="small"
+                  :options="customerOpts"
+                />
+              </a-form-item>
+            </template>
+            <template #productName>
+              <a-form-item label="产品名称">
+                <a-input
+                  v-model:value="filters.productName"
+                  allow-clear
+                  placeholder="请输入"
+                  size="small"
+                />
+              </a-form-item>
+            </template>
+            <template #productCode>
+              <a-form-item label="产品编码">
+                <a-input
+                  v-model:value="filters.productCode"
+                  allow-clear
+                  placeholder="请输入"
+                  size="small"
+                />
+              </a-form-item>
+            </template>
+            <template #specModel>
+              <a-form-item label="规格型号">
+                <a-input
+                  v-model:value="filters.specModel"
+                  allow-clear
+                  placeholder="请输入"
+                  size="small"
+                />
+              </a-form-item>
+            </template>
+            <template #material>
+              <a-form-item label="材质">
+                <a-input
+                  v-model:value="filters.material"
+                  allow-clear
+                  placeholder="请输入"
+                  size="small"
+                />
+              </a-form-item>
+            </template>
+            <template #orderSource>
+              <a-form-item label="订单来源">
+                <a-select
+                  v-model:value="filters.orderSource"
+                  allow-clear
+                  placeholder="请选择"
+                  size="small"
+                  :options="orderSourceOpts"
+                />
+              </a-form-item>
+            </template>
+            <template #salesperson>
+              <a-form-item label="业务员">
+                <a-select
+                  v-model:value="filters.salesperson"
+                  allow-clear
+                  placeholder="请选择"
+                  size="small"
+                  show-search
+                  :options="salespersonOpts"
+                />
+              </a-form-item>
+            </template>
+            <template #progressStatus>
+              <a-form-item label="状态">
+                <a-select
+                  v-model:value="filters.progressStatus"
+                  allow-clear
+                  placeholder="请选择"
+                  size="small"
+                  :options="progressStatusOpts"
+                />
+              </a-form-item>
+            </template>
+            <template #deliveryStatus>
+              <a-form-item label="发货状态">
+                <a-select
+                  v-model:value="filters.deliveryStatus"
+                  allow-clear
+                  placeholder="请选择"
+                  size="small"
+                  :options="deliveryStatusOpts"
+                />
+              </a-form-item>
+            </template>
+            <template #overdueStatus>
+              <a-form-item label="逾期状态">
+                <a-select
+                  v-model:value="filters.overdueStatus"
+                  allow-clear
+                  placeholder="请选择"
+                  size="small"
+                  :options="overdueStatusOpts"
+                />
+              </a-form-item>
+            </template>
+            <template #documentDateRange>
+              <a-form-item label="单据日期">
+                <a-range-picker
+                  v-model:value="filters.documentDateRange"
+                  size="small"
+                  style="width: 100%"
+                />
+              </a-form-item>
+            </template>
+          </ListFilterFields>
         </ListFilterBar>
       </a-form>
+      <ListFilterSettingModal
+        v-model:open="filterSettingOpen"
+        :settings="filterSettings"
+        :default-settings="defaultFilterSettings"
+        @apply="applyFilterSettings"
+      />
     </div>
 
     <!-- 操作栏 -->
@@ -748,10 +784,13 @@ import SalesPriceChangeModal from './components/SalesPriceChangeModal.vue'
 import SalesOrderPrintModal from './components/SalesOrderPrintModal.vue'
 import SalesOrderPaymentNodePresetModal from './components/SalesOrderPaymentNodePresetModal.vue'
 import ListFilterBar from '@/components/ListFilterBar.vue'
+import ListFilterFields from '@/components/ListFilterFields.vue'
+import ListFilterSettingModal from '@/components/ListFilterSettingModal.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import ExportExcelModal from '@/components/ExportExcelModal.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
+import { useListFilterSettings } from '@/composables/useListFilterSettings'
 import { useListExport } from '@/composables/useListExport'
 import { salesOrderExportFields } from '@/utils/exportFields/salesOrderExport'
 import {
@@ -840,6 +879,33 @@ const filters = reactive({
   overdueStatus: undefined,
   documentDateRange: null,
 })
+
+const filterFieldDefs = [
+  { key: 'orderNo', label: '销售单号', clearTo: '' },
+  { key: 'contractNo', label: '合同编号', clearTo: '' },
+  { key: 'customerName', label: '客户名称', clearTo: undefined },
+  { key: 'productName', label: '产品名称', clearTo: '' },
+  { key: 'productCode', label: '产品编码', clearTo: '' },
+  { key: 'specModel', label: '规格型号', clearTo: '' },
+  { key: 'material', label: '材质', clearTo: '' },
+  { key: 'orderSource', label: '订单来源', clearTo: undefined },
+  { key: 'salesperson', label: '业务员', clearTo: undefined },
+  { key: 'progressStatus', label: '状态', clearTo: undefined },
+  { key: 'deliveryStatus', label: '发货状态', clearTo: undefined },
+  { key: 'overdueStatus', label: '逾期状态', clearTo: undefined },
+  { key: 'documentDateRange', label: '单据日期', clearTo: null },
+]
+
+const {
+  filterSettings,
+  filterSettingOpen,
+  defaultFilterSettings,
+  visibleFilterKeys,
+  visibleFilterCount,
+  applyFilterSettings,
+  openFilterSetting,
+} = useListFilterSettings('sales-order-list-filter-v1', filterFieldDefs, { filters })
+
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const printModalOpen = ref(false)
@@ -1447,19 +1513,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.orderNo = ''
-  filters.contractNo = ''
-  filters.customerName = undefined
-  filters.productName = ''
-  filters.productCode = ''
-  filters.specModel = ''
-  filters.material = ''
-  filters.orderSource = undefined
-  filters.salesperson = undefined
-  filters.progressStatus = undefined
-  filters.deliveryStatus = undefined
-  filters.overdueStatus = undefined
-  filters.documentDateRange = null
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

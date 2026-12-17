@@ -154,6 +154,19 @@
                     </a-form-item>
                   </a-col>
                   <a-col :span="6">
+                    <a-form-item label="密度(kg/L)">
+                      <a-input-number
+                        v-model:value="form.density"
+                        size="small"
+                        :min="0.0001"
+                        :precision="4"
+                        :disabled="viewOnly"
+                        style="width: 100%"
+                        placeholder="选填"
+                      />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :span="6">
                     <a-form-item label="保质期(天)">
                       <a-input-number
                         v-model:value="form.shelfLifeDays"
@@ -337,7 +350,7 @@
                 </a-row>
               </div>
             </a-form>
-            <a-form layout="horizontal" class="stacked-remark-form">
+            <a-form layout="horizontal" class="horizontal-form stacked-remark-form">
               <div
                 class="form-product-material-section basic-info-box modal-basic-card stacked-remark-box"
               >
@@ -391,6 +404,7 @@
                 ref="unitManageTabRef"
                 v-model:base-unit="form.inventoryUnit"
                 v-model:aux-units="form.auxUnits"
+                :product-density="form.density"
                 :unit-options="unitOpts"
                 :disabled="viewOnly"
                 @flat-change="onUnitManageFlatChange"
@@ -1673,6 +1687,10 @@ const FIELD_HELP_BY_TAB = {
     {
       name: '补货批量',
       desc: '选填。一次建议最少补多少（库存单位）。备库存时库存预警算建议量：取「补到最高库存还差多少」与「补货批量」的较大值，避免补得太碎。例：最高100、可用80、补货批量50 → 建议补50。',
+    },
+    {
+      name: '密度',
+      desc: '选填，单位 kg/L。用于把库存重量折成体积，校验储罐罐容、展示液位体积（体积 = 重量÷密度）。配方、入库、发货数量不会按密度自动改写；采购与库存互算仍用「单位管理」里的辅助单位换算率。',
     },
   ],
   units: [
@@ -3355,7 +3373,7 @@ function handleOk() {
     height: auto;
     min-height: 24px;
     line-height: 24px;
-    font-size: 13px;
+    font-size: var(--fs-body, 14px);
     white-space: nowrap;
   }
 
@@ -3434,7 +3452,7 @@ function handleOk() {
   height: auto;
   min-height: 24px;
   line-height: 32px;
-  font-size: 13px;
+  font-size: var(--fs-body, 14px);
   white-space: nowrap;
 }
 

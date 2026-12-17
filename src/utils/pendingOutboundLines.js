@@ -48,12 +48,17 @@ function matchCreatedAtRange(createdAt, range) {
   return !d.isBefore(start) && !d.isAfter(end)
 }
 
-/** 待出库/部分出库单据 → 明细行 */
-export function flattenPendingOutboundLines(orders = []) {
+/**
+ * 出库单 → 明细行。
+ * @param {object} [options]
+ * @param {string[]|null} [options.statuses] 仅这些状态；不传则全部状态（出库管理列表视图）
+ */
+export function flattenOutboundLines(orders = [], options = {}) {
+  const statusFilter = Array.isArray(options.statuses) ? options.statuses : null
   const rows = []
   for (const order of orders || []) {
     const status = normalizeOutboundStatus(order.status)
-    if (!PENDING_OUTBOUND_STATUSES.includes(status)) continue
+    if (statusFilter && !statusFilter.includes(status)) continue
     const shipQtyTotalText = formatOutboundQtyRatio(order, (v) => {
       const n = Number(v)
       return Number.isFinite(n) ? String(n) : '0'
@@ -131,6 +136,11 @@ export function flattenPendingOutboundLines(orders = []) {
     })
   }
   return rows
+}
+
+/** 待出库/部分出库单据 → 明细行 */
+export function flattenPendingOutboundLines(orders = []) {
+  return flattenOutboundLines(orders, { statuses: PENDING_OUTBOUND_STATUSES })
 }
 
 export function filterPendingOutboundLines(rows = [], filters = {}) {

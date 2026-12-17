@@ -9,8 +9,16 @@
 
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form" :model="filters">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="inventory-deduct-record-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #workOrderNo>
             <a-form-item label="工单/领料单号">
               <a-input
                 v-model:value="filters.workOrderNo"
@@ -20,8 +28,8 @@
                 @press-enter="handleSearch"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #status>
             <a-form-item label="扣减状态">
               <a-select
                 v-model:value="filters.status"
@@ -30,8 +38,8 @@
                 placeholder="全部"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #warehouse>
             <a-form-item label="仓库">
               <a-select
                 v-model:value="filters.warehouse"
@@ -40,8 +48,8 @@
                 placeholder="全部仓库"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #date>
             <a-form-item label="日期">
               <a-date-picker
                 v-model:value="filters.date"
@@ -52,19 +60,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space :size="8">
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -196,7 +193,8 @@ export default { name: 'InventoryDeductRecordView' }
 import { computed, createVNode, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
-import { ExclamationCircleOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { ExclamationCircleOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   MATERIAL_DEDUCT_STATUS,
   MATERIAL_DEDUCT_STATUS_OPTIONS,
@@ -234,6 +232,12 @@ const filters = reactive({
   warehouse: '',
   date: undefined,
 })
+const filterFieldDefs = [
+  { key: 'workOrderNo', label: '工单/领料单号', clearTo: '' },
+  { key: 'status', label: '扣减状态', clearTo: '' },
+  { key: 'warehouse', label: '仓库', clearTo: '' },
+  { key: 'date', label: '日期', clearTo: undefined },
+]
 const appliedFilters = ref({ ...filters })
 
 const pagination = reactive({

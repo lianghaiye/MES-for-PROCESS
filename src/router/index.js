@@ -925,7 +925,7 @@ const routes = [
         path: 'inventory/material-batches',
         name: 'inventory-material-batches',
         component: () => import('@/views/inventory/MaterialBatchView.vue'),
-        meta: { title: '原料批次' },
+        meta: { title: '流程批次' },
       },
       {
         path: 'inventory/pending-output',

@@ -30,7 +30,9 @@
       />
       <div v-if="massConvertTabActive" class="mode-switch-hint">{{ massConvertHint }}</div>
       <div v-else-if="!weightTabActive" class="mode-switch-hint">{{ modeHint }}</div>
-      <div v-else class="mode-switch-hint">尺寸与其它页签共用；选好型材与密度后自动估算重量</div>
+      <div v-else class="mode-switch-hint">
+        尺寸与其它页签共用；选好容器类型与物料密度后自动估算重量
+      </div>
     </div>
 
     <div v-show="massConvertTabActive">
@@ -42,12 +44,24 @@
                 v-model:value="massDraft.qty"
                 size="small"
                 :min="0"
-                :addon-after="massUnitAddon"
+                :addon-after="selectedUiTab === 'g' ? undefined : massUnitAddon"
                 style="width: 100%"
               />
             </a-form-item>
           </a-col>
-          <a-col v-if="selectedUiTab !== 'g'" :span="12">
+          <a-col v-if="selectedUiTab === 'g'" :span="12">
+            <a-form-item label="单位">
+              <a-select
+                v-model:value="massDraft.massUnit"
+                size="small"
+                :options="WEIGHT_UNIT_OPTIONS"
+                :dropdown-style="{ zIndex: 1200 }"
+                :get-popup-container="getSelectPopupContainer"
+                style="width: 100%"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-else :span="12">
             <a-form-item label="密度">
               <a-input-number
                 v-model:value="massDraft.density"
@@ -60,7 +74,21 @@
           </a-col>
         </a-row>
       </a-form>
-      <div class="convert-result-card">
+      <div v-if="selectedUiTab === 'g'" class="convert-result-card convert-result-multi">
+        <div class="convert-result-row">
+          <span class="convert-result-label">克</span>
+          <span class="convert-result-value">{{ massWeightUnitText.g }}</span>
+        </div>
+        <div class="convert-result-row">
+          <span class="convert-result-label">公斤</span>
+          <span class="convert-result-value">{{ massWeightUnitText.kg }}</span>
+        </div>
+        <div class="convert-result-row">
+          <span class="convert-result-label">吨</span>
+          <span class="convert-result-value">{{ massWeightUnitText.t }}</span>
+        </div>
+      </div>
+      <div v-else class="convert-result-card">
         <span class="convert-result-label">折合公斤</span>
         <span class="convert-result-value">{{ massKgText }}</span>
       </div>
@@ -192,6 +220,7 @@ import {
   isOrderMassConvertMode,
 } from '@/utils/orderSize'
 import BomWeightCalcPanel from '@/views/product-process/components/BomWeightCalcPanel.vue'
+import { WEIGHT_UNIT_OPTIONS, kgToMassUnit, massToKg } from '@/utils/metalWeightCalc'
 
 /** 弹窗顶栏页签：尺寸模式 + 可选重量计算 / 质量体积换算（非落库 blankSizeMode） */
 const UI_TAB_WEIGHT = 'weight'
@@ -209,7 +238,7 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'confirm'])
 
 const draft = reactive(emptyBlankSize())
-const massDraft = reactive({ qty: null, density: null })
+const massDraft = reactive({ qty: null, density: null, massUnit: 'g' })
 const weightPanelRef = ref(null)
 /** 落库下料方式：仅通用 / 板材 */
 const selectedMode = ref(BLANK_SIZE_MODE.GENERIC)
@@ -224,16 +253,16 @@ const uiTabOpts = computed(() => {
   void functionParamState.params.blankSizeAssistTools
   const opts = [{ label: '通用', value: BLANK_SIZE_MODE.GENERIC }]
   if (weightCalcEnabled.value) {
-    opts.push({ label: '重量计算', value: UI_TAB_WEIGHT })
+    opts.push({ label: '尺寸→重量', value: UI_TAB_WEIGHT })
   }
   if (isPlateAreaMeasureEnabled()) {
-    opts.push({ label: '面积计算', value: BLANK_SIZE_MODE.PLATE })
+    opts.push({ label: '尺寸→面积', value: BLANK_SIZE_MODE.PLATE })
   }
   // 克/毫升/升仅采购「订货换算」入口；下料尺寸仍只做几何尺寸
   if (isOrderPurpose.value) {
-    if (isConvertGramEnabled()) opts.push({ label: '克', value: 'g' })
-    if (isConvertMilliliterEnabled()) opts.push({ label: '毫升', value: 'mL' })
-    if (isConvertLiterEnabled()) opts.push({ label: '升', value: 'L' })
+    if (isConvertGramEnabled()) opts.push({ label: '重量互算', value: 'g' })
+    if (isConvertMilliliterEnabled()) opts.push({ label: '毫升→公斤', value: 'mL' })
+    if (isConvertLiterEnabled()) opts.push({ label: '升→公斤', value: 'L' })
   }
   return opts
 })
@@ -242,16 +271,26 @@ const weightTabActive = computed(() => selectedUiTab.value === UI_TAB_WEIGHT)
 const massConvertTabActive = computed(() => isOrderMassConvertMode(selectedUiTab.value))
 const massUnitAddon = computed(() => ({ g: 'g', mL: 'mL', L: 'L' })[selectedUiTab.value] || 'g')
 const massConvertHint = computed(() => {
-  if (selectedUiTab.value === 'g') return '1000 g = 1 kg，不使用密度'
+  if (selectedUiTab.value === 'g') return '重量单位互算：1 t = 1000 kg = 1000000 g'
   if (selectedUiTab.value === 'mL') return '公斤 = 毫升 × 密度（kg/L）÷ 1000'
   return '公斤 = 升 × 密度（kg/L）'
 })
-const massKgNum = computed(() =>
-  convertToFeedKg(massDraft.qty, selectedUiTab.value, massDraft.density),
-)
+const massKgNum = computed(() => {
+  if (selectedUiTab.value === 'g') return massToKg(massDraft.qty, massDraft.massUnit || 'g')
+  return convertToFeedKg(massDraft.qty, selectedUiTab.value, massDraft.density)
+})
 const massKgText = computed(() =>
   massKgNum.value == null ? '—' : `${formatNumber(massKgNum.value, 4)} kg`,
 )
+const massWeightUnitText = computed(() => {
+  const kg = massKgNum.value
+  if (kg == null) return { g: '—', kg: '—', t: '—' }
+  return {
+    g: `${formatNumber(kgToMassUnit(kg, 'g'), 4)} g`,
+    kg: `${formatNumber(kgToMassUnit(kg, 'kg'), 6)} kg`,
+    t: `${formatNumber(kgToMassUnit(kg, 't'), 9)} t`,
+  }
+})
 
 function getModalContainer() {
   return typeof document !== 'undefined' ? document.body : false
@@ -316,11 +355,11 @@ const modalTitle = computed(() => {
   if (props.standalone) return '换算工具'
   const kind = isOrderPurpose.value ? orderLabel : '下料尺寸'
   if (massConvertTabActive.value) {
-    const map = { g: '克', mL: '毫升', L: '升' }
+    const map = { g: '重量互算', mL: '毫升→公斤', L: '升→公斤' }
     return `${kind} · ${map[selectedUiTab.value] || '换算'}`
   }
-  if (weightTabActive.value) return `${kind} · 重量计算`
-  if (plateMode.value) return `${kind}（面积计算）`
+  if (weightTabActive.value) return `${kind} · 尺寸→重量`
+  if (plateMode.value) return `${kind}（尺寸→面积）`
   return kind
 })
 
@@ -384,10 +423,12 @@ function resetMassDraftFromLine() {
   if (convert && isOrderMassConvertMode(convert.mode)) {
     massDraft.qty = convert.qty != null ? Number(convert.qty) : null
     massDraft.density = convert.density != null ? Number(convert.density) : null
+    massDraft.massUnit = convert.massUnit || 'g'
     return convert.mode
   }
   massDraft.qty = null
   massDraft.density = null
+  massDraft.massUnit = 'g'
   return null
 }
 
@@ -462,7 +503,7 @@ function handleOk() {
     const mode = selectedUiTab.value
     const kg = massKgNum.value
     if (!(kg > 0)) {
-      message.warning(mode === 'g' ? '请填写有效克数' : '请填写有效数量与密度')
+      message.warning(mode === 'g' ? '请填写有效重量' : '请填写有效数量与密度')
       return
     }
     emit('confirm', {
@@ -470,11 +511,13 @@ function handleOk() {
       mode,
       qty: massDraft.qty,
       density: massDraft.density,
+      massUnit: mode === 'g' ? massDraft.massUnit : undefined,
       kg,
       text: formatOrderMassConvertText({
         mode,
         qty: massDraft.qty,
         density: massDraft.density,
+        massUnit: massDraft.massUnit,
         kg,
       }),
     })
@@ -485,7 +528,7 @@ function handleOk() {
   if (weightTabActive.value) {
     const state = weightPanelRef.value?.getConfirmState?.()
     if (!state?.calc?.ok) {
-      message.warning(state?.calc?.message || '请完善重量计算所需尺寸与密度')
+      message.warning(state?.calc?.message || '请完善尺寸→重量所需尺寸与密度')
       return
     }
     // 订货换算只回填尺寸；单位用量仅 BOM 下料使用
@@ -603,9 +646,20 @@ function handleOk() {
   border: 1px solid #a9c6c2;
   border-radius: 6px;
 }
+.convert-result-multi {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.convert-result-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
 .convert-result-label {
   color: rgba(0, 0, 0, 0.45);
   font-size: 13px;
+  min-width: 48px;
 }
 .convert-result-value {
   color: rgba(0, 0, 0, 0.88);

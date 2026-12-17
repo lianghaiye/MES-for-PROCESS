@@ -3,44 +3,54 @@
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form">
         <ListFilterBar
-          :field-count="listTab === 'all' ? 4 : 3"
+          storage-key="formula-list-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
           search-text="搜索"
           reset-text="清空"
           @search="handleSearch"
           @reset="handleReset"
         >
-          <a-form-item label="配方编号">
-            <a-input
-              v-model:value="filters.formulaNo"
-              allow-clear
-              size="small"
-              placeholder="请输入配方编号"
-            />
-          </a-form-item>
-          <a-form-item label="配方名称">
-            <a-input
-              v-model:value="filters.name"
-              allow-clear
-              size="small"
-              placeholder="请输入配方名称"
-            />
-          </a-form-item>
-          <a-form-item label="主产品">
-            <MasterItemSelect
-              v-model="filters.itemId"
-              modal-title="选择主产品"
-              placeholder="请选择主产品"
-            />
-          </a-form-item>
-          <a-form-item v-if="listTab === 'all'" label="配方状态">
-            <a-select
-              v-model:value="filters.status"
-              allow-clear
-              size="small"
-              placeholder="请选择状态"
-              :options="statusFilterOptions"
-            />
-          </a-form-item>
+          <template #formulaNo>
+            <a-form-item label="配方编号">
+              <a-input
+                v-model:value="filters.formulaNo"
+                allow-clear
+                size="small"
+                placeholder="请输入配方编号"
+              />
+            </a-form-item>
+          </template>
+          <template #name>
+            <a-form-item label="配方名称">
+              <a-input
+                v-model:value="filters.name"
+                allow-clear
+                size="small"
+                placeholder="请输入配方名称"
+              />
+            </a-form-item>
+          </template>
+          <template #itemId>
+            <a-form-item label="主产品">
+              <MasterItemSelect
+                v-model="filters.itemId"
+                modal-title="选择主产品"
+                placeholder="请选择主产品"
+              />
+            </a-form-item>
+          </template>
+          <template v-if="listTab === 'all'" #status>
+            <a-form-item label="配方状态">
+              <a-select
+                v-model:value="filters.status"
+                allow-clear
+                size="small"
+                placeholder="请选择状态"
+                :options="statusFilterOptions"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -256,6 +266,18 @@ import { getProcessRouteById } from '@/store/processRouteStore'
 
 const router = useRouter()
 const { openTab } = useTabs()
+
+const filterFieldDefs = computed(() => {
+  const defs = [
+    { key: 'formulaNo', label: '配方编号', clearTo: '' },
+    { key: 'name', label: '配方名称', clearTo: '' },
+    { key: 'itemId', label: '主产品', clearTo: undefined },
+  ]
+  if (listTab.value === 'all') {
+    defs.push({ key: 'status', label: '配方状态', clearTo: undefined })
+  }
+  return defs
+})
 
 const filters = reactive({ formulaNo: '', name: '', itemId: undefined, status: undefined })
 const applied = ref({ ...filters })

@@ -108,14 +108,16 @@
                 <template v-else-if="column.key === 'content'">
                   {{ formatContentPctText(line.content) }}
                 </template>
+                <template v-else-if="column.key === 'batchAttrs'">
+                  <span :title="formatInboundLineAttrText(line) || ''">{{
+                    formatInboundLineAttrText(line) || '—'
+                  }}</span>
+                </template>
                 <template v-else-if="column.key === 'productionDate'">
                   {{ line.productionDate || '—' }}
                 </template>
                 <template v-else-if="column.key === 'expiryDate'">
                   {{ line.expiryDate || '—' }}
-                </template>
-                <template v-else-if="column.key === 'warehouse'">
-                  {{ line.warehouse || record.warehouse || '—' }}
                 </template>
                 <template v-else-if="column.key === 'unitPrice'">
                   {{ line.unitPrice != null && line.unitPrice !== '' ? line.unitPrice : '—' }}
@@ -548,11 +550,6 @@
                   <template v-else-if="column.key === 'salesOrderNo'">
                     {{ batch.salesOrderNo || '—' }}
                   </template>
-                  <template v-else-if="column.key === 'ownership'">
-                    <a-tag :color="batch.salesOrderNo ? 'blue' : 'default'">
-                      {{ batch.salesOrderNo ? '按单' : '自由备货' }}
-                    </a-tag>
-                  </template>
                   <template v-else-if="column.key === 'status'">
                     <a-tag
                       :color="
@@ -653,7 +650,7 @@ import { transferStatusColor } from '@/mock/transferOptions'
 import { stockBatchState } from '@/store/stockBatchStore'
 import { listStockPieces, stockPieceState } from '@/store/stockPieceStore'
 import { groupInboundDisplayBatches, listInboundDisplayBatches } from '@/utils/inboundBatchDisplay'
-import { inboundDetailLineColumns } from '@/utils/inboundLineColumns'
+import { inboundDetailLineColumns, formatInboundLineAttrText } from '@/utils/inboundLineColumns'
 import { withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import {
   enrichInboundLine,
@@ -961,7 +958,6 @@ const cutSettleScrollX = cutSettleColumns.reduce((s, c) => s + (c.width || 100),
 const batchColumns = [
   { title: '批次号', dataIndex: 'batchNo', key: 'batchNo', width: 130 },
   { title: '销售订单号', key: 'salesOrderNo', dataIndex: 'salesOrderNo', width: 130 },
-  { title: '归属', key: 'ownership', width: 88 },
   { title: '仓库', dataIndex: 'warehouse', key: 'warehouse', width: 100 },
   { title: '数量', key: 'currentLength', width: 140 },
   { title: '状态', key: 'status', width: 88 },

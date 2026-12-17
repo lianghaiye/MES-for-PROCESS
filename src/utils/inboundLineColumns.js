@@ -1,4 +1,6 @@
 /** 入库明细列定义（新增/编辑表单与详情页共用） */
+import { formatBatchAttrsText } from '@/utils/outboundLineColumns'
+import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 
 export const inboundFormLineColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center' },
@@ -13,9 +15,10 @@ export const inboundFormLineColumns = [
   { title: '入库数量', key: 'stockUnitQty', width: 130 },
   /** 有结算辅助单位时展示 */
   { title: '结算数量', key: 'settleQty', width: 150 },
-  { title: '入库位置', key: 'warehouse', width: 140 },
+  // 一单一仓：入库位置只在表头维护，明细不展示
   { title: '货位号', key: 'locationNo', dataIndex: 'locationNo', width: 110, ellipsis: true },
   { title: '有效含量(%)', key: 'content', width: 120, align: 'right' },
+  { title: '批次属性', key: 'batchAttrs', dataIndex: 'batchAttrs', width: 180, ellipsis: true },
   { title: '生产日期', key: 'productionDate', dataIndex: 'productionDate', width: 130 },
   { title: '失效日期', key: 'expiryDate', dataIndex: 'expiryDate', width: 130 },
   { title: '入库成本价', key: 'unitPrice', width: 120, align: 'right' },
@@ -24,6 +27,41 @@ export const inboundFormLineColumns = [
   { title: '当前仓库数量', key: 'warehouseStockQty', width: 130, align: 'right' },
   { title: '操作', key: 'actions', width: 200 },
 ]
+
+/** 明细里已有独立列的字段，不在「批次属性」里重复展示 */
+const INBOUND_ATTR_SKIP = new Set([
+  'content',
+  'productionDate',
+  'expiryDate',
+  'inboundEntryMode',
+  'processStatus',
+  'material',
+  'barcodeType',
+  'specModel',
+  'length',
+  'weight',
+])
+
+/**
+ * 入库行批次属性展示（不含有效含量/生产·失效日期等已有列）。
+ * 优先 batchAttrsText / qcAttrs，再回退 batchAttrs 对象。
+ */
+export function formatInboundLineAttrText(line = {}) {
+  const ready = String(line?.batchAttrsText || '').trim()
+  if (ready) return ready
+  if (Array.isArray(line?.qcAttrs) && line.qcAttrs.length) {
+    return formatBatchQcAttrs({ qcAttrs: line.qcAttrs }) || ''
+  }
+  const attrs = line?.batchAttrs
+  if (!attrs || typeof attrs !== 'object') return ''
+  const filtered = {}
+  Object.entries(attrs).forEach(([key, val]) => {
+    if (INBOUND_ATTR_SKIP.has(key)) return
+    if (val == null || val === '') return
+    filtered[key] = val
+  })
+  return formatBatchAttrsText(filtered) || ''
+}
 
 export const inboundDetailLineColumns = inboundFormLineColumns.filter((c) => c.key !== 'actions')
 

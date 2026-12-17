@@ -2,63 +2,83 @@
   <div class="list-page pending-disposition-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <ListFilterBar :field-count="6" @search="handleSearch" @reset="handleReset">
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.status"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="statusFilterOptions"
-            />
-          </a-form-item>
-          <a-form-item label="批次指令">
-            <a-input
-              v-model:value="filters.orderNo"
-              allow-clear
-              size="small"
-              placeholder="请输入批次指令"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="产出批次">
-            <a-input
-              v-model:value="filters.batchNo"
-              allow-clear
-              size="small"
-              placeholder="请输入产出批次"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="物料">
-            <a-input
-              v-model:value="filters.itemKeyword"
-              allow-clear
-              size="small"
-              placeholder="编码 / 名称"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="处理方式">
-            <a-select
-              v-model:value="filters.disposition"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="OUTPUT_DISPOSITION_OPTIONS"
-            />
-          </a-form-item>
-          <a-form-item label="位置">
-            <a-select
-              v-model:value="filters.locationId"
-              allow-clear
-              show-search
-              option-filter-prop="label"
-              size="small"
-              placeholder="全部"
-              :options="locationFilterOptions"
-            />
-          </a-form-item>
+        <ListFilterBar
+          storage-key="pending-output-disposition-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #status>
+            <a-form-item label="状态">
+              <a-select
+                v-model:value="filters.status"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="statusFilterOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #orderNo>
+            <a-form-item label="批次指令">
+              <a-input
+                v-model:value="filters.orderNo"
+                allow-clear
+                size="small"
+                placeholder="请输入批次指令"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #batchNo>
+            <a-form-item label="产出批次">
+              <a-input
+                v-model:value="filters.batchNo"
+                allow-clear
+                size="small"
+                placeholder="请输入产出批次"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #itemKeyword>
+            <a-form-item label="物料">
+              <a-input
+                v-model:value="filters.itemKeyword"
+                allow-clear
+                size="small"
+                placeholder="编码 / 名称"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #disposition>
+            <a-form-item label="处理方式">
+              <a-select
+                v-model:value="filters.disposition"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="OUTPUT_DISPOSITION_OPTIONS"
+              />
+            </a-form-item>
+          </template>
+          <template #locationId>
+            <a-form-item label="位置">
+              <a-select
+                v-model:value="filters.locationId"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                size="small"
+                placeholder="全部"
+                :options="locationFilterOptions"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
     </div>
@@ -391,6 +411,16 @@ const emptyFilters = () => ({
 })
 
 const filters = reactive(emptyFilters())
+
+const filterFieldDefs = [
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'orderNo', label: '批次指令', clearTo: '' },
+  { key: 'batchNo', label: '产出批次', clearTo: '' },
+  { key: 'itemKeyword', label: '物料', clearTo: '' },
+  { key: 'disposition', label: '处理方式', clearTo: undefined },
+  { key: 'locationId', label: '位置', clearTo: undefined },
+]
+
 /** 点查询后才生效，避免输入过程中表格跟着跳。 */
 const appliedFilters = ref(emptyFilters())
 
@@ -410,7 +440,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  Object.assign(filters, emptyFilters())
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = emptyFilters()
 }
 

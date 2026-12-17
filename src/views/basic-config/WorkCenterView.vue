@@ -1,9 +1,15 @@
 <template>
   <div class="list-page work-center-page">
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="work-center-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="applySearch"
+          @reset="resetSearch"
+        >
+          <template #keyword>
             <a-form-item label="关键词">
               <a-input
                 v-model:value="filters.keyword"
@@ -12,8 +18,8 @@
                 placeholder="编码/名称"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #orgType>
             <a-form-item label="机构类型">
               <a-select
                 v-model:value="filters.orgType"
@@ -23,8 +29,8 @@
                 :options="orgTypeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -34,16 +40,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="applySearch">查询</a-button>
-                <a-button size="small" @click="resetSearch">重置</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -108,9 +106,15 @@ import {
   workCenterState,
 } from '@/store/workCenterStore'
 import { listGroupsByWorkCenter } from '@/store/employeeGroupStore'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import WorkCenterFormModal from './components/WorkCenterFormModal.vue'
 
 const filters = reactive({ keyword: '', orgType: undefined, status: undefined })
+const filterFieldDefs = [
+  { key: 'keyword', label: '关键词', clearTo: '' },
+  { key: 'orgType', label: '机构类型', clearTo: undefined },
+  { key: 'status', label: '状态', clearTo: undefined },
+]
 const applied = reactive({ keyword: '', orgType: '', status: '' })
 const modalOpen = ref(false)
 const editRecord = ref(null)

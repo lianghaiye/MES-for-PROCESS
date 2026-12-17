@@ -2,30 +2,16 @@
   <div class="stocktake-page list-page">
     <div class="filter-card">
       <a-form layout="inline" :model="filters" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="盘点单号">
-              <a-input
-                v-model:value="filters.docNo"
-                size="small"
-                allow-clear
-                placeholder="请输入 盘点单号"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="盘点仓库">
-              <a-select
-                v-model:value="filters.warehouse"
-                size="small"
-                allow-clear
-                show-search
-                placeholder="请选择 盘点仓库"
-                :options="warehouseOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="stocktake-management-filter-v2"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -35,8 +21,43 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #docNo>
+            <a-form-item label="盘点单号">
+              <a-input
+                v-model:value="filters.docNo"
+                size="small"
+                allow-clear
+                placeholder="请输入 盘点单号"
+              />
+            </a-form-item>
+          </template>
+          <template #locationType>
+            <a-form-item label="位置类型">
+              <a-select
+                v-model:value="filters.locationType"
+                size="small"
+                allow-clear
+                placeholder="请选择"
+                :options="locationTypeOpts"
+                @change="onFilterLocationTypeChange"
+              />
+            </a-form-item>
+          </template>
+          <template #warehouse>
+            <a-form-item label="盘点位置">
+              <a-select
+                v-model:value="filters.warehouse"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :placeholder="filters.locationType === 'tank' ? '请选择储罐' : '请选择盘点位置'"
+                :options="locationOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #postingStatus>
             <a-form-item label="过账状态">
               <a-select
                 v-model:value="filters.postingStatus"
@@ -46,8 +67,8 @@
                 :options="postingOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #stocktakeType>
             <a-form-item label="盘点类型">
               <a-select
                 v-model:value="filters.stocktakeType"
@@ -57,19 +78,8 @@
                 :options="typeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -136,6 +146,9 @@
           </template>
           <template v-else-if="column.key === 'sourceChannel'">
             {{ stocktakeSourceLabel(record.sourceChannel) }}
+          </template>
+          <template v-else-if="column.key === 'locationType'">
+            {{ locationTypeLabel(record.warehouse) }}
           </template>
           <template v-else-if="column.key === 'stocktakeQty'">
             <a-tooltip title="差异行数 / 全部行数">
@@ -255,13 +268,21 @@ import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import {
   PlusOutlined,
-  SearchOutlined,
   CheckOutlined,
   CloseCircleOutlined,
   DeleteOutlined,
   FileDoneOutlined,
 } from '@ant-design/icons-vue'
-import { getWarehouseSelectOptions } from '@/store/warehouseStore'
+import { warehouseState } from '@/store/warehouseStore'
+import { materialBatchState } from '@/store/materialBatchStore'
+import {
+  INBOUND_LOCATION_TYPE,
+  inboundLocationTypeOptions,
+  getInboundLocationSelectOptions,
+  resolveInboundLocationType,
+  clearLocationIfTypeMismatch,
+  inboundLocationTypeLabel,
+} from '@/utils/inboundBatchDisplay'
 import {
   STOCKTAKE_POSTING,
   stocktakeStatusColor,
@@ -299,6 +320,7 @@ import {
 import { findCreatePageByListPath } from '@/config/createPages'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { useTabs } from '@/composables/useTabs'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import InventoryDocRefuseModal from './components/InventoryDocRefuseModal.vue'
 import StocktakePostModeModal from './components/StocktakePostModeModal.vue'
 
@@ -308,12 +330,21 @@ const router = useRouter()
 const { openTab } = useTabs()
 
 const filters = reactive({
-  docNo: '',
-  warehouse: undefined,
   status: undefined,
+  docNo: '',
+  locationType: undefined,
+  warehouse: undefined,
   postingStatus: undefined,
   stocktakeType: undefined,
 })
+const filterFieldDefs = [
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'docNo', label: '盘点单号', clearTo: '' },
+  { key: 'locationType', label: '位置类型', clearTo: undefined },
+  { key: 'warehouse', label: '盘点位置', clearTo: undefined },
+  { key: 'postingStatus', label: '过账状态', clearTo: undefined },
+  { key: 'stocktakeType', label: '盘点类型', clearTo: undefined },
+]
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
@@ -325,7 +356,18 @@ const postModeModalHint = ref('请选择本次要生成的单据范围。')
 const postModeDisabled = ref({})
 const postTargetIds = ref([])
 
-const warehouseOpts = computed(() => getWarehouseSelectOptions())
+const locationTypeOpts = inboundLocationTypeOptions
+const locationOpts = computed(() => {
+  void warehouseState.warehouses
+  void materialBatchState.tanks
+  if (filters.locationType) {
+    return getInboundLocationSelectOptions(filters.locationType)
+  }
+  return [
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.WAREHOUSE),
+    ...getInboundLocationSelectOptions(INBOUND_LOCATION_TYPE.TANK),
+  ]
+})
 const statusOpts = stocktakeStatusOptions.map((v) => ({ label: v, value: v }))
 const postingOpts = stocktakePostingOptions
 const typeOpts = stocktakeTypeOptions.map((v) => ({ label: v, value: v }))
@@ -338,7 +380,8 @@ const columns = [
   { title: '过账状态', key: 'postingStatus', width: 100 },
   { title: '盘点类型', dataIndex: 'stocktakeType', width: 100 },
   { title: '来源', key: 'sourceChannel', width: 72 },
-  { title: '盘点仓库', dataIndex: 'warehouse', width: 110 },
+  { title: '位置类型', key: 'locationType', width: 90 },
+  { title: '盘点位置', dataIndex: 'warehouse', width: 110 },
   { title: '盘点数量', key: 'stocktakeQty', width: 120, align: 'right' },
   { title: '盘点日期', dataIndex: 'stocktakeDate', width: 110 },
   { title: '创建人', key: 'creator', width: 90 },
@@ -380,18 +423,26 @@ function postingLabel(record) {
   return stocktakePostingLabel(record?.postingStatus)
 }
 
+function locationTypeLabel(locationName) {
+  return inboundLocationTypeLabel(resolveInboundLocationType(locationName))
+}
+
+function onFilterLocationTypeChange() {
+  filters.warehouse = clearLocationIfTypeMismatch(
+    filters.warehouse,
+    filters.locationType || INBOUND_LOCATION_TYPE.WAREHOUSE,
+  )
+  if (!filters.locationType) filters.warehouse = undefined
+}
+
 function handleSearch() {
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }
 
 function handleReset() {
-  Object.assign(filters, {
-    docNo: '',
-    warehouse: undefined,
-    status: undefined,
-    postingStatus: undefined,
-    stocktakeType: undefined,
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
   })
   handleSearch()
 }

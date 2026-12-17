@@ -2,8 +2,16 @@
   <div class="purchase-receipt-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="purchase-receipt-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #receiptNo>
             <a-form-item label="收货单号">
               <a-input
                 v-model:value="filters.receiptNo"
@@ -12,8 +20,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #purchaseOrderNo>
             <a-form-item label="采购单号">
               <a-input
                 v-model:value="filters.purchaseOrderNo"
@@ -22,8 +30,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #supplier>
             <a-form-item label="供应商">
               <a-select
                 v-model:value="filters.supplier"
@@ -34,8 +42,8 @@
                 :options="supplierOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #qcStatus>
             <a-form-item label="质检状态">
               <a-select
                 v-model:value="filters.qcStatus"
@@ -45,8 +53,8 @@
                 :options="qcStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #inboundStatus>
             <a-form-item label="入库状态">
               <a-select
                 v-model:value="filters.inboundStatus"
@@ -56,8 +64,8 @@
                 :options="inboundStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #receiptStatus>
             <a-form-item label="单据状态">
               <a-select
                 v-model:value="filters.receiptStatus"
@@ -67,19 +75,8 @@
                 :options="docStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -366,7 +363,8 @@ export default { name: 'PurchaseReceiptView' }
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined, PushpinOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined, PushpinOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   filterPurchaseReceipts,
   receiptQcStatusOptions,
@@ -418,6 +416,16 @@ const filters = reactive({
   inboundStatus: undefined,
   receiptStatus: undefined,
 })
+
+const filterFieldDefs = [
+  { key: 'receiptNo', label: '收货单号', clearTo: '' },
+  { key: 'purchaseOrderNo', label: '采购单号', clearTo: '' },
+  { key: 'supplier', label: '供应商', clearTo: undefined },
+  { key: 'qcStatus', label: '质检状态', clearTo: undefined },
+  { key: 'inboundStatus', label: '入库状态', clearTo: undefined },
+  { key: 'receiptStatus', label: '单据状态', clearTo: undefined },
+]
+
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const {
@@ -706,12 +714,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.receiptNo = ''
-  filters.purchaseOrderNo = ''
-  filters.supplier = undefined
-  filters.qcStatus = undefined
-  filters.inboundStatus = undefined
-  filters.receiptStatus = undefined
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

@@ -93,26 +93,6 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
-              <a-form-item label="送货日期">
-                <a-date-picker
-                  v-model:value="form.deliveryDate"
-                  size="small"
-                  style="width: 100%"
-                  placeholder="请选择送货日期"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item label="经手人">
-                <a-select
-                  v-model:value="form.handler"
-                  size="small"
-                  show-search
-                  :options="handlerOpts"
-                />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
               <a-form-item label="发票号码">
                 <a-input
                   v-model:value="form.invoiceNo"
@@ -160,17 +140,6 @@
                 {{ form.salesOrderNo }} / {{ form.customerName || '-' }} /
                 {{ form.salesperson || '-' }}
               </div>
-            </a-col>
-            <a-col v-if="isFinishedOrSemiType && dedicatedSplitPreview.length" :span="24">
-              <a-alert type="info" show-icon class="split-preview-alert">
-                <template #message>
-                  确认入库将按销售未满足数量切开：
-                  <span v-for="(p, i) in dedicatedSplitPreview" :key="p.itemCode">
-                    <template v-if="i">；</template>
-                    {{ p.itemCode }} 本单 {{ p.dedicatedTotal }} / 自由备货 {{ p.freeTotal }}
-                  </span>
-                </template>
-              </a-alert>
             </a-col>
             <a-col :span="24">
               <a-form-item label="备注" class="remark-item">
@@ -323,35 +292,6 @@
                   {{ formatQty(record.warehouseStockQty) }}
                   <span class="unit-suffix">{{ resolveInboundStockUnit(record) }}</span>
                 </template>
-                <template v-else-if="column.key === 'warehouse'">
-                  <InventoryLineEditableCell
-                    :active="isLineCellEditing(record.id, 'warehouse')"
-                    :display="lineWarehouseLabel(record.warehouse)"
-                    :empty="!record.warehouse"
-                    placeholder="请选择"
-                    @activate="startLineCellEdit(record.id, 'warehouse', { select: true })"
-                    @end="endLineCellEdit"
-                  >
-                    <template #edit="{ endEdit }">
-                      <a-select
-                        v-model:value="record.warehouse"
-                        allow-clear
-                        size="small"
-                        placeholder="请选择"
-                        style="width: 100%"
-                        :open="lineCellSelectOpen"
-                        :options="warehouseOpts"
-                        @dropdownVisibleChange="onLineCellSelectOpenChange"
-                        @change="
-                          () => {
-                            refreshLine(record)
-                            endEdit()
-                          }
-                        "
-                      />
-                    </template>
-                  </InventoryLineEditableCell>
-                </template>
                 <template v-else-if="column.key === 'locationNo'">
                   <InventoryLineEditableCell
                     :active="isLineCellEditing(record.id, 'locationNo')"
@@ -388,6 +328,11 @@
                       />
                     </template>
                   </InventoryLineEditableCell>
+                </template>
+                <template v-else-if="column.key === 'batchAttrs'">
+                  <span :title="lineBatchAttrsText(record) || ''">{{
+                    lineBatchAttrsText(record) || '—'
+                  }}</span>
                 </template>
                 <template v-else-if="column.key === 'content'">
                   <InventoryLineEditableCell
@@ -763,7 +708,7 @@ import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import InventoryLineItemSelect from './InventoryLineItemSelect.vue'
 import InventoryLineEditableCell from './InventoryLineEditableCell.vue'
 import InventoryLineTableFooter from './InventoryLineTableFooter.vue'
-import { inboundTypeOptions, handlerOptions, INBOUND_SOURCE } from '@/mock/inboundOptions'
+import { inboundTypeOptions, INBOUND_SOURCE } from '@/mock/inboundOptions'
 import { supplierOptions } from '@/mock/purchaseRequisitionOptions'
 import { customerOptions } from '@/mock/salesOrderOptions'
 import { warehouseState } from '@/store/warehouseStore'
@@ -788,13 +733,13 @@ import {
 } from '@/store/inboundOrderStore'
 import {
   inboundFormLineColumns,
+  formatInboundLineAttrText,
   STOCK_UNIT_QTY_TIP,
   SETTLE_QTY_TIP,
   RECEIVE_QTY_TIP,
   INBOUND_COST_PRICE_TIP,
 } from '@/utils/inboundLineColumns'
 import { normalizeInventoryPickerItem } from '@/utils/inventoryLineItemPicker'
-import { warehouseOptionLabel } from '@/utils/inventoryFormLineDisplay'
 import {
   applyPickerItemToInboundLine,
   buildInboundLineFromPickerItem,
@@ -805,6 +750,8 @@ import {
   getInboundQtyValue,
   getStockUnitQtyValue,
   isInboundDualUnitLine,
+  usesInboundPieceEntry,
+  prefillsInboundTotalFromConvert,
   mergeInboundLines,
   resolveInboundQtyUnit,
   resolveInboundStockUnit,
@@ -817,7 +764,6 @@ import { contentPctToFraction, contentToPct, formatContentPctText } from '@/util
 import { contentBasisUnit, isConcentrationBasis } from '@/utils/qcBatchWriteback'
 import { suggestInboundLineExpiry } from '@/utils/inboundExpiry'
 import { createInboundLine } from '@/mock/inboundOrders'
-import { isOneItemOneCodeBarcode } from '@/utils/variableLengthMaterial'
 import { purchaseQtyToStockQty, resolvePurchaseConvertRate } from '@/utils/purchaseUomConvert'
 import { useSpuVariantConfig } from '@/composables/useSpuVariantConfig'
 import {
@@ -831,10 +777,7 @@ import SalesOrderSelectModal from '@/views/production/components/SalesOrderSelec
 import { findSalesOrderByOrderNo, getSalesOrderById } from '@/store/salesOrderStore'
 import InboundWorkOrderList from './InboundWorkOrderList.vue'
 import { resolveInboundWorkOrders } from '@/utils/inboundWorkOrders'
-import {
-  findSalesOrderByNoOrId,
-  previewInboundDedicatedSplit,
-} from '@/utils/salesOrderDedicatedStock'
+import { findSalesOrderByNoOrId } from '@/utils/salesOrderDedicatedStock'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -909,7 +852,6 @@ const refuseLineDocNos = computed(() => {
 })
 
 const inboundTypeOpts = inboundTypeOptions.map((v) => ({ label: v, value: v }))
-const handlerOpts = handlerOptions.map((v) => ({ label: v, value: v }))
 const supplierOpts = supplierOptions
 const customerOpts = customerOptions.map((c) => ({ label: c.label, value: c.value }))
 
@@ -921,47 +863,6 @@ const isCustomerSupplyType = computed(() => form.inboundType === '客供料入�
 function onCustomerSupplyChange(val) {
   form.supplier = val || undefined
 }
-
-function linePieceValuesForPreview(line) {
-  if (line.isVariableLength || (line.pieceValues || line.pieceLengths || []).length) {
-    const pv = line.pieceValues?.length
-      ? line.pieceValues
-      : line.pieceWeights?.length
-        ? line.pieceWeights
-        : line.pieceLengths
-    return (pv || []).map(Number).filter((v) => v > 0)
-  }
-  const qty = Number(line.qty ?? line.stockQty ?? line.purchaseQty) || 0
-  if (!(qty > 0)) return []
-  if (isOneItemOneCodeBarcode(line.barcodeType)) {
-    const n = Math.max(1, Math.round(qty))
-    return Array.from({ length: n }, () => 1)
-  }
-  return [qty]
-}
-
-const dedicatedSplitPreview = computed(() => {
-  if (!isFinishedOrSemiType.value || !form.salesOrderNo) return []
-  return (form.lineItems || [])
-    .filter((l) => l.itemCode)
-    .map((l) => {
-      const pieceValues = linePieceValuesForPreview(l)
-      if (!pieceValues.length) return null
-      const split = previewInboundDedicatedSplit({
-        salesOrderId: form.salesOrderId,
-        salesOrderNo: form.salesOrderNo,
-        itemCode: l.itemCode,
-        pieceValues,
-        preferredSalesLineId: l.salesLineId || '',
-      })
-      return {
-        itemCode: l.itemCode,
-        dedicatedTotal: split.dedicatedTotal,
-        freeTotal: split.freeTotal,
-      }
-    })
-    .filter(Boolean)
-})
 
 const warehouseOpts = computed(() => {
   void warehouseState.warehouses
@@ -980,10 +881,6 @@ function onLocationTypeChange() {
 function locationOptsForLine(line) {
   void warehouseLocationState.locations
   return getLocationSelectOptions(line?.warehouse || form.warehouse)
-}
-
-function lineWarehouseLabel(value) {
-  return warehouseOptionLabel(value, warehouseOpts.value)
 }
 
 const {
@@ -1015,9 +912,9 @@ const form = reactive({
 })
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  // v11：明细列「物品名称」排在「物品编码」前
-  useTableColumnSettings('inbound-form-lines-v12', inboundFormLineColumns, {
-    minScrollX: 2530,
+  // v14：明细增加「批次属性」（对齐出库）
+  useTableColumnSettings('inbound-form-lines-v14', inboundFormLineColumns, {
+    minScrollX: 2570,
     pinEdgeColumns: false,
     pinActionColumn: true,
   })
@@ -1249,6 +1146,10 @@ function formatMoney(val) {
   })
 }
 
+function lineBatchAttrsText(record) {
+  return formatInboundLineAttrText(record) || ''
+}
+
 function refreshLine(line) {
   Object.assign(line, enrichInboundLine(line))
 }
@@ -1257,9 +1158,20 @@ function onLineQtyChange(line) {
   syncInboundLineTotalFromUnit(line)
 }
 
-/** 列表改点收：有固定换算率则预填入库数量 */
+/** 列表改点收：双单位按件填法默认合计，有换算率则预填合计 */
 function onLinePurchaseQtyChange(line) {
   const mat = findMaterialByCode(line.itemCode)
+  if (usesInboundPieceEntry(line, mat)) {
+    line.isVariableLength = true
+    if (!line.inboundEntryMode) line.inboundEntryMode = 'total'
+    const converted = prefillsInboundTotalFromConvert(line, mat)
+    if (converted != null) {
+      line.totalValue = converted
+      line.qty = converted
+    }
+    syncInboundLineTotalFromUnit(line)
+    return
+  }
   const rate = resolvePurchaseConvertRate(mat || line)
   if (rate != null && Number(line.purchaseQty) > 0) {
     line.qty = purchaseQtyToStockQty(line.purchaseQty, rate)
@@ -1274,9 +1186,17 @@ function onLineProductionDateChange(line) {
   suggestInboundLineExpiry(line)
 }
 
-/** 列表改入库数量（库存单位合计） */
+/** 列表改入库数量（库存单位合计）；按件行视为「直接填合计」 */
 function onLineStockUnitQtyInput(line, value) {
   line.qty = value
+  const mat = findMaterialByCode(line.itemCode)
+  if (usesInboundPieceEntry(line, mat)) {
+    line.isVariableLength = true
+    line.inboundEntryMode = 'total'
+    line.totalValue = value
+    syncInboundLineTotalFromUnit(line)
+    return
+  }
   line.totalValue = undefined
   line.uniformValue = undefined
   line.inboundEntryMode = undefined
@@ -1297,22 +1217,11 @@ function onLineSettleTotalInput(line, value) {
 }
 
 function onHeaderWarehouseChange(newVal) {
-  const oldVal = prevHeaderWarehouse.value
-  const changed = newVal !== oldVal
   prevHeaderWarehouse.value = newVal
-
-  if (!changed || !newVal || !form.lineItems.length) return
-
-  Modal.confirm({
-    title: '入库位置已修改，是否同步修改明细位置？',
-    okText: '是',
-    cancelText: '否',
-    onOk: () => {
-      form.lineItems.forEach((line) => {
-        line.warehouse = newVal
-        refreshLine(line)
-      })
-    },
+  // 明细跟表头入库位置
+  form.lineItems.forEach((line) => {
+    line.warehouse = newVal || ''
+    refreshLine(line)
   })
 }
 
@@ -1495,15 +1404,19 @@ function removeLine(id) {
 }
 
 function buildPayload() {
+  const headerWh = form.warehouse || ''
+  form.lineItems.forEach((line) => {
+    line.warehouse = headerWh
+  })
   const payload = {
     docNo: form.docNo?.trim(),
     inboundType: form.inboundType,
-    warehouse: form.warehouse || '',
+    warehouse: headerWh,
     warehouseKeeper: resolveWarehouseKeeper(form.warehouse),
     inboundDate: form.inboundDate?.format?.('YYYY-MM-DD') || dayjs().format('YYYY-MM-DD'),
     deliveryDate: form.deliveryDate?.format?.('YYYY-MM-DD') || '',
     supplier: isCustomerSupplyType.value ? form.customerName || form.supplier : form.supplier,
-    handler: form.handler,
+    handler: form.handler || '',
     invoiceNo: form.invoiceNo?.trim(),
     salesOrderNo: form.salesOrderNo?.trim() || '',
     salesOrderId: form.salesOrderId || '',
@@ -1803,10 +1716,6 @@ defineExpose({
   color: rgba(0, 0, 0, 0.65);
   background: #fafafa;
   border-radius: 4px;
-}
-
-.split-preview-alert {
-  margin-bottom: 8px;
 }
 
 .col-title-with-tip {

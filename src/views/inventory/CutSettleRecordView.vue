@@ -2,8 +2,14 @@
   <div class="cut-settle-page list-page">
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form" :model="filters">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="cut-settle-record-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="applyFilters"
+          @reset="resetFilters"
+        >
+          <template #docNo>
             <a-form-item label="结算单号">
               <a-input
                 v-model:value="filters.docNo"
@@ -12,8 +18,8 @@
                 placeholder="结算单号"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #workOrderNo>
             <a-form-item label="工单编号">
               <a-input
                 v-model:value="filters.workOrderNo"
@@ -22,8 +28,8 @@
                 placeholder="工单编号"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #outboundDocNo>
             <a-form-item label="出库单号">
               <a-input
                 v-model:value="filters.outboundDocNo"
@@ -32,8 +38,8 @@
                 placeholder="出库单号"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemName>
             <a-form-item label="物料名称">
               <a-input
                 v-model:value="filters.itemName"
@@ -42,8 +48,8 @@
                 placeholder="物料名称"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemCode>
             <a-form-item label="编码">
               <a-input
                 v-model:value="filters.itemCode"
@@ -52,8 +58,8 @@
                 placeholder="物料编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #specModel>
             <a-form-item label="型号规格">
               <a-input
                 v-model:value="filters.specModel"
@@ -62,8 +68,8 @@
                 placeholder="型号规格"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #outboundTimeRange>
             <a-form-item label="出库时间">
               <a-range-picker
                 v-model:value="filters.outboundTimeRange"
@@ -72,16 +78,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="applyFilters">查询</a-button>
-                <a-button size="small" @click="resetFilters">重置</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -184,6 +182,7 @@ import { outboundState } from '@/store/outboundStore'
 import { flattenCutSettleLines, filterCutSettleLineRows } from '@/utils/cutSettleLines'
 import { isOutboundEligibleForCutSettle } from '@/utils/workOrderBlanking'
 import { formatQtyWithUnit } from '@/utils/numberFormat'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 
 const router = useRouter()
@@ -207,6 +206,15 @@ const filters = reactive({
   blankSizeText: '',
   outboundTimeRange: undefined,
 })
+const filterFieldDefs = [
+  { key: 'docNo', label: '结算单号', clearTo: '' },
+  { key: 'workOrderNo', label: '工单编号', clearTo: '' },
+  { key: 'outboundDocNo', label: '出库单号', clearTo: '' },
+  { key: 'itemName', label: '物料名称', clearTo: '' },
+  { key: 'itemCode', label: '编码', clearTo: '' },
+  { key: 'specModel', label: '型号规格', clearTo: '' },
+  { key: 'outboundTimeRange', label: '出库时间', clearTo: undefined },
+]
 const applied = reactive({ ...filters })
 
 const allRows = computed(() => {

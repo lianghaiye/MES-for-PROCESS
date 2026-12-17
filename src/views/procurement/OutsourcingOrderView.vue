@@ -3,8 +3,16 @@
     <OutsourcingOrderStatsPanel />
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="outsourcing-order-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #status>
             <a-form-item label="单据状态">
               <a-select
                 v-model:value="filters.status"
@@ -14,8 +22,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #orderNo>
             <a-form-item label="外协单号">
               <a-input
                 v-model:value="filters.orderNo"
@@ -24,8 +32,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #salesOrderNo>
             <a-form-item label="销售单号">
               <a-input
                 v-model:value="filters.salesOrderNo"
@@ -34,8 +42,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #source>
             <a-form-item label="来源">
               <a-select
                 v-model:value="filters.source"
@@ -45,8 +53,8 @@
                 :options="sourceOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #outsourceMode>
             <a-form-item label="外协类型">
               <a-select
                 v-model:value="filters.outsourceMode"
@@ -56,8 +64,8 @@
                 :options="outsourceModeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #sourceOrderNo>
             <a-form-item label="来源单号">
               <a-input
                 v-model:value="filters.sourceOrderNo"
@@ -66,8 +74,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #supplier>
             <a-form-item label="供应商">
               <a-select
                 v-model:value="filters.supplier"
@@ -78,8 +86,8 @@
                 :options="supplierOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #issueStatus>
             <a-form-item label="发料状态">
               <a-select
                 v-model:value="filters.issueStatus"
@@ -89,8 +97,8 @@
                 :options="issueStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #returnStatus>
             <a-form-item label="回货状态">
               <a-select
                 v-model:value="filters.returnStatus"
@@ -100,8 +108,8 @@
                 :options="returnStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #overdueStatus>
             <a-form-item label="逾期状态">
               <a-select
                 v-model:value="filters.overdueStatus"
@@ -111,8 +119,8 @@
                 :options="overdueStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #createdAtRange>
             <a-form-item label="创建日期">
               <a-range-picker
                 v-model:value="filters.createdAtRange"
@@ -120,8 +128,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #operator>
             <a-form-item label="操作人">
               <a-select
                 v-model:value="filters.operator"
@@ -132,19 +140,8 @@
                 :options="operatorOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -435,7 +432,6 @@ import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import {
   PlusOutlined,
-  SearchOutlined,
   ReloadOutlined,
   CheckOutlined,
   CheckCircleOutlined,
@@ -443,6 +439,7 @@ import {
   ExportOutlined,
   DownOutlined,
 } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   filterOutsourcingOrders,
   formatOutsourcingQtySummary,
@@ -525,6 +522,21 @@ const filters = reactive({
   createdAtRange: null,
   operator: undefined,
 })
+const filterFieldDefs = [
+  { key: 'status', label: '单据状态', clearTo: undefined },
+  { key: 'orderNo', label: '外协单号', clearTo: '' },
+  { key: 'salesOrderNo', label: '销售单号', clearTo: '' },
+  { key: 'source', label: '来源', clearTo: undefined },
+  { key: 'outsourceMode', label: '外协类型', clearTo: undefined },
+  { key: 'sourceOrderNo', label: '来源单号', clearTo: '' },
+  { key: 'supplier', label: '供应商', clearTo: undefined },
+  { key: 'issueStatus', label: '发料状态', clearTo: undefined },
+  { key: 'returnStatus', label: '回货状态', clearTo: undefined },
+  { key: 'overdueStatus', label: '逾期状态', clearTo: undefined },
+  { key: 'createdAtRange', label: '创建日期', clearTo: null },
+  { key: 'operator', label: '操作人', clearTo: undefined },
+]
+
 const appliedFilters = ref({ ...filters })
 const selectedRowKeys = ref([])
 const receiptModalOpen = ref(false)
@@ -708,18 +720,9 @@ function handleSearch() {
 }
 
 function handleReset() {
-  filters.status = undefined
-  filters.orderNo = ''
-  filters.salesOrderNo = ''
-  filters.source = undefined
-  filters.outsourceMode = undefined
-  filters.sourceOrderNo = ''
-  filters.supplier = undefined
-  filters.issueStatus = undefined
-  filters.returnStatus = undefined
-  filters.overdueStatus = undefined
-  filters.createdAtRange = null
-  filters.operator = undefined
+  filterFieldDefs.forEach((def) => {
+    filters[def.key] = def.clearTo
+  })
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

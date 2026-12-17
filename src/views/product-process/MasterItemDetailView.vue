@@ -506,6 +506,11 @@ const basicFields = computed(() => {
     { key: 'specModel', label: '规格型号', value: display(r.specModel) },
     { key: 'inventoryUnit', label: '库存单位', value: display(r.inventoryUnit) },
     {
+      key: 'density',
+      label: '密度',
+      value: r.density == null || r.density === '' ? '—' : `${r.density} kg/L（折体积校罐容）`,
+    },
+    {
       key: 'shelfLifeDays',
       label: '保质期',
       value: r.shelfLifeDays == null || r.shelfLifeDays === '' ? '—' : `${r.shelfLifeDays} 天`,

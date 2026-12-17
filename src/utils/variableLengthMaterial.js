@@ -232,24 +232,15 @@ export function resolveVariableLengthFields(item = {}) {
   }
 }
 
-/** 双单位入库填写方式；一物一码不提供「直接填合计」 */
+/** 双单位入库填写方式；文案与结算填法对齐；一物一码不提供「直接填合计」 */
 export function getInboundEntryModeOptions(barcodeType, options = {}) {
-  const areaBased = Boolean(options.areaBased)
+  void options
   const opts = [
-    {
-      label: areaBased ? '统一单件尺寸（长×宽）' : '统一单件数量',
-      value: INBOUND_ENTRY_MODE.UNIFORM,
-    },
-    {
-      label: areaBased ? '逐张尺寸（可不同）' : '逐件数量（可不同）',
-      value: INBOUND_ENTRY_MODE.PIECE,
-    },
+    { label: '统一单件', value: INBOUND_ENTRY_MODE.UNIFORM },
+    { label: '逐件数量', value: INBOUND_ENTRY_MODE.PIECE },
   ]
   if (allowsInboundTotalEntry(barcodeType)) {
-    opts.push({
-      label: areaBased ? '直接填合计面积' : '直接填合计',
-      value: INBOUND_ENTRY_MODE.TOTAL,
-    })
+    opts.push({ label: '直接填合计', value: INBOUND_ENTRY_MODE.TOTAL })
   }
   return opts
 }
