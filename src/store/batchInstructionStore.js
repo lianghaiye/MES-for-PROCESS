@@ -2522,7 +2522,11 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
   })
   const recordAt = String(formValues?.OP_OPERATED_AT || '').trim() || operatedAt
   const recordOperator =
-    String(formValues?.OP_OPERATOR || '').trim() ||
+    (Array.isArray(formValues?.OP_OPERATOR)
+      ? formValues.OP_OPERATOR.map((name) => String(name || '').trim())
+          .filter(Boolean)
+          .join('、')
+      : String(formValues?.OP_OPERATOR || '').trim()) ||
     resolveProcessFormSystemValue('operator', systemCtx)
 
   // 多轮过程参数：不删历史；值相对末轮有变（或尚无轮次）则追加一轮，确认快照取末轮

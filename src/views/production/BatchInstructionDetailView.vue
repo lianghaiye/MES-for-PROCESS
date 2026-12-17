@@ -2053,20 +2053,21 @@
       <div class="modal-basic-card step-report-card">
         <div class="section-title">通用记录</div>
         <p class="section-hint">
-          操作人、操作时间默认带出当前登录人与打开时间，可改（事后补录）；执行设备在确认时选择，有候选从候选中选，没有候选从在用设备中选；出料量、备注选填。
+          操作人可多选；操作人、操作时间默认带出当前登录人与打开时间，可改（事后补录）；执行设备在确认时选择，有候选从候选中选，没有候选从在用设备中选；出料量、备注选填。
         </p>
         <a-form layout="inline" class="horizontal-form">
           <a-row :gutter="[12, 8]" style="width: 100%">
-            <a-col :span="6">
+            <a-col :span="12">
               <a-form-item label="操作人" required>
                 <WorkOrderOwnerSelect
                   v-model="formValues.OP_OPERATOR"
+                  multiple
                   size="small"
-                  placeholder="请选择"
+                  placeholder="请选择操作人（可多选）"
                 />
               </a-form-item>
             </a-col>
-            <a-col :span="6">
+            <a-col :span="12">
               <a-form-item label="操作时间" required>
                 <a-date-picker
                   v-model:value="stepOperatedAtPicker"
