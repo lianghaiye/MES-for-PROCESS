@@ -248,7 +248,7 @@
                 v-if="form.anchorInputMode === 'charge' && Number(form.targetFeedQty) > 0"
                 class="field-hint"
               >
-                按锚点段一批折合 {{ formatQty(form.targetFeedQty) }} kg
+                按锚点段一批折合 {{ formatQty(form.targetFeedQty) }} {{ routeAnchorUnit }}
               </div>
             </a-form-item>
           </a-col>
@@ -299,7 +299,7 @@ import {
   mergeDemandsIntoFeedPlan,
   resolveRouteAnchorStage,
 } from '@/store/salesDemandPoolStore'
-import { listActiveFormulas, getFormula } from '@/store/processFormulaStore'
+import { listActiveFormulas, getFormula, itemUnit } from '@/store/processFormulaStore'
 import { getProductionRoute } from '@/store/productionRouteStore'
 import { workCenterState } from '@/store/workCenterStore'
 import { explodeProductionRoute } from '@/utils/productionRouteMath'
@@ -402,6 +402,13 @@ const anchorStageOptions = computed(() => {
   })
 })
 
+const routeAnchorUnit = computed(() => {
+  const route = getProductionRoute(form.productionRouteId)
+  const stage = (route?.stages || []).find((row) => row.id === form.anchorStageId)
+  const formula = getFormula(stage?.formulaId)
+  return formula?.itemId ? itemUnit(formula.itemId) : 'kg'
+})
+
 const routePreviewRows = computed(() => {
   if (form.planMode !== 'route' || !form.productionRouteId || !form.anchorStageId) return []
   const route = getProductionRoute(form.productionRouteId)
@@ -417,15 +424,19 @@ const routePreviewRows = computed(() => {
   const exploded = explodeProductionRoute(ready, form.anchorStageId, form.anchorMode, qty, {
     isTankFeed: isSharedTankFeed,
   })
-  return exploded.map((row) => ({
-    ...row,
-    formulaName: row.formulaName || row.formulaNo || row.stageId,
-    feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} kg`,
-    baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} kg` : '—',
-    outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} kg`,
-    remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} kg` : '—',
-    holdText: row.tankHold ? '等罐' : '可投',
-  }))
+  return exploded.map((row) => {
+    const mainUnit = itemUnit(row.itemId) || 'kg'
+    const handoffUnit = itemUnit(row.handoffItemId || row.itemId) || mainUnit
+    return {
+      ...row,
+      formulaName: row.formulaName || row.formulaNo || row.stageId,
+      feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} ${mainUnit}`,
+      baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} ${mainUnit}` : '—',
+      outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} ${mainUnit}`,
+      remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} ${handoffUnit}` : '—',
+      holdText: row.tankHold ? '等罐' : '可投',
+    }
+  })
 })
 
 const workCenterOptions = computed(() => {

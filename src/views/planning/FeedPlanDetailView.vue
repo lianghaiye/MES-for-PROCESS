@@ -64,7 +64,9 @@
               </span>
               <span class="tank-kv">
                 <span class="tank-label">期初：</span>
-                <span class="tank-value">{{ formatQty(card.opening) }} kg</span>
+                <span class="tank-value"
+                  >{{ formatQty(card.opening) }} {{ itemUnit(card.itemId) || 'kg' }}</span
+                >
               </span>
               <span>已入罐 {{ card.postedText }}</span>
               <span>已放行 {{ card.released }} 槽</span>
@@ -784,17 +786,21 @@ const routeStageColumns = [
   { title: '下达', dataIndex: 'holdText', width: 72 },
 ]
 const routeStageRows = computed(() =>
-  (plan.value?.stages || []).map((row) => ({
-    ...row,
-    feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} kg`,
-    baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} kg` : '—',
-    outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} kg`,
-    openingText: `${itemLabel(row.handoffItemId || row.itemId)} ${
-      row.openingQty > 0 ? formatQty(row.openingQty) : '0'
-    } kg`,
-    remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} kg` : '—',
-    holdText: resolveStageTankHold(row, plan.value?.links) ? '等罐' : '可投',
-  })),
+  (plan.value?.stages || []).map((row) => {
+    const mainUnit = itemUnit(row.itemId) || 'kg'
+    const handoffUnit = itemUnit(row.handoffItemId || row.itemId) || mainUnit
+    return {
+      ...row,
+      feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} ${mainUnit}`,
+      baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} ${mainUnit}` : '—',
+      outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} ${mainUnit}`,
+      openingText: `${itemLabel(row.handoffItemId || row.itemId)} ${
+        row.openingQty > 0 ? formatQty(row.openingQty) : '0'
+      } ${handoffUnit}`,
+      remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} ${handoffUnit}` : '—',
+      holdText: resolveStageTankHold(row, plan.value?.links) ? '等罐' : '可投',
+    }
+  }),
 )
 
 const routeTankCards = computed(() => {
@@ -803,11 +809,12 @@ const routeTankCards = computed(() => {
   const orders = batchInstructionState.orders
   return tanksForRoute(routeRow).map((row) => {
     const balance = tankBalance(row.itemId, orders, row.holdQty)
+    const unit = itemUnit(row.itemId) || 'kg'
     return {
       ...row,
       ...balance,
-      postedText: `${formatQty(balance.posted)} kg`,
-      balanceText: `${formatQty(balance.balance)} kg`,
+      postedText: `${formatQty(balance.posted)} ${unit}`,
+      balanceText: `${formatQty(balance.balance)} ${unit}`,
     }
   })
 })

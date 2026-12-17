@@ -2103,7 +2103,7 @@
                   :min="0"
                   style="width: 100%"
                   placeholder="本步主流转出量，选填"
-                  addon-after="kg"
+                  :addon-after="stepOutputUnit"
                 />
               </a-form-item>
             </a-col>
@@ -5298,6 +5298,9 @@ const outputSumText = computed(() =>
 function outputUnit(itemId) {
   return itemUnit(itemId) || order.value?.unit || ''
 }
+
+/** 确认本步「出料量」：跟本指令主产品主单位，不写死 kg */
+const stepOutputUnit = computed(() => order.value?.unit || itemUnit(order.value?.itemId) || '')
 
 function inboundLinksOf(rows) {
   const seen = new Set()

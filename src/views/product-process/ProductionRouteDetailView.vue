@@ -125,7 +125,7 @@ import { useFormCreatePage } from '@/composables/useFormCreatePage'
 import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { deviceLabelById } from '@/store/equipmentStore'
-import { getFormula, itemLabel } from '@/store/processFormulaStore'
+import { getFormula, itemLabel, itemUnit } from '@/store/processFormulaStore'
 import {
   archiveProductionRoute,
   getProductionRoute,
@@ -230,7 +230,7 @@ const stageRows = computed(() =>
       formulaId: formula?.id || '',
       formulaNo: formula?.formulaNo || '—',
       formulaName: formula?.name || '—',
-      baseText: qty > 0 ? `${formatQty(qty)} kg` : '—',
+      baseText: qty > 0 ? `${formatQty(qty)} ${itemUnit(formula?.itemId) || 'kg'}` : '—',
     }
   }),
 )

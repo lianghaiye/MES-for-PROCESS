@@ -60,7 +60,8 @@ export function stepConfirmFixedFieldDefs() {
     {
       code: 'OP_OUTPUT_QTY',
       name: '出料量',
-      unit: 'kg',
+      // 单位运行时取指令主产品主单位，不写死 kg
+      unit: '',
       required: false,
       valueSource: QC_FIELD_VALUE_SOURCE.MANUAL,
       systemKey: '',

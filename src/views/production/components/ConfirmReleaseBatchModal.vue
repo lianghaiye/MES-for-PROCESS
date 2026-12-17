@@ -50,7 +50,7 @@
                 :min="0"
                 :step="0.001"
                 style="width: 100%"
-                :addon-after="order?.unit || 'kg'"
+                :addon-after="releaseUnit"
                 placeholder="请输入"
               />
             </a-form-item>
@@ -169,7 +169,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { getFormula, itemLabel } from '@/store/processFormulaStore'
+import { getFormula, itemLabel, itemUnit } from '@/store/processFormulaStore'
 import { getProcessById, resolveDefaultExecutors } from '@/store/processConfigStore'
 import {
   deviceLabelById,
@@ -267,6 +267,7 @@ const workCenterOptions = computed(() => {
 })
 
 const productText = computed(() => itemLabel(order.value?.itemId) || '—')
+const releaseUnit = computed(() => order.value?.unit || itemUnit(order.value?.itemId) || 'kg')
 const formulaText = computed(() => {
   const name = order.value?.formulaName || '—'
   const version = order.value?.formulaVersion || ''
@@ -281,12 +282,12 @@ const previewOutputText = computed(() => {
   if (yieldRate == null || yieldRate === '') {
     const current = Number(order.value?.theoreticalOutput)
     if (current > 0 && Number(order.value?.qty) > 0) {
-      return `${formatQty((current * qty) / Number(order.value.qty))} ${order.value?.unit || 'kg'}`
+      return `${formatQty((current * qty) / Number(order.value.qty))} ${releaseUnit.value}`
     }
     return '—'
   }
   const out = theoreticalOutput(qty, yieldRate)
-  return out == null || out === '' ? '—' : `${formatQty(out)} ${order.value?.unit || 'kg'}`
+  return out == null || out === '' ? '—' : `${formatQty(out)} ${releaseUnit.value}`
 })
 
 const routeColumns = [

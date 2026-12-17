@@ -121,7 +121,9 @@
           <template v-else-if="column.key === 'item'">{{ itemLabel(record.itemId) }}</template>
           <template v-else-if="column.key === 'itemCode'">{{ itemCode(record.itemId) }}</template>
           <template v-else-if="column.key === 'route'">{{ routeLabel(record.routeId) }}</template>
-          <template v-else-if="column.key === 'base'">{{ record.baseBatchQty }} kg</template>
+          <template v-else-if="column.key === 'base'"
+            >{{ record.baseBatchQty }} {{ itemUnit(record.itemId) }}</template
+          >
           <template v-else-if="column.key === 'yield'">{{
             formatYieldPercent(record.theoreticalYield)
           }}</template>
@@ -258,6 +260,7 @@ import {
   formulaState,
   itemLabel,
   itemMasterCard,
+  itemUnit,
   publishFormula,
   reviseFormula,
   setDefaultFormula,

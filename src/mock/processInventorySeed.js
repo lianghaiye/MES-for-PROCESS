@@ -239,7 +239,7 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 8,
+        qty: 8000,
         content: 0.06,
         status: 'released',
         age: 30,
@@ -247,7 +247,7 @@ const GROUPS = [
         supplier: '标准件供应商/D-02',
       },
       {
-        qty: 5,
+        qty: 5000,
         content: 0.055,
         status: 'released',
         age: 12,

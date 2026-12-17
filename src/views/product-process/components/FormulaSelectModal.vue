@@ -91,7 +91,7 @@
               {{ routeLabel(record.routeId) }}
             </template>
             <template v-else-if="column.key === 'base'">
-              {{ formatQty(record.baseBatchQty) }}
+              {{ formatQty(record.baseBatchQty) }} {{ itemUnit(record.itemId) }}
             </template>
             <template v-else-if="column.key === 'yield'">
               {{ formatYieldPercent(record.theoreticalYield) }}
@@ -172,6 +172,7 @@ import {
   getFormula,
   itemLabel,
   itemMasterCard,
+  itemUnit,
   listFormulas,
 } from '@/store/processFormulaStore'
 import { getProcessRouteById } from '@/store/processRouteStore'

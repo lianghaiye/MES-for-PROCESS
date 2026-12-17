@@ -63,7 +63,7 @@
                 size="small"
                 :min="0.001"
                 style="width: 100%"
-                addon-after="kg"
+                :addon-after="mainProductUnit"
                 @change="onBaseBatchQtyChange"
               />
             </a-form-item>
@@ -1062,18 +1062,22 @@ const linesTheoreticalSum = computed(() => {
   })
   return Math.round(total * 1000) / 1000
 })
-const linesTheoreticalSumText = computed(() => `${linesTheoreticalSum.value} kg`)
+const mainProductUnit = computed(() => (form.itemId ? itemUnit(form.itemId) : 'kg') || 'kg')
+const linesTheoreticalSumText = computed(
+  () => `${linesTheoreticalSum.value} ${mainProductUnit.value}`,
+)
 
 function onBaseBatchQtyChange(value) {
   const next = Number(value)
   const prev = Number(baseBatchQtyPrev.value)
+  const unit = mainProductUnit.value
   const hasRatioLine = form.lines.some(
     (line) => !hasPositive(line.feedQty) && hasPositive(line.ratio),
   )
   if (hasRatioLine && prev > 0 && next > 0 && Math.abs(next - prev) > 0.0001) {
     Modal.confirm({
       title: '修改基准批量',
-      content: `基准批量从 ${prev} kg 改为 ${next} kg，所有配比行的理论投料会按新基准重算。投料量行（固定公斤数）不受影响。确认修改？`,
+      content: `基准批量从 ${prev} ${unit} 改为 ${next} ${unit}，所有配比行的理论投料会按新基准重算。投料量行（按物料主单位填写的固定量）不受影响。确认修改？`,
       okText: '确认修改',
       cancelText: '撤销',
       onOk() {

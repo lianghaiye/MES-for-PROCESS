@@ -457,7 +457,8 @@ const formulaIssueCount = computed(() => {
 })
 const formulaChargeText = computed(() => {
   const row = formulaCharge.value
-  return `计划 ${row.total} 槽，已开 ${row.issued} 槽，还可开 ${row.left} 槽，一槽 ${formatQty(row.base)} kg`
+  const unit = formula.value?.itemId ? itemUnit(formula.value.itemId) : 'kg'
+  return `计划 ${row.total} 槽，已开 ${row.issued} 槽，还可开 ${row.left} 槽，一槽 ${formatQty(row.base)} ${unit}`
 })
 const formulaChargeHint = computed(() => {
   if (!formulaCharge.value.left) return '可开批数已经开完，不满一批的量不开指令。'
@@ -484,14 +485,16 @@ const routeRows = computed(() => {
     const tank = resolveStageTankHold(stage, row.links)
     const handoffItemId = tank?.itemId || stage.handoffItemId
     const remainder = Number(stage.remainderQty) || 0
+    const mainUnit = itemUnit(stage.itemId) || 'kg'
+    const handoffUnit = itemUnit(handoffItemId || stage.itemId) || mainUnit
     return {
       ...stage,
       formulaLabel: [stage.formulaNo, stage.formulaName].filter(Boolean).join(' ') || '—',
-      baseText: base > 0 ? `${formatQty(base)} kg` : '—',
+      baseText: base > 0 ? `${formatQty(base)} ${mainUnit}` : '—',
       charges: total,
       issued: already,
       orderCount: thisTime,
-      remainText: remainder > 0 ? `${formatQty(remainder)} kg` : '—',
+      remainText: remainder > 0 ? `${formatQty(remainder)} ${handoffUnit}` : '—',
       handoffText: (stage.feedHold || tank) && handoffItemId ? itemLabel(handoffItemId) : '—',
       holdText: !thisTime ? '不开' : tank ? '等罐' : '可投',
     }
@@ -514,7 +517,11 @@ const routeAnchorQtyLabel = computed(() =>
 )
 const routeAnchorQtyText = computed(() => {
   const qty = Number(plan.value?.anchorQty)
-  return qty > 0 ? `${formatQty(qty)} kg` : '—'
+  if (!(qty > 0)) return '—'
+  const row = plan.value
+  const anchor = (row?.stages || []).find((stage) => stage.stageId === row?.anchorStageId)
+  const unit = itemUnit(anchor?.itemId || row?.itemId) || 'kg'
+  return `${formatQty(qty)} ${unit}`
 })
 const routeHint = computed(() => {
   if (!routeOrderCount.value) return '可开批数都是 0，不满一批的量先不开指令。'
@@ -541,7 +548,11 @@ const formulaText = computed(() => {
   if (!row) return '—'
   return `${row.formulaNo || ''} ${row.name || ''}`.trim() || '—'
 })
-const baseText = computed(() => (coverage.value.base > 0 ? `${coverage.value.base} kg` : '未设置'))
+const baseText = computed(() => {
+  if (!(coverage.value.base > 0)) return '未设置'
+  const unit = formula.value?.itemId ? itemUnit(formula.value.itemId) : 'kg'
+  return `${coverage.value.base} ${unit}`
+})
 const sumQty = computed(() =>
   round3(lines.value.reduce((sum, row) => sum + (Number(row.qty) || 0), 0)),
 )
@@ -583,17 +594,17 @@ const hint = computed(() => {
     if (!coverage.value.base) {
       return '配方没有基准批量，按投料量会合成一张。可改每张计划投料量；批次号已按编码规则预填，可改。'
     }
-    return `按投料量拆分，${ceilTip}本次合计 ${sumQty.value} kg。批次号已按编码规则预填，可改。`
+    return `按投料量拆分，${ceilTip}本次合计 ${sumQty.value} ${feedUnit.value}。批次号已按编码规则预填，可改。`
   }
   if (!coverage.value.base) {
     return '配方没有基准批量，默认把剩余目标做成一张。可以改张数和每张计划投料量。批次号已按编码规则预填，可改。'
   }
   const over = sumQty.value > coverage.value.remaining + 1e-9
-  return `按张数拆分，${ceilTip}本次合计 ${sumQty.value} kg${over ? '，已超过剩余目标' : ''}。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
+  return `按张数拆分，${ceilTip}本次合计 ${sumQty.value} ${feedUnit.value}${over ? '，已超过剩余目标' : ''}。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
 })
 
 function qtyText(value) {
-  return `${round3(value) || 0} kg`
+  return `${round3(value) || 0} ${feedUnit.value}`
 }
 
 function noteOf(qty) {

@@ -108,6 +108,7 @@ import {
   spawnBlockedReason,
   withDownstreamSpawnFromPlan,
 } from '@/utils/outputDownstreamSpawn'
+import { qtyInUnit } from '@/utils/productionUnit'
 
 const STORAGE_KEY = 'i-doms-batch-instruction-v1'
 
@@ -238,7 +239,7 @@ function buildDemoBatchOrder(demo) {
     batchCount: 1,
     qty: formula.baseBatchQty,
     qtyConfirmed: true,
-    unit: 'kg',
+    unit: itemUnit(formula.itemId),
     formulaId: formula.id,
     formulaVersion: formula.version,
     formulaName: formula.name,
@@ -304,7 +305,7 @@ function ensureDemoPendingDispositionOutputs() {
       batchCount: 1,
       qty: formula?.baseBatchQty || 1000,
       qtyConfirmed: true,
-      unit: 'kg',
+      unit: itemUnit(formula?.itemId || 'pi-paint'),
       formulaId: formula?.id || 'formula-paint',
       formulaVersion: formula?.version || 1,
       formulaName: formula?.name || '待处置演示',
@@ -517,7 +518,7 @@ export function ensureDemoPlanBranchOrders(preferredPlanId = '') {
       batchCount: 1,
       qty: parentQty,
       qtyConfirmed: true,
-      unit: 'kg',
+      unit: itemUnit(parentFormula?.itemId || 'pi-licarbon'),
       formulaId: parentFormula?.id || 'formula-licarbon',
       formulaVersion: parentFormula?.version || 'V1.0',
       formulaName: parentFormula?.name || '工业级碳酸锂（酸浸沉锂）',
@@ -670,7 +671,7 @@ export function ensureDemoPlanBranchOrders(preferredPlanId = '') {
       batchCount: 1,
       qty: childQty,
       qtyConfirmed: true,
-      unit: 'kg',
+      unit: itemUnit(childFormula?.itemId || 'pi-f-slag'),
       formulaId: childFormula?.id || 'formula-f-slag-wash',
       formulaVersion: childFormula?.version || 'V1.0',
       formulaName: childFormula?.name || '氟渣洗涤（支线MOCK）',
@@ -837,6 +838,7 @@ function snapshotFeeds(formula) {
     return {
       itemId: line.itemId,
       qty: line.theoreticalQty ?? (calc.ok ? calc.qty : 0),
+      unit: itemUnit(line.itemId),
       feedSequence: line.feedSequence,
       stepNo: step ? step.stepNo : null,
       stepName: step?.name || '',
@@ -870,6 +872,7 @@ function snapshotOutputs(formula) {
       role: o.role,
       itemId: o.itemId,
       qty: o.expectedQty,
+      unit: itemUnit(o.itemId),
       stepNo,
       stepName: o.stepName || step?.name || '',
       assayScopes,
@@ -1343,7 +1346,7 @@ export function createOrdersFromDemand({
       batchCount: count,
       qty: formula.baseBatchQty,
       qtyConfirmed: true,
-      unit: 'kg',
+      unit: itemUnit(formula.itemId),
       formulaId: formula.id,
       formulaVersion: formula.version,
       formulaName: formula.name,
@@ -1441,7 +1444,7 @@ export function createTankChargeFromPlan({
     batchCount,
     qty,
     qtyConfirmed: true,
-    unit: 'kg',
+    unit: itemUnit(formula.itemId),
     formulaId: formula.id,
     formulaVersion: formula.version,
     formulaName: formula.name,
@@ -1494,7 +1497,7 @@ function shellOrderBase(plan, sample) {
     batchCount: 1,
     qty: Number(sample?.qty) || Number(plan.anchorQty) || Number(plan.targetQty) || 0,
     qtyConfirmed: true,
-    unit: sample?.unit || 'kg',
+    unit: sample?.unit || itemUnit(sample?.itemId || plan.itemId) || 'kg',
     formulaVersion: sample?.formulaVersion || '',
     itemId: sample?.itemId || plan.itemId || '',
     theoreticalOutput: null,
@@ -1770,17 +1773,6 @@ export function isTankChargeOrder(order) {
   return order.qtyConfirmed === false || order.qty == null || order.qty === ''
 }
 
-function sameMeasureUnit(left, right) {
-  return (
-    String(left || '')
-      .trim()
-      .toLowerCase() ===
-    String(right || '')
-      .trim()
-      .toLowerCase()
-  )
-}
-
 function reactorHeldBy(tankId, exceptOrderId) {
   return (
     batchInstructionState.orders.find(
@@ -1870,25 +1862,27 @@ export function inspectReactorForRelease(order, tankId) {
       message: `${summary}。${holdNote}数量未确认，下发后按实投累加，转出或完结时再卡罐容。${releaseNote}`,
     }
   }
-  if (!sameMeasureUnit(order.unit, unit)) {
+  const qtyAsCap = qtyInUnit(qty, order.unit, unit)
+  if (!qtyAsCap.ok) {
     return {
       ok: true,
       level: 'info',
-      message: `${summary}。${holdNote}下达数量 ${qty} ${order.unit || ''}，与容积单位不同，不按数量拦截。${releaseNote}`,
+      message: `${summary}。${holdNote}下达数量 ${qty} ${order.unit || ''}，与容积单位「${unit || '—'}」无法换算，不按数量拦截。${releaseNote}`,
     }
   }
-  if (nominal > 0 && qty - nominal > 1e-9) {
+  const compareQty = qtyAsCap.qty
+  if (nominal > 0 && compareQty - nominal > 1e-9) {
     return {
       ok: false,
       level: 'error',
-      message: `${summary}。下达数量 ${qty} 超过公称容积，不能下发。`,
+      message: `${summary}。下达数量 ${qty} ${order.unit || ''}（合 ${compareQty} ${unit}）超过公称容积，不能下发。`,
     }
   }
-  if (working > 0 && qty - working > 1e-9) {
+  if (working > 0 && compareQty - working > 1e-9) {
     return {
       ok: true,
       level: 'warning',
-      message: `${summary}。${holdNote}下达数量 ${qty} 超过工作容积，仍可下发。${releaseNote}`,
+      message: `${summary}。${holdNote}下达数量 ${qty} ${order.unit || ''}（合 ${compareQty} ${unit}）超过工作容积，仍可下发。${releaseNote}`,
     }
   }
   return { ok: true, level: 'info', message: `${summary}。${holdNote}${releaseNote}` }
@@ -1973,7 +1967,7 @@ function applyReleaseOrderQty(order, qty) {
   order.qty = next
   order.qtyConfirmed = true
   order.demandQty = next
-  order.unit = order.unit || 'kg'
+  order.unit = order.unit || itemUnit(order.itemId || formula.itemId) || 'kg'
   order.theoreticalFeeds = scaled.theoreticalFeeds
   order.expectedOutputs = scaled.expectedOutputs
   order.theoreticalOutput = scaled.theoreticalOutput
@@ -2508,12 +2502,17 @@ export function confirmStep(id, stepNo, actuals, formValues = {}, options = {}) 
       code === 'OP_OPERATED_AT' && String(value || '').trim()
         ? String(value).trim()
         : String(formValues?.OP_OPERATED_AT || '').trim() || operatedAt
+    const codeUpper = String(field.code || '').toUpperCase()
+    const unit =
+      codeUpper === 'OP_OUTPUT_QTY'
+        ? order.unit || itemUnit(order.itemId) || field.unit || ''
+        : field.unit || ''
     resolvedFormRows.push({
       stepNo: step.stepNo,
       stepName: step.name || '',
       fieldCode: field.code,
       fieldName: field.name || field.code,
-      unit: field.unit || '',
+      unit,
       value,
       displayValue: formatFormDisplayValue(value),
       valueSource: isProcessFormSystemField(field) ? 'system' : 'manual',
@@ -4194,9 +4193,27 @@ export function createBranchOrderFromOutputs({
   if (!formula || formula.status !== 'active') throw new Error('下游配方不存在或未生效')
 
   const available = round3(outputs.reduce((sum, row) => sum + outputDownstreamRemainQty(row), 0))
-  const unit = parent.unit || 'kg'
-  const plan = planDownstreamCharges(available, formula.baseBatchQty, unit)
+  // 开槽按「交接料 A」：可交接量 ÷ 下游每槽吃进的 A；子令数量仍用下游主产品基准批量
+  const handoffUnit = itemUnit(itemId)
+  const feedLine = (formula.lines || []).find((line) => String(line.itemId) === String(itemId))
+  let feedPerCharge = 0
+  if (feedLine) {
+    const calc = calcTheoreticalFeed(
+      { ...feedLine, content: feedLine.content },
+      formula.baseBatchQty,
+    )
+    feedPerCharge = calc.ok ? Number(calc.qty) || 0 : 0
+  }
+  if (!(feedPerCharge > 0)) {
+    throw new Error(
+      `下游配方未配置物料 ${itemLabel(itemId)} 的投料行，无法按交接量开槽（不能用主产品基准批量代替）`,
+    )
+  }
+  const plan = planDownstreamCharges(available, feedPerCharge, handoffUnit)
   if (!plan.ok) throw new Error(plan.message)
+  const chargeQty = Number(formula.baseBatchQty) || 0
+  if (!(chargeQty > 0)) throw new Error('下游配方未设置基准批量，不能开下游')
+  const mainUnit = itemUnit(formula.itemId)
   const charges = allocateDownstreamCharges(outputs, plan.base, plan.slots)
   const parentOutputIds = outputs.map((row) => row.id)
   const created = charges.map((slices, index) => {
@@ -4213,7 +4230,7 @@ export function createBranchOrderFromOutputs({
       }
     })
     const firstBatch = preferredBatches[0] || {}
-    const scaled = scaleFeedSnapshots(formula, plan.base)
+    const scaled = scaleFeedSnapshots(formula, chargeQty)
     const attachPreferred = (line) => {
       if (line.itemId !== itemId) return line
       return {
@@ -4228,6 +4245,7 @@ export function createBranchOrderFromOutputs({
       scaled.theoreticalFeeds.unshift({
         itemId,
         qty: plan.base,
+        unit: handoffUnit,
         feedSequence: 0,
         convertByContent: false,
         preferredBatchId: firstBatch.batchId || '',
@@ -4244,9 +4262,9 @@ export function createBranchOrderFromOutputs({
       status: 'pending_release',
       seq: index + 1,
       batchCount: plan.slots,
-      qty: plan.base,
+      qty: chargeQty,
       qtyConfirmed: true,
-      unit,
+      unit: mainUnit,
       formulaId: formula.id,
       formulaVersion: formula.version,
       formulaName: formula.name,
@@ -4279,14 +4297,14 @@ export function createBranchOrderFromOutputs({
       workCenterId: parent.workCenterId || '',
       executeBy: parent.productionLineId ? 'line' : 'formula',
       sourceLabel: `下游 ← ${parent.batchNo}`,
-      demandQty: plan.base,
+      demandQty: chargeQty,
       createdAt: dayjs().format('YYYY-MM-DD HH:mm'),
       createdBy: currentOperator(),
     }
     appendOperationLog(
       child,
       '生成批次指令',
-      `按基准批量 ${plan.base} ${unit} 开第 ${index + 1}/${plan.slots} 槽，来自 ${parent.batchNo} / ${sourceBatchNos.join('、') || '—'}`,
+      `按交接料 ${plan.base} ${handoffUnit}/槽、本段基准批量 ${chargeQty} ${mainUnit} 开第 ${index + 1}/${plan.slots} 槽，来自 ${parent.batchNo} / ${sourceBatchNos.join('、') || '—'}`,
     )
     batchInstructionState.orders.unshift(child)
     slices.forEach((slice) => {
@@ -4306,7 +4324,7 @@ export function createBranchOrderFromOutputs({
   appendOperationLog(
     parent,
     '开下游指令',
-    `${itemLabel(itemId)} 可开 ${available} ${unit}，按基准批量 ${plan.base} ${unit} 开 ${created.length} 张，剩余 ${plan.remainder} ${unit}`,
+    `${itemLabel(itemId)} 可开 ${available} ${handoffUnit}，按每槽 ${plan.base} ${handoffUnit} 开 ${created.length} 张，剩余 ${plan.remainder} ${handoffUnit}`,
   )
   return {
     orders: created,
@@ -4314,7 +4332,9 @@ export function createBranchOrderFromOutputs({
     base: plan.base,
     available,
     remainder: plan.remainder,
-    unit,
+    unit: handoffUnit,
+    chargeQty,
+    mainUnit,
   }
 }
 
@@ -4374,14 +4394,24 @@ export function createRework({ sourceBatchId, qty }) {
     seq: 1,
     batchCount: 1,
     qty: take,
-    unit: src.unit || 'kg',
+    unit: src.unit || itemUnit(src.itemId) || 'kg',
     formulaId: formula?.id || '',
     formulaVersion: formula?.version || '',
     formulaName: formula ? `${formula.name} 返工` : '返工',
     itemId: src.itemId,
     theoreticalOutput: formula ? round3(take * Number(formula.theoreticalYield)) : take,
-    theoreticalFeeds: [{ itemId: src.itemId, qty: take, feedSequence: 1, convertByContent: false }],
-    expectedOutputs: [{ role: 'main', itemId: src.itemId, qty: take }],
+    theoreticalFeeds: [
+      {
+        itemId: src.itemId,
+        qty: take,
+        unit: src.unit || itemUnit(src.itemId),
+        feedSequence: 1,
+        convertByContent: false,
+      },
+    ],
+    expectedOutputs: [
+      { role: 'main', itemId: src.itemId, qty: take, unit: src.unit || itemUnit(src.itemId) },
+    ],
     routeSnapshot: snapshotSteps(
       formula || { steps: [{ stepNo: 1, name: '再加工', setpoints: {} }], routeId: '' },
     ),
@@ -4436,7 +4466,7 @@ export function createReextract({ sourceBatchId, qty }) {
     seq: 1,
     batchCount: 1,
     qty: take,
-    unit: src.unit || 'kg',
+    unit: src.unit || itemUnit(src.itemId) || 'kg',
     formulaId: formula?.id || '',
     formulaVersion: formula?.version || '',
     formulaName: formula ? `${formula.name} 再提` : '再提',

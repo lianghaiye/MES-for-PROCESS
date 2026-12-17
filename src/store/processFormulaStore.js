@@ -472,7 +472,7 @@ function seed() {
         },
         {
           itemId: 'pi-drier',
-          feedQty: 0.15,
+          feedQty: 150,
           ratio: null,
           lossRate: 0,
           tolerance: 0.05,
@@ -1425,6 +1425,7 @@ export function validateFormula(payload) {
   if (!payload.itemId) throw new Error('请选择主产品')
   if (!(base > 0)) throw new Error('基准批量必须大于 0')
   if (!(y >= 0 && y <= 1)) throw new Error('理论得率须在 0 到 1 之间')
+  // 基准批量单位 = 主产品库存主单位（不另存字段；界面与计划/指令均跟 itemUnit）
   const outputs = payload.outputs || []
   const mains = outputs.filter((o) => o.role === 'main')
   if (mains.length !== 1) throw new Error('必须且只能有一条主产品')

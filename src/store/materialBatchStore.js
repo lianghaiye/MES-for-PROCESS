@@ -65,7 +65,7 @@ export const PROCESS_ITEMS = [
     id: 'pi-drier',
     code: 'RM-DRIER',
     name: '催干剂',
-    unit: 'kg',
+    unit: 'g',
     content: 0.06,
     kind: 'raw',
     isKeyMaterial: false,

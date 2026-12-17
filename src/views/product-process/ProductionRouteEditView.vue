@@ -221,7 +221,7 @@ import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 import { useRoute } from 'vue-router'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
-import { getFormula, itemLabel, listFormulas } from '@/store/processFormulaStore'
+import { getFormula, itemLabel, itemUnit, listFormulas } from '@/store/processFormulaStore'
 import { getProductionRoute, saveProductionRoute } from '@/store/productionRouteStore'
 import { listDevices } from '@/store/equipmentStore'
 import { explodeProductionRoute } from '@/utils/productionRouteMath'
@@ -301,14 +301,18 @@ const previewRows = computed(() => {
   if (!preview.stageId || !(preview.qty > 0)) return []
   return explodeProductionRoute(current, preview.stageId, preview.mode, preview.qty, {
     isTankFeed: isSharedTankFeed,
-  }).map((row) => ({
-    ...row,
-    feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} kg`,
-    baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} kg` : '—',
-    outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} kg`,
-    remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} kg` : '—',
-    holdText: row.tankHold ? '等罐' : '可投',
-  }))
+  }).map((row) => {
+    const mainUnit = itemUnit(row.itemId) || 'kg'
+    const handoffUnit = itemUnit(row.handoffItemId || row.itemId) || mainUnit
+    return {
+      ...row,
+      feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} ${mainUnit}`,
+      baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} ${mainUnit}` : '—',
+      outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} ${mainUnit}`,
+      remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} ${handoffUnit}` : '—',
+      holdText: row.tankHold ? '等罐' : '可投',
+    }
+  })
 })
 
 function itemOptions(link) {

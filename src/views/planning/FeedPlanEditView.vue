@@ -180,7 +180,7 @@
                 v-if="form.anchorInputMode === 'charge' && Number(form.targetQty) > 0"
                 class="field-hint"
               >
-                按锚点段一批折合 {{ formatQty(form.targetQty) }} kg
+                按锚点段一批折合 {{ formatQty(form.targetQty) }} {{ routeAnchorUnit }}
               </div>
             </a-form-item>
           </a-col>
@@ -666,16 +666,20 @@ const routePreviewRows = computed(() => {
   })
   const overrides = { ...openingEdits.value }
   const [carried] = carryRoutePeriods(ready, [exploded], opening, overrides)
-  return (carried || []).map((row) => ({
-    ...row,
-    feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} kg`,
-    baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} kg` : '—',
-    outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} kg`,
-    heelName: itemLabel(row.handoffItemId || row.itemId),
-    openingText: row.openingQty > 0 ? `${formatQty(row.openingQty)} kg` : '—',
-    remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} kg` : '—',
-    holdText: row.tankHold ? '等罐' : '可投',
-  }))
+  return (carried || []).map((row) => {
+    const mainUnit = itemUnit(row.itemId) || 'kg'
+    const handoffUnit = itemUnit(row.handoffItemId || row.itemId) || mainUnit
+    return {
+      ...row,
+      feedText: row.targetFeed == null ? '—' : `${formatQty(row.targetFeed)} ${mainUnit}`,
+      baseText: row.baseBatchQty > 0 ? `${formatQty(row.baseBatchQty)} ${mainUnit}` : '—',
+      outputText: row.targetOutput == null ? '—' : `${formatQty(row.targetOutput)} ${mainUnit}`,
+      heelName: itemLabel(row.handoffItemId || row.itemId),
+      openingText: row.openingQty > 0 ? `${formatQty(row.openingQty)} ${handoffUnit}` : '—',
+      remainText: row.remainderQty > 0 ? `${formatQty(row.remainderQty)} ${handoffUnit}` : '—',
+      holdText: row.tankHold ? '等罐' : '可投',
+    }
+  })
 })
 
 const routeTankCards = computed(() => {
@@ -685,11 +689,12 @@ const routeTankCards = computed(() => {
   const orders = listBatchOrders()
   return tanksForRoute(route).map((row) => {
     const balance = tankBalance(row.itemId, orders, row.holdQty)
+    const unit = itemUnit(row.itemId) || 'kg'
     return {
       ...row,
       ...balance,
-      postedText: `${formatQty(balance.posted)} kg`,
-      balanceText: `${formatQty(balance.balance)} kg`,
+      postedText: `${formatQty(balance.posted)} ${unit}`,
+      balanceText: `${formatQty(balance.balance)} ${unit}`,
     }
   })
 })
@@ -774,6 +779,13 @@ const feedUnit = computed(() => {
 const outputUnit = computed(() =>
   selectedFormula.value?.itemId ? itemUnit(selectedFormula.value.itemId) : feedUnit.value,
 )
+/** 多配方锚点数量单位：正推跟锚点段主产品主单位；反推同样跟锚点段主产品 */
+const routeAnchorUnit = computed(() => {
+  const route = getProductionRoute(form.productionRouteId)
+  const stage = (route?.stages || []).find((row) => row.id === form.anchorStageId)
+  const formula = getFormula(stage?.formulaId)
+  return formula?.itemId ? itemUnit(formula.itemId) : 'kg'
+})
 const yieldRate = computed(() => Number(selectedFormula.value?.theoreticalYield) || 0)
 const theoreticalYieldText = computed(() => {
   const rate = yieldRate.value
