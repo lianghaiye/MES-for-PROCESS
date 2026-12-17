@@ -3749,11 +3749,15 @@ export function isOutputAssayHardGate(order, outputRow) {
  * （确认最终去向、回流投料、开再提、发货选批等）。
  * @param {{ action?: string }} [options] action 用于文案，如「确认该去向」「回用或再提」
  */
-/** 产出行关联的产出化验记录：优先按产出批 / 产出行 id；历史无绑定则回落物料+角色+阶段 */
+/**
+ * 产出行关联的产出化验记录：只认绑定到本产出批 / 产出行 id 的检单。
+ * 历史未绑定记录不聚合到每一行（避免同物料多行各显示全部单号）。
+ */
 export function listOutputQcRecordsForRow(order, outputRow) {
   if (!order || !outputRow) return []
   const outBatch = String(outputRow.batchId || '').trim()
   const outId = String(outputRow.id || '').trim()
+  const outBatchNo = String(outputRow.batchNo || '').trim()
   return (order.outputQcRecords || []).filter((row) => {
     if (row.itemId !== outputRow.itemId) return false
     if (outputRow.role && row.role && row.role !== outputRow.role) return false
@@ -3763,13 +3767,34 @@ export function listOutputQcRecordsForRow(order, outputRow) {
     if (!row.taskId && !row.qcNo) return false
     const qcBatch = String(row.outputBatchId || '').trim()
     const qcOut = String(row.outputId || '').trim()
-    if (qcBatch || qcOut) {
+    const qcBatchNo = String(row.outputBatchNo || '').trim()
+    if (qcBatch || qcOut || qcBatchNo) {
       if (outBatch && qcBatch && qcBatch === outBatch) return true
       if (outId && qcOut && qcOut === outId) return true
+      if (outBatchNo && qcBatchNo && qcBatchNo === outBatchNo) return true
       return false
     }
-    // 历史数据未绑产出批：仍按物料+角色+阶段（旧共用检单）
-    return true
+    // 未绑定产出批的历史检单：不挂到具体产出行
+    return false
+  })
+}
+
+/** 硬门禁用：本批有绑定检单用绑定；否则回落同物料+角色+阶段未绑定历史单（兼容旧数据） */
+function listOutputQcRecordsForHardGate(order, outputRow) {
+  const bound = listOutputQcRecordsForRow(order, outputRow)
+  if (bound.length) return bound
+  if (!order || !outputRow) return []
+  return (order.outputQcRecords || []).filter((row) => {
+    if (row.itemId !== outputRow.itemId) return false
+    if (outputRow.role && row.role && row.role !== outputRow.role) return false
+    if (outputRow.stepNo && row.stepNo && Number(row.stepNo) !== Number(outputRow.stepNo)) {
+      return false
+    }
+    if (!row.taskId && !row.qcNo) return false
+    const qcBatch = String(row.outputBatchId || '').trim()
+    const qcOut = String(row.outputId || '').trim()
+    const qcBatchNo = String(row.outputBatchNo || '').trim()
+    return !(qcBatch || qcOut || qcBatchNo)
   })
 }
 
@@ -3777,7 +3802,7 @@ export function assertSideOutputAssayAllowsUse(order, outputRow, options = {}) {
   if (!order || !outputRow) return
   if (!isOutputAssayHardGate(order, outputRow)) return
   const action = String(options.action || '继续').trim() || '继续'
-  const records = listOutputQcRecordsForRow(order, outputRow)
+  const records = listOutputQcRecordsForHardGate(order, outputRow)
   if (!records.length) {
     throw new Error(`${itemLabel(outputRow.itemId)} 已挂产出化验硬门禁，请先完成化验再${action}`)
   }
