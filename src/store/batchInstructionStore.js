@@ -1647,14 +1647,14 @@ export function attachRouteInstructionGroup(plan, chargesOverride) {
   return mains
 }
 
-export function listMainCharges(mainId) {
+export function listMainCharges(mainId, { includeCancelled = false } = {}) {
   return (batchInstructionState.orders || [])
-    .filter(
-      (row) =>
-        row.instructionRole === 'charge' &&
-        row.routeInstructionId === mainId &&
-        row.status !== 'cancelled',
-    )
+    .filter((row) => {
+      if (row.instructionRole !== 'charge') return false
+      if (row.routeInstructionId !== mainId) return false
+      if (!includeCancelled && row.status === 'cancelled') return false
+      return true
+    })
     .sort(
       (a, b) =>
         (Number(a.formulaSeq) || 0) - (Number(b.formulaSeq) || 0) ||
@@ -1664,17 +1664,20 @@ export function listMainCharges(mainId) {
 
 export function listRouteFormulaOrders(mainId) {
   const seen = new Set()
-  return listMainCharges(mainId).filter((row) => {
+  // 含已作废：整段槽次都作废时配方 Tab 仍保留，避免段消失
+  return listMainCharges(mainId, { includeCancelled: true }).filter((row) => {
     if (!row.stageId || seen.has(row.stageId)) return false
     seen.add(row.stageId)
     return true
   })
 }
 
-export function listFormulaChargeOrders(chargeId) {
+export function listFormulaChargeOrders(chargeId, { includeCancelled = false } = {}) {
   const sample = getBatchOrder(chargeId)
   if (!sample || sample.instructionRole !== 'charge') return []
-  return listMainCharges(sample.routeInstructionId).filter((row) => row.stageId === sample.stageId)
+  return listMainCharges(sample.routeInstructionId, { includeCancelled }).filter(
+    (row) => row.stageId === sample.stageId,
+  )
 }
 
 /** 路线锚点段（第一段）：槽次由计划「锚点开槽」决定，一张锚点槽一张主指令，不可在生产中再开。 */
@@ -1695,8 +1698,10 @@ export function addExtraStageCharge(mainId, stageId) {
       '路线第一段为锚点开槽段，槽数由计划决定；需多加一槽请在计划中增加锚点开槽以生成新主指令',
     )
   }
-  const siblings = listMainCharges(mainId).filter((row) => row.stageId === stageId)
-  const sample = siblings[0]
+  const siblings = listMainCharges(mainId, { includeCancelled: true }).filter(
+    (row) => row.stageId === stageId,
+  )
+  const sample = siblings.find((row) => row.status !== 'cancelled') || siblings[0]
   if (!sample) throw new Error('这一段还没有子指令')
   const seq = siblings.reduce((max, row) => Math.max(max, Number(row.campaignSeq) || 0), 0) + 1
   const order = createTankChargeFromPlan({
@@ -3043,13 +3048,6 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
     // 硬门禁不挡登记选型（方案 A）；回用/下游待投/入库等使用时再卡化验
     const makeBatch = createsOutputBatchDisposition(disposition)
     const rowLocation = makeBatch ? row.locationId || locationId : ''
-    // 待合并入库：物料须勾选「允许待合并入库」
-    if (disposition === 'staging') {
-      const { isProcessItemAllowWorkshopStaging } = require('@/store/materialBatchStore')
-      if (!isProcessItemAllowWorkshopStaging(row.itemId)) {
-        throw new Error(`${itemLabel(row.itemId)} 未开启「允许待合并入库」，不能待合并入库`)
-      }
-    }
     const destCheck = validateOutputDestinationForPost({
       disposition,
       locationId: rowLocation,
@@ -3904,12 +3902,6 @@ export function confirmOutputDisposition(orderId, { outputId, batchId, dispositi
   if (dispositionRequiresOutputAssayPass(next)) {
     const label = OUTPUT_DISPOSITION_LABEL[next] || '该去向'
     assertSideOutputAssayAllowsUse(order, output, { action: `确认「${label}」` })
-  }
-  if (next === 'staging') {
-    const { isProcessItemAllowWorkshopStaging } = require('@/store/materialBatchStore')
-    if (!isProcessItemAllowWorkshopStaging(output.itemId || batch.itemId)) {
-      throw new Error(`${itemLabel(output.itemId)} 未开启「允许待合并入库」，不能待合并入库`)
-    }
   }
   const loc = locationId || output.locationId || batch.locationId || ''
   const destCheck = validateOutputDestinationForConfirm({

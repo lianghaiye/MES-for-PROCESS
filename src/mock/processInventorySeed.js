@@ -86,7 +86,70 @@ export const PROCESS_TANKS = [
   },
   { id: 'wh-licarbon', name: '工碳库', kind: 'silo', capacity: 40000, managerName: 'admin1' },
   { id: 'yard-waste', name: '渣场', kind: 'silo', capacity: 60000, managerName: 'admin1' },
+  /** 酸浸 / 沉锂投料演示库位（数量口径吨） */
+  {
+    id: 'loc-desulfur-6',
+    name: '脱硫6#储液罐',
+    kind: 'tank',
+    capacity: 2000,
+    capacityUnit: 't',
+    managerName: '酸浸班长',
+  },
+  {
+    id: 'tank-al-high',
+    name: '高酸水罐',
+    kind: 'tank',
+    capacity: 800,
+    capacityUnit: 't',
+    managerName: '酸浸班长',
+  },
+  {
+    id: 'tank-al-slurry',
+    name: '酸浸浆化罐',
+    kind: 'tank',
+    capacity: 1200,
+    capacityUnit: 't',
+    managerName: '酸浸班长',
+  },
+  {
+    id: 'loc-eq-handoff-refined',
+    name: '精卤水槽',
+    kind: 'tank',
+    capacity: 2000,
+    capacityUnit: 't',
+    equipmentId: 'eq-handoff-refined',
+    managerName: '酸浸班长',
+  },
+  {
+    id: 'tank-lp-pur',
+    name: '净化液罐',
+    kind: 'tank',
+    capacity: 500,
+    capacityUnit: 't',
+    managerName: '沉锂班长',
+  },
+  {
+    id: 'tank-lp-tail',
+    name: '沉锂尾液罐',
+    kind: 'tank',
+    capacity: 400,
+    capacityUnit: 't',
+    managerName: '沉锂班长',
+  },
+  { id: 'silo-lp-chem', name: '沉锂药剂仓', kind: 'silo', capacity: 200, managerName: 'admin1' },
+  { id: 'wh-lp-phosphate', name: '磷酸锂库', kind: 'silo', capacity: 200, managerName: 'admin1' },
 ]
+
+/** 已放行演示批：默认 3 批，含量/效期略有差异，便于投料挑选 */
+function releasedLots(rows) {
+  return (rows || []).map((row) => ({
+    content: 1,
+    status: 'released',
+    age: 3,
+    expiry: 90,
+    ...row,
+  }))
+}
 
 /** 配方投料与产出都会用到的批次目录 */
 const GROUPS = [
@@ -424,7 +487,7 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 120,
+        qty: 220,
         content: 0.015,
         status: 'released',
         age: 6,
@@ -432,7 +495,7 @@ const GROUPS = [
         supplier: '湖南回收料/车-18',
       },
       {
-        qty: 85,
+        qty: 180,
         content: 0.012,
         status: 'released',
         age: 4,
@@ -440,7 +503,7 @@ const GROUPS = [
         supplier: '湖南回收料/车-21',
       },
       {
-        qty: 60,
+        qty: 150,
         content: 0.018,
         status: 'released',
         age: 2,
@@ -448,7 +511,7 @@ const GROUPS = [
         supplier: '外地黑粉/车-07',
       },
       {
-        qty: 40,
+        qty: 80,
         content: 0.016,
         status: 'pending',
         age: 0,
@@ -464,7 +527,7 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 30,
+        qty: 80,
         content: 0.98,
         status: 'released',
         age: 10,
@@ -472,7 +535,7 @@ const GROUPS = [
         supplier: '园区酸厂/罐-03',
       },
       {
-        qty: 22,
+        qty: 60,
         content: 0.96,
         status: 'released',
         age: 5,
@@ -480,7 +543,7 @@ const GROUPS = [
         supplier: '园区酸厂/罐-05',
       },
       {
-        qty: 12,
+        qty: 40,
         content: 0.985,
         status: 'released',
         age: 1,
@@ -732,7 +795,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 36,
+        qty: 200,
         content: 0.004,
         status: 'released',
         age: 3,
@@ -740,7 +803,7 @@ const GROUPS = [
         supplier: '压滤洗涤/回水1',
       },
       {
-        qty: 22,
+        qty: 150,
         content: 0.0025,
         status: 'released',
         age: 2,
@@ -748,7 +811,7 @@ const GROUPS = [
         supplier: '压滤洗涤/回水2',
       },
       {
-        qty: 15,
+        qty: 120,
         content: 0.0055,
         status: 'released',
         age: 1,
@@ -764,7 +827,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 28,
+        qty: 80,
         content: 0.012,
         status: 'released',
         age: 4,
@@ -772,7 +835,7 @@ const GROUPS = [
         supplier: 'MVR浓缩/母液1',
       },
       {
-        qty: 16,
+        qty: 50,
         content: 0.008,
         status: 'released',
         age: 2,
@@ -780,7 +843,7 @@ const GROUPS = [
         supplier: 'MVR浓缩/母液2',
       },
       {
-        qty: 10,
+        qty: 40,
         content: 0.015,
         status: 'released',
         age: 1,
@@ -788,6 +851,261 @@ const GROUPS = [
         supplier: 'MVR浓缩/母液3',
       },
     ],
+  },
+  // —— 酸浸车间投料（吨）——
+  {
+    itemId: 'pi-al-low-acid',
+    warehouse: '中间罐区',
+    locationId: 'loc-desulfur-6',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 400, content: 0.02, age: 4, expiry: 20, supplier: '脱硫6#/低酸1' },
+      { qty: 350, content: 0.018, age: 2, expiry: 16, supplier: '脱硫6#/低酸2' },
+      { qty: 250, content: 0.022, age: 1, expiry: 12, supplier: '脱硫6#/低酸3' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-high-acid',
+    warehouse: '中间罐区',
+    locationId: 'tank-al-high',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 200, content: 0.08, age: 3, expiry: 14, supplier: '二次酸浸/高酸1' },
+      { qty: 150, content: 0.075, age: 2, expiry: 12, supplier: '二次酸浸/高酸2' },
+      { qty: 120, content: 0.085, age: 1, expiry: 10, supplier: '二次酸浸/高酸3' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-lime',
+    warehouse: '湿法辅料仓',
+    locationId: 'silo-wet',
+    sourceType: 'purchase',
+    lots: releasedLots([
+      { qty: 40, content: 0.2, age: 8, expiry: 120, supplier: '石灰浆/罐-01' },
+      { qty: 30, content: 0.18, age: 4, expiry: 100, supplier: '石灰浆/罐-02' },
+      { qty: 20, content: 0.22, age: 1, expiry: 40, supplier: '石灰浆/罐-03' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-h2o2',
+    warehouse: '湿法辅料仓',
+    locationId: 'silo-wet',
+    sourceType: 'purchase',
+    lots: releasedLots([
+      { qty: 5, content: 0.3, age: 10, expiry: 60, supplier: '双氧水/桶-01' },
+      { qty: 3, content: 0.28, age: 5, expiry: 45, supplier: '双氧水/桶-02' },
+      { qty: 2, content: 0.32, age: 2, expiry: 20, supplier: '双氧水/桶-03' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-slurry',
+    warehouse: '中间罐区',
+    locationId: 'tank-al-slurry',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 500, content: 0.015, age: 2, expiry: 10, supplier: '浆化交出/槽1' },
+      { qty: 420, content: 0.014, age: 1, expiry: 8, supplier: '浆化交出/槽2' },
+      { qty: 300, content: 0.016, age: 0, expiry: 6, supplier: '浆化交出/槽3' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-crude-brine',
+    warehouse: '卤水罐区',
+    locationId: 'tank-brine',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 250, content: 0.02, age: 3, expiry: 14, supplier: '一次酸浸/粗卤1' },
+      { qty: 200, content: 0.018, age: 2, expiry: 12, supplier: '一次酸浸/粗卤2' },
+      { qty: 150, content: 0.022, age: 1, expiry: 10, supplier: '一次酸浸/粗卤3' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-leach1-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 150, content: 0.008, age: 3, expiry: 30, supplier: '一次酸浸渣/白班' },
+      { qty: 120, content: 0.006, age: 2, expiry: 25, supplier: '一次酸浸渣/中班' },
+      { qty: 90, content: 0.01, age: 1, expiry: 20, supplier: '一次酸浸渣/夜班' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-leach2-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 140, content: 0.007, age: 3, expiry: 30, supplier: '二次酸浸渣/白班' },
+      { qty: 100, content: 0.005, age: 2, expiry: 25, supplier: '二次酸浸渣/中班' },
+      { qty: 85, content: 0.009, age: 1, expiry: 20, supplier: '二次酸浸渣/夜班' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-wash1-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 120, content: 0.004, age: 3, expiry: 30, supplier: '一次洗涤渣/1' },
+      { qty: 90, content: 0.003, age: 2, expiry: 25, supplier: '一次洗涤渣/2' },
+      { qty: 70, content: 0.005, age: 1, expiry: 20, supplier: '一次洗涤渣/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-black-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 100, content: 0.003, age: 4, expiry: 40, supplier: '二次洗涤黑渣/1' },
+      { qty: 80, content: 0.0025, age: 2, expiry: 30, supplier: '二次洗涤黑渣/2' },
+      { qty: 60, content: 0.0035, age: 1, expiry: 20, supplier: '二次洗涤黑渣/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-refined-brine',
+    warehouse: '中间罐区',
+    locationId: 'loc-eq-handoff-refined',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 250, content: 0.02, age: 3, expiry: 14, supplier: '精卤水槽/1' },
+      { qty: 200, content: 0.018, age: 2, expiry: 12, supplier: '精卤水槽/2' },
+      { qty: 150, content: 0.022, age: 1, expiry: 10, supplier: '精卤水槽/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-al-yellow-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 40, content: 0.012, age: 3, expiry: 30, supplier: '中和黄渣/1' },
+      { qty: 30, content: 0.01, age: 2, expiry: 25, supplier: '中和黄渣/2' },
+      { qty: 20, content: 0.014, age: 1, expiry: 20, supplier: '中和黄渣/3' },
+    ]),
+  },
+  // —— 沉锂车间投料（吨）——
+  {
+    itemId: 'pi-lp-tsp',
+    warehouse: '沉锂药剂仓',
+    locationId: 'silo-lp-chem',
+    sourceType: 'purchase',
+    lots: releasedLots([
+      { qty: 20, content: 0.98, age: 12, expiry: 180, supplier: '磷酸盐/TSP-01' },
+      { qty: 15, content: 0.97, age: 6, expiry: 160, supplier: '磷酸盐/TSP-02' },
+      { qty: 10, content: 0.985, age: 2, expiry: 40, supplier: '磷酸盐/TSP-03' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-agent',
+    warehouse: '沉锂药剂仓',
+    locationId: 'silo-lp-chem',
+    sourceType: 'purchase',
+    lots: releasedLots([
+      { qty: 10, content: 1, age: 10, expiry: 180, supplier: '沉锂剂/A-01' },
+      { qty: 8, content: 1, age: 5, expiry: 160, supplier: '沉锂剂/A-02' },
+      { qty: 5, content: 1, age: 2, expiry: 40, supplier: '沉锂剂/A-03' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-pur1',
+    warehouse: '净化罐区',
+    locationId: 'tank-lp-pur',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 120, content: 0.02, age: 2, expiry: 10, supplier: '一次净化液/1' },
+      { qty: 100, content: 0.018, age: 1, expiry: 8, supplier: '一次净化液/2' },
+      { qty: 80, content: 0.022, age: 0, expiry: 6, supplier: '一次净化液/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-pur2',
+    warehouse: '净化罐区',
+    locationId: 'tank-lp-pur',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 100, content: 0.018, age: 2, expiry: 10, supplier: '二次净化液/1' },
+      { qty: 80, content: 0.016, age: 1, expiry: 8, supplier: '二次净化液/2' },
+      { qty: 60, content: 0.02, age: 0, expiry: 6, supplier: '二次净化液/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-f-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 10, content: 0.01, age: 4, expiry: 40, supplier: '沉锂氟渣/1' },
+      { qty: 8, content: 0.008, age: 2, expiry: 30, supplier: '沉锂氟渣/2' },
+      { qty: 5, content: 0.012, age: 1, expiry: 20, supplier: '沉锂氟渣/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-camg-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 20, content: 0.006, age: 4, expiry: 40, supplier: '钙镁渣/1' },
+      { qty: 15, content: 0.005, age: 2, expiry: 30, supplier: '钙镁渣/2' },
+      { qty: 10, content: 0.007, age: 1, expiry: 20, supplier: '钙镁渣/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-tail',
+    warehouse: '沉锂尾液罐区',
+    locationId: 'tank-lp-tail',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 100, content: 0.005, age: 3, expiry: 12, supplier: '沉锂尾液/1' },
+      { qty: 80, content: 0.004, age: 2, expiry: 10, supplier: '沉锂尾液/2' },
+      { qty: 60, content: 0.006, age: 1, expiry: 8, supplier: '沉锂尾液/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-decarb',
+    warehouse: '沉锂尾液罐区',
+    locationId: 'tank-lp-tail',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 100, content: 0.004, age: 3, expiry: 12, supplier: '脱碳液/1' },
+      { qty: 80, content: 0.0035, age: 2, expiry: 10, supplier: '脱碳液/2' },
+      { qty: 60, content: 0.0045, age: 1, expiry: 8, supplier: '脱碳液/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-dephos',
+    warehouse: '沉锂尾液罐区',
+    locationId: 'tank-lp-tail',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 100, content: 0.003, age: 3, expiry: 12, supplier: '脱磷液/1' },
+      { qty: 80, content: 0.0025, age: 2, expiry: 10, supplier: '脱磷液/2' },
+      { qty: 60, content: 0.0035, age: 1, expiry: 8, supplier: '脱磷液/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-p-slag',
+    warehouse: '渣场',
+    locationId: 'yard-waste',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 20, content: 0.008, age: 4, expiry: 40, supplier: '磷渣/1' },
+      { qty: 15, content: 0.006, age: 2, expiry: 30, supplier: '磷渣/2' },
+      { qty: 10, content: 0.01, age: 1, expiry: 20, supplier: '磷渣/3' },
+    ]),
+  },
+  {
+    itemId: 'pi-lp-li3po4',
+    warehouse: '磷酸锂库',
+    locationId: 'wh-lp-phosphate',
+    sourceType: 'output',
+    lots: releasedLots([
+      { qty: 8, content: 0.92, age: 5, expiry: 180, supplier: '磷酸锂湿品/袋1' },
+      { qty: 5, content: 0.9, age: 3, expiry: 160, supplier: '磷酸锂湿品/袋2' },
+      { qty: 3, content: 0.93, age: 1, expiry: 40, supplier: '磷酸锂湿品/袋3' },
+    ]),
   },
 ]
 

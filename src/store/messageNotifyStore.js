@@ -9,7 +9,7 @@ import { MESSAGE_NOTIFY_CATALOG, getMessageTypeByCode } from '@/constants/messag
 
 const STORAGE_KEY = 'i_doms_message_notify'
 /** 升版本会重置本地 Inbox 种子（配置仍按类型合并） */
-const DATA_VERSION = 4
+const DATA_VERSION = 5
 
 function nowText() {
   return dayjs().format('YYYY-MM-DD HH:mm')
@@ -169,21 +169,12 @@ function seedInbox() {
     }),
     row({
       id: 'msg-seed-7',
-      typeCode: 'QC_PENDING',
-      title: '质检待检 · LLZJ202608280001',
-      body: '质检任务 LLZJ202608280001 待检验。',
+      typeCode: 'QC_INCOMING_PENDING',
+      title: '来料化验待检 · LLZJ202608280001',
+      body: '来料化验任务 LLZJ202608280001 待化验。',
       linkPath: '/quality/incoming-qc/qctask-ll-1',
       bizNo: 'LLZJ202608280001',
       createdAt: at(150),
-    }),
-    row({
-      id: 'msg-seed-8',
-      typeCode: 'ECN_TODO',
-      title: 'ECN 待处理 · ECN-2024001',
-      body: '变更单 ECN-2024001 需要你处理。',
-      linkPath: '',
-      bizNo: 'ECN-2024001',
-      createdAt: at(3, 'hour'),
     }),
     row({
       id: 'msg-seed-9',
@@ -197,20 +188,11 @@ function seedInbox() {
     row({
       id: 'msg-seed-11',
       typeCode: 'MATERIAL_REQ_PENDING',
-      title: '领料待发料 · ML202611180001',
-      body: '领料单 ML202611180001 待发料。',
+      title: '领料待出库 · ML202611180001',
+      body: '领料单 ML202611180001 已审核通过，请办理出库。',
       linkPath: '/production/material-requisition/mr-seed-001',
       bizNo: 'ML202611180001',
       createdAt: at(6, 'hour'),
-    }),
-    row({
-      id: 'msg-seed-12',
-      typeCode: 'REPORT_PENDING_CONFIRM',
-      title: '报工待确认 · WO202505280-001',
-      body: '工单 WO202505280-001 报工记录待确认。',
-      linkPath: '/report-management/report-work/qr-rw-01',
-      bizNo: 'WO202505280-001',
-      createdAt: at(7, 'hour'),
     }),
     row({
       id: 'msg-seed-13',
@@ -232,11 +214,11 @@ function seedInbox() {
     }),
     row({
       id: 'msg-seed-15',
-      typeCode: 'BOM_ROUTE_REJECTED',
-      title: 'BOM/工艺已驳回 · bom-demo-upgrade-child-pending',
-      body: 'bom-demo-upgrade-child-pending 已被驳回，请修改后重提。',
+      typeCode: 'FORMULA_PENDING_RELEASE',
+      title: '配方待发布 · BOM-UPGRADE-C02',
+      body: '配方 BOM-UPGRADE-C02 待发布。',
       linkPath: '/product-process/bom/bom-demo-upgrade-child-pending',
-      bizNo: 'bom-demo-upgrade-child-pending',
+      bizNo: 'BOM-UPGRADE-C02',
       createdAt: at(10, 'hour'),
     }),
     row({
@@ -283,11 +265,20 @@ function seedInbox() {
     row({
       id: 'msg-seed-20',
       typeCode: 'WO_PENDING_DISPATCH',
-      title: '工单待下发 · WO202505280-001',
-      body: '工单 WO202505280-001 待下发。',
-      linkPath: buildListSearchLinkPath('WO_PENDING_DISPATCH', { bizNo: 'WO202505280-001' }),
-      bizNo: 'WO202505280-001',
+      title: '批次指令待下发 · BO-DEMO-PAINT',
+      body: '批次指令 BO-DEMO-PAINT 待下发。',
+      linkPath: buildListSearchLinkPath('WO_PENDING_DISPATCH', { bizNo: 'BO-DEMO-PAINT' }),
+      bizNo: 'BO-DEMO-PAINT',
       createdAt: at(15, 'hour'),
+    }),
+    row({
+      id: 'msg-seed-24',
+      typeCode: 'OUTPUT_PENDING_DISPOSITION',
+      title: '待处置产出 · BO-DEMO-DISPOSE',
+      body: '批次指令 BO-DEMO-DISPOSE 有产出待处置。',
+      linkPath: '/production/pending-output',
+      bizNo: 'BO-DEMO-DISPOSE',
+      createdAt: at(19, 'hour'),
     }),
     row({
       id: 'msg-seed-21',

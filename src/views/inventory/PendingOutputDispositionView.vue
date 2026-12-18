@@ -352,7 +352,6 @@ import {
 import {
   BATCH_STATUS_LABEL,
   getMaterialBatch,
-  isProcessItemAllowWorkshopStaging,
   listTanks,
   materialBatchState,
 } from '@/store/materialBatchStore'
@@ -522,13 +521,7 @@ const decideForm = reactive({
 })
 
 const decideDispositionOptions = computed(() =>
-  OUTPUT_DISPOSITION_OPTIONS.filter((item) => {
-    if (isPendingDecideDisposition(item.value)) return false
-    if (item.value === 'staging' && !isProcessItemAllowWorkshopStaging(decideForm.itemId)) {
-      return false
-    }
-    return true
-  }),
+  OUTPUT_DISPOSITION_OPTIONS.filter((item) => !isPendingDecideDisposition(item.value)),
 )
 
 const rows = computed(() => {

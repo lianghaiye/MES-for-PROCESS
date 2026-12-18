@@ -51,37 +51,35 @@
       <a-tag v-if="isRouteMain" color="cyan">多配方</a-tag>
     </template>
     <template #footer>
-      <a-button v-if="order.status === 'pending_release' && !mainLocked" @click="editOpen = true"
+      <a-button
+        v-if="
+          !isRouteMain && !order.extraCharge && order.status === 'pending_release' && !mainLocked
+        "
+        @click="editOpen = true"
         >编辑</a-button
       >
       <a-button
-        v-if="order.status === 'pending_release' && !mainLocked"
+        v-if="!isRouteMain && order.status === 'pending_release' && !mainLocked"
         danger
         @click="removePending"
         >删除</a-button
       >
       <a-button
         v-if="
+          !isRouteMain &&
           order.status === 'pending_release' &&
           !mainLocked &&
-          (!order.feedHold ||
-            order.tankHold ||
-            !order.parentOrderId ||
-            order.productionRouteId ||
-            isRouteMain)
+          (!order.feedHold || order.tankHold || !order.parentOrderId || order.productionRouteId)
         "
         @click="confirmOpen = true"
         >指定下发</a-button
       >
       <a-button
         v-if="
+          !isRouteMain &&
           order.status === 'pending_release' &&
           !mainLocked &&
-          (!order.feedHold ||
-            order.tankHold ||
-            !order.parentOrderId ||
-            order.productionRouteId ||
-            isRouteMain)
+          (!order.feedHold || order.tankHold || !order.parentOrderId || order.productionRouteId)
         "
         type="primary"
         @click="release"
@@ -102,7 +100,11 @@
         isRouteMain ? '完成子令' : '完成'
       }}</a-button>
       <a-button
-        v-if="(order.status === 'pending_release' || order.status === 'running') && !mainLocked"
+        v-if="
+          !isRouteMain &&
+          (order.status === 'pending_release' || order.status === 'running') &&
+          !mainLocked
+        "
         danger
         @click="cancelOrder"
         >作废</a-button
@@ -263,12 +265,36 @@
             <div v-if="routeCharges.length" class="route-charge-switch">
               <span class="route-charge-label">槽次</span>
               <a-radio-group v-model:value="selectedChargeId" size="small">
-                <a-radio-button v-for="row in routeCharges" :key="row.id" :value="row.id">
-                  {{ row.batchNo }}
+                <a-radio-button
+                  v-for="row in routeCharges"
+                  :key="row.id"
+                  :value="row.id"
+                  :class="`route-charge-status-${row.status || 'pending_release'}`"
+                >
+                  {{ row.batchNo }} · {{ chargeSlotStatusText(row) }}
                 </a-radio-button>
               </a-radio-group>
               <a-button v-if="canAddExtraCharge" size="small" @click="addExtraCharge">
                 再开一槽
+              </a-button>
+              <a-button v-if="canReleaseSelectedCharge" size="small" @click="confirmOpen = true">
+                指定下发
+              </a-button>
+              <a-button
+                v-if="canReleaseSelectedCharge"
+                size="small"
+                type="primary"
+                @click="releaseSelectedCharge"
+              >
+                下发
+              </a-button>
+              <a-button
+                v-if="canDeleteSelectedCharge"
+                size="small"
+                danger
+                @click="deleteSelectedCharge"
+              >
+                删除
               </a-button>
             </div>
             <a
@@ -304,9 +330,22 @@
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'done'">
-                <a-tag :color="record.confirmed ? 'success' : 'default'">{{
-                  record.confirmed ? '已确认' : '未确认'
-                }}</a-tag>
+                <a-tag
+                  :color="
+                    order.status === 'pending_release'
+                      ? 'warning'
+                      : record.confirmed
+                        ? 'success'
+                        : 'default'
+                  "
+                  >{{
+                    order.status === 'pending_release'
+                      ? '待下发'
+                      : record.confirmed
+                        ? '已确认'
+                        : '未确认'
+                  }}</a-tag
+                >
               </template>
               <template v-else-if="column.key === 'name'">
                 <span :class="{ 'step-name-skipped': record.enabledOnOrder === false }">{{
@@ -3539,7 +3578,6 @@ import {
 } from '@/utils/qcBatchWriteback'
 import {
   getMaterialBatch,
-  isProcessItemAllowWorkshopStaging,
   listFeedableBatches,
   resolveBatchLedgerAt,
   resolveBatchSourceTypeLabel,
@@ -3656,16 +3694,71 @@ const canAddExtraCharge = computed(() => {
   if (!stageId) return false
   return !isRouteEntryStage(pageOrder.value.id, stageId)
 })
+/** 多配方槽次区：下发当前选中子令（含再开一槽生成的待下发） */
+const canReleaseSelectedCharge = computed(() => {
+  const current = order.value
+  if (!isRouteMain.value || !current || mainLocked.value) return false
+  if (current.status !== 'pending_release') return false
+  return (
+    !current.feedHold || current.tankHold || !current.parentOrderId || current.productionRouteId
+  )
+})
+/** 待下发子令可删除（含再开一槽）；删除后从槽次消失 */
+const canDeleteSelectedCharge = computed(() => {
+  const current = order.value
+  if (!isRouteMain.value || !current || mainLocked.value) return false
+  return current.status === 'pending_release'
+})
+function chargeSlotStatusText(row) {
+  const status = row?.status
+  if (status === 'pending_release') return '待下发'
+  if (status === 'running') return '执行中'
+  if (status === 'done') return '已完成'
+  if (status === 'cancelled') return '已作废'
+  return ORDER_STATUS_LABEL[status] || status || '—'
+}
 function addExtraCharge() {
   const stageId = order.value?.stageId
   if (!pageOrder.value?.id || !stageId) return
   try {
     const created = addExtraStageCharge(pageOrder.value.id, stageId)
     selectedChargeId.value = created.id
-    message.success('已再开一槽')
+    message.success('已再开一槽，请下发后再执行')
   } catch (error) {
     message.error(error.message || '开槽失败')
   }
+}
+function releaseSelectedCharge() {
+  const current = order.value
+  if (!current?.id) return
+  try {
+    releaseOrder(current.id)
+    message.success('已下发')
+  } catch (error) {
+    message.error(error.message || '下发失败')
+  }
+}
+function deleteSelectedCharge() {
+  const current = order.value
+  if (!current?.id) return
+  Modal.confirm({
+    title: '删除子令',
+    content: `删除「${current.batchNo || ''}」？只有待下发且尚未投料的指令可以删除；删除后不再展示。`,
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    onOk() {
+      try {
+        const deletedId = current.id
+        const nextId = routeCharges.value.find((row) => row.id !== deletedId)?.id || ''
+        deletePendingOrder(deletedId)
+        selectedChargeId.value = nextId
+        message.success('已删除')
+      } catch (error) {
+        message.error(error.message || '删除失败')
+      }
+    },
+  })
 }
 const stageOrder = computed(() => order.value)
 function openChargeDetail() {
@@ -6278,30 +6371,9 @@ function formulaAssayHardGate(line) {
   return formulaAssayScopes(line).length > 0
 }
 
-function outputDispositionOptionsFor(recordOrRole, itemId) {
-  // 兼容旧调用 (role, itemId)；新调用传整行草稿
-  const record =
-    recordOrRole && typeof recordOrRole === 'object' && !Array.isArray(recordOrRole)
-      ? recordOrRole
-      : { role: recordOrRole, itemId }
-  const role = record.role
-  const id = record.itemId || itemId
-  // 方案 A：硬门禁不缩窄登记选项
-  let options =
-    role === 'main'
-      ? OUTPUT_DISPOSITION_OPTIONS.filter(
-          (item) =>
-            isStockOutputDisposition(item.value) ||
-            item.value === 'staging' ||
-            item.value === 'hold_feed' ||
-            item.value === 'hold_decide' ||
-            item.value === 'scrap',
-        )
-      : OUTPUT_DISPOSITION_OPTIONS.slice()
-  if (!isProcessItemAllowWorkshopStaging(id)) {
-    options = options.filter((item) => item.value !== 'staging')
-  }
-  return options
+/** 产出处理方式选项：各角色（含主产品）开放全集，含回用/再提 */
+function outputDispositionOptionsFor() {
+  return OUTPUT_DISPOSITION_OPTIONS.slice()
 }
 
 /** 硬门禁不再强制改处理方式（登记可选最终去向） */
@@ -6344,14 +6416,9 @@ function locationPlaceholder(disposition) {
   return '可选：挂库存点时选择'
 }
 
-const finalDispositionOptions = computed(() => {
-  const itemId = decideForm.itemId
-  return OUTPUT_DISPOSITION_OPTIONS.filter((item) => {
-    if (isPendingDecideDisposition(item.value)) return false
-    if (item.value === 'staging' && !isProcessItemAllowWorkshopStaging(itemId)) return false
-    return true
-  })
-})
+const finalDispositionOptions = computed(() =>
+  OUTPUT_DISPOSITION_OPTIONS.filter((item) => !isPendingDecideDisposition(item.value)),
+)
 
 function onOutputDispositionChange(record) {
   if (!createsOutputBatchDisposition(record.disposition)) {
@@ -9274,6 +9341,14 @@ function finishMain() {
 
 .route-charge-link {
   font-size: 13px;
+}
+
+.route-charge-switch :deep(.route-charge-status-pending_release) {
+  color: #d48806;
+}
+
+.route-charge-switch :deep(.route-charge-status-done) {
+  color: #86909c;
 }
 
 .step-stage-table {

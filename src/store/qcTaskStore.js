@@ -30,7 +30,8 @@ export { QC_TASK_RESULT, QC_TASK_RESULT_OPTIONS }
 const STORAGE_KEY = 'i_doms_qc_tasks'
 const STORAGE_VERSION = 3
 const SEED_VERSION_KEY = 'i_doms_qc_tasks_seed_v'
-const CURRENT_SEED_VERSION = '26'
+/** v27：跟库存种子补酸浸/沉锂来料检单 */
+const CURRENT_SEED_VERSION = '27'
 
 export const QC_TASK_STATUS = {
   PENDING: '待质检',

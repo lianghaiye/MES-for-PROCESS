@@ -17,8 +17,8 @@ import { persistJson, safeSetItem } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_stock_batches'
 const SEED_VERSION_KEY = 'i_doms_stock_batches_seed_v'
-/** v32：产品主数据全量在库批（不同含量）+ 储罐名对齐出库选位 */
-const CURRENT_SEED_VERSION = '32'
+/** v33：酸浸/沉锂投料物料补齐可扣库存（吨制） */
+const CURRENT_SEED_VERSION = '33'
 
 function roundMoney4(val) {
   return Math.round((Number(val) || 0) * 10000) / 10000

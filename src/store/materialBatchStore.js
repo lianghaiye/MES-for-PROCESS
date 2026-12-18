@@ -8,9 +8,10 @@ import { findMasterItemByCode } from '@/utils/stockAlertDisplay'
 const STORAGE_KEY = 'i-doms-material-batch-v1'
 const SEED_VERSION_KEY = 'i-doms-material-batch-seed-v'
 /** v4：演示批带检验结论，便于投料展示 */
-/** v7：流程物料补 allowWorkshopStaging / allowRecycle；批次状态含待合并入库 */
+/** v7：流程物料补 allowRecycle；批次状态含待合并入库（已去掉 allowWorkshopStaging） */
 /** v9：树脂液/回收稀料多含量批次，配合按含量计价演示 */
-const CURRENT_SEED_VERSION = '10'
+/** v11：酸浸/沉锂投料物料补齐可扣库存（吨制） */
+const CURRENT_SEED_VERSION = '11'
 
 export const PROCESS_ITEMS = [
   {
@@ -22,7 +23,6 @@ export const PROCESS_ITEMS = [
     kind: 'raw',
     isKeyMaterial: true,
     isAuxiliary: false,
-    allowWorkshopStaging: false,
     allowRecycle: false,
   },
   {
@@ -34,7 +34,6 @@ export const PROCESS_ITEMS = [
     kind: 'raw',
     isKeyMaterial: false,
     isAuxiliary: false,
-    allowWorkshopStaging: false,
     allowRecycle: false,
   },
   {
@@ -46,7 +45,6 @@ export const PROCESS_ITEMS = [
     kind: 'fg',
     isKeyMaterial: true,
     isAuxiliary: false,
-    allowWorkshopStaging: true,
     allowRecycle: false,
   },
   {
@@ -58,7 +56,6 @@ export const PROCESS_ITEMS = [
     kind: 'raw',
     isKeyMaterial: true,
     isAuxiliary: false,
-    allowWorkshopStaging: false,
     allowRecycle: false,
   },
   {
@@ -70,7 +67,6 @@ export const PROCESS_ITEMS = [
     kind: 'raw',
     isKeyMaterial: false,
     isAuxiliary: true,
-    allowWorkshopStaging: false,
     allowRecycle: false,
   },
   {
@@ -80,7 +76,6 @@ export const PROCESS_ITEMS = [
     unit: 'kg',
     content: 0.55,
     kind: 'fg',
-    allowWorkshopStaging: true,
     allowRecycle: false,
   },
   {
@@ -90,7 +85,6 @@ export const PROCESS_ITEMS = [
     unit: 'kg',
     content: 0.5,
     kind: 'fg',
-    allowWorkshopStaging: true,
     allowRecycle: false,
   },
   {
@@ -100,7 +94,6 @@ export const PROCESS_ITEMS = [
     unit: 'kg',
     content: 1,
     kind: 'by',
-    allowWorkshopStaging: true,
     allowRecycle: false,
   },
   {
@@ -110,7 +103,6 @@ export const PROCESS_ITEMS = [
     unit: 'kg',
     content: 0.7,
     kind: 'by',
-    allowWorkshopStaging: true,
     allowRecycle: true,
   },
   {
@@ -240,14 +232,10 @@ export const BATCH_STATUS_LABEL = {
   expired: '过期',
 }
 
-/** 流程物料默认：成品/副产默认可待合并入库；回收稀料类默认可回流 */
+/** 流程物料默认：回收稀料类默认可回流；待合并入库不再依赖物料开关 */
 function defaultItemFlags(item) {
-  const kind = String(item?.kind || '')
-  const seededStaging = item?.allowWorkshopStaging
   const seededRecycle = item?.allowRecycle
   return {
-    allowWorkshopStaging:
-      typeof seededStaging === 'boolean' ? seededStaging : kind === 'fg' || kind === 'by',
     allowRecycle: typeof seededRecycle === 'boolean' ? seededRecycle : false,
   }
 }
@@ -326,7 +314,7 @@ function seed() {
       }),
     ),
     movements: [],
-    /** 流程物料开关覆盖：{ [itemId]: { allowWorkshopStaging, allowRecycle } } */
+    /** 流程物料开关覆盖：{ [itemId]: { allowRecycle } } */
     itemFlags: {},
   }
 }
@@ -537,8 +525,8 @@ function ensureRefinedBrineFeedStock() {
       batchNo: 'B-REFINED-DEMO-001',
       itemId,
       status: 'released',
-      qty: 200,
-      unit: 'kg',
+      qty: 250,
+      unit: 't',
       content: 0.02,
       locationId: tank?.id || locId,
       sourceType: 'output',
@@ -584,8 +572,8 @@ function ensureLowAcidFeedStock() {
       batchNo: 'B-LOW-ACID-DEMO-001',
       itemId,
       status: 'released',
-      qty: 600,
-      unit: 'kg',
+      qty: 400,
+      unit: 't',
       content: 0.02,
       locationId: locId,
       sourceType: 'output',
@@ -613,10 +601,6 @@ export function getProcessItemFlags(itemId) {
   const base = defaultItemFlags(item || {})
   const override = materialBatchState.itemFlags?.[itemId] || {}
   return {
-    allowWorkshopStaging:
-      typeof override.allowWorkshopStaging === 'boolean'
-        ? override.allowWorkshopStaging
-        : base.allowWorkshopStaging,
     allowRecycle:
       typeof override.allowRecycle === 'boolean' ? override.allowRecycle : base.allowRecycle,
   }
@@ -629,21 +613,8 @@ function resolveMasterProcessFlags(itemId) {
   if (code) {
     try {
       const hit = findMasterItemByCode(code)?.item
-      if (hit && typeof hit.allowWorkshopStaging === 'boolean') {
-        return {
-          allowWorkshopStaging: hit.allowWorkshopStaging,
-          allowRecycle:
-            typeof hit.allowRecycle === 'boolean'
-              ? hit.allowRecycle
-              : getProcessItemFlags(itemId).allowRecycle,
-        }
-      }
       if (hit && typeof hit.allowRecycle === 'boolean') {
-        const flags = getProcessItemFlags(itemId)
-        return {
-          allowWorkshopStaging: flags.allowWorkshopStaging,
-          allowRecycle: hit.allowRecycle,
-        }
+        return { allowRecycle: hit.allowRecycle }
       }
     } catch {
       /* ignore */
@@ -652,25 +623,17 @@ function resolveMasterProcessFlags(itemId) {
   return getProcessItemFlags(itemId)
 }
 
-export function isProcessItemAllowWorkshopStaging(itemId) {
-  return resolveMasterProcessFlags(itemId).allowWorkshopStaging
-}
-
 export function isProcessItemAllowRecycle(itemId) {
   return resolveMasterProcessFlags(itemId).allowRecycle
 }
 
-/** 更新流程物料「允许待合并入库 / 允许回流」 */
+/** 更新流程物料「允许回流」 */
 export function setProcessItemFlags(itemId, patch = {}) {
   if (!itemId || !PROCESS_ITEMS.some((i) => i.id === itemId)) {
     return { ok: false, message: '物料不存在' }
   }
   const prev = getProcessItemFlags(itemId)
   materialBatchState.itemFlags[itemId] = {
-    allowWorkshopStaging:
-      typeof patch.allowWorkshopStaging === 'boolean'
-        ? patch.allowWorkshopStaging
-        : prev.allowWorkshopStaging,
     allowRecycle: typeof patch.allowRecycle === 'boolean' ? patch.allowRecycle : prev.allowRecycle,
   }
   return { ok: true }

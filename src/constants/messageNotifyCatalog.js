@@ -8,7 +8,7 @@ export const MESSAGE_NOTIFY_DOMAINS = [
   { value: 'procurement', label: '采购/外协' },
   { value: 'production', label: '生产/计划' },
   { value: 'inventory', label: '仓储' },
-  { value: 'quality', label: '质量/工程变更' },
+  { value: 'quality', label: '质量/化验' },
 ]
 
 /** 可选角色（演示用，后续可接权限角色主数据） */
@@ -23,10 +23,8 @@ export const MESSAGE_NOTIFY_ROLE_OPTIONS = [
   { value: 'planner', label: '计划员' },
   { value: 'workshop_director', label: '车间主任' },
   { value: 'warehouse', label: '仓管' },
-  { value: 'qc_inspector', label: '质检员' },
+  { value: 'qc_inspector', label: '化验员' },
   { value: 'qc_manager', label: '质量主管' },
-  { value: 'designer', label: '设计' },
-  { value: 'ecn_handler', label: 'ECN 处理人' },
 ]
 
 /** 单据相关人勾选项 */
@@ -68,6 +66,37 @@ function def(partial) {
     advanceDays: null,
     ...partial,
   }
+}
+
+/** 五类化验各一条待检、一条不合格 */
+function assayPair(codePrefix, name, linkPath) {
+  return [
+    {
+      code: `${codePrefix}_PENDING`,
+      name: `${name}待检`,
+      domain: 'quality',
+      phase: 'P0',
+      trigger: `生成${name}任务`,
+      titleTemplate: `${name}待检 · {bizNo}`,
+      bodyTemplate: `${name}任务 {bizNo} 待化验。`,
+      linkPath,
+      defaults: def({ roles: ['qc_inspector'], docRelations: ['assignee'] }),
+    },
+    {
+      code: `${codePrefix}_NG`,
+      name: `${name}不合格`,
+      domain: 'quality',
+      phase: 'P0',
+      trigger: `${name}判定不合格`,
+      titleTemplate: `${name}不合格 · {bizNo}`,
+      bodyTemplate: `${name}任务 {bizNo} 判定不合格，请跟进处置。`,
+      linkPath,
+      defaults: def({
+        roles: ['qc_manager', 'qc_inspector'],
+        docRelations: ['creator', 'assignee'],
+      }),
+    },
+  ]
 }
 
 /**
@@ -216,25 +245,25 @@ export const MESSAGE_NOTIFY_CATALOG = [
   // —— 生产 / 计划 P0 ——
   {
     code: 'WO_PENDING_DISPATCH',
-    name: '工单待下发',
+    name: '批次指令待下发',
     domain: 'production',
     phase: 'P0',
-    trigger: '生产工单进入待下发',
-    titleTemplate: '工单待下发 · {bizNo}',
-    bodyTemplate: '工单 {bizNo} 待下发。',
+    trigger: '批次指令进入待下发',
+    titleTemplate: '批次指令待下发 · {bizNo}',
+    bodyTemplate: '批次指令 {bizNo} 待下发。',
     linkPath: '/production/work-orders',
     defaults: def({ roles: ['planner', 'workshop_director'] }),
   },
   {
-    code: 'DESIGN_TASK_ASSIGNED',
-    name: '设计任务待处理',
+    code: 'OUTPUT_PENDING_DISPOSITION',
+    name: '待处置产出',
     domain: 'production',
     phase: 'P0',
-    trigger: '设计任务生成或分派（一期不做，入口已下线）',
-    titleTemplate: '设计任务待处理 · {bizNo}',
-    bodyTemplate: '设计任务 {bizNo} 已分派给你。',
-    linkPath: '/planning/production-plan',
-    defaults: def({ roles: ['designer'], docRelations: ['assignee'], enabled: false }),
+    trigger: '产出登记为待判定、待合并入库、待回用或待再提',
+    titleTemplate: '待处置产出 · {bizNo}',
+    bodyTemplate: '批次指令 {bizNo} 有产出待处置。',
+    linkPath: '/production/pending-output',
+    defaults: def({ roles: ['planner', 'workshop_director'] }),
   },
   {
     code: 'STOCK_REPLENISH_WARN',
@@ -272,43 +301,12 @@ export const MESSAGE_NOTIFY_CATALOG = [
     defaults: def({ roles: ['warehouse'], deptIds: ['dept-wh'] }),
   },
 
-  // —— 质量 / ECN P0 ——
-  {
-    code: 'QC_PENDING',
-    name: '质检任务待检',
-    domain: 'quality',
-    phase: 'P0',
-    trigger: '生成质检任务',
-    titleTemplate: '质检待检 · {bizNo}',
-    bodyTemplate: '质检任务 {bizNo} 待检验。',
-    linkPath: '/quality/incoming-qc',
-    defaults: def({ roles: ['qc_inspector'], docRelations: ['assignee'] }),
-  },
-  {
-    code: 'QC_NG',
-    name: '质检不合格',
-    domain: 'quality',
-    phase: 'P0',
-    trigger: '质检判定不合格',
-    titleTemplate: '质检不合格 · {bizNo}',
-    bodyTemplate: '质检任务 {bizNo} 判定不合格，请跟进处置。',
-    linkPath: '/quality/incoming-qc',
-    defaults: def({
-      roles: ['qc_manager', 'qc_inspector'],
-      docRelations: ['creator', 'assignee'],
-    }),
-  },
-  {
-    code: 'ECN_TODO',
-    name: 'ECN 待处理',
-    domain: 'quality',
-    phase: 'P0',
-    trigger: 'ECN 进入待审/审批中/执行中',
-    titleTemplate: 'ECN 待处理 · {bizNo}',
-    bodyTemplate: '变更单 {bizNo} 需要你处理。',
-    linkPath: '',
-    defaults: def({ roles: ['ecn_handler'], docRelations: ['assignee', 'currentApprover'] }),
-  },
+  // —— 化验 P0 ——
+  ...assayPair('QC_INCOMING', '来料化验', '/quality/incoming-qc'),
+  ...assayPair('QC_OUTSOURCING', '外协回货化验', '/quality/outsourcing-qc'),
+  ...assayPair('QC_PROCESS', '过程化验', '/quality/process-qc'),
+  ...assayPair('QC_OUTPUT', '产出化验', '/quality/finished-qc'),
+  ...assayPair('QC_FACTORY', '出厂化验', '/quality/factory-qc'),
 
   // —— P1 ——
   {
@@ -335,25 +333,14 @@ export const MESSAGE_NOTIFY_CATALOG = [
   },
   {
     code: 'MATERIAL_REQ_PENDING',
-    name: '领料单待发料',
+    name: '领料待出库',
     domain: 'production',
     phase: 'P1',
-    trigger: '领料单待仓管发料',
-    titleTemplate: '领料待发料 · {bizNo}',
-    bodyTemplate: '领料单 {bizNo} 待发料。',
+    trigger: '领料审核通过，待出库',
+    titleTemplate: '领料待出库 · {bizNo}',
+    bodyTemplate: '领料单 {bizNo} 已审核通过，请办理出库。',
     linkPath: '/production/material-requisition',
     defaults: def({ roles: ['warehouse'] }),
-  },
-  {
-    code: 'REPORT_PENDING_CONFIRM',
-    name: '报工待确认',
-    domain: 'production',
-    phase: 'P1',
-    trigger: '工序报工待确认',
-    titleTemplate: '报工待确认 · {bizNo}',
-    bodyTemplate: '报工记录 {bizNo} 待确认。',
-    linkPath: '/report-management/report-work',
-    defaults: def({ roles: ['workshop_director'], docRelations: ['assignee'] }),
   },
   {
     code: 'REWORK_PENDING_PLAN',
@@ -389,26 +376,26 @@ export const MESSAGE_NOTIFY_CATALOG = [
     defaults: def({ roles: ['finance'], docRelations: ['creator'] }),
   },
   {
-    code: 'BOM_ROUTE_APPROVED',
-    name: 'BOM/工艺审核通过',
-    domain: 'quality',
+    code: 'FORMULA_PENDING_RELEASE',
+    name: '配方待发布',
+    domain: 'production',
     phase: 'P1',
-    trigger: 'BOM 或工艺路线审核通过',
-    titleTemplate: 'BOM/工艺已通过 · {bizNo}',
-    bodyTemplate: '{bizNo} 已审核通过。',
+    trigger: '配方保存为待发布',
+    titleTemplate: '配方待发布 · {bizNo}',
+    bodyTemplate: '配方 {bizNo} 待发布。',
     linkPath: '/product-process/bom',
-    defaults: def({ roles: ['designer', 'planner'], docRelations: ['creator'] }),
+    defaults: def({ roles: ['planner'], docRelations: ['creator'] }),
   },
   {
-    code: 'BOM_ROUTE_REJECTED',
-    name: 'BOM/工艺审核驳回',
-    domain: 'quality',
+    code: 'FORMULA_ACTIVATED',
+    name: '配方已生效',
+    domain: 'production',
     phase: 'P1',
-    trigger: 'BOM 或工艺路线审核驳回',
-    titleTemplate: 'BOM/工艺已驳回 · {bizNo}',
-    bodyTemplate: '{bizNo} 已被驳回，请修改后重提。',
+    trigger: '配方启用并生效',
+    titleTemplate: '配方已生效 · {bizNo}',
+    bodyTemplate: '配方 {bizNo} 已生效。',
     linkPath: '/product-process/bom',
-    defaults: def({ roles: ['designer'], docRelations: ['creator'] }),
+    defaults: def({ roles: ['planner'], docRelations: ['creator'] }),
   },
   {
     code: 'STOCKTAKE_DIFF_PENDING',
