@@ -1508,6 +1508,7 @@ export function addOutputBatch(payload) {
     equipmentId: String(payload.equipmentId || '').trim(),
     holdStepNo:
       payload.holdStepNo != null && payload.holdStepNo !== '' ? Number(payload.holdStepNo) : null,
+    holdOrderId: String(payload.holdOrderId || '').trim(),
     sourceType: payload.sourceType || 'output',
     sourceId: payload.sourceId || '',
     previousBatchId: payload.previousBatchId || '',

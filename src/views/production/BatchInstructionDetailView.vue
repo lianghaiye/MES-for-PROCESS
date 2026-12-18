@@ -2905,13 +2905,15 @@
               />
               <template v-else-if="record.destinationKind === OUTPUT_DESTINATION_KIND.ORDER_STEP">
                 <a-select
-                  v-model:value="record.holdStepNo"
+                  :value="holdStepSelectValue(record)"
                   size="small"
                   allow-clear
-                  placeholder="选择阶段"
+                  show-search
+                  option-filter-prop="label"
+                  placeholder="选择回填工序（可跨配方）"
                   :options="outputHoldStepSelectOptions"
                   :disabled="record.included === false"
-                  @change="onOutputDestinationHoldStepChange(record)"
+                  @change="(val) => onOutputHoldStepSelect(record, val)"
                 />
                 <a-select
                   v-model:value="record.equipmentId"
@@ -3654,6 +3656,7 @@ import { filterTemplateFieldsBeyondFixed } from '@/utils/stepConfirmFixedFields'
 import {
   OUTPUT_DESTINATION_KIND,
   applyOutputDestinationKind,
+  encodeHoldStepOptionValue,
   formatOutputDestinationText,
   initOutputDestinationDraft,
   isStockDestinationKind,
@@ -3662,6 +3665,7 @@ import {
   listOutputLocationOptions,
   outputDestinationRequiresLocation,
   outputHoldStepOptions,
+  parseHoldStepOptionValue,
   stepEquipmentOption,
   suggestDefaultOutputDestination,
 } from '@/utils/outputDestination'
@@ -5958,7 +5962,9 @@ function buildOutRows(source) {
       locationName: formatOutputDestinationText({
         locationId,
         equipmentId: batch?.equipmentId || row.equipmentId,
-        holdStepNo: row.holdStepNo,
+        holdStepNo: row.holdStepNo ?? batch?.holdStepNo,
+        holdOrderId: row.holdOrderId || batch?.holdOrderId,
+        holdOrder: getBatchOrder(row.holdOrderId || batch?.holdOrderId),
         order: cur,
       }),
       qtyText: formatQtyWithUnit(row.qty, unit),
@@ -6383,7 +6389,48 @@ const outputForm = reactive({ stepNo: undefined, extra: false })
 const outputDrafts = ref([])
 const deviation = ref('')
 const outputEquipmentOptions = computed(() => listOutputEquipmentOptions())
-const outputHoldStepSelectOptions = computed(() => outputHoldStepOptions(order.value))
+/** 多配方：主令下各配方段阶段；单配方：本单工序 */
+const reuseHoldSiblingOrders = computed(() => {
+  const current = order.value
+  if (!current) return []
+  const mainId =
+    current.instructionRole === 'route'
+      ? current.id
+      : String(current.routeInstructionId || '').trim()
+  if (!mainId) return []
+  // 含已关闭槽次：选项按配方段去重，保证各段工序都能选到
+  return listMainCharges(mainId, { includeCancelled: true })
+})
+const outputHoldStepSelectOptions = computed(() =>
+  outputHoldStepOptions(order.value, reuseHoldSiblingOrders.value),
+)
+function holdStepSelectValue(record) {
+  if (record?.holdStepNo == null || record.holdStepNo === '') return undefined
+  const orderId = String(record.holdOrderId || order.value?.id || '').trim()
+  return encodeHoldStepOptionValue(orderId, record.holdStepNo) || undefined
+}
+function onOutputHoldStepSelect(record, value) {
+  if (!record) return
+  if (value == null || value === '') {
+    record.holdStepNo = null
+    record.holdOrderId = ''
+    record.holdOrder = null
+    applyOutputDestinationKind(record, order.value)
+    onOutputDestinationHoldStepChange(record)
+    return
+  }
+  const parsed = parseHoldStepOptionValue(value)
+  record.holdStepNo = parsed.stepNo
+  record.holdOrderId = parsed.orderId || order.value?.id || ''
+  const target =
+    (parsed.orderId && getBatchOrder(parsed.orderId)) ||
+    reuseHoldSiblingOrders.value.find((row) => row.id === parsed.orderId) ||
+    order.value
+  record.holdOrder = target
+  record.destinationEquipTouched = false
+  applyOutputDestinationKind(record, order.value)
+  onOutputDestinationHoldStepChange(record)
+}
 
 function locationOptionsFor(disposition) {
   return listOutputLocationOptions(disposition)
@@ -6549,6 +6596,8 @@ function onOutputDispositionChange(record) {
     record.locationId = ''
     record.equipmentId = ''
     record.holdStepNo = null
+    record.holdOrderId = ''
+    record.holdOrder = null
     record.destinationKind = undefined
     record.destinationEquipTouched = false
     record.destinationTouched = false
@@ -6785,6 +6834,7 @@ function buildOutputDrafts() {
             equipmentId: '',
             locationId: '',
             holdStepNo: null,
+            holdOrderId: '',
             destinationTouched: false,
             destinationEquipTouched: false,
           }),
@@ -6987,6 +7037,8 @@ const stepOutputSummary = computed(() => {
             locationId: batch?.locationId || row.locationId,
             equipmentId: batch?.equipmentId || row.equipmentId,
             holdStepNo: row.holdStepNo ?? batch?.holdStepNo,
+            holdOrderId: row.holdOrderId || batch?.holdOrderId,
+            holdOrder: getBatchOrder(row.holdOrderId || batch?.holdOrderId),
             order: order.value,
           })
         }),
@@ -8419,6 +8471,13 @@ function saveOutput({ close = true } = {}) {
             row.holdStepNo !== ''
               ? Number(row.holdStepNo)
               : null,
+          holdOrderId:
+            row.disposition === 'reuse' &&
+            row.destinationKind === OUTPUT_DESTINATION_KIND.ORDER_STEP &&
+            row.holdStepNo != null &&
+            row.holdStepNo !== ''
+              ? String(row.holdOrderId || order.value?.id || '').trim()
+              : '',
           assayScopes: scopes,
           // 有检单时带上是否硬门禁；记录门禁传 false，避免 store 把「有 scopes」一律当硬
           assayHardGate: scopes.length > 0 ? Boolean(row.assayHardGate) : false,

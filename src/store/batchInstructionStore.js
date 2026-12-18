@@ -3212,6 +3212,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
           previousBatchId: order.reworkOfBatchId || order.reextractOfBatchId || '',
           holdStepNo:
             row.holdStepNo != null && row.holdStepNo !== '' ? Number(row.holdStepNo) : null,
+          holdOrderId: String(row.holdOrderId || '').trim(),
         })
       : null
     const spawn = normalizeDownstreamSpawn(plan || row)
@@ -3226,6 +3227,7 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
       locationId: rowLocation,
       equipmentId: rowEquipment,
       holdStepNo: row.holdStepNo != null && row.holdStepNo !== '' ? Number(row.holdStepNo) : null,
+      holdOrderId: String(row.holdOrderId || '').trim(),
       stepNo: step > 0 ? step : plan?.stepNo || null,
       assayScopes,
       assayHardGate: hardGate,
