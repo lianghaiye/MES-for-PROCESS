@@ -590,17 +590,17 @@ function seed() {
       // 单槽一次进料约 100 吨（调研）；日计划约 150 吨会跨多槽。
       // 基准批量按原料吨计；理论得率 = 工碳产出 / 原料吨，约 6.4%。
       // 挂路线 GYLX0012；支线并行改由路线拓扑表达，批令上可关本次不做的支线。
-      baseBatchQty: 100000,
+      baseBatchQty: 100,
       theoreticalYield: 0.064,
       routeId: 'route-012',
       // 角色口径：卤水/渣=副产品；洗渣水/母液=回收料；氟钙镁渣=废弃物
       outputs: [
-        { role: 'main', itemId: 'pi-licarbon', expectedQty: 6400, stepNo: 10 },
+        { role: 'main', itemId: 'pi-licarbon', expectedQty: 6.4, stepNo: 10 },
         // 压滤副产：演示产出化验硬门禁 + 可开下游（软合批）
         {
           role: 'by',
           itemId: 'pi-acid-brine',
-          expectedQty: 95000,
+          expectedQty: 95,
           stepNo: 3,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -612,7 +612,7 @@ function seed() {
         {
           role: 'by',
           itemId: 'pi-acid-slag',
-          expectedQty: 82000,
+          expectedQty: 82,
           stepNo: 3,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -621,12 +621,12 @@ function seed() {
           downstreamFormulaId: 'formula-acid-slag-wash',
           downstreamSpawnMode: 'manual',
         },
-        { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 12000, stepNo: 6 },
-        { role: 'recycle', itemId: 'pi-mother-liquor', expectedQty: 8000, stepNo: 8 },
+        { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 12, stepNo: 6 },
+        { role: 'recycle', itemId: 'pi-mother-liquor', expectedQty: 8, stepNo: 8 },
         {
           role: 'waste',
           itemId: 'pi-f-slag',
-          expectedQty: 2800,
+          expectedQty: 2.8,
           stepNo: 6,
           // 方案 A：登渣后可开下游洗涤指令（可扩多个下游，多项时只能手动）
           downstreamSpawnEnabled: true,
@@ -638,7 +638,7 @@ function seed() {
       lines: [
         {
           itemId: 'pi-black-powder',
-          feedQty: 100000,
+          feedQty: 100,
           ratio: null,
           lossRate: 0.01,
           tolerance: 0.03,
@@ -652,7 +652,7 @@ function seed() {
         },
         {
           itemId: 'pi-sulfuric',
-          feedQty: 18000,
+          feedQty: 18,
           ratio: null,
           lossRate: 0.02,
           tolerance: 0.05,
@@ -665,7 +665,7 @@ function seed() {
         },
         {
           itemId: 'pi-defluor',
-          feedQty: 850,
+          feedQty: 0.85,
           ratio: null,
           lossRate: 0,
           tolerance: 0.05,
@@ -678,7 +678,7 @@ function seed() {
         },
         {
           itemId: 'pi-caustic',
-          feedQty: 620,
+          feedQty: 0.62,
           ratio: null,
           lossRate: 0,
           tolerance: 0.05,
@@ -691,7 +691,7 @@ function seed() {
         },
         {
           itemId: 'pi-pfs',
-          feedQty: 400,
+          feedQty: 0.4,
           ratio: null,
           lossRate: 0,
           tolerance: 0.08,
@@ -704,7 +704,7 @@ function seed() {
         },
         {
           itemId: 'pi-soda',
-          feedQty: 4800,
+          feedQty: 4.8,
           ratio: null,
           lossRate: 0.01,
           tolerance: 0.03,
@@ -862,17 +862,17 @@ function seed() {
       formulaType: 'standard',
       status: 'active',
       isDefault: false,
-      baseBatchQty: 2800,
+      baseBatchQty: 2.8,
       theoreticalYield: 0.95,
       routeId: '',
       outputs: [
-        { role: 'main', itemId: 'pi-f-slag', expectedQty: 2660, stepNo: 2 },
-        { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 800, stepNo: 2 },
+        { role: 'main', itemId: 'pi-f-slag', expectedQty: 2.66, stepNo: 2 },
+        { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 0.8, stepNo: 2 },
       ],
       lines: [
         {
           itemId: 'pi-f-slag',
-          feedQty: 2800,
+          feedQty: 2.8,
           ratio: null,
           lossRate: 0,
           tolerance: 0.05,
@@ -926,17 +926,17 @@ function seed() {
       formulaType: 'standard',
       status: 'active',
       isDefault: false,
-      baseBatchQty: 1000,
+      baseBatchQty: 1,
       theoreticalYield: 0.92,
       routeId: '',
       outputs: [
-        { role: 'main', itemId: 'pi-acid-slag', expectedQty: 920, stepNo: 2 },
-        { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 300, stepNo: 2 },
+        { role: 'main', itemId: 'pi-acid-slag', expectedQty: 0.92, stepNo: 2 },
+        { role: 'recycle', itemId: 'pi-wash-water', expectedQty: 0.3, stepNo: 2 },
       ],
       lines: [
         {
           itemId: 'pi-acid-slag',
-          feedQty: 1000,
+          feedQty: 1,
           ratio: null,
           lossRate: 0,
           tolerance: 0.05,
@@ -990,14 +990,14 @@ function seed() {
       formulaType: 'standard',
       status: 'active',
       isDefault: false,
-      baseBatchQty: 1000,
+      baseBatchQty: 1,
       theoreticalYield: 0.98,
       routeId: '',
-      outputs: [{ role: 'main', itemId: 'pi-acid-brine', expectedQty: 980, stepNo: 2 }],
+      outputs: [{ role: 'main', itemId: 'pi-acid-brine', expectedQty: 0.98, stepNo: 2 }],
       lines: [
         {
           itemId: 'pi-acid-brine',
-          feedQty: 1000,
+          feedQty: 1,
           ratio: null,
           lossRate: 0,
           tolerance: 0.05,
@@ -1175,11 +1175,33 @@ function ensureBranchFormulaById(list, formulaId) {
 
 /** 酸浸演示：拉开几段一槽吃料量，方便在同一条路线上看到槽数对齐、变多、变少。 */
 const ACID_LEACH_HANDOFF_FEEDS = {
-  'formula-al-leach1': { 'pi-al-slurry': 420000 },
-  'formula-al-wash1': { 'pi-al-leach2-slag': 85000 },
-  'formula-al-wash2': { 'pi-al-wash1-slag': 70000 },
-  'formula-al-neut': { 'pi-al-crude-brine': 180000 },
-  'formula-al-yellow': { 'pi-al-yellow-slag': 11500 },
+  'formula-al-leach1': { 'pi-al-slurry': 420 },
+  'formula-al-wash1': { 'pi-al-leach2-slag': 85 },
+  'formula-al-wash2': { 'pi-al-wash1-slag': 70 },
+  'formula-al-neut': { 'pi-al-crude-brine': 180 },
+  'formula-al-yellow': { 'pi-al-yellow-slag': 11.5 },
+}
+
+/** 酸浸/沉锂/锂盐支线演示配方：数量口径改为吨后，强制跟种子对齐（覆盖旧 kg 缓存）。 */
+function migrateLithiumWorkshopTonScale(list) {
+  const demos = new Map(seed().map((row) => [row.id, row]))
+  ;(list || []).forEach((row) => {
+    const id = String(row.id || '')
+    const isLithiumDemo =
+      id.startsWith('formula-al-') ||
+      id.startsWith('formula-lp-') ||
+      id === 'formula-licarbon' ||
+      id === 'formula-f-slag-wash' ||
+      id === 'formula-acid-slag-wash' ||
+      id === 'formula-acid-brine-treat'
+    if (!isLithiumDemo) return
+    const demo = demos.get(id) || demos.get(row.id)
+    if (!demo) return
+    row.baseBatchQty = demo.baseBatchQty
+    if (demo.log) row.log = demo.log
+    row.outputs = (demo.outputs || []).map((o) => ({ ...o }))
+    row.lines = (demo.lines || []).map((line) => ({ ...line }))
+  })
 }
 
 function migrateAcidLeachHandoffFeeds(list) {
@@ -1222,6 +1244,7 @@ function load() {
     ensureBranchFormulaById(list, 'formula-acid-brine-treat')
     exclusiveActiveDefault(list)
     bindAcidLeachProcessIds(list)
+    migrateLithiumWorkshopTonScale(list)
     migrateAcidLeachHandoffFeeds(list)
     return list
   } catch {

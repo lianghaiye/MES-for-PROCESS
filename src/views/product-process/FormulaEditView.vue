@@ -135,7 +135,7 @@
         <a-button size="small" @click="addStep">添加阶段</a-button>
       </div>
       <p class="block-hint">
-        请先维护工艺阶段，再填写产出与投料所属阶段。阶段从工序配置中选择，同一道工序可以出现多次；选中后带出该工序参数，设定值可按本配方修改。设备可先选分类，再多选候选台；有工艺路线时，候选设备优先落在路线该工序挂的设备上。执行时用本阶段选定的设备，产线不改这台设备。
+        请先维护工艺阶段，再填写产出与投料所属阶段。「阶段名称」是工人在指令里看到的确认点（如进料、补高酸）；「工序」从工序主数据选择，同一道工序可挂多个阶段，选中后带出参数与化验，设定值可按本配方改。设备可先选分类，再多选候选台；有工艺路线时，候选设备优先落在路线该工序挂的设备上。执行时用本阶段选定的设备，产线不改这台设备。
         主线/支线分叉以工艺路线拓扑为准；批令上可关闭本次不做的支线阶段，配方侧不再配并行组。
       </p>
       <a-table
@@ -144,12 +144,20 @@
         :pagination="false"
         size="small"
         row-key="key"
-        :scroll="{ x: 1280 }"
+        :scroll="{ x: 1480 }"
         :locale="{ emptyText: '还没有阶段' }"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'stepNo'">{{ record.stepIndex + 1 }}</template>
           <template v-else-if="column.key === 'stepName'">
+            <a-input
+              v-model:value="record.step.name"
+              size="small"
+              placeholder="如进料、补高酸"
+              allow-clear
+            />
+          </template>
+          <template v-else-if="column.key === 'process'">
             <a-select
               :value="stepProcessValue(record.step)"
               size="small"
@@ -706,9 +714,11 @@ function blankStep(name, params, processId = '', equipmentPartial = {}, assaySch
   if (!equipmentIds.length && fromLegacy.equipmentId) {
     equipmentIds = [fromLegacy.equipmentId]
   }
+  const customName = String(name || '').trim()
   return {
     key: nextKey(),
-    name: proc?.name || name || '',
+    // 阶段名与工序名可不同：一次酸浸工序下可有进料/补高酸等多个确认点
+    name: customName || proc?.name || '',
     processId: proc?.id || '',
     equipmentCategory: fromLegacy.equipmentCategory || undefined,
     equipmentIds,
@@ -980,7 +990,8 @@ function stageCell(record) {
 
 const stageColumns = [
   { title: '阶段', key: 'stepNo', width: 64, align: 'center', customCell: stageCell },
-  { title: '阶段名称', key: 'stepName', width: 160, customCell: stageCell },
+  { title: '阶段名称', key: 'stepName', width: 140, customCell: stageCell },
+  { title: '工序', key: 'process', width: 140, customCell: stageCell },
   { title: '设备分类', key: 'equipmentCategory', width: 120, customCell: stageCell },
   { title: '候选设备', key: 'equipment', width: 240, customCell: stageCell },
   { title: '参数', key: 'name', width: 120 },
@@ -1504,9 +1515,16 @@ function onRouteChange() {
 }
 
 function onStepProcessChange(step, value) {
+  const prevProc = step.processId ? getProcessById(step.processId) : null
+  const prevProcName = String(prevProc?.name || '').trim()
+  const currentName = String(step.name || '').trim()
+  // 仅在阶段名空、或仍等于上一道工序名时，才用新工序名回填，避免冲掉「进料」等自定义阶段名
+  const canSyncName = !currentName || currentName === prevProcName
+
   if (String(value || '').startsWith('legacy:')) {
     step.processId = ''
-    step.name = String(value).slice('legacy:'.length)
+    const legacyName = String(value).slice('legacy:'.length)
+    if (canSyncName) step.name = legacyName
     step.assaySchemes = []
     reconcileEquipment(step, true)
     form.outputs.forEach((row) => {
@@ -1516,7 +1534,7 @@ function onStepProcessChange(step, value) {
   }
   const proc = getProcessById(value)
   step.processId = proc?.id || ''
-  step.name = proc?.name || step.name
+  if (canSyncName) step.name = proc?.name || step.name
   step.params = paramsFromProcess(proc)
   step.assaySchemes = assaySchemesFromProcess(proc)
   reconcileEquipment(step, true)

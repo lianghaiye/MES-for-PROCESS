@@ -424,7 +424,7 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 120000,
+        qty: 120,
         content: 0.015,
         status: 'released',
         age: 6,
@@ -432,7 +432,7 @@ const GROUPS = [
         supplier: '湖南回收料/车-18',
       },
       {
-        qty: 85000,
+        qty: 85,
         content: 0.012,
         status: 'released',
         age: 4,
@@ -440,7 +440,7 @@ const GROUPS = [
         supplier: '湖南回收料/车-21',
       },
       {
-        qty: 60000,
+        qty: 60,
         content: 0.018,
         status: 'released',
         age: 2,
@@ -448,7 +448,7 @@ const GROUPS = [
         supplier: '外地黑粉/车-07',
       },
       {
-        qty: 40000,
+        qty: 40,
         content: 0.016,
         status: 'pending',
         age: 0,
@@ -464,7 +464,7 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 30000,
+        qty: 30,
         content: 0.98,
         status: 'released',
         age: 10,
@@ -472,7 +472,7 @@ const GROUPS = [
         supplier: '园区酸厂/罐-03',
       },
       {
-        qty: 22000,
+        qty: 22,
         content: 0.96,
         status: 'released',
         age: 5,
@@ -480,7 +480,7 @@ const GROUPS = [
         supplier: '园区酸厂/罐-05',
       },
       {
-        qty: 12000,
+        qty: 12,
         content: 0.985,
         status: 'released',
         age: 1,
@@ -496,15 +496,15 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 2000,
+        qty: 2,
         content: 1,
         status: 'released',
         age: 15,
         expiry: 240,
         supplier: '湖南辅料/F-02',
       },
-      { qty: 1200, content: 1, status: 'released', age: 8, expiry: 220, supplier: '湖南辅料/F-04' },
-      { qty: 800, content: 1, status: 'released', age: 3, expiry: 25, supplier: '湖南辅料/F-06' },
+      { qty: 1.2, content: 1, status: 'released', age: 8, expiry: 220, supplier: '湖南辅料/F-04' },
+      { qty: 0.8, content: 1, status: 'released', age: 3, expiry: 25, supplier: '湖南辅料/F-06' },
     ],
   },
   {
@@ -514,7 +514,7 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 1800,
+        qty: 1.8,
         content: 0.99,
         status: 'released',
         age: 18,
@@ -522,7 +522,7 @@ const GROUPS = [
         supplier: '片碱供应商/N-01',
       },
       {
-        qty: 900,
+        qty: 0.9,
         content: 0.97,
         status: 'released',
         age: 7,
@@ -530,7 +530,7 @@ const GROUPS = [
         supplier: '片碱供应商/N-04',
       },
       {
-        qty: 500,
+        qty: 0.5,
         content: 0.99,
         status: 'released',
         age: 2,
@@ -546,15 +546,15 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 1200,
+        qty: 1.2,
         content: 1,
         status: 'released',
         age: 11,
         expiry: 120,
         supplier: '净水药剂/P-02',
       },
-      { qty: 600, content: 1, status: 'released', age: 5, expiry: 100, supplier: '净水药剂/P-05' },
-      { qty: 400, content: 1, status: 'pending', age: 0, expiry: 120, supplier: '净水药剂/P-07' },
+      { qty: 0.6, content: 1, status: 'released', age: 5, expiry: 100, supplier: '净水药剂/P-05' },
+      { qty: 0.4, content: 1, status: 'pending', age: 0, expiry: 120, supplier: '净水药剂/P-07' },
     ],
   },
   {
@@ -564,7 +564,7 @@ const GROUPS = [
     sourceType: 'purchase',
     lots: [
       {
-        qty: 8000,
+        qty: 8,
         content: 0.99,
         status: 'released',
         age: 12,
@@ -572,7 +572,7 @@ const GROUPS = [
         supplier: '纯碱供应商/C-03',
       },
       {
-        qty: 5000,
+        qty: 5,
         content: 0.985,
         status: 'released',
         age: 6,
@@ -580,7 +580,7 @@ const GROUPS = [
         supplier: '纯碱供应商/C-06',
       },
       {
-        qty: 2500,
+        qty: 2.5,
         content: 0.992,
         status: 'released',
         age: 2,
@@ -596,7 +596,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 12800,
+        qty: 12.8,
         content: 0.99,
         status: 'released',
         age: 9,
@@ -604,7 +604,7 @@ const GROUPS = [
         supplier: 'PF-LIC-001/袋批1',
       },
       {
-        qty: 6400,
+        qty: 6.4,
         content: 0.97,
         status: 'released',
         age: 4,
@@ -612,7 +612,7 @@ const GROUPS = [
         supplier: 'PF-LIC-001/袋批2',
       },
       {
-        qty: 4800,
+        qty: 4.8,
         content: 0.985,
         status: 'released',
         age: 2,
@@ -620,7 +620,7 @@ const GROUPS = [
         supplier: 'PF-LIC-001/袋批3',
       },
       {
-        qty: 3200,
+        qty: 3.2,
         content: 0.96,
         status: 'released',
         age: 1,
@@ -636,7 +636,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 48000,
+        qty: 48,
         content: 0.02,
         status: 'released',
         age: 3,
@@ -644,7 +644,7 @@ const GROUPS = [
         supplier: '酸浸/浓滤液1',
       },
       {
-        qty: 22000,
+        qty: 22,
         content: 0.015,
         status: 'released',
         age: 2,
@@ -652,7 +652,7 @@ const GROUPS = [
         supplier: '酸浸/浓滤液2',
       },
       {
-        qty: 18000,
+        qty: 18,
         content: 0.025,
         status: 'released',
         age: 1,
@@ -668,7 +668,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 16000,
+        qty: 16,
         content: 0.003,
         status: 'released',
         age: 5,
@@ -676,7 +676,7 @@ const GROUPS = [
         supplier: '酸浸压滤/白班',
       },
       {
-        qty: 9000,
+        qty: 9,
         content: 0.002,
         status: 'released',
         age: 2,
@@ -684,7 +684,7 @@ const GROUPS = [
         supplier: '酸浸压滤/中班',
       },
       {
-        qty: 8000,
+        qty: 8,
         content: 0.0045,
         status: 'released',
         age: 1,
@@ -700,7 +700,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 3000,
+        qty: 3,
         content: 0.005,
         status: 'released',
         age: 4,
@@ -708,7 +708,7 @@ const GROUPS = [
         supplier: '除杂/氟钙镁1',
       },
       {
-        qty: 1800,
+        qty: 1.8,
         content: 0.0035,
         status: 'released',
         age: 2,
@@ -716,7 +716,7 @@ const GROUPS = [
         supplier: '除杂/氟钙镁2',
       },
       {
-        qty: 1200,
+        qty: 1.2,
         content: 0.006,
         status: 'released',
         age: 1,
@@ -732,7 +732,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 36000,
+        qty: 36,
         content: 0.004,
         status: 'released',
         age: 3,
@@ -740,7 +740,7 @@ const GROUPS = [
         supplier: '压滤洗涤/回水1',
       },
       {
-        qty: 22000,
+        qty: 22,
         content: 0.0025,
         status: 'released',
         age: 2,
@@ -748,7 +748,7 @@ const GROUPS = [
         supplier: '压滤洗涤/回水2',
       },
       {
-        qty: 15000,
+        qty: 15,
         content: 0.0055,
         status: 'released',
         age: 1,
@@ -764,7 +764,7 @@ const GROUPS = [
     sourceType: 'output',
     lots: [
       {
-        qty: 28000,
+        qty: 28,
         content: 0.012,
         status: 'released',
         age: 4,
@@ -772,7 +772,7 @@ const GROUPS = [
         supplier: 'MVR浓缩/母液1',
       },
       {
-        qty: 16000,
+        qty: 16,
         content: 0.008,
         status: 'released',
         age: 2,
@@ -780,7 +780,7 @@ const GROUPS = [
         supplier: 'MVR浓缩/母液2',
       },
       {
-        qty: 10000,
+        qty: 10,
         content: 0.015,
         status: 'released',
         age: 1,

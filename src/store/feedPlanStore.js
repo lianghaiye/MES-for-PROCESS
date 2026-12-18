@@ -241,7 +241,7 @@ function seedPlans() {
         periodType: FEED_PLAN_PERIOD.MONTH,
         period: monthDec,
         workCenterId: 'wc-acid-1',
-        targetQty: 600000,
+        targetQty: 600,
         source: FEED_PLAN_SOURCE.REPLENISH,
         sourceRef: 'RP-LIC-1201',
         splitTo: FEED_PLAN_SPLIT.NONE,

@@ -19,7 +19,8 @@ import {
 
 const STORAGE_KEY = 'i_doms_product_info'
 /** v30：醇酸树脂液/回收稀料按含量计价 + 可售强制回种 */
-const DATA_VERSION = 30
+/** v31：酸浸/沉锂相关产品库存主单位改为吨（对齐工艺书） */
+const DATA_VERSION = 31
 
 export { PRODUCT_STATUS, isProductActive, isProductArchived, normalizeProductStatus }
 let codeSeq = 20000

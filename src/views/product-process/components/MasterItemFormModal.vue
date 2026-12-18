@@ -1225,7 +1225,7 @@
 </template>
 
 <script setup>
-import { computed, h, nextTick, reactive, ref, watch } from 'vue'
+import { computed, h, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { contentBasisLabel } from '@/utils/qcBatchWriteback'
 import { message, Modal } from 'ant-design-vue'
 import {
@@ -1342,7 +1342,7 @@ import { normalizePackSpecs, validatePackSpecs } from '@/utils/packSpec'
 import { validateExpiryAlert } from '@/utils/expiryAlert'
 import UnitManageTab from '@/views/product-process/components/UnitManageTab.vue'
 import PackSpecTab from '@/views/product-process/components/PackSpecTab.vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useTabs } from '@/composables/useTabs'
 import { findMaintainFormula } from '@/store/processFormulaStore'
 import {
@@ -1362,27 +1362,24 @@ const props = defineProps({
 const emit = defineEmits(['update:open', 'saved'])
 
 const router = useRouter()
+const route = useRoute()
 const { openTab } = useTabs()
 const matrixPreviewRef = ref(null)
 
-const isEdit = computed(() => Boolean(props.editRecord?.id))
+const isEdit = computed(() => Boolean(props.editRecord?.id || (props.pageMode && route.params.id)))
 const isSpuEdit = computed(() => Boolean(props.editSpu?.id))
 
 const salesPricingModeOpts = SALES_PRICING_MODE_OPTIONS
 
-const { isActive, shellTitle, handleCancel, closeAfterSave, goBack } = useFormCreateModal(
-  props,
-  emit,
-  {
-    listPath: '/product-process/products',
-    getTitle: () => {
-      const isProductEntry = String(props.listPath || '').includes('/product-process/products')
-      if (props.viewOnly) return isProductEntry ? '产品详情' : '主数据详情'
-      if (isProductEntry) return isEdit.value ? '编辑产品' : '新增产品'
-      return isEdit.value ? '编辑主数据' : '新增主数据'
-    },
+const { shellTitle, handleCancel, closeAfterSave, goBack } = useFormCreateModal(props, emit, {
+  listPath: '/product-process/products',
+  getTitle: () => {
+    const isProductEntry = String(props.listPath || '').includes('/product-process/products')
+    if (props.viewOnly) return isProductEntry ? '产品详情' : '主数据详情'
+    if (isProductEntry) return isEdit.value ? '编辑产品' : '新增产品'
+    return isEdit.value ? '编辑主数据' : '新增主数据'
   },
-)
+})
 
 const isProductEntry = computed(() =>
   String(props.listPath || '').includes('/product-process/products'),
@@ -2143,153 +2140,175 @@ function resetForm() {
   nextTick(() => bomDraftPanelRef.value?.clearDraft?.())
 }
 
+function resolveEditRecordFromRoute() {
+  if (!props.pageMode) return null
+  const id = String(route.params.id || '').trim()
+  if (!id) return null
+  void productInfoState.products
+  void materialInfoState.materials
+  const product = productInfoState.products.find((p) => String(p.id) === id)
+  const material = materialInfoState.materials.find((m) => String(m.id) === id)
+  const raw = product || material
+  return raw ? resolveMasterItemEditRecord(raw) : null
+}
+
 function loadEditRecord(record) {
   const source = resolveMasterItemEditRecord(record)
+  if (!source?.id && !source?.code && !source?.name) {
+    resetForm()
+    return
+  }
   suppressMaterialTypeDefault = true
   resetForm()
-  form.code = source.code
-  form.name = source.name
-  form.barcodeType = source.barcodeType
-  form.materialType = source.materialType
-  form.supplyForm = source.supplyForm
-  form.categoryKey = source.categoryKey
-  form.specModel = source.specModel || ''
-  form.drawingNo = source.drawingNo || ''
-  form.material = source.material || ''
-  form.materialGradeId = source.materialGradeId || resolveMaterialGradeIdByName(source.material)
-  form.spuId = source.spuId || ''
-  form.spuName = source.spuName || ''
-  form.isVariantSku = Boolean(source.isVariantSku)
-  form.variantValues = source.variantValues ? { ...source.variantValues } : {}
-  form.bomOverrides = source.bomOverrides ? [...source.bomOverrides] : []
-  form.techParams = source.techParams || ''
-  form.weight = source.weight || ''
-  form.inventoryUnit = source.inventoryUnit
-  form.density = source.density ?? undefined
-  form.content = source.content ?? undefined
-  form.shelfLifeDays = source.shelfLifeDays ?? undefined
-  form.recheckDays = source.recheckDays ?? undefined
-  form.storageCondition = normalizeStorageConditions(source.storageCondition)
-  form.packSpecs = normalizePackSpecs(source.packSpecs, source.packSpec, source.inventoryUnit)
-  form.isVariableLength = Boolean(source.isVariableLength)
-  form.needsBlankingSettle = Boolean(source.needsBlankingSettle)
-  form.purchaseUnit = source.purchaseUnit || source.inventoryUnit
-  form.settleUnit = source.settleUnit || undefined
-  form.standardUnitWeight =
-    source.standardUnitWeight != null && source.standardUnitWeight !== ''
-      ? Number(source.standardUnitWeight)
-      : undefined
-  {
-    const hydrated = hydrateUnitManageFromSource(source)
-    form.auxUnits = hydrated.auxUnits
-    if (hydrated.baseUnit && !form.inventoryUnit) form.inventoryUnit = hydrated.baseUnit
+  try {
+    form.code = source.code || ''
+    form.name = source.name || ''
+    form.barcodeType = source.barcodeType || '一物一码'
+    form.materialType = source.materialType
+    form.supplyForm = source.supplyForm
+    form.categoryKey = source.categoryKey
+    form.specModel = source.specModel || ''
+    form.drawingNo = source.drawingNo || ''
+    form.material = source.material || ''
+    form.materialGradeId = source.materialGradeId || resolveMaterialGradeIdByName(source.material)
+    form.spuId = source.spuId || ''
+    form.spuName = source.spuName || ''
+    form.isVariantSku = Boolean(source.isVariantSku)
+    form.variantValues = source.variantValues ? { ...source.variantValues } : {}
+    form.bomOverrides = source.bomOverrides ? [...source.bomOverrides] : []
+    form.techParams = source.techParams || ''
+    form.weight = source.weight || ''
+    form.inventoryUnit = source.inventoryUnit
+    form.density = source.density ?? undefined
+    form.content = source.content ?? undefined
+    form.shelfLifeDays = source.shelfLifeDays ?? undefined
+    form.recheckDays = source.recheckDays ?? undefined
+    form.storageCondition = normalizeStorageConditions(source.storageCondition)
+    form.packSpecs = normalizePackSpecs(source.packSpecs, source.packSpec, source.inventoryUnit)
+    form.isVariableLength = Boolean(source.isVariableLength)
+    form.needsBlankingSettle = Boolean(source.needsBlankingSettle)
+    form.purchaseUnit = source.purchaseUnit || source.inventoryUnit
+    form.settleUnit = source.settleUnit || undefined
+    form.standardUnitWeight =
+      source.standardUnitWeight != null && source.standardUnitWeight !== ''
+        ? Number(source.standardUnitWeight)
+        : undefined
+    {
+      const hydrated = hydrateUnitManageFromSource(source)
+      form.auxUnits = hydrated.auxUnits
+      if (hydrated.baseUnit && !form.inventoryUnit) form.inventoryUnit = hydrated.baseUnit
+    }
+    form.stockUnit = source.stockUnit || source.inventoryUnit
+    if (!form.purchaseUnit) form.purchaseUnit = form.inventoryUnit
+    // 以 TAB 推导结果对齐扁平字段（兼容仅存扁平的历史数据）
+    onUnitManageFlatChange(applyUnitManageToFlat(form.inventoryUnit, form.auxUnits))
+    form.uomRelation = source.uomRelation || form.uomRelation || ''
+    form.unitPrice = source.unitPrice
+    form.defaultSalesPricingMode =
+      normalizeSalesPricingMode(source.defaultSalesPricingMode) || SALES_PRICING_MODE.MANUAL
+    form.salesFlatPriceTiers =
+      form.defaultSalesPricingMode === SALES_PRICING_MODE.FLAT
+        ? normalizeFlatPriceTiers(source.salesFlatPriceTiers)
+        : []
+    form.salesBaseContent = source.salesBaseContent
+    form.salesContentStep = source.salesContentStep
+    form.salesPriceStepUp = source.salesPriceStepUp
+    form.salesPriceStepDown = source.salesPriceStepDown
+    form.purchaseUnitPrice = source.purchaseUnitPrice
+    form.packContentQty = source.packContentQty ?? source.packageContent ?? source.minOrderQty
+    form.packContentUnit =
+      source.packContentUnit ||
+      source.purchaseUnit ||
+      source.inventoryUnit ||
+      source.stockUnit ||
+      undefined
+    form.standardPackQty = source.standardPackQty
+    form.standardPackUnit =
+      source.standardPackUnit || source.inventoryUnit || source.stockUnit || undefined
+    {
+      const caps = normalizeCapabilityFlags(
+        source,
+        source._productRow ||
+          source.itemKind === ITEM_KIND.PRODUCT ||
+          source.itemKind === ITEM_KIND.PRODUCT_MATERIAL
+          ? 'product'
+          : source._materialRow
+            ? 'material'
+            : isProductEntry.value
+              ? 'product'
+              : '',
+      )
+      form.canSell = caps.canSell
+      form.canProduce = caps.canProduce
+    }
+    // 产品入口编辑：历史数据若缺可销售标记，与新增对齐默认可销售，避免产品字段被藏掉
+    if (isProductEntry.value && !form.canSell && !form.canProduce) {
+      form.canSell = true
+    }
+    form.isWholeMachine = Boolean(source.isWholeMachine)
+    form.isPart = Boolean(source.isPart)
+    form.canPurchase = Boolean(source.canPurchase)
+    form.canOutsource = Boolean(source.canOutsource)
+    if (form.isPart) {
+      form.productAttribute = normalizePartProductAttribute(source.productAttribute)
+    } else if (form.isWholeMachine) {
+      form.productAttribute = wholeMachineProductAttributeOptions.includes(source.productAttribute)
+        ? source.productAttribute
+        : undefined
+    } else {
+      form.productAttribute = source.productAttribute || undefined
+    }
+    form.productCategoryKey = source.productCategoryKey
+    form.standardSpec = source.standardSpec || ''
+    form.isAssemblyPart = Boolean(source.isAssemblyPart)
+    form.matchingRequirements = source.matchingRequirements || ''
+    form.remark = source.remark || ''
+    form.outputTaxRate = source.outputTaxRate
+    form.inputTaxRate = source.inputTaxRate
+    form.laborEnabled = source.laborEnabled ?? false
+    form.laborRows =
+      source.laborRows?.length > 0
+        ? JSON.parse(JSON.stringify(source.laborRows)).map((row) => ({
+            ...row,
+            workItemRates: normalizeWorkItemRates(row.workItemRates),
+          }))
+        : [createDefaultLaborRow()]
+    form.laborRows.forEach((row) => {
+      if (row.processName) onLaborProcessChange(row)
+    })
+    form.production = {
+      ...createDefaultProductionControl(),
+      ...(source.production || {}),
+    }
+    syncDefaultLocationTypeFromWarehouse()
+    form.purchaseSuppliers = hydratePurchaseSuppliers({
+      ...source,
+      production: form.production,
+      purchaseUnitPrice: form.purchaseUnitPrice,
+    })
+    form.purchaseControlStrategy =
+      source.purchaseControlStrategy ||
+      source.production?.purchaseControlStrategy ||
+      PURCHASE_CONTROL_STRATEGY.RECEIVED_QTY
+    form.alert = {
+      ...createDefaultAlertConfig(),
+      ...(source.alert || {}),
+    }
+    productMaterialList.value = normalizeProductMaterials(resolveProductMaterialsSource(source))
+    syncProductMaterialsFromList()
+    if (source.requisitionAttr !== undefined && source.requisitionAttr !== '') {
+      form.production.requisitionEnabled = Boolean(Number(source.requisitionAttr))
+    }
+    if (form.isPart) form.isWholeMachine = false
+    else if (form.isWholeMachine) form.isPart = false
+  } catch (err) {
+    console.error('[MasterItemFormModal] loadEditRecord failed', err)
+    throw err
+  } finally {
+    nextTick(() => {
+      suppressMaterialTypeDefault = false
+    })
   }
-  form.stockUnit = source.stockUnit || source.inventoryUnit
-  if (!form.purchaseUnit) form.purchaseUnit = form.inventoryUnit
-  // 以 TAB 推导结果对齐扁平字段（兼容仅存扁平的历史数据）
-  onUnitManageFlatChange(applyUnitManageToFlat(form.inventoryUnit, form.auxUnits))
-  form.uomRelation = source.uomRelation || form.uomRelation || ''
-  form.unitPrice = source.unitPrice
-  form.defaultSalesPricingMode =
-    normalizeSalesPricingMode(source.defaultSalesPricingMode) || SALES_PRICING_MODE.MANUAL
-  form.salesFlatPriceTiers =
-    form.defaultSalesPricingMode === SALES_PRICING_MODE.FLAT
-      ? normalizeFlatPriceTiers(source.salesFlatPriceTiers)
-      : []
-  form.salesBaseContent = source.salesBaseContent
-  form.salesContentStep = source.salesContentStep
-  form.salesPriceStepUp = source.salesPriceStepUp
-  form.salesPriceStepDown = source.salesPriceStepDown
-  form.purchaseUnitPrice = source.purchaseUnitPrice
-  form.packContentQty = source.packContentQty ?? source.packageContent ?? source.minOrderQty
-  form.packContentUnit =
-    source.packContentUnit ||
-    source.purchaseUnit ||
-    source.inventoryUnit ||
-    source.stockUnit ||
-    undefined
-  form.standardPackQty = source.standardPackQty
-  form.standardPackUnit =
-    source.standardPackUnit || source.inventoryUnit || source.stockUnit || undefined
-  {
-    const caps = normalizeCapabilityFlags(
-      source,
-      source._productRow ||
-        source.itemKind === ITEM_KIND.PRODUCT ||
-        source.itemKind === ITEM_KIND.PRODUCT_MATERIAL
-        ? 'product'
-        : source._materialRow
-          ? 'material'
-          : isProductEntry.value
-            ? 'product'
-            : '',
-    )
-    form.canSell = caps.canSell
-    form.canProduce = caps.canProduce
-  }
-  // 产品入口编辑：历史数据若缺可销售标记，与新增对齐默认可销售，避免产品字段被藏掉
-  if (isProductEntry.value && !form.canSell && !form.canProduce) {
-    form.canSell = true
-  }
-  form.isWholeMachine = Boolean(source.isWholeMachine)
-  form.isPart = Boolean(source.isPart)
-  form.canPurchase = Boolean(source.canPurchase)
-  form.canOutsource = Boolean(source.canOutsource)
-  if (form.isPart) {
-    form.productAttribute = normalizePartProductAttribute(source.productAttribute)
-  } else if (form.isWholeMachine) {
-    form.productAttribute = wholeMachineProductAttributeOptions.includes(source.productAttribute)
-      ? source.productAttribute
-      : undefined
-  } else {
-    form.productAttribute = source.productAttribute || undefined
-  }
-  form.productCategoryKey = source.productCategoryKey
-  form.standardSpec = source.standardSpec || ''
-  form.isAssemblyPart = Boolean(source.isAssemblyPart)
-  form.matchingRequirements = source.matchingRequirements || ''
-  form.remark = source.remark || ''
-  form.outputTaxRate = source.outputTaxRate
-  form.inputTaxRate = source.inputTaxRate
-  form.laborEnabled = source.laborEnabled ?? false
-  form.laborRows =
-    source.laborRows?.length > 0
-      ? JSON.parse(JSON.stringify(source.laborRows)).map((row) => ({
-          ...row,
-          workItemRates: normalizeWorkItemRates(row.workItemRates),
-        }))
-      : [createDefaultLaborRow()]
-  form.laborRows.forEach((row) => {
-    if (row.processName) onLaborProcessChange(row)
-  })
-  form.production = {
-    ...createDefaultProductionControl(),
-    ...(source.production || {}),
-  }
-  syncDefaultLocationTypeFromWarehouse()
-  form.purchaseSuppliers = hydratePurchaseSuppliers({
-    ...source,
-    production: form.production,
-    purchaseUnitPrice: form.purchaseUnitPrice,
-  })
-  form.purchaseControlStrategy =
-    source.purchaseControlStrategy ||
-    source.production?.purchaseControlStrategy ||
-    PURCHASE_CONTROL_STRATEGY.RECEIVED_QTY
-  form.alert = {
-    ...createDefaultAlertConfig(),
-    ...(source.alert || {}),
-  }
-  productMaterialList.value = normalizeProductMaterials(resolveProductMaterialsSource(source))
-  syncProductMaterialsFromList()
-  if (source.requisitionAttr !== undefined && source.requisitionAttr !== '') {
-    form.production.requisitionEnabled = Boolean(Number(source.requisitionAttr))
-  }
-  if (form.isPart) form.isWholeMachine = false
-  else if (form.isWholeMachine) form.isPart = false
-  nextTick(() => {
-    suppressMaterialTypeDefault = false
-  })
 }
 
 function loadEditSpu(spu) {
@@ -2344,20 +2363,64 @@ function loadEditSpu(spu) {
 }
 
 function syncFormOnOpen() {
-  if (!isActive.value) return
-  if (props.editSpu) loadEditSpu(props.editSpu)
-  else if (props.editRecord) loadEditRecord(props.editRecord)
-  else resetForm()
+  if (!(props.pageMode || props.open)) return
+  try {
+    if (props.editSpu?.id) {
+      loadEditSpu(props.editSpu)
+      return
+    }
+    if (props.editRecord?.id) {
+      loadEditRecord(props.editRecord)
+      return
+    }
+    // 页面编辑：prop 尚未就绪时按路由 id 从 store 再取一次，避免空表单
+    const fromRoute = resolveEditRecordFromRoute()
+    if (fromRoute?.id) {
+      loadEditRecord(fromRoute)
+      return
+    }
+    resetForm()
+  } catch (err) {
+    console.error('[MasterItemFormModal] syncFormOnOpen failed', err)
+    message.error('加载产品信息失败，请刷新后重试')
+  }
 }
 
 watch(
-  () =>
-    isActive.value
-      ? props.editSpu?.id || props.editRecord?.id || props.editRecord?.code || '__new__'
-      : '',
-  () => syncFormOnOpen(),
+  () => ({
+    active: Boolean(props.pageMode || props.open),
+    spuId: props.editSpu?.id || '',
+    editId: props.editRecord?.id || '',
+    editCode: props.editRecord?.code || '',
+    routeId: props.pageMode ? String(route.params.id || '') : '',
+    // store 变更后重试回填（种子合并/本地存储晚到）
+    productCount: productInfoState.products.length,
+    materialCount: materialInfoState.materials.length,
+  }),
+  (state, prev) => {
+    if (!state.active) return
+    // 已回填过且关键身份未变时，避免 store 长度抖动反复 reset
+    if (
+      prev?.active &&
+      state.editId &&
+      state.editId === prev.editId &&
+      state.routeId === prev.routeId &&
+      state.spuId === prev.spuId &&
+      form.name &&
+      form.code
+    ) {
+      return
+    }
+    syncFormOnOpen()
+  },
   { immediate: true },
 )
+
+onMounted(() => {
+  if ((props.pageMode || props.open) && !form.name && !form.code) {
+    syncFormOnOpen()
+  }
+})
 
 watch(
   () => form.masterDataMode,

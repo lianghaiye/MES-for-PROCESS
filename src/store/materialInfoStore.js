@@ -14,7 +14,8 @@ const STORAGE_KEY = 'i_doms_material_info'
 /** v28：锂盐副产品/回收料角色口径（洗渣水、母液等） */
 /** v32：包装规格不再维护采购单价，取价统一走采购页/供应商价 */
 /** v33：去掉 RM-CAST-SETTLE；补三单位溶剂 RM-SOLVENT-TRIPLE */
-const DATA_VERSION = 33
+/** v34：酸浸/沉锂相关物料库存主单位改为吨（对齐工艺书） */
+const DATA_VERSION = 34
 let codeSeq = 100048
 
 function cloneProcessMaterials() {

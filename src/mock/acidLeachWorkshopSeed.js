@@ -1,12 +1,12 @@
 /**
  * 酸浸车间作业指导书（2026-03）拆成的配方与路线。
  *
- * 数量是按「精卤水一槽 150 吨」对齐后的经验值，工艺书没给的单耗在这里补上：
+ * 数量按工艺书口径用「吨」记账（主单位 t），以「精卤水一槽 150 吨」对齐：
  * - 含锂黑粉一槽按 150 吨（与精卤水同一槽次规模，书里没有这个吨数）
- * - 低酸水按固液比 1:2，清水 1 m³ = 1000 kg
- * - 一次洗涤底水 110 m³、黄渣洗涤底水 40 m³，按清水折公斤，不随黑粉比例再缩放
+ * - 低酸水按固液比 1:2，清水 1 m³ ≈ 1 吨
+ * - 一次洗涤底水 110 m³、黄渣洗涤底水 40 m³，按清水折吨，不随黑粉比例再缩放
  * - 浓硫酸、石灰浆、高酸水、双氧水是一槽经验量，现场按 pH / 铁含量改实投
- * - 双氧水工艺书公式 M=1.8×体积×铁含量，按铁 2 g/L、体积约 125 m³ 估成 450 kg
+ * - 双氧水工艺书公式 M=1.8×体积×铁含量，按铁 2 g/L、体积约 125 m³ 估成 0.45 吨
  */
 
 import dayjs from 'dayjs'
@@ -103,7 +103,7 @@ export function acidLeachFormulas() {
       name: '酸浸投料浆化',
       itemId: 'pi-al-slurry',
       lineageId: 'lineage-al-slurry',
-      baseBatchQty: 450000,
+      baseBatchQty: 450,
       theoreticalYield: 0.98,
       routeId: 'route-al-01',
       log: '一槽含锂黑粉 150 吨，低酸水按固液比 1:2 记 300 吨。基准批量是浆料总重 450 吨。',
@@ -111,7 +111,7 @@ export function acidLeachFormulas() {
         {
           role: 'main',
           itemId: 'pi-al-slurry',
-          expectedQty: 441000,
+          expectedQty: 441,
           stepNo: 1,
           ...downstream('formula-al-leach1'),
         },
@@ -119,7 +119,7 @@ export function acidLeachFormulas() {
       lines: [
         feed({
           itemId: 'pi-black-powder',
-          feedQty: 150000,
+          feedQty: 150,
           feedSequence: 1,
           stepNo: 1,
           content: 0.015,
@@ -128,7 +128,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-al-low-acid',
-          feedQty: 300000,
+          feedQty: 300,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -151,7 +151,7 @@ export function acidLeachFormulas() {
       name: '一次酸浸',
       itemId: 'pi-al-crude-brine',
       lineageId: 'lineage-al-leach1',
-      baseBatchQty: 180000,
+      baseBatchQty: 180,
       theoreticalYield: 0.96,
       routeId: 'route-al-02',
       log: '主产品粗卤水一槽 180 吨是经验值。含锂浆料一槽吃 420 吨，少于浆化一槽产出的 441 吨，同样的浆料可以多开一槽。浓硫酸 30 吨、石灰浆 6 吨、高酸水 90 吨都按 pH 和液位调整，允差放大。',
@@ -159,7 +159,7 @@ export function acidLeachFormulas() {
         {
           role: 'main',
           itemId: 'pi-al-crude-brine',
-          expectedQty: 172800,
+          expectedQty: 172.8,
           stepNo: 5,
           assayScopes: ['成品检'],
           assayHardGate: false,
@@ -168,7 +168,7 @@ export function acidLeachFormulas() {
         {
           role: 'by',
           itemId: 'pi-al-leach1-slag',
-          expectedQty: 90000,
+          expectedQty: 90,
           stepNo: 5,
           ...downstream('formula-al-leach2'),
         },
@@ -176,7 +176,7 @@ export function acidLeachFormulas() {
       lines: [
         feed({
           itemId: 'pi-al-slurry',
-          feedQty: 420000,
+          feedQty: 420,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
@@ -184,7 +184,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-al-high-acid',
-          feedQty: 90000,
+          feedQty: 90,
           feedSequence: 2,
           stepNo: 2,
           isAuxiliary: true,
@@ -193,7 +193,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-sulfuric',
-          feedQty: 30000,
+          feedQty: 30,
           feedSequence: 3,
           stepNo: 3,
           isAuxiliary: true,
@@ -202,7 +202,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-al-lime',
-          feedQty: 6000,
+          feedQty: 6,
           feedSequence: 4,
           stepNo: 4,
           isAuxiliary: true,
@@ -249,7 +249,7 @@ export function acidLeachFormulas() {
       name: '二次酸浸',
       itemId: 'pi-al-leach2-slag',
       lineageId: 'lineage-al-leach2',
-      baseBatchQty: 90000,
+      baseBatchQty: 90,
       theoreticalYield: 0.9,
       routeId: 'route-al-03',
       log: '主产品是二次酸浸渣。滤液记高酸水 100 吨，回到一次酸浸，不另开指令。硫酸 18 吨是 pH 2.5～3.0 的经验量。',
@@ -257,28 +257,28 @@ export function acidLeachFormulas() {
         {
           role: 'main',
           itemId: 'pi-al-leach2-slag',
-          expectedQty: 81000,
+          expectedQty: 81,
           stepNo: 3,
           ...downstream('formula-al-wash1'),
         },
         {
           role: 'recycle',
           itemId: 'pi-al-high-acid',
-          expectedQty: 100000,
+          expectedQty: 100,
           stepNo: 3,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-al-leach1-slag',
-          feedQty: 90000,
+          feedQty: 90,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
         }),
         feed({
           itemId: 'pi-sulfuric',
-          feedQty: 18000,
+          feedQty: 18,
           feedSequence: 2,
           stepNo: 2,
           isAuxiliary: true,
@@ -314,7 +314,7 @@ export function acidLeachFormulas() {
       name: '一次洗涤',
       itemId: 'pi-al-wash1-slag',
       lineageId: 'lineage-al-wash1',
-      baseBatchQty: 81000,
+      baseBatchQty: 81,
       theoreticalYield: 0.9,
       routeId: 'route-al-04',
       log: '底水固定 110 m³（110 吨清水），是满槽操作点，不按黑粉比例缩放。二次酸浸渣一槽吃 85 吨，多于上一槽交出的 81 吨，所以槽数比二次酸浸少。硫酸按 pH 3.5～4.0 估 3 吨。',
@@ -322,28 +322,28 @@ export function acidLeachFormulas() {
         {
           role: 'main',
           itemId: 'pi-al-wash1-slag',
-          expectedQty: 72900,
+          expectedQty: 72.9,
           stepNo: 3,
           ...downstream('formula-al-wash2'),
         },
         {
           role: 'recycle',
           itemId: 'pi-wash-water',
-          expectedQty: 105000,
+          expectedQty: 105,
           stepNo: 3,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-al-leach2-slag',
-          feedQty: 85000,
+          feedQty: 85,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
         }),
         feed({
           itemId: 'pi-wash-water',
-          feedQty: 110000,
+          feedQty: 110,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -351,7 +351,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-sulfuric',
-          feedQty: 3000,
+          feedQty: 3,
           feedSequence: 3,
           stepNo: 2,
           isAuxiliary: true,
@@ -393,7 +393,7 @@ export function acidLeachFormulas() {
       name: '二次洗涤',
       itemId: 'pi-al-black-slag',
       lineageId: 'lineage-al-wash2',
-      baseBatchQty: 72900,
+      baseBatchQty: 72.9,
       theoreticalYield: 0.95,
       routeId: 'route-al-05',
       log: '主产品黑渣入库。一次洗渣一槽吃 70 吨，少于上一槽交出的 72.9 吨，所以槽数比一次洗涤多。洗涤水按冷凝水 20 吨估，洗不净把时间加到 30 分钟，不另加一行投料。',
@@ -401,7 +401,7 @@ export function acidLeachFormulas() {
         {
           role: 'main',
           itemId: 'pi-al-black-slag',
-          expectedQty: 69255,
+          expectedQty: 69.255,
           stepNo: 2,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -409,21 +409,21 @@ export function acidLeachFormulas() {
         {
           role: 'recycle',
           itemId: 'pi-wash-water',
-          expectedQty: 18000,
+          expectedQty: 18,
           stepNo: 2,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-al-wash1-slag',
-          feedQty: 70000,
+          feedQty: 70,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
         }),
         feed({
           itemId: 'pi-wash-water',
-          feedQty: 20000,
+          feedQty: 20,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -455,7 +455,7 @@ export function acidLeachFormulas() {
       name: '中和除杂',
       itemId: 'pi-al-refined-brine',
       lineageId: 'lineage-al-neut',
-      baseBatchQty: 150000,
+      baseBatchQty: 150,
       theoreticalYield: 0.97,
       routeId: 'route-al-06',
       log: '精卤水一槽基准批量 150 吨。粗卤水一槽吃 180 吨，多于一次酸浸一槽交出的 172.8 吨，所以槽数比一次酸浸少。双氧水 450 kg 是按 M=1.8×125 m³×2 g/L 估的，过账按本槽铁含量改。',
@@ -463,7 +463,7 @@ export function acidLeachFormulas() {
         {
           role: 'main',
           itemId: 'pi-al-refined-brine',
-          expectedQty: 145500,
+          expectedQty: 145.5,
           stepNo: 3,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -471,7 +471,7 @@ export function acidLeachFormulas() {
         {
           role: 'waste',
           itemId: 'pi-al-yellow-slag',
-          expectedQty: 12000,
+          expectedQty: 12,
           stepNo: 3,
           ...downstream('formula-al-yellow'),
         },
@@ -479,7 +479,7 @@ export function acidLeachFormulas() {
       lines: [
         feed({
           itemId: 'pi-al-crude-brine',
-          feedQty: 180000,
+          feedQty: 180,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
@@ -488,7 +488,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-al-h2o2',
-          feedQty: 450,
+          feedQty: 0.45,
           feedSequence: 2,
           stepNo: 2,
           isAuxiliary: true,
@@ -497,7 +497,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-al-lime',
-          feedQty: 8000,
+          feedQty: 8,
           feedSequence: 3,
           stepNo: 2,
           isAuxiliary: true,
@@ -539,7 +539,7 @@ export function acidLeachFormulas() {
       name: '黄渣洗涤',
       itemId: 'pi-al-yellow-slag',
       lineageId: 'lineage-al-yellow',
-      baseBatchQty: 12000,
+      baseBatchQty: 12,
       theoreticalYield: 0.9,
       routeId: 'route-al-07',
       log: '底水固定 40 m³。黄渣一槽吃 11.5 吨，少于中和一槽交出的 12 吨，所以槽数比中和多。硫酸只用于把 pH 调到 4～4.5，经验量 0.4 吨，过量会把黄渣溶掉。',
@@ -547,7 +547,7 @@ export function acidLeachFormulas() {
         {
           role: 'main',
           itemId: 'pi-al-yellow-slag',
-          expectedQty: 10800,
+          expectedQty: 10.8,
           stepNo: 2,
           assayScopes: ['成品检'],
           assayHardGate: false,
@@ -555,21 +555,21 @@ export function acidLeachFormulas() {
         {
           role: 'recycle',
           itemId: 'pi-wash-water',
-          expectedQty: 35000,
+          expectedQty: 35,
           stepNo: 2,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-al-yellow-slag',
-          feedQty: 11500,
+          feedQty: 11.5,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
         }),
         feed({
           itemId: 'pi-wash-water',
-          feedQty: 40000,
+          feedQty: 40,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -577,7 +577,7 @@ export function acidLeachFormulas() {
         }),
         feed({
           itemId: 'pi-sulfuric',
-          feedQty: 400,
+          feedQty: 0.4,
           feedSequence: 3,
           stepNo: 1,
           isAuxiliary: true,

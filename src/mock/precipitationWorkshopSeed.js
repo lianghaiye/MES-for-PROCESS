@@ -117,7 +117,7 @@ export function precipitationFormulas() {
       name: '一次净化',
       itemId: 'pi-lp-pur1',
       lineageId: 'lineage-lp-pur1',
-      baseBatchQty: 60000,
+      baseBatchQty: 60,
       theoreticalYield: 0.96,
       routeId: 'route-lp-01',
       log: '一槽精卤水 50 立方米，按 1.2 吨/立方米记 60 吨，基准批量是一次净化液 60 吨。除氟剂按 F=0.2 g/L 估 330 kg。',
@@ -125,7 +125,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-lp-pur1',
-          expectedQty: 57600,
+          expectedQty: 57.6,
           stepNo: 3,
           assayScopes: ['成品检'],
           assayHardGate: false,
@@ -134,7 +134,7 @@ export function precipitationFormulas() {
         {
           role: 'by',
           itemId: 'pi-lp-f-slag',
-          expectedQty: 1500,
+          expectedQty: 1.5,
           stepNo: 3,
           ...downstream('formula-lp-fwash'),
         },
@@ -142,7 +142,7 @@ export function precipitationFormulas() {
       lines: [
         feed({
           itemId: 'pi-al-refined-brine',
-          feedQty: 60000,
+          feedQty: 60,
           feedSequence: 1,
           stepNo: 1,
           content: 0.02,
@@ -150,7 +150,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-defluor',
-          feedQty: 330,
+          feedQty: 0.33,
           feedSequence: 2,
           stepNo: 2,
           isAuxiliary: true,
@@ -159,7 +159,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-caustic',
-          feedQty: 200,
+          feedQty: 0.2,
           feedSequence: 3,
           stepNo: 2,
           isAuxiliary: true,
@@ -202,7 +202,7 @@ export function precipitationFormulas() {
       name: '氟渣洗涤',
       itemId: 'pi-lp-f-slag',
       lineageId: 'lineage-lp-fwash',
-      baseBatchQty: 1500,
+      baseBatchQty: 1.5,
       theoreticalYield: 0.9,
       routeId: 'route-lp-02',
       log: '底水 5 立方米。洗液去脱碳，不进 MVR 前液。渣量 1.5 吨是经验值。',
@@ -210,7 +210,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-lp-f-slag',
-          expectedQty: 1350,
+          expectedQty: 1.35,
           stepNo: 2,
           assayScopes: ['成品检'],
           assayHardGate: false,
@@ -218,21 +218,21 @@ export function precipitationFormulas() {
         {
           role: 'recycle',
           itemId: 'pi-wash-water',
-          expectedQty: 4500,
+          expectedQty: 4.5,
           stepNo: 2,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-lp-f-slag',
-          feedQty: 1500,
+          feedQty: 1.5,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
         }),
         feed({
           itemId: 'pi-wash-water',
-          feedQty: 5000,
+          feedQty: 5,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -258,7 +258,7 @@ export function precipitationFormulas() {
       name: '二次净化',
       itemId: 'pi-lp-pur2',
       lineageId: 'lineage-lp-pur2',
-      baseBatchQty: 60000,
+      baseBatchQty: 60,
       theoreticalYield: 0.94,
       routeId: 'route-lp-03',
       log: '一槽 50 立方米。纯碱按 Ca=1.5 g/L 估 255 kg。片碱调到 pH 12，2500 kg 是经验值。',
@@ -266,7 +266,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-lp-pur2',
-          expectedQty: 56400,
+          expectedQty: 56.4,
           stepNo: 4,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -275,7 +275,7 @@ export function precipitationFormulas() {
         {
           role: 'by',
           itemId: 'pi-lp-camg-slag',
-          expectedQty: 4000,
+          expectedQty: 4,
           stepNo: 4,
           ...downstream('formula-lp-camg'),
         },
@@ -283,7 +283,7 @@ export function precipitationFormulas() {
       lines: [
         feed({
           itemId: 'pi-lp-pur1',
-          feedQty: 60000,
+          feedQty: 60,
           feedSequence: 1,
           stepNo: 1,
           content: 0.02,
@@ -291,7 +291,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-soda',
-          feedQty: 255,
+          feedQty: 0.255,
           feedSequence: 2,
           stepNo: 2,
           isAuxiliary: true,
@@ -300,7 +300,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-caustic',
-          feedQty: 2500,
+          feedQty: 2.5,
           feedSequence: 3,
           stepNo: 3,
           isAuxiliary: true,
@@ -352,7 +352,7 @@ export function precipitationFormulas() {
       name: '钙镁渣洗涤',
       itemId: 'pi-lp-camg-slag',
       lineageId: 'lineage-lp-camg',
-      baseBatchQty: 4000,
+      baseBatchQty: 4,
       theoreticalYield: 0.85,
       routeId: 'route-lp-04',
       log: '底水 5 立方米。洗液去脱碳。渣量 4 吨是经验值。',
@@ -360,7 +360,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-lp-camg-slag',
-          expectedQty: 3400,
+          expectedQty: 3.4,
           stepNo: 2,
           assayScopes: ['成品检'],
           assayHardGate: false,
@@ -368,21 +368,21 @@ export function precipitationFormulas() {
         {
           role: 'recycle',
           itemId: 'pi-wash-water',
-          expectedQty: 4500,
+          expectedQty: 4.5,
           stepNo: 2,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-lp-camg-slag',
-          feedQty: 4000,
+          feedQty: 4,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
         }),
         feed({
           itemId: 'pi-wash-water',
-          feedQty: 5000,
+          feedQty: 5,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -408,7 +408,7 @@ export function precipitationFormulas() {
       name: '磷酸锂沉锂',
       itemId: 'pi-lp-li3po4',
       lineageId: 'lineage-lp-precip',
-      baseBatchQty: 48000,
+      baseBatchQty: 48,
       theoreticalYield: 0.042,
       routeId: 'route-lp-05',
       log: '基准批量是二次净化液 40 立方米（48 吨），不是磷酸锂重量。磷酸三钠按 Li2O=12 g/L 估 3696 kg，沉锂剂 500 kg 为搭配量，晶种取 80～100 kg 的中值 90 kg。湿品 2016 kg。',
@@ -416,7 +416,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-lp-li3po4',
-          expectedQty: 2016,
+          expectedQty: 2.016,
           stepNo: 6,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -424,14 +424,14 @@ export function precipitationFormulas() {
         {
           role: 'recycle',
           itemId: 'pi-lp-tail',
-          expectedQty: 50000,
+          expectedQty: 50,
           stepNo: 3,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-lp-pur2',
-          feedQty: 48000,
+          feedQty: 48,
           feedSequence: 1,
           stepNo: 2,
           content: 0.018,
@@ -439,14 +439,14 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-wash-water',
-          feedQty: 10000,
+          feedQty: 10,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
         }),
         feed({
           itemId: 'pi-lp-tsp',
-          feedQty: 3696,
+          feedQty: 3.696,
           feedSequence: 3,
           stepNo: 1,
           isAuxiliary: true,
@@ -455,7 +455,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-lp-agent',
-          feedQty: 500,
+          feedQty: 0.5,
           feedSequence: 4,
           stepNo: 1,
           isAuxiliary: true,
@@ -463,7 +463,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-lp-li3po4',
-          feedQty: 90,
+          feedQty: 0.09,
           feedSequence: 5,
           stepNo: 1,
           tolerance: 0.12,
@@ -471,7 +471,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-wash-water',
-          feedQty: 5000,
+          feedQty: 5,
           feedSequence: 6,
           stepNo: 4,
           isAuxiliary: true,
@@ -551,7 +551,7 @@ export function precipitationFormulas() {
       name: '脱碳',
       itemId: 'pi-lp-decarb',
       lineageId: 'lineage-lp-decarb',
-      baseBatchQty: 50000,
+      baseBatchQty: 50,
       theoreticalYield: 0.98,
       routeId: 'route-lp-06',
       log: '一槽 50 立方米，把沉锂尾水和两路洗液合批，不按沉锂一槽一对一。硫酸 800 kg 是把 pH 调到 3～4 的经验值。',
@@ -559,7 +559,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-lp-decarb',
-          expectedQty: 49000,
+          expectedQty: 49,
           stepNo: 2,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -569,7 +569,7 @@ export function precipitationFormulas() {
       lines: [
         feed({
           itemId: 'pi-lp-tail',
-          feedQty: 50000,
+          feedQty: 50,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
@@ -577,7 +577,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-sulfuric',
-          feedQty: 800,
+          feedQty: 0.8,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -612,7 +612,7 @@ export function precipitationFormulas() {
       name: '除磷',
       itemId: 'pi-lp-dephos',
       lineageId: 'lineage-lp-dephos',
-      baseBatchQty: 49000,
+      baseBatchQty: 49,
       theoreticalYield: 0.96,
       routeId: 'route-lp-07',
       log: '聚合硫酸铁按 P=2 g/L 估 120 kg。先调到 pH 4.5～5.5 反应，合格后再调回 6～7 压滤。磷渣在本配方内洗涤，不另开配方。',
@@ -620,7 +620,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-lp-dephos',
-          expectedQty: 47040,
+          expectedQty: 47.04,
           stepNo: 3,
           assayScopes: ['成品检'],
           assayHardGate: true,
@@ -629,21 +629,21 @@ export function precipitationFormulas() {
         {
           role: 'waste',
           itemId: 'pi-lp-p-slag',
-          expectedQty: 800,
+          expectedQty: 0.8,
           stepNo: 3,
         },
       ],
       lines: [
         feed({
           itemId: 'pi-lp-decarb',
-          feedQty: 49000,
+          feedQty: 49,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,
         }),
         feed({
           itemId: 'pi-pfs',
-          feedQty: 120,
+          feedQty: 0.12,
           feedSequence: 2,
           stepNo: 1,
           isAuxiliary: true,
@@ -652,7 +652,7 @@ export function precipitationFormulas() {
         }),
         feed({
           itemId: 'pi-caustic',
-          feedQty: 400,
+          feedQty: 0.4,
           feedSequence: 3,
           stepNo: 1,
           isAuxiliary: true,
@@ -695,7 +695,7 @@ export function precipitationFormulas() {
       name: 'MVR浓缩',
       itemId: 'pi-mother-liquor',
       lineageId: 'lineage-lp-mvr',
-      baseBatchQty: 47040,
+      baseBatchQty: 47.04,
       theoreticalYield: 0.1,
       routeId: 'route-lp-08',
       log: '工艺书有 MVR 岗位但没有操作步骤。按浓缩约 10 倍，主产品记沉锂母液。母液回到一次净化时当回流领用，不自动再开一次净化。',
@@ -703,7 +703,7 @@ export function precipitationFormulas() {
         {
           role: 'main',
           itemId: 'pi-mother-liquor',
-          expectedQty: 4704,
+          expectedQty: 4.704,
           stepNo: 1,
           assayScopes: ['成品检'],
           assayHardGate: false,
@@ -712,7 +712,7 @@ export function precipitationFormulas() {
       lines: [
         feed({
           itemId: 'pi-lp-dephos',
-          feedQty: 47040,
+          feedQty: 47.04,
           feedSequence: 1,
           stepNo: 1,
           isKeyMaterial: true,

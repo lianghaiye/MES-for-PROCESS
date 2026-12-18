@@ -487,8 +487,8 @@ export function ensureDemoPlanBranchOrders(preferredPlanId = '') {
     console.warn('[MOCK] ensureDemoPlanBranchBatches', error)
   }
 
-  const parentQty = Number(parentFormula?.baseBatchQty) || 100000
-  const childQty = round3(slagBatch?.qty || 2800)
+  const parentQty = Number(parentFormula?.baseBatchQty) || 100
+  const childQty = round3(slagBatch?.qty || 2.8)
 
   let parentScaled = {
     theoreticalOutput: parentQty * 0.064,

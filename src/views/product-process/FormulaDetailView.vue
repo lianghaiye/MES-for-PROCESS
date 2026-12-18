@@ -66,7 +66,7 @@
             bordered
             row-key="stepNo"
             :locale="{ emptyText: '还没有工艺阶段' }"
-            :scroll="{ x: 960 }"
+            :scroll="{ x: 1100 }"
           />
         </DetailSectionCard>
 
@@ -413,6 +413,7 @@ const lineColumns = computed(() =>
 )
 const stepColumns = [
   { title: '阶段', dataIndex: 'stepNo', width: 70 },
+  { title: '阶段名称', dataIndex: 'stageName', width: 140 },
   { title: '工序', dataIndex: 'processName', width: 140 },
   { title: '设备分类', dataIndex: 'equipmentCategoryText', width: 110 },
   { title: '候选设备', dataIndex: 'equipmentText', width: 240 },
@@ -518,7 +519,8 @@ const stepRows = computed(() =>
     const proc = step.processId ? getProcessById(step.processId) : null
     return {
       ...step,
-      processName: proc?.name || step.name || '—',
+      stageName: step.name || '—',
+      processName: proc?.name || '—',
       equipmentCategoryText: step.equipmentCategory || '—',
       equipmentText: labels.length ? labels.join('、') : '—',
       paramText: formatStepParams(step),
