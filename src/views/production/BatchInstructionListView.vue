@@ -122,7 +122,8 @@
         <a-button
           size="small"
           danger
-          :disabled="!terminableSelection.length"
+          :disabled="!terminableSelection.length || !canTerminatePermission"
+          :title="canTerminatePermission ? '' : '仅全权限账号可终止'"
           @click="handleTerminateSelected"
         >
           终止
@@ -280,11 +281,14 @@ import { getFormula, itemLabel } from '@/store/processFormulaStore'
 import {
   ORDER_STATUS_LABEL,
   batchInstructionState,
-  cancelBatchOrder,
   completeOrder,
   deletePendingOrder,
+  isBatchOrderClosedStatus,
+  listBatchTerminateBlockers,
   releaseOrder,
+  terminateBatchOrder,
 } from '@/store/batchInstructionStore'
+import { canTerminateBatchOrders } from '@/utils/batchTerminatePermission'
 import {
   formatWorkCenterLabel,
   listEnabledWorkCenters,
@@ -331,10 +335,16 @@ const releasableSelection = computed(() =>
   }),
 )
 
+const canTerminatePermission = computed(() => canTerminateBatchOrders())
+/** 列表终止仅针对执行中（含多配方主令）；待下发走删除/作废 */
 const terminableSelection = computed(() =>
   selectedRowKeys.value.filter((id) => {
     const order = batchInstructionState.orders.find((row) => row.id === id)
-    return order?.status === 'pending_release' || order?.status === 'running'
+    if (!order) return false
+    if (order.instructionRole === 'route') {
+      return order.status === 'running' || displayStatus(order) === 'running'
+    }
+    return order.status === 'running'
   }),
 )
 
@@ -468,6 +478,7 @@ const formulaOptions = computed(() => {
 function statusColor(status) {
   if (status === 'done') return 'success'
   if (status === 'running') return 'processing'
+  if (status === 'terminated') return 'error'
   if (status === 'cancelled') return 'default'
   return 'warning'
 }
@@ -519,12 +530,19 @@ function orderMatches(order, keyword, sourcePlanKw) {
 
 function displayStatus(order) {
   if (!isInstructionShell(order)) return order.status
-  const charges = batchInstructionState.orders.filter((row) => {
-    if (row.instructionRole !== 'charge' || row.status === 'cancelled') return false
+  if (order.status === 'terminated') return 'terminated'
+  if (order.status === 'done') return 'done'
+  const all = batchInstructionState.orders.filter((row) => {
+    if (row.instructionRole !== 'charge') return false
     if (order.instructionRole === 'route') return row.routeInstructionId === order.id
     return row.formulaInstructionId === order.id
   })
-  if (!charges.length) return 'pending_release'
+  const charges = all.filter((row) => !isBatchOrderClosedStatus(row.status))
+  if (!charges.length) {
+    if (all.some((row) => row.status === 'terminated')) return 'terminated'
+    if (all.length && all.every((row) => row.status === 'cancelled')) return 'cancelled'
+    return order.status || 'pending_release'
+  }
   if (charges.some((row) => row.status === 'running')) return 'running'
   if (charges.every((row) => row.status === 'done')) return 'done'
   if (charges.some((row) => row.status === 'done')) return 'running'
@@ -537,7 +555,7 @@ function actionOrders(order) {
       (row) =>
         row.instructionRole === 'charge' &&
         row.formulaInstructionId === order.id &&
-        row.status !== 'cancelled',
+        !isBatchOrderClosedStatus(row.status),
     )
   }
   if (order.instructionRole === 'route') {
@@ -545,7 +563,7 @@ function actionOrders(order) {
       (row) =>
         row.instructionRole === 'charge' &&
         row.routeInstructionId === order.id &&
-        row.status !== 'cancelled',
+        !isBatchOrderClosedStatus(row.status),
     )
   }
   return [order]
@@ -782,18 +800,57 @@ function handleBatchRelease() {
 }
 
 function handleTerminateSelected() {
+  if (!canTerminatePermission.value) {
+    message.warning('仅全权限账号可终止')
+    return
+  }
   const ids = terminableSelection.value
   if (!ids.length) return
+  const blockerTips = []
+  ids.forEach((id) => {
+    const order = batchInstructionState.orders.find((row) => row.id === id)
+    if (!order) return
+    if (order.instructionRole === 'route') {
+      const charges = (batchInstructionState.orders || []).filter(
+        (row) =>
+          row.routeInstructionId === id &&
+          row.instructionRole === 'charge' &&
+          row.status === 'running',
+      )
+      charges.forEach((charge) => {
+        listBatchTerminateBlockers(charge.id).forEach((tip) => {
+          blockerTips.push(`${charge.batchNo || charge.id}：${tip}`)
+        })
+      })
+    } else {
+      listBatchTerminateBlockers(id).forEach((tip) => {
+        blockerTips.push(`${order.batchNo || id}：${tip}`)
+      })
+    }
+  })
+  if (blockerTips.length) {
+    Modal.warning({
+      title: '无法终止',
+      content: `存在未结清项，请先处理：\n${blockerTips.slice(0, 8).join('\n')}${
+        blockerTips.length > 8 ? `\n…共 ${blockerTips.length} 项` : ''
+      }`,
+    })
+    return
+  }
   Modal.confirm({
     title: '终止批次指令',
-    content: `终止选中的 ${ids.length} 张指令？终止后状态为已作废，不能再下发或投料。`,
+    content: `终止选中的 ${ids.length} 张执行中指令？终止后状态为「已终止」，不可恢复；已投料不冲回库存。`,
     okText: '终止',
     okType: 'danger',
     cancelText: '取消',
     onOk() {
-      ids.forEach((id) => cancelBatchOrder(id))
-      message.success(`已终止 ${ids.length} 张`)
-      clearSelection()
+      try {
+        ids.forEach((id) => terminateBatchOrder(id))
+        message.success(`已终止 ${ids.length} 张`)
+        clearSelection()
+      } catch (error) {
+        message.error(error.message || '终止失败')
+      }
     },
   })
 }

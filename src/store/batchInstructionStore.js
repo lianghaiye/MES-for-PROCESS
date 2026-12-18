@@ -117,6 +117,12 @@ export const ORDER_STATUS_LABEL = {
   running: '执行中',
   done: '完成',
   cancelled: '已作废',
+  terminated: '已终止',
+}
+
+/** 已关闭：作废或强制终止（列表/聚合默认不计入可操作槽次） */
+export function isBatchOrderClosedStatus(status) {
+  return status === 'cancelled' || status === 'terminated'
 }
 
 function hydrateFeedSteps(orders) {
@@ -1652,7 +1658,7 @@ export function listMainCharges(mainId, { includeCancelled = false } = {}) {
     .filter((row) => {
       if (row.instructionRole !== 'charge') return false
       if (row.routeInstructionId !== mainId) return false
-      if (!includeCancelled && row.status === 'cancelled') return false
+      if (!includeCancelled && isBatchOrderClosedStatus(row.status)) return false
       return true
     })
     .sort(
@@ -2125,16 +2131,108 @@ export function deletePendingOrder(id) {
   return true
 }
 
-/** 停产 / 作废：待下发与执行中均可作废；已完成不可。 */
+/** 停产 / 作废：待下发可作废；已完成不可。执行中请用 terminateBatchOrder → 已终止。 */
 export function cancelBatchOrder(id) {
   const order = getBatchOrder(id)
   if (!order) throw new Error('批次指令不存在')
   if (order.status === 'done') throw new Error('已完成的指令不能作废')
+  if (order.status === 'terminated') throw new Error('已终止的指令不能作废')
   if (order.status === 'cancelled') return order
   releaseReactorHold(order)
   order.status = 'cancelled'
   order.cancelledAt = dayjs().format('YYYY-MM-DD HH:mm')
-  appendOperationLog(order, '终止')
+  appendOperationLog(order, '作废')
+  syncRouteMainStatus(order)
+  return order
+}
+
+/**
+ * 终止前未结清项（硬拦）：待处置产出、已关联入库单 / 待入库批。
+ * 不冲回已投料库存；化验单不自动终止。
+ */
+export function listBatchTerminateBlockers(orderId) {
+  const order = getBatchOrder(orderId)
+  if (!order) return ['批次指令不存在']
+  const blockers = []
+  listPendingDispositionOutputs()
+    .filter((row) => row.orderId === orderId)
+    .forEach((row) => {
+      const statusText =
+        {
+          await_decide: '留位待判',
+          await_staging: '待合并入库',
+          await_hold_feed: '下游待投',
+          await_reuse: '待回用',
+          await_reextract: '待再提',
+        }[row.status] || row.status
+      blockers.push(
+        `待处置产出 ${row.batchNo || row.batchId || ''}（${statusText}，余量 ${row.qty ?? '—'}）`.trim(),
+      )
+    })
+  ;(order.outputs || []).forEach((output) => {
+    if (output.inboundOrderId || output.inboundOrderNo) {
+      blockers.push(`已关联入库单 ${output.inboundOrderNo || output.inboundOrderId}`)
+    }
+    const batch = getMaterialBatch(output.batchId)
+    if (batch?.status === 'await_inbound') {
+      blockers.push(`产出批 ${batch.batchNo || ''} 待入库确认`.trim())
+    }
+  })
+  return [...new Set(blockers.filter(Boolean))]
+}
+
+function applyTerminateFields(order, reason) {
+  releaseReactorHold(order)
+  order.status = 'terminated'
+  order.terminatedAt = dayjs().format('YYYY-MM-DD HH:mm')
+  order.terminatedReason = String(reason || '').trim()
+  appendOperationLog(order, '终止', order.terminatedReason || '强制终止')
+}
+
+/**
+ * 执行中强制终止 → 已终止（不可逆）。
+ * - 子令 / 单配方：只终止本张
+ * - 主令：级联终止其下执行中、待下发子令；已完成不动
+ * 须先清空待处置产出，且不得已关联入库单。
+ */
+export function terminateBatchOrder(id, { reason = '' } = {}) {
+  const order = getBatchOrder(id)
+  if (!order) throw new Error('批次指令不存在')
+  if (order.status === 'done') throw new Error('已完成的指令不能终止')
+  if (order.status === 'terminated') return order
+  if (order.status === 'cancelled') throw new Error('已作废的指令不能终止')
+
+  if (order.instructionRole === 'route') {
+    const charges = listMainCharges(id, { includeCancelled: true })
+    const targets = charges.filter(
+      (row) => row.status === 'running' || row.status === 'pending_release',
+    )
+    for (const charge of targets) {
+      if (charge.status === 'pending_release') continue
+      const blockers = listBatchTerminateBlockers(charge.id)
+      if (blockers.length) {
+        throw new Error(`子令 ${charge.batchNo || charge.id} 未结清：${blockers.join('；')}`)
+      }
+    }
+    for (const charge of targets) {
+      if (charge.status === 'pending_release') {
+        cancelBatchOrder(charge.id)
+      } else {
+        applyTerminateFields(charge, reason)
+      }
+    }
+    applyTerminateFields(order, reason)
+    return order
+  }
+
+  if (order.status !== 'running') {
+    throw new Error('仅执行中的指令可终止；待下发请删除或作废')
+  }
+  const blockers = listBatchTerminateBlockers(id)
+  if (blockers.length) {
+    throw new Error(`存在未结清项，不能终止：${blockers.join('；')}`)
+  }
+  applyTerminateFields(order, reason)
   syncRouteMainStatus(order)
   return order
 }
@@ -3640,6 +3738,7 @@ export function completeOrder(id) {
   const order = getBatchOrder(id)
   if (!order) throw new Error('指令不存在')
   if (order.status === 'cancelled') throw new Error('已作废的指令不能完成')
+  if (order.status === 'terminated') throw new Error('已终止的指令不能完成')
   if (order.status === 'done') return order
   if (isLightOrder(order)) {
     const errors = lightCompletionErrors(order)
@@ -3668,24 +3767,30 @@ export function syncRouteMainStatus(charge) {
   if (!mainId) return
   const main = getBatchOrder(mainId)
   if (!main || main.instructionRole !== 'route') return
-  const charges = listMainCharges(mainId)
+  // 含已关闭槽次，避免全部终止后 charges 为空无法回写主令
+  const charges = listMainCharges(mainId, { includeCancelled: true })
   if (!charges.length) return
+  const open = charges.filter((c) => !isBatchOrderClosedStatus(c.status))
 
-  const allReady = charges.every(
-    (c) => c.status === 'running' && allRouteStepsConfirmed(c) && completionErrors(c).length === 0,
-  )
-  const allDone = charges.every((c) => c.status === 'done')
-  const anyRunning = charges.some((c) => c.status === 'running')
-  const allCancelled = charges.every((c) => c.status === 'cancelled')
-  const anyPending = charges.some((c) => c.status === 'pending_release')
+  const allReady =
+    open.length > 0 &&
+    open.every(
+      (c) =>
+        c.status === 'running' && allRouteStepsConfirmed(c) && completionErrors(c).length === 0,
+    )
+  const allDone = open.length > 0 && open.every((c) => c.status === 'done')
+  const anyRunning = open.some((c) => c.status === 'running')
+  const anyPending = open.some((c) => c.status === 'pending_release')
+  const allClosed = open.length === 0
+  const anyTerminated = charges.some((c) => c.status === 'terminated')
 
   let next = main.status
   if (allReady || allDone) {
     next = 'done'
   } else if (anyRunning) {
     next = 'running'
-  } else if (allCancelled) {
-    next = 'cancelled'
+  } else if (allClosed) {
+    next = anyTerminated ? 'terminated' : 'cancelled'
   } else if (anyPending) {
     next = 'pending_release'
   }

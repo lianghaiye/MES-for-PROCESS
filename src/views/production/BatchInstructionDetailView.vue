@@ -41,9 +41,11 @@
             ? 'success'
             : headerStatus === 'running'
               ? 'processing'
-              : headerStatus === 'cancelled'
-                ? 'default'
-                : 'warning'
+              : headerStatus === 'terminated'
+                ? 'error'
+                : headerStatus === 'cancelled'
+                  ? 'default'
+                  : 'warning'
         "
       >
         {{ ORDER_STATUS_LABEL[headerStatus] }}
@@ -100,14 +102,16 @@
         isRouteMain ? '完成子令' : '完成'
       }}</a-button>
       <a-button
-        v-if="
-          !isRouteMain &&
-          (order.status === 'pending_release' || order.status === 'running') &&
-          !mainLocked
-        "
+        v-if="!isRouteMain && order.status === 'pending_release' && !mainLocked"
         danger
         @click="cancelOrder"
         >作废</a-button
+      >
+      <a-button
+        v-if="canShowHeaderTerminate && !mainLocked"
+        danger
+        @click="openTerminateModal('header')"
+        >终止</a-button
       >
       <a-button @click="goBack">返回列表</a-button>
     </template>
@@ -3424,6 +3428,48 @@
       :order-id="downstreamModalOrderId"
     />
     <PendingBatchEditModal v-model:open="downstreamEditOpen" :order-id="downstreamModalOrderId" />
+    <a-modal
+      :open="terminateOpen"
+      :title="terminateModalTitle"
+      :width="520"
+      :mask-closable="false"
+      destroy-on-close
+      ok-text="终止"
+      ok-type="danger"
+      :ok-button-props="{ disabled: terminateBlockers.length > 0, loading: terminateSubmitting }"
+      cancel-text="取消"
+      @cancel="closeTerminateModal"
+      @ok="submitTerminate"
+    >
+      <div class="modal-basic-card">
+        <div class="section-title">终止说明</div>
+        <p class="section-hint">
+          终止后状态为「已终止」，不可恢复；已投料不冲回库存；设备占釜将释放。有未结清项时不能终止。
+        </p>
+        <a-form layout="inline" class="horizontal-form">
+          <a-row :gutter="[12, 8]" style="width: 100%">
+            <a-col :span="24">
+              <a-form-item label="原因" class="remark-item">
+                <a-textarea
+                  v-model:value="terminateReason"
+                  :rows="2"
+                  size="small"
+                  placeholder="选填"
+                  allow-clear
+                />
+              </a-form-item>
+            </a-col>
+          </a-row>
+        </a-form>
+        <div v-if="terminateBlockers.length" class="terminate-blockers">
+          <div class="section-title">未结清项（须先处理）</div>
+          <ul>
+            <li v-for="(tip, idx) in terminateBlockers" :key="idx">{{ tip }}</li>
+          </ul>
+        </div>
+        <div v-else class="section-hint">当前无未结清项，可以终止。</div>
+      </div>
+    </a-modal>
   </FormCreateShell>
   <a-empty v-else description="未找到批次指令" />
 </template>
@@ -3499,6 +3545,9 @@ import {
   listMainCharges,
   listRouteFormulaOrders,
   cancelBatchOrder,
+  listBatchTerminateBlockers,
+  terminateBatchOrder,
+  isBatchOrderClosedStatus,
   allRouteStepsConfirmed,
   completeOrder,
   confirmOutputDisposition,
@@ -3591,6 +3640,7 @@ import {
   functionParamState,
   isSpawnBranchOrderEnabled,
 } from '@/store/functionParamStore'
+import { canTerminateBatchOrders } from '@/utils/batchTerminatePermission'
 import { resolveStepFormTemplate } from '@/utils/processFormTemplateSnapshot'
 import {
   isProcessFormSystemField,
@@ -3628,20 +3678,20 @@ const routeFormulas = computed(() =>
 )
 /**
  * 多配方主令聚合状态：根据所有子令推导，避免页头用「当前选中子令状态」冒充主令状态。
- * - 全部子令 done → done
- * - 任一子令 running → running
- * - 全部 cancelled → cancelled
- * - 其余按主令自身 status
  */
 const mainAggregateStatus = computed(() => {
   if (!isRouteMain.value) return pageOrder.value?.status
-  // 主令已手动完成 → done（子令虽仍 running 但已锁定，不可再操作）
   if (pageOrder.value?.status === 'done') return 'done'
-  const charges = listMainCharges(pageOrder.value.id)
+  if (pageOrder.value?.status === 'terminated') return 'terminated'
+  const charges = listMainCharges(pageOrder.value.id, { includeCancelled: true })
   if (!charges.length) return pageOrder.value?.status
-  if (charges.every((c) => c.status === 'done')) return 'done'
-  if (charges.some((c) => c.status === 'running')) return 'running'
-  if (charges.every((c) => c.status === 'cancelled')) return 'cancelled'
+  const open = charges.filter((c) => !isBatchOrderClosedStatus(c.status))
+  if (open.length && open.every((c) => c.status === 'done')) return 'done'
+  if (open.some((c) => c.status === 'running')) return 'running'
+  if (!open.length) {
+    return charges.some((c) => c.status === 'terminated') ? 'terminated' : 'cancelled'
+  }
+  if (open.some((c) => c.status === 'pending_release')) return 'pending_release'
   return pageOrder.value?.status || 'pending_release'
 })
 
@@ -3649,8 +3699,19 @@ const mainAggregateStatus = computed(() => {
 const headerStatus = computed(() =>
   isRouteMain.value ? mainAggregateStatus.value : order.value?.status,
 )
-/** 主令已完成：多配方主令聚合状态为 done 时，子令（仍 running）不允许再操作 */
-const mainLocked = computed(() => isRouteMain.value && mainAggregateStatus.value === 'done')
+/** 主令已完成 / 已终止 / 已作废：子令不允许再操作 */
+const mainLocked = computed(() => {
+  if (!isRouteMain.value) return false
+  const st = mainAggregateStatus.value
+  return st === 'done' || st === 'terminated' || st === 'cancelled'
+})
+const canTerminatePermission = computed(() => canTerminateBatchOrders())
+/** 页头终止：单配方执行中，或主令聚合为执行中（级联未完成子令） */
+const canShowHeaderTerminate = computed(() => {
+  if (!canTerminatePermission.value) return false
+  if (isRouteMain.value) return headerStatus.value === 'running'
+  return order.value?.status === 'running'
+})
 /** 产出拉子批（生成下游指令）功能开关：关闭后隐藏下游指令相关 Tab、列、按钮 */
 const spawnBranchOrderEnabled = isSpawnBranchOrderEnabled()
 const selectedFormulaId = ref('')
@@ -3671,7 +3732,9 @@ watch(
   { immediate: true },
 )
 const routeCharges = computed(() =>
-  selectedFormulaId.value ? listFormulaChargeOrders(selectedFormulaId.value) : [],
+  selectedFormulaId.value
+    ? listFormulaChargeOrders(selectedFormulaId.value, { includeCancelled: true })
+    : [],
 )
 watch(
   routeCharges,
@@ -3714,8 +3777,68 @@ function chargeSlotStatusText(row) {
   if (status === 'pending_release') return '待下发'
   if (status === 'running') return '执行中'
   if (status === 'done') return '已完成'
+  if (status === 'terminated') return '已终止'
   if (status === 'cancelled') return '已作废'
   return ORDER_STATUS_LABEL[status] || status || '—'
+}
+const terminateOpen = ref(false)
+const terminateReason = ref('')
+const terminateSubmitting = ref(false)
+/** header=页头（主令级联或本单）；charge=当前选中子令 */
+const terminateMode = ref('charge')
+const terminateTargetOrder = computed(() => {
+  if (terminateMode.value === 'header' && isRouteMain.value) return pageOrder.value
+  return order.value
+})
+const terminateModalTitle = computed(() => {
+  const no = terminateTargetOrder.value?.batchNo || ''
+  if (terminateMode.value === 'header' && isRouteMain.value) return `终止主令 ${no}`
+  return `终止指令 ${no}`
+})
+const terminateBlockers = computed(() => {
+  const target = terminateTargetOrder.value
+  if (!target?.id) return []
+  if (target.instructionRole === 'route') {
+    const charges = listMainCharges(target.id, { includeCancelled: true }).filter(
+      (row) => row.status === 'running',
+    )
+    const tips = []
+    charges.forEach((charge) => {
+      listBatchTerminateBlockers(charge.id).forEach((tip) => {
+        tips.push(`${charge.batchNo || charge.id}：${tip}`)
+      })
+    })
+    return tips
+  }
+  return listBatchTerminateBlockers(target.id)
+})
+function openTerminateModal(mode = 'charge') {
+  terminateMode.value = mode
+  terminateReason.value = ''
+  terminateOpen.value = true
+}
+function closeTerminateModal() {
+  terminateOpen.value = false
+  terminateReason.value = ''
+  terminateSubmitting.value = false
+}
+function submitTerminate() {
+  const target = terminateTargetOrder.value
+  if (!target?.id) return
+  if (terminateBlockers.value.length) {
+    message.warning('请先处理未结清项')
+    return
+  }
+  terminateSubmitting.value = true
+  try {
+    terminateBatchOrder(target.id, { reason: terminateReason.value })
+    message.success('已终止')
+    closeTerminateModal()
+  } catch (error) {
+    message.error(error.message || '终止失败')
+  } finally {
+    terminateSubmitting.value = false
+  }
 }
 function addExtraCharge() {
   const stageId = order.value?.stageId
@@ -4387,6 +4510,7 @@ function stepOutputLines(stepNo) {
 function orderStatusMeta(status) {
   if (status === 'running') return { label: ORDER_STATUS_LABEL.running, color: 'processing' }
   if (status === 'done') return { label: ORDER_STATUS_LABEL.done, color: 'success' }
+  if (status === 'terminated') return { label: ORDER_STATUS_LABEL.terminated, color: 'error' }
   if (status === 'cancelled') return { label: ORDER_STATUS_LABEL.cancelled, color: 'default' }
   if (status === 'pending_release') {
     return { label: ORDER_STATUS_LABEL.pending_release, color: 'warning' }
@@ -9349,6 +9473,26 @@ function finishMain() {
 
 .route-charge-switch :deep(.route-charge-status-done) {
   color: #86909c;
+}
+
+.route-charge-switch :deep(.route-charge-status-terminated) {
+  color: #86909c;
+}
+
+.terminate-blockers {
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: #fff7e6;
+  border: 1px solid #ffe58f;
+  border-radius: 8px;
+  color: #ad6800;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.terminate-blockers ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
 }
 
 .step-stage-table {

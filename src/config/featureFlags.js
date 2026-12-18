@@ -15,7 +15,8 @@ export const FEATURE_FLAGS = Object.freeze({
    * - 产出删除时「已开下游指令不可删」校验
    * 关闭后以上入口全部隐藏，配方里不留配置口子，指令里也没有相关功能。
    */
-  outputDownstreamSpawn: true,
+  /** 暂关：单配方「生成下游指令」相关入口一律隐藏（多配方走路线段，不依赖本开关） */
+  outputDownstreamSpawn: false,
 })
 
 /**
