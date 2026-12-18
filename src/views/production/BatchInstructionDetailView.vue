@@ -3656,7 +3656,6 @@ import { filterTemplateFieldsBeyondFixed } from '@/utils/stepConfirmFixedFields'
 import {
   OUTPUT_DESTINATION_KIND,
   applyOutputDestinationKind,
-  encodeHoldStepOptionValue,
   formatOutputDestinationText,
   initOutputDestinationDraft,
   isStockDestinationKind,
@@ -3666,6 +3665,7 @@ import {
   outputDestinationRequiresLocation,
   outputHoldStepOptions,
   parseHoldStepOptionValue,
+  resolveHoldStepSelectValue,
   stepEquipmentOption,
   suggestDefaultOutputDestination,
 } from '@/utils/outputDestination'
@@ -6407,7 +6407,17 @@ const outputHoldStepSelectOptions = computed(() =>
 function holdStepSelectValue(record) {
   if (record?.holdStepNo == null || record.holdStepNo === '') return undefined
   const orderId = String(record.holdOrderId || order.value?.id || '').trim()
-  return encodeHoldStepOptionValue(orderId, record.holdStepNo) || undefined
+  const holdOrder =
+    record.holdOrder ||
+    (orderId ? getBatchOrder(orderId) : null) ||
+    reuseHoldSiblingOrders.value.find((row) => row.id === orderId) ||
+    order.value
+  return resolveHoldStepSelectValue({
+    options: outputHoldStepSelectOptions.value,
+    orderId,
+    holdStepNo: record.holdStepNo,
+    holdOrder,
+  })
 }
 function onOutputHoldStepSelect(record, value) {
   if (!record) return

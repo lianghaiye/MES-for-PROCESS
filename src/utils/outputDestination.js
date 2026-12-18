@@ -1,5 +1,6 @@
 import { listTanks } from '@/store/materialBatchStore'
 import { deviceLabelById, listDevices } from '@/store/equipmentStore'
+import { getProcessById } from '@/store/processConfigStore'
 import {
   createsOutputBatchDisposition,
   isStockOutputDisposition,
@@ -20,7 +21,7 @@ export const OUTPUT_DESTINATION_KIND = {
 export const OUTPUT_DESTINATION_KIND_LABEL = {
   [OUTPUT_DESTINATION_KIND.STEP_WIP]: '本步设备在制',
   [OUTPUT_DESTINATION_KIND.OTHER_EQUIP]: '其他设备',
-  /** 回用回填目标工序；多配方可选主令内任意配方段阶段 */
+  /** 回用回填目标工序（按工序去重，不列阶段）；多配方可选主令内任意配方段 */
   [OUTPUT_DESTINATION_KIND.ORDER_STEP]: '回填工序',
   [OUTPUT_DESTINATION_KIND.STOCK]: '仓库/储罐',
   [OUTPUT_DESTINATION_KIND.STOCK_WAREHOUSE]: '仓库',
@@ -372,10 +373,22 @@ function stepsOfOrder(order) {
   return []
 }
 
+function holdProcessLabelOfStep(step) {
+  const pid = String(step?.processId || '').trim()
+  if (pid) {
+    const proc = getProcessById(pid)
+    if (proc?.name) return String(proc.name).trim()
+  }
+  const processName = String(step?.processName || '').trim()
+  if (processName) return processName
+  return String(step?.name || `步骤${step?.stepNo || ''}`).trim()
+}
+
 /**
- * 回用「回填工序」选项。
+ * 回用「回填工序」选项：按工序主数据去重（同一工序多阶段只出一条）。
+ * 落库仍写该工序首个阶段的 stepNo 作锚点（意图痕迹，不强制回流绑死）。
  * @param {object} order 当前登记指令
- * @param {object[]} [siblingOrders] 主令下各配方代表子令（每段一张即可）；有则跨配方列阶段
+ * @param {object[]} [siblingOrders] 主令下各配方代表子令（每段一张即可）
  */
 export function outputHoldStepOptions(order, siblingOrders = []) {
   const siblings = Array.isArray(siblingOrders) ? siblingOrders.filter(Boolean) : []
@@ -394,23 +407,50 @@ export function outputHoldStepOptions(order, siblingOrders = []) {
   const multi = sources.length > 1
   return sources.flatMap((src) => {
     const formulaName = String(src.formulaName || '').trim() || '配方'
-    return stepsOfOrder(src).map((step) => {
+    const seenProcess = new Set()
+    const opts = []
+    stepsOfOrder(src).forEach((step) => {
       const stepNo = Number(step.stepNo)
-      const stepName = String(step.name || step.processName || '').trim()
-      const stepText = `${stepNo} ${stepName}`.trim()
-      return {
+      if (!(stepNo > 0)) return
+      const processId = String(step.processId || '').trim()
+      const dedupeKey = processId || `step:${stepNo}`
+      if (seenProcess.has(dedupeKey)) return
+      seenProcess.add(dedupeKey)
+      const processLabel = holdProcessLabelOfStep(step)
+      opts.push({
         value: encodeHoldStepOptionValue(src.id, stepNo),
-        label: multi ? `${formulaName} · ${stepText}` : stepText,
+        label: multi ? `${formulaName} · ${processLabel}` : processLabel,
         orderId: src.id,
         stepNo,
+        processId,
         formulaName,
         equipmentId: String(step.equipmentId || step.equipmentIds?.[0] || '').trim(),
-      }
+      })
     })
+    return opts
   })
 }
 
-/** 展示：罐/仓 > 设备 > 回填工序 */
+/** 已存 holdStepNo（可能是同工序任一阶段）映射到按工序汇总后的选项 value */
+export function resolveHoldStepSelectValue({ options, orderId, holdStepNo, holdOrder }) {
+  const oid = String(orderId || '').trim()
+  const stepNo = Number(holdStepNo)
+  if (!oid || !(stepNo > 0)) return undefined
+  const list = Array.isArray(options) ? options : []
+  const step = stepsOfOrder(holdOrder).find((row) => Number(row.stepNo) === stepNo)
+  const processId = String(step?.processId || '').trim()
+  if (processId) {
+    const byProcess = list.find(
+      (opt) => String(opt.orderId) === oid && String(opt.processId || '') === processId,
+    )
+    if (byProcess) return byProcess.value
+  }
+  const exact = list.find((opt) => String(opt.orderId) === oid && Number(opt.stepNo) === stepNo)
+  if (exact) return exact.value
+  return encodeHoldStepOptionValue(oid, stepNo) || undefined
+}
+
+/** 展示：罐/仓 > 设备 > 回填工序（工序名，不展示阶段名） */
 export function formatOutputDestinationText({
   locationId,
   equipmentId,
@@ -430,13 +470,11 @@ export function formatOutputDestinationText({
   if (holdStepNo != null && holdStepNo !== '' && Number(holdStepNo) > 0) {
     const target = holdOrder || order
     const step = stepsOfOrder(target).find((row) => Number(row.stepNo) === Number(holdStepNo))
-    const stepText = step
-      ? `${holdStepNo} ${step.name || step.processName || ''}`.trim()
-      : String(holdStepNo)
+    const processText = step ? holdProcessLabelOfStep(step) : String(holdStepNo)
     const formulaName = String(target?.formulaName || '').trim()
     const cross =
       holdOrderId && order?.id && String(holdOrderId) !== String(order.id) && formulaName
-    parts.push(cross ? `回填 ${formulaName} · ${stepText}` : `回填 ${stepText}`)
+    parts.push(cross ? `回填 ${formulaName} · ${processText}` : `回填 ${processText}`)
   }
   return parts.length ? parts.join(' · ') : '—'
 }
