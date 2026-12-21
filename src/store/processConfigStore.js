@@ -29,9 +29,10 @@ import {
   deriveProcessGateFromAssaySchemes,
   normalizeProcessQcConfigs,
 } from '@/utils/qcProcessConfig'
+import { normalizeDefaultOutputItemIds } from '@/utils/processDefaultOutputs'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 import { normalizeProcessWorkItemFields } from '@/utils/processWorkItem'
-import { positionOptions } from '@/store/employeeGroupStore'
+import { listAllPositionNames, listEnabledPositionNames } from '@/store/positionStore'
 import { getUser } from '@/utils/auth'
 
 const STORAGE_KEY = 'i_doms_process_config'
@@ -66,7 +67,12 @@ export {
   resolveRouteTransfer,
 }
 
-export const PROCESS_STATUS = ['使用中', '已停用']
+export const PROCESS_STATUS = ['使用中', '已停用', '已归档']
+
+function normalizeProcessStatus(status) {
+  if (status === '已停用' || status === '已归档') return status
+  return '使用中'
+}
 
 function loadFromStorage() {
   try {
@@ -135,6 +141,8 @@ function normalizeProcessList(list) {
       defectItemIds: Array.isArray(p.defectItemIds) ? [...p.defectItemIds] : [],
       operations,
       qcConfigs,
+      defaultOutputItemIds: normalizeDefaultOutputItemIds(p.defaultOutputItemIds),
+      status: normalizeProcessStatus(p.status),
       creator: p.creator || '系统管理员',
       createdAt: p.createdAt || stamp,
       updater: p.updater || p.creator || '系统管理员',
@@ -181,6 +189,18 @@ function ensureAcidLeachProcesses() {
 
 ensureAcidLeachProcesses()
 
+/** 演示工序若还没配默认产出，补上种子里的 MOCK，已手配的不覆盖。 */
+function fillEmptyDefaultOutputsFromSeed() {
+  const seedByName = new Map(createProcessConfigSeed().map((row) => [row.name, row]))
+  processConfigState.processes.forEach((row) => {
+    if (normalizeDefaultOutputItemIds(row.defaultOutputItemIds).length) return
+    const ids = normalizeDefaultOutputItemIds(seedByName.get(row.name)?.defaultOutputItemIds)
+    if (ids.length) row.defaultOutputItemIds = ids
+  })
+}
+
+fillEmptyDefaultOutputsFromSeed()
+
 export function generateProcessCode(existingCodes = []) {
   const max = existingCodes.reduce((m, code) => {
     const match = String(code).match(/^GX(\d+)$/i)
@@ -200,6 +220,28 @@ export function getProcessByCode(code) {
 
 export function getProcessByName(name) {
   return processConfigState.processes.find((p) => p.name === name) || null
+}
+
+/**
+ * 解析阶段对应工序。阶段名等于工序名但 processId 已过期时，按名称找回。
+ * 自定义阶段名（如「进料」）仍用 processId。
+ */
+export function resolveProcessForStep(step) {
+  if (!step) return null
+  const byId = step.processId ? getProcessById(step.processId) : null
+  const stepName = String(step.name || '').trim()
+  const byStepName = stepName ? getProcessByName(stepName) : null
+  if (byStepName && (!byId || (byId.id !== byStepName.id && byId.name !== stepName))) {
+    return byStepName
+  }
+  if (byId) return byId
+  const processName = String(step.processName || '').trim()
+  if (processName && processName !== stepName) {
+    const byProcessName = getProcessByName(processName)
+    if (byProcessName) return byProcessName
+  }
+  if (step.processCode) return getProcessByCode(step.processCode)
+  return byStepName
 }
 
 /** 读取工序默认执行岗位（复制数组，避免引用污染） */
@@ -234,7 +276,9 @@ function responsibleFields(payload) {
 }
 
 export function countProcessesByCategory(categoryName) {
-  return processConfigState.processes.filter((p) => p.category === categoryName).length
+  return processConfigState.processes.filter(
+    (p) => p.category === categoryName && p.status !== '已归档',
+  ).length
 }
 
 export function renameProcessCategory(oldName, newName) {
@@ -259,17 +303,66 @@ export function getActiveProcessCategories() {
   )
 }
 
-function isProcessUsedInRoutes(processId) {
+function readStorageJson(key) {
   try {
-    const raw = localStorage.getItem('i_doms_process_routes')
-    if (!raw) return false
-    const routes = JSON.parse(raw).routes || []
-    return routes.some((route) =>
-      (route.grid || []).some((step) => (step || []).some((cell) => cell?.processId === processId)),
-    )
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : null
   } catch {
-    return false
+    return null
   }
+}
+
+function routeUsesProcess(route, processId) {
+  if (!route || !processId) return false
+  if ((route.nodes || []).some((node) => node?.processId === processId)) return true
+  return (route.grid || []).some((step) =>
+    (step || []).some((cell) => cell?.processId === processId),
+  )
+}
+
+function listStoredRoutes() {
+  const parsed = readStorageJson('i_doms_process_routes')
+  if (Array.isArray(parsed?.routes)) return parsed.routes
+  if (Array.isArray(parsed)) return parsed
+  return []
+}
+
+function listStoredFormulas() {
+  const parsed = readStorageJson('i-doms-process-formula-v2')
+  if (Array.isArray(parsed)) return parsed
+  if (Array.isArray(parsed?.formulas)) return parsed.formulas
+  return []
+}
+
+function formulaStepUsesProcess(step, process) {
+  if (!step || !process) return false
+  if (step.processId && step.processId === process.id) return true
+  const names = [step.processName, step.name]
+    .map((name) => String(name || '').trim())
+    .filter(Boolean)
+  return names.includes(process.name)
+}
+
+function isProcessUsedInRoutes(processId) {
+  return listStoredRoutes().some((route) => routeUsesProcess(route, processId))
+}
+
+function isProcessUsedInFormulas(process) {
+  if (!process) return false
+  return listStoredFormulas().some((formula) =>
+    (formula?.steps || []).some((step) => formulaStepUsesProcess(step, process)),
+  )
+}
+
+function processDeleteBlockReason(process) {
+  if (!process) return '工序不存在'
+  if (isProcessUsedInRoutes(process.id)) {
+    return '该工序已被工艺路线引用，无法删除，可先归档'
+  }
+  if (isProcessUsedInFormulas(process)) {
+    return '该工序已被配方工艺阶段引用，无法删除，可先归档'
+  }
+  return ''
 }
 
 export function filterProcessConfig(list, filters = {}) {
@@ -352,13 +445,7 @@ function validateProcessForm(payload, editingId) {
   if (!party.defaultExecutors.length) {
     return { ok: false, message: '请选择默认执行' }
   }
-  const allowed = new Set([
-    ...(positionOptions || []),
-    ...(MOCK_POSITIONS || []),
-    ...PROCESS_RESPONSIBLE_OPTIONS.filter((item) => item.type === 'position').map(
-      (item) => item.name,
-    ),
-  ])
+  const allowed = new Set([...listAllPositionNames(), ...listEnabledPositionNames()])
   const unknown = party.defaultExecutors.find((name) => !allowed.has(name))
   if (unknown) return { ok: false, message: `默认执行「${unknown}」不在岗位主数据中` }
 
@@ -416,6 +503,7 @@ export function addProcessConfig(payload) {
     taskExecutionMode: normalizeTaskExecutionMode(payload.taskExecutionMode),
     defectItemIds: Array.isArray(payload.defectItemIds) ? [...payload.defectItemIds] : [],
     qcConfigs: operations.opQc ? qcConfigs : [],
+    defaultOutputItemIds: normalizeDefaultOutputItemIds(payload.defaultOutputItemIds),
     ...workItemFields,
     creator: resolveOperatorName(),
     createdAt: nowDateText(),
@@ -429,6 +517,9 @@ export function addProcessConfig(payload) {
 export function updateProcessConfig(id, payload) {
   const idx = processConfigState.processes.findIndex((p) => p.id === id)
   if (idx === -1) return { ok: false, message: '工序不存在' }
+  if (processConfigState.processes[idx].status === '已归档') {
+    return { ok: false, message: '已归档的工序不可编辑，请先取消归档' }
+  }
 
   const check = validateProcessForm(payload, id)
   if (!check.ok) return check
@@ -471,6 +562,11 @@ export function updateProcessConfig(id, payload) {
     ),
     defectItemIds: Array.isArray(payload.defectItemIds) ? [...payload.defectItemIds] : [],
     qcConfigs: operations.opQc ? qcConfigs : [],
+    defaultOutputItemIds: normalizeDefaultOutputItemIds(
+      payload.defaultOutputItemIds != null
+        ? payload.defaultOutputItemIds
+        : row.defaultOutputItemIds,
+    ),
     ...normalizeProcessWorkItemFields(payload),
     creator: row.creator || resolveOperatorName(),
     createdAt: row.createdAt || nowDateText(),
@@ -483,10 +579,31 @@ export function updateProcessConfig(id, payload) {
 export function deleteProcessConfig(id) {
   const idx = processConfigState.processes.findIndex((p) => p.id === id)
   if (idx === -1) return { ok: false, message: '工序不存在' }
-  if (isProcessUsedInRoutes(id)) {
-    return { ok: false, message: '该工序已被工艺路线引用，无法删除' }
-  }
+  const block = processDeleteBlockReason(processConfigState.processes[idx])
+  if (block) return { ok: false, message: block }
   processConfigState.processes.splice(idx, 1)
+  return { ok: true }
+}
+
+export function archiveProcessConfig(id) {
+  const row = getProcessById(id)
+  if (!row) return { ok: false, message: '工序不存在' }
+  if (row.status === '已归档') return { ok: false, message: '该工序已归档' }
+  row.statusBeforeArchive = row.status === '已停用' ? '已停用' : '使用中'
+  row.status = '已归档'
+  row.updater = resolveOperatorName()
+  row.updatedAt = nowDateText()
+  return { ok: true }
+}
+
+export function unarchiveProcessConfig(id) {
+  const row = getProcessById(id)
+  if (!row) return { ok: false, message: '工序不存在' }
+  if (row.status !== '已归档') return { ok: false, message: '仅已归档的工序可取消归档' }
+  row.status = row.statusBeforeArchive === '已停用' ? '已停用' : '使用中'
+  delete row.statusBeforeArchive
+  row.updater = resolveOperatorName()
+  row.updatedAt = nowDateText()
   return { ok: true }
 }
 

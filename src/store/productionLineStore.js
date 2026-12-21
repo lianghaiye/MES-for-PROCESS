@@ -1,9 +1,8 @@
 import { reactive, watch } from 'vue'
 import dayjs from 'dayjs'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
-import { positionOptions } from '@/store/employeeGroupStore'
+import { listAllPositionNames } from '@/store/positionStore'
 import { getDeviceById } from '@/store/equipmentStore'
-import { MOCK_POSITIONS } from '@/mock/processConfigSeed'
 import { getUser } from '@/utils/auth'
 
 const STORAGE_KEY = 'i_doms_production_lines'
@@ -28,7 +27,7 @@ function nowText() {
 }
 
 function allPositionNames() {
-  return [...new Set([...(MOCK_POSITIONS || []), ...(positionOptions || [])].filter(Boolean))]
+  return listAllPositionNames()
 }
 
 function nextStationId() {

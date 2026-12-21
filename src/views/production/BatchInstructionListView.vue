@@ -34,6 +34,18 @@
               />
             </a-form-item>
           </template>
+          <template #instructionType>
+            <a-form-item label="指令类型">
+              <a-select
+                v-model:value="filters.instructionType"
+                size="small"
+                allow-clear
+                placeholder="全部"
+                style="width: 100%"
+                :options="instructionTypeOptions"
+              />
+            </a-form-item>
+          </template>
           <template #itemId>
             <a-form-item label="主产品">
               <a-select
@@ -118,6 +130,14 @@
         <a-button type="primary" size="small" @click="open = true">生成批次指令</a-button>
         <a-button size="small" :disabled="!releasableSelection.length" @click="handleBatchRelease">
           批量下发
+        </a-button>
+        <a-button
+          size="small"
+          danger
+          :disabled="!deletableSelection.length"
+          @click="handleBatchDelete"
+        >
+          批量删除
         </a-button>
         <a-button
           size="small"
@@ -335,6 +355,36 @@ const releasableSelection = computed(() =>
   }),
 )
 
+function pendingDeleteTargetsOf(order) {
+  if (!order) return []
+  return actionOrders(order).filter((row) => row.status === 'pending_release')
+}
+
+function deleteBlockReason(order) {
+  if (!order) return '批次指令不存在'
+  if (order.status !== 'pending_release') return '只有待下发指令可以删除'
+  if ((order.feeds || []).length || (order.outputs || []).length) {
+    return '已有投料或产出，不能删除'
+  }
+  return ''
+}
+
+/** 勾选行里的待下发槽次；多配方主令按下属待下发子令计 */
+const deletableSelection = computed(() => {
+  void batchInstructionState.orders
+  const seen = new Set()
+  const targets = []
+  selectedRowKeys.value.forEach((id) => {
+    const order = batchInstructionState.orders.find((row) => row.id === id)
+    pendingDeleteTargetsOf(order).forEach((row) => {
+      if (seen.has(row.id)) return
+      seen.add(row.id)
+      targets.push(row)
+    })
+  })
+  return targets
+})
+
 const canTerminatePermission = computed(() => canTerminateBatchOrders())
 /** 列表终止仅针对执行中（含多配方主令）；待下发走删除/作废 */
 const terminableSelection = computed(() =>
@@ -363,9 +413,15 @@ const statusOptions = Object.entries(ORDER_STATUS_LABEL).map(([value, label]) =>
   label,
 }))
 
+const instructionTypeOptions = [
+  { value: 'single', label: '单配方' },
+  { value: 'multi', label: '多配方' },
+]
+
 const filterFieldDefs = [
   { key: 'keyword', label: '批次号', clearTo: '' },
   { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'instructionType', label: '指令类型', clearTo: undefined },
   { key: 'itemId', label: '主产品', clearTo: undefined },
   { key: 'formulaId', label: '配方', clearTo: undefined },
   { key: 'sourceType', label: '来源', clearTo: undefined },
@@ -377,6 +433,7 @@ const filterFieldDefs = [
 const filters = reactive({
   keyword: '',
   status: undefined,
+  instructionType: undefined,
   itemId: undefined,
   formulaId: undefined,
   sourceType: undefined,
@@ -387,6 +444,7 @@ const filters = reactive({
 const applied = reactive({
   keyword: '',
   status: undefined,
+  instructionType: undefined,
   itemId: undefined,
   formulaId: undefined,
   sourceType: undefined,
@@ -511,8 +569,12 @@ function isInstructionShell(order) {
   return order?.instructionRole === 'route' || order?.instructionRole === 'formula'
 }
 
+/** 列表「指令类型」：多配方主令 / 挂生产路线 → 多配方，其余单配方 */
+function instructionTypeOf(order) {
+  return order?.instructionRole === 'route' || order?.productionRouteId ? 'multi' : 'single'
+}
+
 function orderMatches(order, keyword, sourcePlanKw) {
-  if (applied.status && order.status !== applied.status) return false
   if (applied.itemId && order.itemId !== applied.itemId) return false
   if (applied.formulaId && order.formulaId !== applied.formulaId) return false
   if (applied.workCenterId && order.workCenterId !== applied.workCenterId) return false
@@ -589,8 +651,7 @@ function presentOrder(order) {
   const main = order.routeInstructionId
     ? batchInstructionState.orders.find((row) => row.id === order.routeInstructionId)
     : null
-  const roleText =
-    order.instructionRole === 'route' || order.productionRouteId ? '多配方' : '单配方'
+  const roleText = instructionTypeOf(order) === 'multi' ? '多配方' : '单配方'
   const targets = actionOrders(order)
   const pending = targets.filter((row) => row.status === 'pending_release')
   const releasable = releaseTargets(order)
@@ -648,15 +709,24 @@ const rows = computed(() => {
     if (order.instructionRole === 'charge' || order.instructionRole === 'formula') return false
     return matched.has(order.id)
   })
-  return visible.map((order, index) => ({
-    ...presentOrder(order),
-    seqNo: String(index + 1),
-  }))
+  return visible
+    .map((order) => presentOrder(order))
+    .filter((row) => {
+      if (applied.status && row.status !== applied.status) return false
+      if (applied.instructionType && instructionTypeOf(row) !== applied.instructionType)
+        return false
+      return true
+    })
+    .map((row, index) => ({
+      ...row,
+      seqNo: String(index + 1),
+    }))
 })
 
 function applySearch() {
   applied.keyword = filters.keyword
   applied.status = filters.status
+  applied.instructionType = filters.instructionType
   applied.itemId = filters.itemId
   applied.formulaId = filters.formulaId
   applied.sourceType = filters.sourceType
@@ -670,6 +740,7 @@ function applySearch() {
 function resetSearch() {
   filters.keyword = ''
   filters.status = undefined
+  filters.instructionType = undefined
   filters.itemId = undefined
   filters.formulaId = undefined
   filters.sourceType = undefined
@@ -795,6 +866,52 @@ function handleBatchRelease() {
       ids.forEach((id) => releaseOrder(id))
       message.success(`已下发 ${ids.length} 张`)
       clearSelection()
+    },
+  })
+}
+
+function handleBatchDelete() {
+  const targets = deletableSelection.value
+  if (!targets.length) return
+  const blocked = []
+  selectedRowKeys.value.forEach((id) => {
+    const order = batchInstructionState.orders.find((row) => row.id === id)
+    pendingDeleteTargetsOf(order).forEach((row) => {
+      const reason = deleteBlockReason(row)
+      if (reason) blocked.push(`${row.batchNo || row.id}：${reason}`)
+    })
+  })
+  if (blocked.length) {
+    Modal.warning({
+      title: '无法删除',
+      content: `存在不能删除的指令，请先处理：\n${blocked.slice(0, 8).join('\n')}${
+        blocked.length > 8 ? `\n…共 ${blocked.length} 项` : ''
+      }`,
+    })
+    return
+  }
+  const skippedRows = selectedRowKeys.value.filter((id) => {
+    const order = batchInstructionState.orders.find((row) => row.id === id)
+    return !pendingDeleteTargetsOf(order).length
+  }).length
+  const skipHint =
+    skippedRows > 0
+      ? `选中 ${selectedRowKeys.value.length} 项，其中 ${skippedRows} 项不是待下发，将跳过。`
+      : ''
+  Modal.confirm({
+    title: '批量删除',
+    content: `${skipHint}删除 ${targets.length} 张待下发指令？只有待下发且尚未投料的指令可以删除。`,
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    onOk() {
+      try {
+        targets.forEach((row) => deletePendingOrder(row.id))
+        message.success(`已删除 ${targets.length} 张`)
+        clearSelection()
+      } catch (error) {
+        message.error(error.message || '删除失败')
+      }
     },
   })
 }

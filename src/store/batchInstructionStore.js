@@ -33,7 +33,7 @@ import {
   normalizeOutputAssayScopes,
   normalizeOutputDisposition,
 } from '@/store/processFormulaStore'
-import { getProcessById } from '@/store/processConfigStore'
+import { resolveProcessForStep } from '@/store/processConfigStore'
 import { normalizeProcessGate, PROCESS_GATE_HARD } from '@/mock/processConfigSeed'
 import { getProcessRouteById } from '@/store/processRouteStore'
 import { getTankOpening } from '@/store/handoffTankStore'
@@ -54,6 +54,13 @@ import {
   isAssaySchemeHardGate,
   resolveAssaySchemesForStep,
 } from '@/utils/qcProcessConfig'
+import {
+  defaultOutputItemLabel,
+  recordAssayItemKey,
+  normalizeDefaultOutputItemIds,
+  resolveDefaultOutputItemIds,
+  snapshotDefaultOutputs,
+} from '@/utils/processDefaultOutputs'
 import {
   isProcessFormSystemField,
   resolveProcessFormSystemValue,
@@ -82,7 +89,7 @@ import { appendOperationLog, currentOperator } from '@/utils/operationLog'
 import { assertLightFeedBatch, isLightOrder, lightCompletionErrors } from '@/utils/lightInstruction'
 import { getDeviceById, updateDevice } from '@/store/equipmentStore'
 import { getProductionLineById } from '@/store/productionLineStore'
-import { positionOptions } from '@/store/employeeGroupStore'
+import { listAllPositionNames } from '@/store/positionStore'
 import { EQUIPMENT_OCCUPY_STATUS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import { generateCodeByBusiness, peekCodesByBusiness } from '@/store/codingRuleStore'
 import {
@@ -111,6 +118,23 @@ import {
 import { qtyInUnit } from '@/utils/productionUnit'
 
 const STORAGE_KEY = 'i-doms-batch-instruction-v1'
+const PURGED_BATCH_NOS_KEY = 'i_doms_purged_batch_nos'
+
+function purgedBatchNoSet() {
+  try {
+    const raw = localStorage.getItem(PURGED_BATCH_NOS_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return new Set(
+      (Array.isArray(list) ? list : []).map((no) => String(no || '').trim()).filter(Boolean),
+    )
+  } catch {
+    return new Set()
+  }
+}
+
+function isPurgedBatchNo(batchNo) {
+  return purgedBatchNoSet().has(String(batchNo || '').trim())
+}
 
 export const ORDER_STATUS_LABEL = {
   pending_release: '待下发',
@@ -283,6 +307,7 @@ function buildDemoBatchOrder(demo) {
 
 function ensureDemoBatchOrders() {
   DEMO_BATCH_ORDERS.forEach((demo) => {
+    if (isPurgedBatchNo(demo.batchNo)) return
     if (
       batchInstructionState.orders.some((row) => row.id === demo.id || row.batchNo === demo.batchNo)
     ) {
@@ -298,6 +323,7 @@ function ensureDemoBatchOrders() {
  * 刷新页面会按固定批次 id 拉回数量与状态，便于反复点合并入库与确认去向。
  */
 function ensureDemoPendingDispositionOutputs() {
+  if (isPurgedBatchNo('BO-DEMO-DISPOSE')) return
   const batches = ensureDemoPendingDispositionBatches()
   const byId = Object.fromEntries(batches.map((b) => [b.id, b]))
   let order = batchInstructionState.orders.find((row) => row.id === 'bo-demo-dispose')
@@ -438,6 +464,7 @@ function ensureDemoPendingDispositionOutputs() {
 
 ensureDemoBatchOrders()
 ensureDemoPendingDispositionOutputs()
+repairAllOrderProcessBindings()
 // 延后执行：等生产计划 store 就绪，并按计划号解析真实 planId（本地库可能同号不同 id）
 queueMicrotask(() => {
   try {
@@ -445,6 +472,7 @@ queueMicrotask(() => {
   } catch (error) {
     console.warn('[MOCK] ensureDemoPlanBranchOrders failed', error)
   }
+  repairAllOrderProcessBindings()
 })
 
 /**
@@ -482,6 +510,9 @@ export function ensureDemoPlanBranchOrders(preferredPlanId = '') {
   const outputId = 'out-demo-plan-fslag'
   const parentBatchNo = 'BO-PLAN-LIC-001'
   const childBatchNo = 'BO-PLAN-FSW-001'
+  if (isPurgedBatchNo(parentBatchNo) || isPurgedBatchNo(childBatchNo)) {
+    return { planId: resolveDemoLicarbonPlanId(preferredPlanId), parentId, childId, mutated: false }
+  }
 
   const parentFormula = resolveDemoFormula('formula-licarbon', 'PF-LIC-001')
   const childFormula = resolveDemoFormula('formula-f-slag-wash', 'PF-FSW-001')
@@ -899,9 +930,10 @@ function snapshotSteps(stepsOrFormula) {
   const routeId = isFormula ? String(stepsOrFormula.routeId || '').trim() : ''
   const route = routeId ? getProcessRouteById(routeId) : null
   const base = (rawSteps || []).map((step) => {
-    const proc = step.processId ? getProcessById(step.processId) : null
+    const proc = resolveProcessForStep(step)
     // 配方阶段若已改过化验/门禁，用配方快照；否则回落到工序默认
     const assaySchemes = resolveAssaySchemesForStep(step, proc)
+    const defaultOutputItemIds = resolveDefaultOutputItemIds(step, proc)
     const equipmentIds = Array.isArray(step.equipmentIds)
       ? step.equipmentIds.map((id) => String(id || '').trim()).filter(Boolean)
       : []
@@ -912,8 +944,9 @@ function snapshotSteps(stepsOrFormula) {
     delete stepRest.joinMode
     return {
       ...stepRest,
-      processCode: step.processCode || proc?.code || '',
-      processName: step.name || proc?.name || '',
+      processId: proc?.id || step.processId || '',
+      processCode: proc?.code || step.processCode || '',
+      processName: proc?.name || step.processName || step.name || '',
       gateMode: normalizeProcessGate(
         step.gateMode || deriveProcessGateFromAssaySchemes(assaySchemes) || proc?.gateMode,
       ),
@@ -923,6 +956,8 @@ function snapshotSteps(stepsOrFormula) {
       equipmentName: deviceLabelById(equipmentId) || '',
       formTemplate: snapshotFormTemplateForProcess(step.processId),
       assaySchemes,
+      defaultOutputItemIds,
+      defaultOutputs: snapshotDefaultOutputs(defaultOutputItemIds),
     }
   })
   return annotateStepsWithRoutePathKind(base, route)
@@ -1004,6 +1039,9 @@ export function attachStepQc(orderId, stepNo, task, scheme = {}) {
     inspectedAt: task?.inspectedAt || '',
     processName: task?.processName || '',
     sampleLocation: task?.sampleLocation || '',
+    itemId: task?.itemId || scheme.itemId || '',
+    itemCode: task?.itemCode || '',
+    itemName: task?.itemName || '',
     createdAt: task?.createdAt || dayjs().format('YYYY-MM-DD HH:mm:ss'),
     updatedAt: dayjs().format('YYYY-MM-DD HH:mm:ss'),
   }
@@ -1214,7 +1252,7 @@ export function syncBatchStepQcFromTask(task) {
 
 function resolveStepGateMode(step) {
   if (step?.gateMode) return normalizeProcessGate(step.gateMode)
-  const proc = step?.processId ? getProcessById(step.processId) : null
+  const proc = resolveProcessForStep(step)
   return normalizeProcessGate(proc?.gateMode)
 }
 
@@ -1232,7 +1270,7 @@ function latestRecordForScheme(records, scheme) {
 function assertHardGateAllowsConfirm(order, step) {
   const gate = resolveStepGateMode(step)
   if (gate !== PROCESS_GATE_HARD) return
-  const proc = step?.processId ? getProcessById(step.processId) : null
+  const proc = resolveProcessForStep(step)
   // 确认本步只卡「过程检」硬门禁；成品检/产出化验挂在「产出」过账，不在此拦截
   const schemes = resolveAssaySchemesForStep(step, proc).filter(
     (s) => (s.bizScope || '生产过程检') === '生产过程检',
@@ -1255,25 +1293,51 @@ function assertHardGateAllowsConfirm(order, step) {
       : [{ id: '', name: '化验', bizScope: '生产过程检', templateCode: '' }]
 
   targets.forEach((scheme) => {
-    const link =
+    const schemeRecords = (records || []).filter(
+      (row) =>
+        (scheme.id && row.schemeId === scheme.id) ||
+        (!scheme.id &&
+          row.bizScope === scheme.bizScope &&
+          String(row.templateCode || '') === String(scheme.templateCode || '')),
+    )
+    const fallbackLink =
       latestRecordForScheme(records, scheme) ||
       (hardSchemes.length ? null : records[records.length - 1])
-    if (!link?.taskId) {
+    const launched = schemeRecords.length ? schemeRecords : fallbackLink ? [fallbackLink] : []
+    if (!launched.length) {
       throw new Error(
         `${step.name || '本步'} 为硬门禁，请先完成化验「${scheme.name || scheme.bizScope}」`,
       )
     }
-    const task = getTask(link.taskId)
-    const status = task?.qcStatus || link.qcStatus
-    const result = task?.qcResult || link.qcResult
-    if (status !== '已完成' || result !== QC_TASK_RESULT.PASS) {
-      throw new Error(
-        `${step.name || '本步'} 硬门禁「${scheme.name || scheme.bizScope}」未通过（当前：${
-          result || status || '未完成'
-        }）`,
-      )
-    }
+    const latestByItem = new Map()
+    launched.forEach((row) => {
+      const task = row.taskId ? getTask(row.taskId) : null
+      const key = recordAssayItemKey(row, task) || '_'
+      latestByItem.set(key, { row, task })
+    })
+    latestByItem.forEach(({ row, task }, key) => {
+      const status = task?.qcStatus || row.qcStatus
+      const result = task?.qcResult || row.qcResult
+      const itemText =
+        key && key !== '_' ? defaultOutputItemLabel(row.itemId || task?.itemId || key) : ''
+      if (status !== '已完成' || result !== QC_TASK_RESULT.PASS) {
+        throw new Error(
+          `${step.name || '本步'} 硬门禁「${scheme.name || scheme.bizScope}」${
+            itemText ? `（${itemText}）` : ''
+          }未通过（当前：${result || status || '未完成'}）`,
+        )
+      }
+    })
   })
+}
+
+export function stepProcessHardGateBlocked(order, step) {
+  try {
+    assertHardGateAllowsConfirm(order, step)
+    return false
+  } catch {
+    return true
+  }
 }
 
 function snapshotEquipmentRoute(formula) {
@@ -1304,11 +1368,13 @@ export function listBatchOrders() {
   return batchInstructionState.orders
 }
 
-/** 旧快照补 pathKind / enabledOnOrder，便于支线开关 */
+/** 旧快照补 pathKind / enabledOnOrder，便于支线开关。只在缺字段时写回。 */
 function ensureSnapshotPathKind(order) {
   if (!order?.routeSnapshot?.length) return order
-  const needs = order.routeSnapshot.some((s) => !s.pathKind)
-  if (!needs) {
+  const needsPathKind = order.routeSnapshot.some((s) => !s.pathKind)
+  const needsEnabled = order.routeSnapshot.some((s) => s.enabledOnOrder === undefined)
+  if (!needsPathKind && !needsEnabled) return order
+  if (!needsPathKind) {
     order.routeSnapshot.forEach((s) => {
       if (s.enabledOnOrder === undefined) s.enabledOnOrder = true
     })
@@ -1318,6 +1384,42 @@ function ensureSnapshotPathKind(order) {
   const route = formula?.routeId ? getProcessRouteById(formula.routeId) : null
   order.routeSnapshot = annotateStepsWithRoutePathKind(order.routeSnapshot, route)
   return order
+}
+
+/** 阶段名对得上工序、但 processId 已过期时，改绑正确工序并补默认产出。只在数据变化时写回。 */
+function repairSnapshotProcessBindings(order) {
+  if (!order?.routeSnapshot?.length) return order
+  let changed = false
+  const nextSteps = order.routeSnapshot.map((step) => {
+    const proc = resolveProcessForStep(step)
+    if (!proc) return step
+    const nextIds = normalizeDefaultOutputItemIds(step.defaultOutputItemIds).length
+      ? normalizeDefaultOutputItemIds(step.defaultOutputItemIds)
+      : resolveDefaultOutputItemIds(step, proc)
+    const sameProcess =
+      step.processId === proc.id &&
+      (step.processCode || '') === (proc.code || step.processCode || '') &&
+      (step.processName || '') === (proc.name || step.processName || '')
+    const sameOutputs =
+      JSON.stringify(normalizeDefaultOutputItemIds(step.defaultOutputItemIds)) ===
+      JSON.stringify(nextIds)
+    if (sameProcess && sameOutputs) return step
+    changed = true
+    return {
+      ...step,
+      processId: proc.id,
+      processCode: proc.code || step.processCode || '',
+      processName: proc.name || step.processName || '',
+      defaultOutputItemIds: nextIds,
+      defaultOutputs: nextIds.length ? snapshotDefaultOutputs(nextIds) : step.defaultOutputs || [],
+    }
+  })
+  if (changed) order.routeSnapshot = nextSteps
+  return order
+}
+
+function repairAllOrderProcessBindings() {
+  batchInstructionState.orders.forEach((order) => repairSnapshotProcessBindings(order))
 }
 
 export function getBatchOrder(id) {
@@ -1916,13 +2018,13 @@ function cleanIdList(values) {
 /** 下发前把每步选定的设备和岗位写进配方快照。设备须在工序允许范围内。 */
 function applyReleaseStepAssignments(order, steps) {
   if (!Array.isArray(steps)) return
-  const allowedPositions = new Set(positionOptions)
+  const allowedPositions = new Set(listAllPositionNames())
   const byNo = new Map(steps.map((row) => [Number(row.stepNo), row]))
   for (const step of order.routeSnapshot || []) {
     const patch = byNo.get(Number(step.stepNo))
     if (!patch) continue
     const equipmentIds = cleanIdList(patch.equipmentIds)
-    const proc = step.processId ? getProcessById(step.processId) : null
+    const proc = resolveProcessForStep(step)
     const allow = Array.isArray(proc?.equipmentIds) ? proc.equipmentIds.filter(Boolean) : []
     const stepLabel = step.name || step.processName || `步骤${step.stepNo}`
     if (allow.length) {
@@ -2272,7 +2374,7 @@ export function resolveStepEquipmentCandidates(step) {
   if (fromStep.length) return fromStep
   const single = String(step.equipmentId || '').trim()
   if (single) return [single]
-  const proc = step.processId ? getProcessById(step.processId) : null
+  const proc = resolveProcessForStep(step)
   return cleanIdList(proc?.equipmentIds)
 }
 

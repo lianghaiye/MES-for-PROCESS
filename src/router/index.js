@@ -1820,6 +1820,12 @@ const routes = [
         meta: { title: '工作中心' },
       },
       {
+        path: 'basic-config/positions',
+        name: 'basic-config-positions',
+        component: () => import('@/views/basic-config/PositionView.vue'),
+        meta: { title: '岗位' },
+      },
+      {
         path: 'basic-config/employee-groups',
         name: 'basic-config-employee-groups',
         component: () => import('@/views/basic-config/EmployeeGroupView.vue'),

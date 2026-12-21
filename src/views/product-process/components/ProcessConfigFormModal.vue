@@ -278,6 +278,19 @@
         <p class="section-hint assay-gate-hint">{{ ASSAY_GATE_HINT }}</p>
       </div>
       <div class="form-section-box modal-basic-card">
+        <div class="section-title">默认产出</div>
+        <p class="section-hint">
+          本工序过程化验默认检哪些物料，可多选。配方工艺阶段会带出，可按本配方改。未配时，发起化验仍用指令主产品。
+        </p>
+        <a-form-item label="默认产出" class="remark-item">
+          <MasterItemMultiSelect
+            v-model="form.defaultOutputItemIds"
+            placeholder="搜索编码/名称，可多选；或点选择更多"
+            :max-tag-count="4"
+          />
+        </a-form-item>
+      </div>
+      <div class="form-section-box modal-basic-card">
         <div class="section-title">过程记录</div>
         <p class="section-hint">
           开启后，批次执行本工序时需填写过程记录（进批记录）。未开启则只确认参数/投料。
@@ -366,11 +379,11 @@ import {
 } from '@/store/equipmentStore'
 import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import { getActiveCategoryOptions } from '@/store/processCategoryStore'
-import { positionOptions } from '@/store/employeeGroupStore'
-import { MOCK_POSITIONS } from '@/mock/processConfigSeed'
+import { listEnabledPositionOptions, positionState } from '@/store/positionStore'
 import SelectPositionModal from '@/views/product-process/components/SelectPositionModal.vue'
 import SelectEquipmentModal from '@/views/product-process/components/SelectEquipmentModal.vue'
 import EquipmentSearchSelect from '@/views/product-process/components/EquipmentSearchSelect.vue'
+import MasterItemMultiSelect from '@/views/product-process/components/MasterItemMultiSelect.vue'
 import {
   getEnabledProcessParamUnitOptions,
   processParamUnitState,
@@ -420,6 +433,7 @@ const form = reactive({
   instruction: '',
   params: [],
   qcConfigs: [],
+  defaultOutputItemIds: [],
 })
 
 let equipmentRowKeySeq = 1
@@ -536,11 +550,11 @@ function onEquipmentBatchPicked(ids) {
 
 /** 一期仅「岗位」，下拉保留便于后续扩展其它资源类型 */
 const resourceTypeOpts = [{ value: '岗位', label: '岗位' }]
-const positionOpts = [...new Set([...(MOCK_POSITIONS || []), ...(positionOptions || [])])].map(
-  (name) => ({ label: name, value: name }),
-)
 const executorOpts = computed(() => {
-  if (form.resourceType === '岗位') return positionOpts
+  void positionState.positions
+  if (form.resourceType === '岗位') {
+    return listEnabledPositionOptions(form.defaultExecutors)
+  }
   return []
 })
 
@@ -715,11 +729,18 @@ watch(
     form.instruction = r?.instruction || ''
     form.params = (r?.params || []).map((param) => blankProcessParam(param))
     form.qcConfigs = (r?.qcConfigs || []).map((row) => createProcessQcConfig(row))
+    form.defaultOutputItemIds = Array.isArray(r?.defaultOutputItemIds)
+      ? [...r.defaultOutputItemIds]
+      : []
   },
   { immediate: true },
 )
 
 async function handleSave() {
+  if (isEdit.value && props.record?.status === '已归档') {
+    message.warning('已归档的工序不可编辑，请先取消归档')
+    return
+  }
   try {
     await formRef.value?.validate()
   } catch {
@@ -754,6 +775,7 @@ async function handleSave() {
     instruction: form.instruction,
     params: form.params,
     qcConfigs,
+    defaultOutputItemIds: [...(form.defaultOutputItemIds || [])],
   }
   const res = isEdit.value
     ? updateProcessConfig(props.record.id, payload)

@@ -97,8 +97,7 @@ export default { name: 'SelectPositionModal' }
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { CloseOutlined } from '@ant-design/icons-vue'
-import { positionOptions } from '@/store/employeeGroupStore'
-import { MOCK_POSITIONS } from '@/mock/processConfigSeed'
+import { listEnabledPositionNames, positionState } from '@/store/positionStore'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -116,9 +115,12 @@ const selectedRows = ref([])
 const pagination = reactive({ current: 1, pageSize: 10 })
 
 const allPositions = computed(() => {
-  const names = [
-    ...new Set([...(MOCK_POSITIONS || []), ...(positionOptions || [])].filter(Boolean)),
-  ]
+  void positionState.positions
+  const names = [...listEnabledPositionNames()]
+  ;(props.selected || []).forEach((name) => {
+    const text = String(name || '').trim()
+    if (text && !names.includes(text)) names.push(text)
+  })
   return names.map((name) => ({ id: name, name }))
 })
 

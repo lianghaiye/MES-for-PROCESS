@@ -9,7 +9,18 @@
             <span class="sub-code">{{ record.code }}</span>
           </div>
           <a-space class="header-actions" :size="8">
-            <a-button type="primary" size="small" @click="openEdit">编辑</a-button>
+            <a-button
+              type="primary"
+              size="small"
+              :disabled="record.status === '已归档'"
+              @click="openEdit"
+            >
+              编辑
+            </a-button>
+            <a-button v-if="record.status !== '已归档'" size="small" @click="confirmArchive">
+              归档
+            </a-button>
+            <a-button v-else size="small" @click="confirmUnarchive">取消归档</a-button>
             <a-button size="small" @click="goBack">返回列表</a-button>
           </a-space>
         </div>
@@ -50,6 +61,13 @@
             row-key="key"
             :locale="{ emptyText: '还没有参数' }"
           />
+        </DetailSectionCard>
+
+        <DetailSectionCard title="默认产出">
+          <p class="section-hint">
+            本工序过程化验默认检哪些物料。配方工艺阶段会带出，可按本配方改。未配时，发起化验仍用指令主产品。
+          </p>
+          <DetailInfoGrid :fields="defaultOutputFields" flush />
         </DetailSectionCard>
 
         <DetailSectionCard title="化验方案">
@@ -94,12 +112,15 @@ export default { name: 'ProcessConfigDetailView' }
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Modal, message } from 'ant-design-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import DetailInfoGrid from '@/views/product-process/components/DetailInfoGrid.vue'
 import {
   getProcessById,
   formatProcessResponsible,
   formatProcessGate,
+  archiveProcessConfig,
+  unarchiveProcessConfig,
 } from '@/store/processConfigStore'
 import { getProcessFormTemplateById } from '@/store/processFormTemplateStore'
 import { countRoutesReferencingProcess } from '@/store/processRouteStore'
@@ -109,6 +130,7 @@ import { useTabs } from '@/composables/useTabs'
 import { openCreateTab } from '@/utils/openCreateTab'
 import { qcBizScopeLabel } from '@/constants/qcBizScopeLabel'
 import { assayTypeLabel } from '@/utils/qcProcessConfig'
+import { formatDefaultOutputLabels } from '@/utils/processDefaultOutputs'
 
 const route = useRoute()
 const router = useRouter()
@@ -122,7 +144,8 @@ function display(val) {
 
 function statusColor(status) {
   if (status === '使用中') return 'success'
-  if (status === '停用' || status === '已归档') return 'default'
+  if (status === '已归档') return 'warning'
+  if (status === '停用' || status === '已停用') return 'default'
   return 'processing'
 }
 
@@ -244,6 +267,15 @@ const assayColumns = [
   { title: '可多次', key: 'allowMultiple', width: 80, align: 'center' },
 ]
 
+const defaultOutputFields = computed(() => [
+  {
+    key: 'defaultOutputs',
+    label: '默认产出',
+    value: formatDefaultOutputLabels(record.value?.defaultOutputItemIds),
+    fullRow: true,
+  },
+])
+
 const assayRows = computed(() =>
   (record.value?.qcConfigs || []).map((row) => ({
     ...row,
@@ -273,12 +305,52 @@ function goBack() {
 
 function openEdit() {
   if (!record.value?.id) return
+  if (record.value.status === '已归档') {
+    message.warning('已归档的工序不可编辑，请先取消归档')
+    return
+  }
   openCreateTab(router, openTab, {
     path: `/product-process/process-config/${record.value.id}/edit`,
     title: `编辑工序 ${record.value.code || record.value.name || ''}`.trim(),
     query: {
       returnTo: route.fullPath,
       returnTitle: record.value.name || record.value.code || '工序详情',
+    },
+  })
+}
+
+function confirmArchive() {
+  if (!record.value?.id) return
+  Modal.confirm({
+    title: '确认归档',
+    content: `确定归档工序「${record.value.name}」吗？归档后不能编辑，也不会出现在新配方、新路线的工序选择里。`,
+    okText: '归档',
+    onOk: () => {
+      const res = archiveProcessConfig(record.value.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已归档')
+      reload()
+    },
+  })
+}
+
+function confirmUnarchive() {
+  if (!record.value?.id) return
+  Modal.confirm({
+    title: '取消归档',
+    content: `确定取消归档工序「${record.value.name}」吗？`,
+    okText: '取消归档',
+    onOk: () => {
+      const res = unarchiveProcessConfig(record.value.id)
+      if (!res.ok) {
+        message.warning(res.message)
+        return
+      }
+      message.success('已取消归档')
+      reload()
     },
   })
 }

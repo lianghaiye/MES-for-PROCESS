@@ -135,7 +135,7 @@
         <a-button size="small" @click="addStep">添加阶段</a-button>
       </div>
       <p class="block-hint">
-        请先维护工艺阶段，再填写产出与投料所属阶段。「阶段名称」是工人在指令里看到的确认点（如进料、补高酸）；「工序」从工序主数据选择，同一道工序可挂多个阶段，选中后带出参数与化验，设定值可按本配方改。设备可先选分类，再多选候选台；有工艺路线时，候选设备优先落在路线该工序挂的设备上。执行时用本阶段选定的设备，产线不改这台设备。
+        请先维护工艺阶段，再填写产出与投料所属阶段。「阶段名称」是工人在指令里看到的确认点（如进料、补高酸）；「工序」从工序主数据选择，同一道工序可挂多个阶段，选中后带出参数、化验与默认产出，设定值与默认产出可按本配方改。设备可先选分类，再多选候选台；有工艺路线时，候选设备优先落在路线该工序挂的设备上。执行时用本阶段选定的设备，产线不改这台设备。
         主线/支线分叉以工艺路线拓扑为准；批令上可关闭本次不做的支线阶段，配方侧不再配并行组。
       </p>
       <a-table
@@ -144,7 +144,7 @@
         :pagination="false"
         size="small"
         row-key="key"
-        :scroll="{ x: 1480 }"
+        :scroll="{ x: 1720 }"
         :locale="{ emptyText: '还没有阶段' }"
       >
         <template #bodyCell="{ column, record }">
@@ -189,6 +189,13 @@
               :allow-ids="equipmentAllowIds(record.step)"
               :category-filter="record.step.equipmentCategory || ''"
               placeholder="候选设备（可多选）"
+              :max-tag-count="1"
+            />
+          </template>
+          <template v-else-if="column.key === 'defaultOutputs'">
+            <MasterItemMultiSelect
+              v-model="record.step.defaultOutputItemIds"
+              placeholder="默认产出，可改"
               :max-tag-count="1"
             />
           </template>
@@ -604,8 +611,13 @@ import FormCreateShell from '@/components/FormCreateShell.vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
 import MasterItemSelect from '@/views/product-process/components/MasterItemSelect.vue'
+import MasterItemMultiSelect from '@/views/product-process/components/MasterItemMultiSelect.vue'
 import EquipmentSearchSelect from '@/views/product-process/components/EquipmentSearchSelect.vue'
-import { getProcessById, processConfigState } from '@/store/processConfigStore'
+import {
+  getProcessById,
+  processConfigState,
+  resolveProcessForStep,
+} from '@/store/processConfigStore'
 import { getProcessRouteById, processRouteState } from '@/store/processRouteStore'
 import { collectRouteEquipmentIds, countGridProcesses } from '@/utils/processRouteGrid'
 import {
@@ -633,6 +645,7 @@ import {
   isFinishedAssayScheme,
   normalizeProcessQcConfigs,
 } from '@/utils/qcProcessConfig'
+import { resolveDefaultOutputItemIds } from '@/utils/processDefaultOutputs'
 import {
   FORMULA_TYPE_OPTIONS,
   assayScopesFromSchemes,
@@ -673,15 +686,7 @@ function blankParam(name = '', unit = '') {
 }
 
 function resolveStepProcess(step) {
-  const byId = step?.processId ? getProcessById(step.processId) : null
-  if (byId) return byId
-  const name = String(step?.name || '').trim()
-  if (!name) return null
-  return (
-    processConfigState.processes.find((item) => item.name === name && item.status === '使用中') ||
-    processConfigState.processes.find((item) => item.name === name) ||
-    null
-  )
+  return resolveProcessForStep(step)
 }
 
 function paramsFromProcess(proc) {
@@ -704,7 +709,14 @@ function assaySchemesFromProcess(proc, existing) {
   return normalizeProcessQcConfigs(proc?.qcConfigs || [])
 }
 
-function blankStep(name, params, processId = '', equipmentPartial = {}, assaySchemes) {
+function blankStep(
+  name,
+  params,
+  processId = '',
+  equipmentPartial = {},
+  assaySchemes,
+  defaultOutputItemIds,
+) {
   const proc = resolveStepProcess({ name, processId })
   const fromLegacy =
     typeof equipmentPartial === 'string'
@@ -724,6 +736,7 @@ function blankStep(name, params, processId = '', equipmentPartial = {}, assaySch
     equipmentIds,
     params: params?.length ? params : paramsFromProcess(proc),
     assaySchemes: assaySchemesFromProcess(proc, assaySchemes),
+    defaultOutputItemIds: resolveDefaultOutputItemIds({ defaultOutputItemIds }, proc),
   }
 }
 
@@ -788,6 +801,7 @@ if (existing) {
         equipmentId: step.equipmentId,
       },
       step.assaySchemes,
+      step.defaultOutputItemIds,
     )
   })
   form.outputs = existing.outputs.map((o) => {
@@ -994,6 +1008,7 @@ const stageColumns = [
   { title: '工序', key: 'process', width: 140, customCell: stageCell },
   { title: '设备分类', key: 'equipmentCategory', width: 120, customCell: stageCell },
   { title: '候选设备', key: 'equipment', width: 240, customCell: stageCell },
+  { title: '默认产出', key: 'defaultOutputs', width: 220, customCell: stageCell },
   { title: '参数', key: 'name', width: 120 },
   { title: '单位', key: 'unit', width: 90 },
   { title: '设定值', key: 'target', width: 100 },
@@ -1458,7 +1473,7 @@ const routeOptions = computed(() => {
 
 function selectableDevices(step) {
   void equipmentState.devices
-  const proc = step?.processId ? getProcessById(step.processId) : null
+  const proc = resolveProcessForStep(step)
   const allowedByProcess = proc?.equipmentIds?.length ? new Set(proc.equipmentIds) : null
   const route = form.routeId ? getProcessRouteById(form.routeId) : null
   const onProcess = collectRouteEquipmentIds(route, step?.processId)
@@ -1526,6 +1541,7 @@ function onStepProcessChange(step, value) {
     const legacyName = String(value).slice('legacy:'.length)
     if (canSyncName) step.name = legacyName
     step.assaySchemes = []
+    step.defaultOutputItemIds = []
     reconcileEquipment(step, true)
     form.outputs.forEach((row) => {
       if (row.stepKey === step.key) syncOutputAssayScopes(row)
@@ -1537,6 +1553,7 @@ function onStepProcessChange(step, value) {
   if (canSyncName) step.name = proc?.name || step.name
   step.params = paramsFromProcess(proc)
   step.assaySchemes = assaySchemesFromProcess(proc)
+  step.defaultOutputItemIds = resolveDefaultOutputItemIds({}, proc)
   reconcileEquipment(step, true)
   form.outputs.forEach((row) => {
     if (row.stepKey === step.key) syncOutputAssayScopes(row)

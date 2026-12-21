@@ -11,7 +11,7 @@ import {
 import { findProcessItem, PROCESS_ITEMS } from '@/store/materialBatchStore'
 import { materialInfoState } from '@/store/materialInfoStore'
 import { productInfoState } from '@/store/productInfoStore'
-import { getProcessById, getProcessByName } from '@/store/processConfigStore'
+import { getProcessByName, resolveProcessForStep } from '@/store/processConfigStore'
 import { acidLeachFormulas } from '@/mock/acidLeachWorkshopSeed'
 import { precipitationFormulas } from '@/mock/precipitationWorkshopSeed'
 import { getProcessRouteById } from '@/store/processRouteStore'
@@ -21,6 +21,7 @@ import {
   deriveProcessGateFromAssaySchemes,
   normalizeProcessQcConfigs,
 } from '@/utils/qcProcessConfig'
+import { resolveDefaultOutputItemIds } from '@/utils/processDefaultOutputs'
 import { normalizeDownstreamSpawn } from '@/utils/outputDownstreamSpawn'
 import { getUser } from '@/utils/auth'
 
@@ -749,7 +750,7 @@ function seed() {
         {
           stepNo: 4,
           name: '一次净化',
-          processId: 'proc-op-012',
+          processId: 'proc-op-014',
           equipmentCategory: '反应设备',
           equipmentIds: ['eq-d-2'],
           params: [
@@ -760,7 +761,7 @@ function seed() {
         {
           stepNo: 5,
           name: '二次浆化',
-          processId: 'proc-op-013',
+          processId: 'proc-op-015',
           equipmentCategory: '反应设备',
           equipmentIds: ['eq-d-2'],
           params: [
@@ -771,7 +772,7 @@ function seed() {
         {
           stepNo: 6,
           name: '氟渣洗涤',
-          processId: 'proc-op-011',
+          processId: 'proc-op-012',
           equipmentCategory: '分离设备',
           equipmentIds: ['eq-d-3'],
           params: [],
@@ -779,7 +780,7 @@ function seed() {
         {
           stepNo: 7,
           name: '沉锂',
-          processId: 'proc-op-014',
+          processId: 'proc-op-016',
           equipmentCategory: '反应设备',
           equipmentIds: ['eq-d-2'],
           params: [
@@ -791,7 +792,7 @@ function seed() {
         {
           stepNo: 8,
           name: '锂盐洗涤',
-          processId: 'proc-op-015',
+          processId: 'proc-op-017',
           equipmentCategory: '分离设备',
           equipmentIds: ['eq-d-3'],
           params: [],
@@ -810,7 +811,7 @@ function seed() {
         {
           stepNo: 10,
           name: '包装',
-          processId: 'proc-op-016',
+          processId: 'proc-op-018',
           equipmentCategory: '计量灌装',
           equipmentIds: ['eq-d-7'],
           params: [],
@@ -1066,12 +1067,17 @@ function normalizeStoredFormula(row) {
     updater: row.updater || row.creator || '系统管理员',
     updatedAt: row.updatedAt || stamp,
     operationLogs: Array.isArray(row.operationLogs) ? row.operationLogs : [],
-    steps: steps.map((step) => ({
-      ...step,
-      assaySchemes: Array.isArray(step.assaySchemes)
-        ? normalizeProcessQcConfigs(step.assaySchemes)
-        : step.assaySchemes,
-    })),
+    steps: steps.map((step) => {
+      const proc = resolveProcessForStep(step)
+      const next = proc ? { ...step, processId: proc.id } : step
+      return {
+        ...next,
+        assaySchemes: Array.isArray(next.assaySchemes)
+          ? normalizeProcessQcConfigs(next.assaySchemes)
+          : next.assaySchemes,
+        defaultOutputItemIds: resolveDefaultOutputItemIds(next, proc),
+      }
+    }),
     outputs: (row.outputs || []).map((output) => {
       let stepNo = Number(output.stepNo)
       if (!(stepNo > 0)) {
@@ -1545,7 +1551,7 @@ function normalizeFormulaSteps(steps) {
       : []
     const legacyId = String(s.equipmentId || '').trim()
     if (!equipmentIds.length && legacyId) equipmentIds = [legacyId]
-    const proc = processId ? getProcessById(processId) : null
+    const proc = resolveProcessForStep({ ...s, processId, name })
     for (const equipmentId of equipmentIds) {
       if (proc?.equipmentIds?.length && !proc.equipmentIds.includes(equipmentId)) {
         throw new Error(`${name} 的设备不在该工序允许的设备里`)
@@ -1555,12 +1561,13 @@ function normalizeFormulaSteps(steps) {
     return {
       stepNo: i + 1,
       name,
-      processId,
+      processId: proc?.id || processId,
       equipmentCategory,
       equipmentIds,
       // 兼容旧读法：默认台取候选第一台
       equipmentId: equipmentIds[0] || '',
       assaySchemes,
+      defaultOutputItemIds: resolveDefaultOutputItemIds(s, proc),
       gateMode: deriveProcessGateFromAssaySchemes(assaySchemes),
       params: (s.params || [])
         .filter((param) => String(param.name || '').trim())

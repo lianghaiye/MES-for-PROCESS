@@ -145,6 +145,7 @@ export function createProcessConfigSeed() {
           allowMultiple: true,
         },
       ],
+      defaultOutputItemIds: ['pi-paint', 'pi-alkyd-base'],
     },
     {
       category: '反应',
@@ -184,6 +185,7 @@ export function createProcessConfigSeed() {
           allowMultiple: true,
         },
       ],
+      defaultOutputItemIds: ['pi-paint', 'pi-alkyd-base'],
     },
     {
       category: '分离',
@@ -212,6 +214,7 @@ export function createProcessConfigSeed() {
           allowMultiple: true,
         },
       ],
+      defaultOutputItemIds: ['pi-acid-brine', 'pi-acid-slag'],
     },
     {
       category: '分离',
@@ -237,6 +240,7 @@ export function createProcessConfigSeed() {
           allowMultiple: true,
         },
       ],
+      defaultOutputItemIds: ['pi-licarbon', 'pi-mother-liquor'],
     },
     {
       category: '灌装',
@@ -258,6 +262,7 @@ export function createProcessConfigSeed() {
           allowMultiple: true,
         },
       ],
+      defaultOutputItemIds: ['pi-paint', 'pi-alkyd-base', 'pi-custom-paint'],
     },
     {
       category: '储运',
@@ -314,6 +319,7 @@ export function createProcessConfigSeed() {
           allowMultiple: true,
         },
       ],
+      defaultOutputItemIds: ['pi-acid-brine', 'pi-acid-slag'],
     },
     {
       category: '分离',
@@ -335,6 +341,7 @@ export function createProcessConfigSeed() {
           allowMultiple: true,
         },
       ],
+      defaultOutputItemIds: ['pi-acid-brine', 'pi-acid-slag'],
     },
     {
       category: '分离',
@@ -735,6 +742,9 @@ export function createProcessConfigSeed() {
       isBlanking: false,
       operations,
       qcConfigs,
+      defaultOutputItemIds: Array.isArray(item.defaultOutputItemIds)
+        ? [...item.defaultOutputItemIds]
+        : [],
       defaultExecutors: [item.responsibleName],
       reportMode: '',
       taskExecutionMode: 'single_claim',

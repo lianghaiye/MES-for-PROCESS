@@ -217,6 +217,7 @@ export const sideMenus = {
   'basic-config': [
     { key: 'company-profile', label: '企业信息', path: '/basic-config/company-profile' },
     { key: 'work-centers', label: '工作中心', path: '/basic-config/work-centers' },
+    { key: 'positions', label: '岗位', path: '/basic-config/positions' },
     { key: 'employee-groups', label: '员工组别', path: '/basic-config/employee-groups' },
     { key: 'defect-items', label: '不良品项', path: '/basic-config/defect-items' },
     { key: 'units', label: '单位管理', path: '/basic-config/units' },
@@ -707,6 +708,7 @@ export const routeTitles = {
   '/board/carousel/play': '看板轮播播放',
   '/basic-config/company-profile': '企业信息',
   '/basic-config/work-centers': '工作中心',
+  '/basic-config/positions': '岗位',
   '/basic-config/employee-groups': '员工组别',
   '/basic-config/defect-items': '不良品项',
   '/basic-config/units': '单位管理',

@@ -177,7 +177,7 @@ import {
   listCategorySelectOptions,
   listDevices,
 } from '@/store/equipmentStore'
-import { positionOptions } from '@/store/employeeGroupStore'
+import { listEnabledPositionNames, positionState } from '@/store/positionStore'
 import {
   confirmReleaseOrder,
   getBatchOrder,
@@ -303,7 +303,8 @@ const routeColumns = [
 ]
 
 const positionSelectOptions = computed(() => {
-  const names = new Set(positionOptions)
+  void positionState.positions
+  const names = new Set(listEnabledPositionNames())
   stepEdits.value.forEach((row) => {
     ;(row.positionNames || []).forEach((name) => {
       if (name) names.add(name)

@@ -1952,7 +1952,7 @@
       <div v-if="stepConfirmAssayChecklist.length" class="modal-basic-card step-report-card">
         <div class="section-title">本步化验清单</div>
         <p class="section-hint">
-          硬门禁项须合格后才能确认本步；「记录」项可后补，不挡确认。待检中不可再发，完成后可再次发起。产出检请在「产出」过账时发起。取样位置按化验类型选填，点「发起」时写入对应检单。
+          硬门禁项须合格后才能确认本步；已发起的各化验物料最新结果都要合格。「记录」项可后补，不挡确认。本步有多个默认产出时，化验物料可多选，选哪个发起哪个。记录项可只选一种，其余稍后发起；硬门禁仅可发起一次，未选物料不能再补发。状态按本方案汇总，便于判断硬门禁是否齐。待检按方案+物料分开卡。产出检请在「产出」过账时发起。取样位置按化验类型选填，点「发起」时写入对应检单。
         </p>
         <p class="section-meta">执行设备：{{ stepConfirmEquipmentText }}</p>
         <a-table
@@ -1965,6 +1965,21 @@
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'gate'">
               <a-tag :color="record.hardGate ? 'warning' : 'default'">{{ record.gateLabel }}</a-tag>
+            </template>
+            <template v-else-if="column.key === 'assayItem'">
+              <a-select
+                v-if="record.needPickItem"
+                :value="assayItemSelectValue(record.schemeId)"
+                mode="multiple"
+                size="small"
+                :options="record.itemOptions"
+                :max-tag-count="1"
+                :disabled="!record.canStart"
+                placeholder="请选择"
+                style="width: 100%"
+                @change="(val) => onAssayItemSelectChange(record.schemeId, val)"
+              />
+              <span v-else>{{ record.itemLabel || '—' }}</span>
             </template>
             <template v-else-if="column.key === 'sampleLocation'">
               <a-input
@@ -1995,7 +2010,7 @@
                 @click="startAssayFromChecklist(record, currentStep)"
                 >发起</a-button
               >
-              <span v-else-if="!record.taskId">—</span>
+              <span v-else-if="!record.taskId && !record.canStart">—</span>
             </template>
           </template>
         </a-table>
@@ -2641,7 +2656,7 @@
       <div class="modal-basic-card step-report-card">
         <div class="section-title">本步必做 / 可做化验</div>
         <p class="section-hint">
-          下列为过程检清单（投料前核对、中控取样、转序放行）。硬门禁未合格不能确认本步；记录项可多次取样，但待检中不可再发，完成后点「再次发起」。产出检请在本步「产出」过账时按产出行勾选并发起。取样位置按化验类型选填，点「发起」时写入对应检单。
+          下列为过程检清单（投料前核对、中控取样、转序放行）。本步有多个默认产出时，化验物料可多选，选哪个发起哪个。记录项可只选一种，其余稍后发起，完成后可再次发起；硬门禁仅可发起一次，未选物料不能再补发。状态按本方案汇总，便于判断硬门禁是否齐。硬门禁下，已发起的物料最新结果都要合格才能确认本步。同一方案下不同物料的待检分开卡。产出检请在本步「产出」过账时按产出行勾选并发起。取样位置按化验类型选填，点「发起」时写入对应检单。
         </p>
         <p class="section-meta">工序设备：{{ assayEquipmentText }}</p>
         <a-table
@@ -2655,6 +2670,21 @@
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'gate'">
               <a-tag :color="record.hardGate ? 'warning' : 'default'">{{ record.gateLabel }}</a-tag>
+            </template>
+            <template v-else-if="column.key === 'assayItem'">
+              <a-select
+                v-if="record.needPickItem"
+                :value="assayItemSelectValue(record.schemeId)"
+                mode="multiple"
+                size="small"
+                :options="record.itemOptions"
+                :max-tag-count="1"
+                :disabled="!record.canStart"
+                placeholder="请选择"
+                style="width: 100%"
+                @change="(val) => onAssayItemSelectChange(record.schemeId, val)"
+              />
+              <span v-else>{{ record.itemLabel || '—' }}</span>
             </template>
             <template v-else-if="column.key === 'sampleLocation'">
               <a-input
@@ -2690,9 +2720,10 @@
               <span
                 v-else-if="record.hasPending"
                 class="muted"
-                title="待检中不可再发，完成后点再次发起"
-                >已发起（待检中不可再发）</span
+                :title="record.hardGate ? '硬门禁仅可发起一次' : '待检中不可再发，完成后点再次发起'"
+                >{{ record.hardGate ? '已发起' : '已发起（待检中不可再发）' }}</span
               >
+              <span v-else-if="record.hardGate && record.taskId" class="muted">已发起</span>
               <span v-else-if="record.doneOnce && !record.allowMultiple" class="muted">已完成</span>
               <span v-else>—</span>
             </template>
@@ -3568,6 +3599,7 @@ import {
   stepParamConfirmErrors,
   stepSequenceConfirmErrors,
   routeUpstreamOperateErrors,
+  stepProcessHardGateBlocked,
   createBranchOrderFromOutputs,
   createReextract,
   deleteFeedPosting,
@@ -3586,7 +3618,7 @@ import {
   releaseOrder,
   resolveStepEquipmentCandidates,
 } from '@/store/batchInstructionStore'
-import { getProcessById, resolveDefaultExecutors } from '@/store/processConfigStore'
+import { resolveDefaultExecutors, resolveProcessForStep } from '@/store/processConfigStore'
 import { deviceLabelById, equipmentState, getDeviceById } from '@/store/equipmentStore'
 import { EQUIPMENT_OCCUPY_STATUS, EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
 import {
@@ -3618,6 +3650,12 @@ import {
   isProcessAssayScheme,
   resolveAssaySchemesForStep,
 } from '@/utils/qcProcessConfig'
+import {
+  assayItemCandidatesForStep,
+  defaultOutputItemLabel,
+  recordAssayItemKey,
+  resolveProcessItemProfile,
+} from '@/utils/processDefaultOutputs'
 import { isQcConclusionField, isQcInspectRemarkField } from '@/utils/qcConclusionField'
 import { formatFieldValueWithUnit } from '@/utils/qcFieldStandard'
 import {
@@ -4250,10 +4288,11 @@ const outputRelatedQcColumns = [
 const assayChecklistColumns = [
   { title: '化验类型', dataIndex: 'typeLabel', width: 120 },
   { title: '业务类型', dataIndex: 'bizLabel', width: 100 },
+  { title: '化验物料', key: 'assayItem', width: 220 },
   { title: '门禁', key: 'gate', width: 90 },
   { title: '取样位置', key: 'sampleLocation', width: 140 },
   { title: '状态', key: 'status', width: 200 },
-  { title: '发起', key: 'action', width: 110 },
+  { title: '发起', key: 'action', width: 168 },
 ]
 const roleLabel = OUTPUT_ROLE_LABEL
 
@@ -4402,7 +4441,7 @@ function routeAssayGateMeta(stageStep) {
   if (!stageStep) {
     return { assayItems: [], gateLabel: '—', gateColor: 'default' }
   }
-  const proc = stageStep.processId ? getProcessById(stageStep.processId) : null
+  const proc = resolveProcessForStep(stageStep)
   const gateMode = normalizeProcessGate(stageStep.gateMode || proc?.gateMode)
   const hardStep = gateMode === PROCESS_GATE_HARD
   const schemes = resolveAssaySchemesForStep(stageStep, proc).filter(isProcessAssayScheme)
@@ -4463,7 +4502,7 @@ const stepRows = computed(() =>
   (stageOrder.value?.routeSnapshot || []).map((step) => {
     const tpl = resolveStepFormTemplate(step)
     const qcLink = refreshStepQcLink(stageOrder.value, step.stepNo)
-    const proc = step.processId ? getProcessById(step.processId) : null
+    const proc = resolveProcessForStep(step)
     const gateMode = normalizeProcessGate(step.gateMode || proc?.gateMode)
     const assaySchemes = resolveAssaySchemesForStep(step, proc)
     return {
@@ -7667,7 +7706,7 @@ function stepConfirmListBlockTip(step) {
 }
 
 function stepAssaySchemes(step) {
-  return resolveAssaySchemesForStep(step, step?.processId ? getProcessById(step.processId) : null)
+  return resolveAssaySchemesForStep(step, resolveProcessForStep(step))
 }
 
 function stepProcessAssaySchemes(step) {
@@ -7689,65 +7728,188 @@ function latestRecordForScheme(records, scheme) {
   return list.length ? list[list.length - 1] : null
 }
 
+function assayCandidatesOfStep(step) {
+  const proc = resolveProcessForStep(step)
+  return assayItemCandidatesForStep(step, proc, order.value?.itemId)
+}
+
+function selectedAssayItemIds(step, schemeId) {
+  const candidates = assayCandidatesOfStep(step)
+  if (candidates.length === 1) return [candidates[0].itemId]
+  const raw = assayItemByScheme[schemeId]
+  const picked = Array.isArray(raw) ? raw : raw ? [raw] : []
+  return picked
+    .map((id) => String(id || '').trim())
+    .filter((id) => id && candidates.some((row) => row.itemId === id))
+}
+
+function assayItemSelectValue(schemeId) {
+  const raw = assayItemByScheme[schemeId]
+  return Array.isArray(raw) ? raw : raw ? [raw] : []
+}
+
+function onAssayItemSelectChange(schemeId, val) {
+  assayItemByScheme[schemeId] = Array.isArray(val) ? val : []
+}
+
+function assayLaunchStateForItem(records, scheme, itemId) {
+  const latest = itemId
+    ? latestRecordForSchemeItem(records, scheme, itemId)
+    : latestRecordForScheme(records, scheme)
+  const task = latest?.taskId ? getQcTaskById(latest.taskId) : null
+  const qcStatus = task?.qcStatus || latest?.qcStatus || ''
+  const qcResult = task?.qcResult || latest?.qcResult || ''
+  const pending =
+    Boolean(latest?.taskId || task?.id) &&
+    qcStatus !== QC_TASK_STATUS.COMPLETED &&
+    qcStatus !== QC_TASK_STATUS.CANCELLED
+  const completed = qcStatus === QC_TASK_STATUS.COMPLETED
+  const passed = completed && (qcResult === QC_TASK_RESULT.PASS || qcResult === '合格')
+  const failed =
+    completed &&
+    (qcResult === QC_TASK_RESULT.FAIL ||
+      String(qcResult).includes('不') ||
+      String(qcResult).includes('失败'))
+  const allowMultiple = scheme.allowMultiple !== false
+  return {
+    latest,
+    task,
+    qcStatus,
+    qcResult,
+    qcNo: task?.qcNo || latest?.qcNo || '',
+    taskId: task?.id || latest?.taskId || '',
+    pending,
+    completed,
+    passed,
+    failed,
+    canStart: !pending && (!completed || allowMultiple),
+    sampleLocation: String(task?.sampleLocation || latest?.sampleLocation || '').trim(),
+  }
+}
+
+function latestRecordForSchemeItem(records, scheme, itemId) {
+  const want = String(itemId || '').trim()
+  const list = (records || []).filter((row) => {
+    const schemeHit =
+      (scheme.id && row.schemeId === scheme.id) ||
+      (!scheme.id &&
+        row.bizScope === scheme.bizScope &&
+        String(row.templateCode || '') === String(scheme.templateCode || ''))
+    if (!schemeHit) return false
+    if (!want) return true
+    const task = row.taskId ? getQcTaskById(row.taskId) : null
+    const key = recordAssayItemKey(row, task)
+    if (!key) return true
+    const code = String(resolveProcessItemProfile(want)?.code || '').trim()
+    return key === want || Boolean(code && key === code)
+  })
+  return list.length ? list[list.length - 1] : null
+}
+
 function buildAssayChecklistForStep(step, { processOnly = true } = {}) {
   void assayListTick.value
+  void assayItemByScheme
   const schemes = processOnly ? stepProcessAssaySchemes(step || {}) : stepAssaySchemes(step || {})
-  // 始终读批次 stepQcMap，避免 stepRows 快照上的 assayRecords 过期导致状态不刷新
   const records = getStepQcRecords(order.value, step?.stepNo) || []
+  const candidates = assayCandidatesOfStep(step)
+  const needPickItem = candidates.length > 1
   return schemes.map((scheme) => {
     const hardGate = isAssaySchemeHardGate(scheme)
-    const latest = latestRecordForScheme(records, scheme)
-    const task = latest?.taskId ? getQcTaskById(latest.taskId) : null
-    const qcStatus = task?.qcStatus || latest?.qcStatus || ''
-    const qcResult = task?.qcResult || latest?.qcResult || ''
-    const qcNo = task?.qcNo || latest?.qcNo || ''
-    const taskId = task?.id || latest?.taskId || ''
-    const pending =
-      Boolean(taskId) &&
-      qcStatus !== QC_TASK_STATUS.COMPLETED &&
-      qcStatus !== QC_TASK_STATUS.CANCELLED
-    const completed = qcStatus === QC_TASK_STATUS.COMPLETED
-    const passed = completed && (qcResult === QC_TASK_RESULT.PASS || qcResult === '合格')
-    const failed =
-      completed &&
-      (qcResult === QC_TASK_RESULT.FAIL ||
-        String(qcResult).includes('不') ||
-        String(qcResult).includes('失败'))
+    const itemIds = selectedAssayItemIds(step, scheme.id)
+    const itemId = itemIds[0] || ''
+    const allowMultiple = hardGate ? false : scheme.allowMultiple !== false
+    const itemStates = candidates.map((cand) => ({
+      itemId: cand.itemId,
+      ...assayLaunchStateForItem(records, scheme, cand.itemId),
+    }))
+    const schemeLaunched = itemStates.some((row) => row.taskId || row.pending || row.completed)
+    const itemOptions = candidates.map((row) => {
+      const state = itemStates.find((item) => item.itemId === row.itemId)
+      return {
+        value: row.itemId,
+        label: `${row.itemCode || ''} ${row.itemName || ''}`.trim() || row.itemId,
+        disabled: hardGate && schemeLaunched ? true : !state?.canStart,
+      }
+    })
+    const selectedState = itemId
+      ? assayLaunchStateForItem(records, scheme, itemId)
+      : needPickItem
+        ? null
+        : assayLaunchStateForItem(records, scheme, candidates[0]?.itemId || '')
+    const launched = itemStates.filter((row) => row.taskId || row.pending || row.completed)
+    const pendingCount = itemStates.filter((row) => row.pending).length
     let statusLabel = '未发起'
     let statusColor = 'default'
-    if (pending) {
-      statusLabel = '待质检'
+    if (pendingCount) {
+      statusLabel = candidates.length > 1 ? `${pendingCount} 项待质检` : '待质检'
       statusColor = 'processing'
-    } else if (passed) {
-      statusLabel = qcResult || '质检通过'
+    } else if (!launched.length) {
+      statusLabel = '未发起'
+    } else if (
+      launched.every((row) => row.passed) &&
+      (hardGate || launched.length === itemStates.length)
+    ) {
+      statusLabel =
+        candidates.length > 1 && launched.length > 1
+          ? '全部通过'
+          : launched[0].qcResult || '质检通过'
       statusColor = 'success'
-    } else if (failed) {
-      statusLabel = qcResult || '不合格'
+    } else if (launched.some((row) => row.failed)) {
+      statusLabel =
+        candidates.length > 1
+          ? '有不合格'
+          : launched.find((row) => row.failed)?.qcResult || '不合格'
       statusColor = 'error'
-    } else if (completed) {
-      statusLabel = qcResult || '已完成'
+    } else if (launched.every((row) => row.passed)) {
+      statusLabel =
+        candidates.length > 1
+          ? `${launched.length}/${itemStates.length} 已通过`
+          : launched[0].qcResult || '质检通过'
+      statusColor = 'success'
+    } else {
+      statusLabel = hardGate
+        ? `${launched.length} 项已发起`
+        : `${launched.length}/${itemStates.length} 已发起`
       statusColor = 'warning'
     }
-    const allowMultiple = scheme.allowMultiple !== false
-    // 待检时不在「发起」列再点开抽屉，状态列已展示检单号
-    const canStart = order.value?.status === 'running' && !pending && (!completed || allowMultiple)
-    const sampleLocation = String(task?.sampleLocation || latest?.sampleLocation || '').trim()
+    const selectedCanStart = itemIds.some((id) =>
+      itemStates.some((row) => row.itemId === id && row.canStart),
+    )
+    const canStart =
+      order.value?.status === 'running' &&
+      !(hardGate && schemeLaunched) &&
+      (needPickItem
+        ? selectedCanStart || itemStates.some((row) => row.canStart)
+        : Boolean(selectedState?.canStart))
+    const latest = launched[launched.length - 1] || selectedState || {}
     return {
       schemeId: scheme.id,
       typeLabel: assayTypeLabel(scheme.assayType, scheme.bizScope) || scheme.name || '化验',
       bizLabel: qcBizScopeLabel(scheme.bizScope),
       hardGate,
       gateLabel: hardGate ? '硬门禁' : '记录',
-      sampleLocation,
+      sampleLocation: selectedState?.sampleLocation || latest.sampleLocation || '',
       statusLabel,
       statusColor,
-      qcNo,
-      taskId,
-      hasPending: pending,
-      doneOnce: completed,
+      qcNo: latest.qcNo || '',
+      taskId: latest.taskId || '',
+      hasPending: pendingCount > 0,
+      doneOnce: Boolean(selectedState?.completed),
       allowMultiple,
       canStart,
-      passed,
+      passed: launched.length > 0 && launched.every((row) => row.passed),
+      needPickItem,
+      itemOptions,
+      itemId,
+      itemLabel: itemId
+        ? defaultOutputItemLabel(itemId)
+        : candidates.length === 1
+          ? defaultOutputItemLabel(candidates[0].itemId)
+          : '—',
+      canQuickStartAny:
+        order.value?.status === 'running' &&
+        !(hardGate && schemeLaunched) &&
+        itemStates.some((row) => row.canStart),
     }
   })
 }
@@ -7840,7 +8002,7 @@ function stepAssaySummaryLines(step) {
     taskId: row.taskId || '',
     schemeId: row.schemeId || '',
     hardGate: row.hardGate,
-    canQuickStart: row.statusLabel === '未发起' && row.canStart && !row.doneOnce,
+    canQuickStart: Boolean(row.canQuickStartAny),
   }))
   return [...processRows, ...stepOutputAssayChecklist(step)]
 }
@@ -7957,10 +8119,14 @@ const assayQcDrawerOpen = ref(false)
 const assayQcPreviewTask = ref(null)
 /** 各化验类型独立的取样位置（schemeId → 文本） */
 const assaySampleLocationByScheme = reactive({})
+const assayItemByScheme = reactive({})
 
 function resetAssaySampleLocations() {
   Object.keys(assaySampleLocationByScheme).forEach((key) => {
     delete assaySampleLocationByScheme[key]
+  })
+  Object.keys(assayItemByScheme).forEach((key) => {
+    delete assayItemByScheme[key]
   })
 }
 
@@ -8036,13 +8202,7 @@ const stepConfirmAssayChecklist = computed(() =>
 
 const stepConfirmHardGateBlocked = computed(() => {
   if (!stepOpen.value || order.value?.status !== 'running') return false
-  const gate = normalizeProcessGate(currentStep.value?.gateMode)
-  if (gate !== PROCESS_GATE_HARD) return false
-  const rows = stepConfirmAssayChecklist.value
-  const hardRows = rows.filter((row) => row.hardGate)
-  const targets = hardRows.length ? hardRows : rows
-  if (!targets.length) return false
-  return targets.some((row) => !row.passed)
+  return stepProcessHardGateBlocked(order.value, currentStep.value)
 })
 
 const stepConfirmSequenceBlocked = computed(() => {
@@ -8129,30 +8289,75 @@ function startAssayFromStepCell(step, row) {
     message.warning('本阶段已对本单关闭，不能化验')
     return
   }
+  const candidates = assayCandidatesOfStep(step)
+  if (candidates.length > 1) {
+    openAssay(step)
+    return
+  }
   startAssayFromChecklist(row, step)
 }
 
 async function startAssayFromChecklist(row, step) {
   if (!row?.schemeId || !step?.stepNo) return
-  assayStartingId.value = row.schemeId
-  try {
-    const result = createProcessQcFromBatchStep({
-      orderId: order.value.id,
-      stepNo: step.stepNo,
-      schemeId: row.schemeId,
-      sampleLocation: assaySampleLocationByScheme[row.schemeId],
-    })
-    if (!result.ok) {
-      message.error(result.message || '发起化验失败')
+  const itemIds = selectedAssayItemIds(step, row.schemeId)
+  if (!itemIds.length && row.itemId) itemIds.push(row.itemId)
+  if (!itemIds.length) {
+    message.warning('请选择化验物料')
+    return
+  }
+  const scheme =
+    stepProcessAssaySchemes(step).find((item) => item.id === row.schemeId) ||
+    stepAssaySchemes(step).find((item) => item.id === row.schemeId)
+  if (isAssaySchemeHardGate(scheme) || row.hardGate) {
+    const launched = (getStepQcRecords(order.value, step.stepNo) || []).some(
+      (item) => item.schemeId === row.schemeId && item.taskId,
+    )
+    if (launched) {
+      message.warning('硬门禁仅可发起一次')
       return
     }
+  }
+  assayStartingId.value = row.schemeId
+  try {
+    let created = 0
+    let reused = 0
+    const errors = []
+    const createdNos = []
+    itemIds.forEach((itemId) => {
+      const result = createProcessQcFromBatchStep({
+        orderId: order.value.id,
+        stepNo: step.stepNo,
+        schemeId: row.schemeId,
+        sampleLocation: assaySampleLocationByScheme[row.schemeId],
+        itemId,
+        sameLaunch: true,
+      })
+      if (!result.ok) {
+        errors.push(result.message || '发起失败')
+        return
+      }
+      if (result.created) {
+        created += 1
+        if (result.task?.qcNo) createdNos.push(result.task.qcNo)
+      } else {
+        reused += 1
+      }
+    })
     assayListTick.value += 1
-    if (result.created) {
-      message.success(`已发起化验 ${result.task.qcNo}`)
+    if (created) {
+      message.success(
+        created === 1 ? `已发起化验 ${createdNos[0] || ''}`.trim() : `已发起 ${created} 张化验单`,
+      )
       delete assaySampleLocationByScheme[row.schemeId]
-    } else {
-      message.info(`已有待检单 ${result.task.qcNo}，状态列可查看`)
+      if (Array.isArray(assayItemByScheme[row.schemeId])) {
+        assayItemByScheme[row.schemeId] = assayItemByScheme[row.schemeId].filter(
+          (id) => !itemIds.includes(id),
+        )
+      }
+    } else if (reused && !errors.length) {
+      message.info(reused === 1 ? '已有待检单，状态列可查看' : '所选物料都已有待检单')
     }
+    if (errors.length) message.error(errors[0])
   } catch (error) {
     message.error(error.message || '发起化验失败')
   } finally {

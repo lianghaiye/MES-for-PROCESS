@@ -371,6 +371,7 @@ export function createQcTask(partial = {}) {
     sampleLocation: partial.sampleLocation || '',
     scheduleBatchId: partial.scheduleBatchId || '',
     scheduleBatchNo: partial.scheduleBatchNo ?? null,
+    itemId: partial.itemId || '',
     itemCode: partial.itemCode || '',
     itemName: partial.itemName || '',
     specModel: partial.specModel || '',
@@ -619,20 +620,22 @@ export function createProcessQcFromBatchStep({
   schemeId,
   inspectQty,
   sampleLocation,
+  itemId,
+  sameLaunch = false,
 } = {}) {
   let getBatchOrder
   let attachStepQc
   let getStepQcRecords
-  let getProcessById
+  let resolveProcessForStep
   try {
     ;({ getBatchOrder, attachStepQc, getStepQcRecords } = require('@/store/batchInstructionStore'))
   } catch {
     return { ok: false, message: '批次指令模块不可用' }
   }
   try {
-    ;({ getProcessById } = require('@/store/processConfigStore'))
+    ;({ resolveProcessForStep } = require('@/store/processConfigStore'))
   } catch {
-    getProcessById = () => null
+    resolveProcessForStep = () => null
   }
   const { isAssaySchemeHardGate, resolveAssaySchemesForStep } = require('@/utils/qcProcessConfig')
 
@@ -642,7 +645,7 @@ export function createProcessQcFromBatchStep({
   const step = (order.routeSnapshot || []).find((s) => Number(s.stepNo) === Number(stepNo))
   if (!step) return { ok: false, message: '步骤不存在' }
 
-  const proc = step.processId ? getProcessById(step.processId) : null
+  const proc = resolveProcessForStep(step)
   const schemes = resolveAssaySchemesForStep(step, proc)
   if (!schemes.length) {
     return { ok: false, message: '本工序未配置可发起的化验方案' }
@@ -651,7 +654,28 @@ export function createProcessQcFromBatchStep({
   if (!scheme && schemes.length === 1) scheme = schemes[0]
   if (!scheme) return { ok: false, message: '请选择化验方案' }
 
-  const records = getStepQcRecords(order, step.stepNo).filter((row) => row.schemeId === scheme.id)
+  const {
+    assayItemCandidatesForStep,
+    recordAssayItemKey,
+  } = require('@/utils/processDefaultOutputs')
+  const candidates = assayItemCandidatesForStep(step, proc, order.itemId)
+  let selectedItemId = String(itemId || '').trim()
+  if (!selectedItemId && candidates.length === 1) selectedItemId = candidates[0].itemId
+  if (!selectedItemId) {
+    return { ok: false, message: candidates.length > 1 ? '请选择化验物料' : '缺少化验物料' }
+  }
+  if (candidates.length && !candidates.some((row) => row.itemId === selectedItemId)) {
+    return { ok: false, message: '所选物料不在本步默认可选产出里' }
+  }
+
+  const selectedProfile = resolveBatchItemProfile(selectedItemId)
+  const selectedCode = selectedProfile?.code || selectedItemId
+  const records = getStepQcRecords(order, step.stepNo).filter((row) => {
+    if (row.schemeId !== scheme.id) return false
+    const prev = getQcTaskById(row.taskId)
+    const key = recordAssayItemKey(row, prev)
+    return !key || key === selectedItemId || key === selectedCode
+  })
   const pending = [...records].reverse().find((row) => {
     const prev = getQcTaskById(row.taskId)
     return (
@@ -664,12 +688,27 @@ export function createProcessQcFromBatchStep({
     const prev = getQcTaskById(pending.taskId)
     return { ok: true, task: prev, created: false }
   }
+  if (isAssaySchemeHardGate(scheme) && !sameLaunch) {
+    const launched = getStepQcRecords(order, step.stepNo).some((row) => {
+      if (row.schemeId !== scheme.id) return false
+      const prev = getQcTaskById(row.taskId)
+      const status = prev?.qcStatus || row.qcStatus || ''
+      return Boolean(row.taskId) && status !== QC_TASK_STATUS.CANCELLED
+    })
+    if (launched) return { ok: false, message: '硬门禁仅可发起一次' }
+  }
   if (!scheme.allowMultiple && records.some((row) => row.qcStatus === QC_TASK_STATUS.COMPLETED)) {
     return { ok: false, message: `「${scheme.name}」不允许重复发起` }
   }
+  if (
+    isAssaySchemeHardGate(scheme) &&
+    records.some((row) => row.qcStatus === QC_TASK_STATUS.COMPLETED)
+  ) {
+    return { ok: false, message: '硬门禁仅可发起一次' }
+  }
 
-  const item = resolveBatchItemProfile(order.itemId)
-  const itemCode = item?.code || order.itemId || ''
+  const item = selectedProfile
+  const itemCode = item?.code || selectedItemId || ''
   const itemName = item?.name || ''
   const unit = item?.inventoryUnit || item?.unit || order.unit || 'kg'
   const qty =
@@ -733,6 +772,7 @@ export function createProcessQcFromBatchStep({
     processIndex: step.stepNo,
     scheduleBatchId: order.id,
     scheduleBatchNo: order.batchNo,
+    itemId: selectedItemId,
     itemCode,
     itemName,
     unit,

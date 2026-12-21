@@ -219,7 +219,11 @@ import { getProcessRouteById } from '@/store/processRouteStore'
 import { qcBizScopeLabel } from '@/constants/qcBizScopeLabel'
 import { formatProcessGate } from '@/mock/processConfigSeed'
 import { assayTypeLabel, isFinishedAssayScheme } from '@/utils/qcProcessConfig'
-import { getProcessById } from '@/store/processConfigStore'
+import {
+  formatDefaultOutputLabels,
+  resolveDefaultOutputItemIds,
+} from '@/utils/processDefaultOutputs'
+import { resolveProcessForStep } from '@/store/processConfigStore'
 import { deviceLabelById } from '@/store/equipmentStore'
 import { formatDownstreamSpawnDetailText } from '@/utils/outputDownstreamSpawn'
 import { isSpawnBranchOrderEnabled } from '@/store/functionParamStore'
@@ -417,6 +421,7 @@ const stepColumns = [
   { title: '工序', dataIndex: 'processName', width: 140 },
   { title: '设备分类', dataIndex: 'equipmentCategoryText', width: 110 },
   { title: '候选设备', dataIndex: 'equipmentText', width: 240 },
+  { title: '默认产出', dataIndex: 'defaultOutputText', width: 220 },
   { title: '参数', dataIndex: 'paramText' },
 ]
 const versionColumns = [
@@ -437,7 +442,7 @@ const logColumns = [
 ]
 
 function outputAssayText(row, step) {
-  const proc = step?.processId ? getProcessById(step.processId) : null
+  const proc = resolveProcessForStep(step)
   const schemes = resolveFormulaStepAssaySchemes(step, proc).filter(isFinishedAssayScheme)
   if (schemes.length) {
     return schemes
@@ -516,13 +521,14 @@ const stepRows = computed(() =>
         ? [step.equipmentId]
         : []
     const labels = ids.map((id) => deviceLabelById(id) || id).filter(Boolean)
-    const proc = step.processId ? getProcessById(step.processId) : null
+    const proc = resolveProcessForStep(step)
     return {
       ...step,
       stageName: step.name || '—',
       processName: proc?.name || '—',
       equipmentCategoryText: step.equipmentCategory || '—',
       equipmentText: labels.length ? labels.join('、') : '—',
+      defaultOutputText: formatDefaultOutputLabels(resolveDefaultOutputItemIds(step, proc)),
       paramText: formatStepParams(step),
     }
   }),

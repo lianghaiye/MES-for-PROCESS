@@ -222,8 +222,7 @@ import {
 } from '@/store/productionLineStore'
 import { equipmentState } from '@/store/equipmentStore'
 import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
-import { positionOptions } from '@/store/employeeGroupStore'
-import { MOCK_POSITIONS } from '@/mock/processConfigSeed'
+import { listEnabledPositionOptions, positionState } from '@/store/positionStore'
 import ProductionLineTopologyPreview from '@/views/product-process/components/ProductionLineTopologyPreview.vue'
 import EquipmentSearchSelect from '@/views/product-process/components/EquipmentSearchSelect.vue'
 
@@ -266,9 +265,11 @@ const form = reactive({
 
 const statusOpts = PRODUCTION_LINE_STATUS.map((v) => ({ label: v, value: v }))
 const pathOpts = PRODUCTION_LINE_PATH_OPTIONS
-const positionOpts = [...new Set([...(MOCK_POSITIONS || []), ...(positionOptions || [])])].map(
-  (name) => ({ label: name, value: name }),
-)
+const positionOpts = computed(() => {
+  void positionState.positions
+  const extras = form.stations.flatMap((station) => station.positionNames || [])
+  return listEnabledPositionOptions(extras)
+})
 const equipmentOpts = computed(() =>
   (equipmentState.devices || [])
     .filter((d) => d.status !== EQUIPMENT_STATUS.SCRAPPED)
