@@ -38,14 +38,14 @@
               </a-form-item>
             </a-col>
             <a-col :span="8">
-              <a-form-item label="本次开槽" required>
+              <a-form-item label="本次开批（槽）" required>
                 <a-input-number
                   v-model:value="issueCharges"
                   size="small"
                   :min="1"
                   :max="routeAnchorLeft"
                   :precision="0"
-                  addon-after="槽"
+                  addon-after="批（槽）"
                   style="width: 100%"
                 />
               </a-form-item>
@@ -186,14 +186,14 @@
             </div>
           </a-col>
           <a-col v-if="chargeIssue" :span="8">
-            <a-form-item label="本次开槽" required>
+            <a-form-item label="本次开批（槽）" required>
               <a-input-number
                 v-model:value="issueCharges"
                 size="small"
                 :min="1"
                 :max="formulaCharge.left || 1"
                 :precision="0"
-                addon-after="槽"
+                addon-after="批（槽）"
                 style="width: 100%"
               />
             </a-form-item>
@@ -206,13 +206,13 @@
           <a-col v-if="!chargeIssue" :span="24">
             <a-form-item label="拆分方式">
               <a-radio-group v-model:value="splitMode" size="small" @change="onModeChange">
-                <a-radio-button value="by_count">按张数</a-radio-button>
+                <a-radio-button value="by_count">按批次</a-radio-button>
                 <a-radio-button value="by_qty">按投料量</a-radio-button>
               </a-radio-group>
             </a-form-item>
           </a-col>
           <a-col v-if="!chargeIssue && splitMode === 'by_count'" :span="8">
-            <a-form-item label="张数" required>
+            <a-form-item label="批次" required>
               <a-input-number
                 v-model:value="count"
                 size="small"
@@ -240,7 +240,7 @@
               />
             </a-form-item>
           </a-col>
-          <!-- 按张数 / 按投料量均支持：余数不足基准批量时向上取整为一整批 -->
+          <!-- 按批次 / 按投料量均支持：余数不足基准批量时向上取整为一整批 -->
           <a-col v-if="!chargeIssue" :span="8">
             <a-form-item label="向上取整">
               <a-switch
@@ -251,7 +251,7 @@
             </a-form-item>
           </a-col>
           <a-col v-if="!chargeIssue && splitMode === 'by_qty'" :span="8">
-            <a-form-item label="预计张数">
+            <a-form-item label="预计批次">
               <a-input :value="String(lines.length || 0)" size="small" disabled />
             </a-form-item>
           </a-col>
@@ -462,7 +462,7 @@ const formulaChargeText = computed(() => {
 })
 const formulaChargeHint = computed(() => {
   if (!formulaCharge.value.left) return '可开批数已经开完，不满一批的量不开指令。'
-  if (!formulaIssueCount.value) return '本次开槽不能超过还可开的槽数。'
+  if (!formulaIssueCount.value) return '本次开批（槽）不能超过还可开的批（槽）数。'
   return `本次开 ${formulaIssueCount.value} 张，每张计划投料量是基准批量。生成后逐张下发。`
 })
 
@@ -597,10 +597,10 @@ const hint = computed(() => {
     return `按投料量拆分，${ceilTip}本次合计 ${sumQty.value} ${feedUnit.value}。批次号已按编码规则预填，可改。`
   }
   if (!coverage.value.base) {
-    return '配方没有基准批量，默认把剩余目标做成一张。可以改张数和每张计划投料量。批次号已按编码规则预填，可改。'
+    return '配方没有基准批量，默认把剩余目标做成一张。可以改批次和每张计划投料量。批次号已按编码规则预填，可改。'
   }
   const over = sumQty.value > coverage.value.remaining + 1e-9
-  return `按张数拆分，${ceilTip}本次合计 ${sumQty.value} ${feedUnit.value}${over ? '，已超过剩余目标' : ''}。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
+  return `按批次拆分，${ceilTip}本次合计 ${sumQty.value} ${feedUnit.value}${over ? '，已超过剩余目标' : ''}。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
 })
 
 function qtyText(value) {
@@ -760,7 +760,7 @@ function submitCharges() {
     return
   }
   if (!formulaIssueCount.value) {
-    message.warning('本次开槽不能超过还可开的槽数')
+    message.warning('本次开批（槽）不能超过还可开的批（槽）数')
     return
   }
   saving.value = true

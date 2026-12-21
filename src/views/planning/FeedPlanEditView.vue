@@ -220,53 +220,62 @@
             <a-form-item label="数量口径">
               <a-radio-group
                 v-model:value="qtyInputMode"
+                class="qty-mode-group"
                 size="small"
                 @change="onQtyInputModeChange"
               >
                 <a-radio-button value="by_feed">按投料量</a-radio-button>
                 <a-radio-button value="by_output">按目标产出</a-radio-button>
+                <a-radio-button value="by_charge">按批次</a-radio-button>
               </a-radio-group>
             </a-form-item>
           </a-col>
-          <a-col v-if="form.planMode !== 'route' && qtyInputMode === 'by_feed'" :span="16">
+          <a-col v-if="form.planMode !== 'route' && qtyInputMode === 'by_feed'" :span="8">
             <a-form-item label="目标投料量" required>
-              <div class="anchor-qty-field">
-                <a-radio-group
-                  v-model:value="form.anchorInputMode"
-                  size="small"
-                  @change="onFormulaFillModeChange"
-                >
-                  <a-radio-button value="qty">数量</a-radio-button>
-                  <a-radio-button value="charge">批次</a-radio-button>
-                </a-radio-group>
-                <a-input-number
-                  v-if="form.anchorInputMode === 'charge'"
-                  v-model:value="form.chargeCount"
-                  size="small"
-                  :min="1"
-                  :precision="0"
-                  :step="1"
-                  addon-after="批"
-                  placeholder="开几批"
-                  @change="syncFormulaQtyFromCharges"
-                />
-                <a-input-number
-                  v-else
-                  v-model:value="form.targetQty"
-                  size="small"
-                  :min="0.001"
-                  :step="0.001"
-                  :formatter="inputNumberFormatter"
-                  :parser="inputNumberParser"
-                  :addon-after="feedUnit"
-                  placeholder="手工填写"
-                  @change="onTargetQtyChange"
-                />
-              </div>
-              <div
-                v-if="form.anchorInputMode === 'charge' && Number(form.targetQty) > 0"
-                class="field-hint"
-              >
+              <a-input-number
+                v-model:value="form.targetQty"
+                size="small"
+                :min="0.001"
+                :step="0.001"
+                :formatter="inputNumberFormatter"
+                :parser="inputNumberParser"
+                :addon-after="feedUnit"
+                style="width: 100%"
+                placeholder="手工填写"
+                @change="onTargetQtyChange"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="form.planMode !== 'route' && qtyInputMode === 'by_output'" :span="8">
+            <a-form-item label="目标产出" required>
+              <a-input-number
+                v-model:value="targetOutputQty"
+                size="small"
+                :min="0.001"
+                :step="0.001"
+                :formatter="inputNumberFormatter"
+                :parser="inputNumberParser"
+                :addon-after="outputUnit"
+                style="width: 100%"
+                placeholder="按得率反算投料"
+                @change="onTargetOutputChange"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="form.planMode !== 'route' && qtyInputMode === 'by_charge'" :span="8">
+            <a-form-item label="目标批数" required>
+              <a-input-number
+                v-model:value="form.chargeCount"
+                size="small"
+                :min="1"
+                :precision="0"
+                :step="1"
+                addon-after="批"
+                style="width: 100%"
+                placeholder="开几批"
+                @change="syncFormulaQtyFromCharges"
+              />
+              <div v-if="Number(form.targetQty) > 0" class="field-hint">
                 按基准批量折合 {{ formatQty(form.targetQty) }} {{ feedUnit }}
               </div>
             </a-form-item>
@@ -289,22 +298,6 @@
                 </a-checkbox>
                 <a-checkbox v-model:checked="form.skipHolidays" disabled> 跳过法定假日 </a-checkbox>
               </a-space>
-            </a-form-item>
-          </a-col>
-          <a-col v-if="form.planMode !== 'route' && qtyInputMode !== 'by_feed'" :span="8">
-            <a-form-item label="目标产出" required>
-              <a-input-number
-                v-model:value="targetOutputQty"
-                size="small"
-                :min="0.001"
-                :step="0.001"
-                :formatter="inputNumberFormatter"
-                :parser="inputNumberParser"
-                :addon-after="outputUnit"
-                style="width: 100%"
-                placeholder="按得率反算投料"
-                @change="onTargetOutputChange"
-              />
             </a-form-item>
           </a-col>
           <a-col v-if="form.planMode === 'route'" :span="24">
@@ -830,6 +823,12 @@ function syncOutputFromFeed() {
 }
 
 function onQtyInputModeChange() {
+  if (qtyInputMode.value === 'by_charge') {
+    form.anchorInputMode = 'charge'
+    onFormulaFillModeChange()
+    return
+  }
+  form.anchorInputMode = 'qty'
   if (qtyInputMode.value === 'by_output') {
     if (!(Number(targetOutputQty.value) > 0) && Number(form.targetQty) > 0) {
       syncOutputFromFeed()
@@ -841,6 +840,7 @@ function onQtyInputModeChange() {
   if (!(Number(form.targetQty) > 0) && Number(targetOutputQty.value) > 0 && yieldRate.value > 0) {
     form.targetQty = feedQtyFromTargetOutput(targetOutputQty.value, yieldRate.value) || null
   }
+  syncOutputFromFeed()
 }
 
 function onTargetQtyChange() {
@@ -855,10 +855,7 @@ const parentType = computed(() => parentPeriodType(form.periodType))
 const draftPeriod = computed(() => buildFeedPlanPeriod(form.periodType, form.date))
 
 const formulaByCharge = computed(
-  () =>
-    form.planMode !== 'route' &&
-    qtyInputMode.value === 'by_feed' &&
-    form.anchorInputMode === 'charge',
+  () => form.planMode !== 'route' && qtyInputMode.value === 'by_charge',
 )
 const showFormulaSplit = computed(
   () =>
@@ -1018,11 +1015,8 @@ function resetForm() {
 
 function persistPlan() {
   const editId = String(editingId.value || '').trim()
-  if (
-    form.planMode !== 'route' &&
-    form.anchorInputMode === 'charge' &&
-    qtyInputMode.value === 'by_feed'
-  ) {
+  if (form.planMode !== 'route' && qtyInputMode.value === 'by_charge') {
+    form.anchorInputMode = 'charge'
     syncFormulaQtyFromCharges()
     if (!(Number(form.targetQty) > 0)) {
       message.warning('按批次需要配方有基准批量，并填写批数')
@@ -1147,6 +1141,9 @@ function loadPage() {
   form.anchorMode = record.anchorMode || 'forward'
   form.anchorInputMode = record.anchorInputMode === 'charge' ? 'charge' : 'qty'
   form.chargeCount = record.anchorInputMode === 'charge' ? record.anchorChargeCount || null : null
+  if (!record.productionRouteId && record.anchorInputMode === 'charge') {
+    qtyInputMode.value = 'by_charge'
+  }
   openingEdits.value = {}
   ;(record.stages || []).forEach((stage) => {
     if (stage.openingQty != null) openingEdits.value[stage.stageId] = Number(stage.openingQty) || 0
@@ -1210,6 +1207,17 @@ watch(() => [route.name, route.params.id], loadPage, { immediate: true })
 .tank-value {
   color: #1f2329;
   font-weight: 600;
+}
+
+.qty-mode-group {
+  display: flex;
+  width: 100%;
+}
+
+.qty-mode-group :deep(.ant-radio-button-wrapper) {
+  flex: 1;
+  padding-inline: 4px;
+  text-align: center;
 }
 
 .anchor-qty-field {

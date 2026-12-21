@@ -344,10 +344,10 @@ const outputColumns = computed(() => {
   }
   base.push({
     title: '预期数量',
-    dataIndex: 'expectedQty',
+    dataIndex: 'expectedQtyText',
     align: 'right',
-    width: 120,
-    tip: '这一槽这种产出交出去的标准数量。主产出 = 基准批量 × 理论得率。生产路线交接时，上游一槽交出量用的就是这个数。',
+    width: 140,
+    tip: '这一槽这种产出交出去的标准数量，单位取该物料库存单位。主产出 = 基准批量 × 理论得率。生产路线交接时，上游一槽交出量用的就是这个数。',
   })
   return base
 })
@@ -475,6 +475,10 @@ const outputRows = computed(() =>
       specModel: text(card.specModel),
       stepText: row.stepNo ? `${row.stepNo} ${row.stepName || step?.name || ''}`.trim() : '—',
       assayText: outputAssayText(row, step),
+      expectedQtyText:
+        row.expectedQty == null || row.expectedQty === ''
+          ? '—'
+          : `${row.expectedQty} ${itemUnit(row.itemId) || 'kg'}`,
       // 下游多选 + 手动/自动开单方式
       downstreamText: formatDownstreamSpawnDetailText(row, getFormula),
     }

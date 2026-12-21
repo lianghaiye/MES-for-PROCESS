@@ -408,13 +408,16 @@
             </div>
           </template>
           <template v-else-if="column.key === 'qty'">
-            <span v-if="record.role === 'main'">{{ mainExpectedText }}</span>
+            <span v-if="record.role === 'main'"
+              >{{ mainExpectedText }} {{ outputUnit(record) }}</span
+            >
             <a-input-number
               v-else
               v-model:value="record.expectedQty"
               size="small"
               :min="0"
-              style="width: 120px"
+              :addon-after="outputUnit(record)"
+              style="width: 100%"
             />
           </template>
           <template v-else-if="column.key === 'action'">
@@ -466,7 +469,10 @@
         :scroll="{ x: 2360 }"
       >
         <template #headerCell="{ column }">
-          <span>{{ column.title }}</span>
+          <span>
+            <span v-if="column.required" class="col-required-star">*</span>
+            {{ column.title }}
+          </span>
           <a-tooltip v-if="column.tip" :title="column.tip">
             <QuestionCircleOutlined class="tip-icon" />
           </a-tooltip>
@@ -496,7 +502,7 @@
               :min="0"
               :disabled="feedQtyLocked(record)"
               :placeholder="feedQtyLocked(record) ? '已填配比' : '与配比二选一'"
-              addon-after="kg"
+              :addon-after="lineFeedQtyUnit(record)"
               style="width: 100%"
               @change="onFeedQtyChange(record)"
             />
@@ -587,6 +593,8 @@
         </template>
       </a-table>
     </div>
+
+    <div class="formula-bottom-spacer" />
 
     <UnitConvertToolModal
       v-model:open="convertOpen"
@@ -919,9 +927,9 @@ const outputColumns = computed(() => {
     {
       title: '预期数量',
       key: 'qty',
-      width: 120,
+      width: 150,
       align: 'right',
-      tip: '这一槽这种产出交出去的标准数量。主产出 = 基准批量 × 理论得率。生产路线交接时，上游一槽交出量用的就是这个数。',
+      tip: '这一槽这种产出交出去的标准数量，单位取该物料库存单位。主产出 = 基准批量 × 理论得率。生产路线交接时，上游一槽交出量用的就是这个数。',
     },
     { title: '操作', key: 'action', width: 72 },
   )
@@ -934,20 +942,23 @@ const outputTableScrollX = computed(() =>
 const lineColumns = computed(() =>
   withContentBasisTitles([
     { title: '序号', key: 'index', width: 64, align: 'center' },
-    { title: '物料', key: 'item', width: 180 },
+    { title: '物料', key: 'item', width: 180, required: true },
     { title: '编码', key: 'code', width: 120 },
     { title: '类型', key: 'materialType', width: 90 },
     { title: '规格', key: 'specModel', width: 150 },
+    { title: '所属阶段', key: 'stage', width: 160 },
     {
       title: '投料量',
       key: 'feedQty',
       width: 150,
+      required: true,
       tip: '这一槽这种料的标准用量，和配比二选一。理论投料 = 投料量 × (1 + 损耗)。',
     },
     {
       title: '配比',
       key: 'ratio',
       width: 140,
+      required: true,
       tip: '占基准批量的比例，和投料量二选一。理论投料 = 基准批量 × 配比 × (1 + 损耗)。配比行合计须到 100%。',
     },
     {
@@ -963,7 +974,6 @@ const lineColumns = computed(() =>
       tip: '实投允许偏离理论投料的比例。只用于现场核对，不参与开槽和交接。',
     },
     { title: '顺序', key: 'seq', width: 90 },
-    { title: '所属阶段', key: 'stage', width: 160 },
     {
       title: '关键物料',
       key: 'keyMaterial',
@@ -1415,11 +1425,20 @@ function onBasisInput(record, value) {
   onContentPercent(record, value)
 }
 
+function outputUnit(record) {
+  const itemId = record?.role === 'main' ? form.itemId || record.itemId : record?.itemId
+  return itemUnit(itemId) || mainProductUnit.value || 'kg'
+}
+
 function lineTheoreticalQty(record) {
   const calc = calcTheoreticalFeed(record, form.baseBatchQty)
   if (!calc.ok) return '—'
   const unit = itemUnit(record.itemId) || 'kg'
   return `${calc.qty} ${unit}`
+}
+
+function lineFeedQtyUnit(record) {
+  return itemUnit(record.itemId) || 'kg'
 }
 
 const processStepOptions = computed(() => {
@@ -1753,6 +1772,13 @@ function handleSaveAsNew() {
   margin-left: auto;
   color: #307068;
   font-weight: 600;
+}
+.formula-bottom-spacer {
+  height: 80px;
+}
+.col-required-star {
+  color: #f5222d;
+  margin-right: 2px;
 }
 .output-downstream-panel {
   display: flex;
