@@ -29,11 +29,30 @@
     </div>
 
     <div class="toolbar-row">
-      <a-space>
+      <a-space wrap :size="8">
         <a-button type="primary" size="small" @click="openCreate">
           <PlusOutlined />
           新增
         </a-button>
+        <a-button
+          v-if="listTab === 'active'"
+          size="small"
+          :disabled="!selectedRowKeys.length"
+          @click="handleBatchArchive"
+        >
+          归档
+        </a-button>
+        <a-button
+          v-else
+          size="small"
+          :disabled="!selectedRowKeys.length"
+          @click="handleBatchUnarchive"
+        >
+          取消归档
+        </a-button>
+        <span v-if="selectedRowKeys.length" class="selection-count"
+          >已选 {{ selectedRowKeys.length }} 项</span
+        >
         <a-button size="small" @click="importOpen = true">导入</a-button>
         <a-button size="small" @click="historyOpen = true">导入导出历史</a-button>
       </a-space>
@@ -47,7 +66,7 @@
       </a-space>
     </div>
 
-    <a-tabs v-model:activeKey="listTab" size="small" class="list-status-tabs">
+    <a-tabs v-model:activeKey="listTab" size="small" class="list-status-tabs" @change="onTabChange">
       <a-tab-pane key="active" tab="使用中" />
       <a-tab-pane key="archived" tab="已归档" />
     </a-tabs>
@@ -60,6 +79,7 @@
         size="small"
         bordered
         :scroll="{ x: tableScrollX }"
+        :row-selection="rowSelection"
         :pagination="{ pageSize: 10, size: 'small', showSizeChanger: true }"
       >
         <template #bodyCell="{ column, record, index }">
@@ -145,9 +165,9 @@ export default { name: 'ProcessRouteView' }
 </script>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { message } from 'ant-design-vue'
+import { Modal, message } from 'ant-design-vue'
 import { PlusOutlined, SearchOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import {
   processRouteState,
@@ -176,6 +196,14 @@ const applied = reactive({ code: '', name: '' })
 const listTab = ref('active')
 const importOpen = ref(false)
 const historyOpen = ref(false)
+const selectedRowKeys = ref([])
+
+const rowSelection = computed(() => ({
+  selectedRowKeys: selectedRowKeys.value,
+  onChange: (keys) => {
+    selectedRowKeys.value = keys
+  },
+}))
 
 const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center' },
@@ -204,6 +232,20 @@ const filteredList = computed(() => {
   // 使用中：含「新建」「使用中」，排除已归档
   return base.filter((r) => r.status !== '已归档')
 })
+
+watch(filteredList, (list) => {
+  const visible = new Set(list.map((row) => row.id))
+  selectedRowKeys.value = selectedRowKeys.value.filter((id) => visible.has(id))
+})
+
+function onTabChange() {
+  selectedRowKeys.value = []
+}
+
+function selectedRows() {
+  const ids = new Set(selectedRowKeys.value)
+  return filteredList.value.filter((row) => ids.has(row.id))
+}
 
 function statusColor(status) {
   if (status === '使用中') return 'processing'
@@ -248,13 +290,69 @@ function goDetail(record) {
 function handleArchive(record) {
   const res = archiveProcessRoute(record.id)
   if (!res.ok) message.warning(res.message)
-  else message.success('已归档')
+  else {
+    selectedRowKeys.value = selectedRowKeys.value.filter((id) => id !== record.id)
+    message.success('已归档')
+  }
 }
 
 function handleUnarchive(record) {
   const res = unarchiveProcessRoute(record.id)
   if (!res.ok) message.warning(res.message)
-  else message.success('已取消归档')
+  else {
+    selectedRowKeys.value = selectedRowKeys.value.filter((id) => id !== record.id)
+    message.success('已取消归档')
+  }
+}
+
+function handleBatchArchive() {
+  const rows = selectedRows().filter((row) => row.status === '使用中' || row.status === '新建')
+  if (!selectedRowKeys.value.length) {
+    message.warning('请先勾选要归档的工艺路线')
+    return
+  }
+  if (!rows.length) {
+    message.warning('所选路线均不可归档')
+    return
+  }
+  Modal.confirm({
+    title: '批量归档',
+    content: `确定归档选中的 ${rows.length} 条工艺路线吗？归档后不可用于新配方选择，也不能编辑。工艺路线不支持删除。`,
+    okText: '归档',
+    onOk: () => {
+      let ok = 0
+      rows.forEach((row) => {
+        if (archiveProcessRoute(row.id).ok) ok += 1
+      })
+      selectedRowKeys.value = []
+      message.success(`已归档 ${ok} 条`)
+    },
+  })
+}
+
+function handleBatchUnarchive() {
+  const rows = selectedRows().filter((row) => row.status === '已归档')
+  if (!selectedRowKeys.value.length) {
+    message.warning('请先勾选要取消归档的工艺路线')
+    return
+  }
+  if (!rows.length) {
+    message.warning('所选路线均未归档')
+    return
+  }
+  Modal.confirm({
+    title: '批量取消归档',
+    content: `确定取消归档选中的 ${rows.length} 条工艺路线吗？`,
+    okText: '取消归档',
+    onOk: () => {
+      let ok = 0
+      rows.forEach((row) => {
+        if (unarchiveProcessRoute(row.id).ok) ok += 1
+      })
+      selectedRowKeys.value = []
+      message.success(`已取消归档 ${ok} 条`)
+    },
+  })
 }
 
 function handleClone(record) {
@@ -325,5 +423,10 @@ function onSaved() {
 .link-code {
   color: #307068;
   cursor: pointer;
+}
+
+.selection-count {
+  color: #4e5969;
+  font-size: 13px;
 }
 </style>

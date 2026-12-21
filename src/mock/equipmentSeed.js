@@ -1154,6 +1154,88 @@ export function createEquipmentDeviceSeed() {
       updater: '系统管理员',
       updatedAt: t,
     },
+    ...createSlurryTankDemoDevices(t),
+  ]
+}
+
+/** 11#调浆桶及其辅助设备，对照现场设备档案卡 */
+export function createSlurryTankDemoDevices(t = nowText()) {
+  const stamp = {
+    creator: '系统管理员',
+    createdAt: t,
+    updater: '系统管理员',
+    updatedAt: t,
+  }
+  const site = {
+    workCenterId: 'wc-acid-1',
+    location: '调浆',
+    status: EQUIPMENT_STATUS.IN_USE,
+    installDate: '2026-06-21',
+    ...stamp,
+  }
+  return [
+    {
+      id: 'eq-slurry-11-m1',
+      code: 'EQ-M-011A',
+      name: '三相电机',
+      category: '公用工程',
+      model: '',
+      manufacturer: '',
+      remark: '11#调浆桶辅助设备，搅拌用，1 台',
+      ...site,
+    },
+    {
+      id: 'eq-slurry-11-p1',
+      code: 'EQ-P-011',
+      name: '离心泵',
+      category: '输送设备',
+      model: '',
+      manufacturer: '',
+      remark: '11#调浆桶辅助设备，1 台',
+      ...site,
+    },
+    {
+      id: 'eq-slurry-11-m2',
+      code: 'EQ-M-011B',
+      name: '三相电机',
+      category: '公用工程',
+      model: '',
+      manufacturer: '',
+      remark: '11#调浆桶辅助设备，泵用，1 台',
+      ...site,
+    },
+    {
+      id: 'eq-slurry-11-g1',
+      code: 'EQ-G-011',
+      name: '减速机',
+      category: '公用工程',
+      model: '',
+      manufacturer: '',
+      remark: '11#调浆桶辅助设备，搅拌减速，1 台',
+      ...site,
+    },
+    {
+      id: 'eq-slurry-11',
+      code: 'EQ-T-011',
+      name: '11#调浆桶',
+      category: '反应设备',
+      model: '',
+      manufacturer: '',
+      nominalCapacity: null,
+      workingCapacity: null,
+      capacityUnit: 'L',
+      occupyStatus: EQUIPMENT_OCCUPY_STATUS.CLEAN,
+      occupiedBatchNo: '',
+      auxiliaryDeviceIds: [
+        'eq-slurry-11-m1',
+        'eq-slurry-11-p1',
+        'eq-slurry-11-m2',
+        'eq-slurry-11-g1',
+      ],
+      remark:
+        '湖南铖昱新能源科技设备档案。设计日期 2026-06-21。辅助设备：三相电机、离心泵、三相电机、减速机。',
+      ...site,
+    },
   ]
 }
 
@@ -1960,6 +2042,9 @@ export function normalizeDevice(row = {}) {
     serialNo: String(row.serialNo || '').trim(),
     inspPlanId: row.inspPlanId || '',
     mainPlanId: row.mainPlanId || '',
+    auxiliaryDeviceIds: Array.isArray(row.auxiliaryDeviceIds)
+      ? [...new Set(row.auxiliaryDeviceIds.map((id) => String(id || '').trim()).filter(Boolean))]
+      : [],
     remark: row.remark || '',
     archived: Boolean(row.archived),
     archivedAt: row.archivedAt || '',

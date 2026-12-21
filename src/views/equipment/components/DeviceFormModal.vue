@@ -24,6 +24,14 @@
         :vessel="vessel"
         :holds-batch="holdsBatch"
       />
+      <DeviceAuxiliarySection
+        :main-device-id="recordId"
+        :main-code="form.code"
+        :existing-ids="auxiliaryIds"
+        :drafts="auxiliaryDrafts"
+        @update:existing-ids="auxiliaryIds = $event"
+        @update:drafts="auxiliaryDrafts = $event"
+      />
     </div>
   </FormCreateShell>
 
@@ -72,10 +80,9 @@ import {
   validateVesselCapacity,
 } from '@/mock/equipmentSeed'
 import {
-  addDevice,
   getDeviceById,
   listCategorySelectOptions,
-  updateDevice,
+  saveDeviceWithAuxiliaries,
 } from '@/store/equipmentStore'
 import {
   formatWorkCenterLabel,
@@ -83,6 +90,7 @@ import {
   workCenterState,
 } from '@/store/workCenterStore'
 import DeviceFormBody from './DeviceFormBody.vue'
+import DeviceAuxiliarySection from './DeviceAuxiliarySection.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -100,6 +108,8 @@ const saving = ref(false)
 const loading = ref(false)
 const recordId = ref('')
 const form = reactive(emptyForm())
+const auxiliaryIds = ref([])
+const auxiliaryDrafts = ref([])
 
 const pageTitle = computed(() => (recordId.value ? '编辑设备' : '新增设备'))
 
@@ -187,6 +197,8 @@ function fillForm(row = {}) {
     form.occupyStatus = ''
     form.occupiedBatchNo = ''
   }
+  auxiliaryIds.value = Array.isArray(row?.auxiliaryDeviceIds) ? [...row.auxiliaryDeviceIds] : []
+  auxiliaryDrafts.value = []
 }
 
 function isDeviceFormRoute(path = route.path) {
@@ -288,9 +300,14 @@ async function handleSave() {
       serialNo: String(form.serialNo || '').trim(),
       inspPlanId: '',
       mainPlanId: '',
+      auxiliaryDeviceIds: [...auxiliaryIds.value],
     }
     const id = recordId.value || props.record?.id
-    const res = id ? updateDevice(id, payload) : addDevice(payload)
+    const res = saveDeviceWithAuxiliaries({
+      id,
+      payload,
+      newAuxiliaries: auxiliaryDrafts.value,
+    })
     if (!res.ok) {
       message.warning(res.message || '保存失败')
       return

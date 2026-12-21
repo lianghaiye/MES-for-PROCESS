@@ -106,6 +106,10 @@
                   <span class="field-label">规格型号</span>
                   <span class="field-value">{{ order.deviceModel || '—' }}</span>
                 </div>
+                <div class="info-item">
+                  <span class="field-label">上级设备</span>
+                  <span class="field-value">{{ parentDeviceText }}</span>
+                </div>
                 <div class="info-item info-item-full">
                   <span class="field-label">故障描述</span>
                   <span class="field-value">{{ order.faultDesc || '—' }}</span>
@@ -200,6 +204,12 @@ const handleMode = ref('dispatch')
 const activeTab = ref('overview')
 const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(order.value).length)
 const resultPresets = computed(() => detectRepairResultPresets(order.value?.result))
+const parentDeviceText = computed(() => {
+  const row = order.value
+  if (!row?.parentDeviceId) return '—'
+  const text = [row.parentDeviceCode, row.parentDeviceName].filter(Boolean).join(' ')
+  return text || '—'
+})
 
 const spareColumns = [
   { title: '序号', key: 'index', width: 64, align: 'center' },

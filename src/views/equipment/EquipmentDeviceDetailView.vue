@@ -31,6 +31,7 @@
               class="detail-tabs detail-tabs-pill detail-tabs-pill--nav-only"
             >
               <a-tab-pane key="basic" tab="基本信息" />
+              <a-tab-pane key="auxiliary" :tab="`辅助设备 (${auxiliaryRows.length})`" />
               <a-tab-pane key="maintain" :tab="`保养记录 (${maintainRows.length})`" />
               <a-tab-pane key="repair" :tab="`维修记录 (${repairRows.length})`" />
               <a-tab-pane key="logs" :tab="`操作日志 (${operationLogCount})`" />
@@ -43,7 +44,56 @@
             <DetailSectionCard title="基本信息">
               <DetailInfoGrid :meta-items="metaItems" :fields="basicFields" flush />
             </DetailSectionCard>
+            <DetailSectionCard v-if="parentRows.length" title="所属主设备">
+              <a-table
+                :columns="parentColumns"
+                :data-source="parentRows"
+                row-key="id"
+                size="small"
+                :pagination="false"
+                :locale="{ emptyText: '暂无所属主设备' }"
+              >
+                <template #bodyCell="{ column, record: row, index }">
+                  <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                  <template v-else-if="column.key === 'code'">
+                    <a-button type="link" size="small" class="link-code" @click="openDevice(row)">
+                      {{ row.code || '—' }}
+                    </a-button>
+                  </template>
+                  <template v-else-if="column.key === 'status'">
+                    <a-tag :color="statusColor(row.status)">{{ row.status || '—' }}</a-tag>
+                    <a-tag v-if="row.archived" color="warning">已归档</a-tag>
+                  </template>
+                  <template v-else>{{ display(row[column.dataIndex]) }}</template>
+                </template>
+              </a-table>
+            </DetailSectionCard>
           </template>
+          <DetailSectionCard v-else-if="activeTab === 'auxiliary'" title="辅助设备">
+            <a-table
+              :columns="auxiliaryColumns"
+              :data-source="auxiliaryRows"
+              row-key="id"
+              size="small"
+              :pagination="false"
+              :scroll="{ x: 960 }"
+              :locale="{ emptyText: '暂无辅助设备' }"
+            >
+              <template #bodyCell="{ column, record: row, index }">
+                <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                <template v-else-if="column.key === 'code'">
+                  <a-button type="link" size="small" class="link-code" @click="openDevice(row)">
+                    {{ row.code || '—' }}
+                  </a-button>
+                </template>
+                <template v-else-if="column.key === 'status'">
+                  <a-tag :color="statusColor(row.status)">{{ row.status || '—' }}</a-tag>
+                  <a-tag v-if="row.archived" color="warning">已归档</a-tag>
+                </template>
+                <template v-else>{{ display(row[column.dataIndex]) }}</template>
+              </template>
+            </a-table>
+          </DetailSectionCard>
           <EquipmentOperationLogCard
             v-else-if="activeTab === 'logs'"
             :record="record"
@@ -104,7 +154,7 @@
             </a-table>
           </DetailSectionCard>
 
-          <DetailSectionCard v-else title="维修记录">
+          <DetailSectionCard v-else-if="activeTab === 'repair'" title="维修记录">
             <a-table
               :columns="repairColumns"
               :data-source="repairRows"
@@ -161,7 +211,9 @@ import {
   archiveDevice,
   equipmentState,
   getDeviceById,
+  listAuxiliaryDevices,
   listMaintainOrderLines,
+  listParentDevices,
   listRepairOrders,
   resolveMaintainLineConclusion,
   unarchiveDevice,
@@ -182,6 +234,24 @@ const record = ref(null)
 const qrOpen = ref(false)
 const activeTab = ref('basic')
 const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(record.value).length)
+
+const auxiliaryColumns = [
+  { title: '序号', key: 'index', width: 64, align: 'center' },
+  { title: '设备编码', key: 'code', width: 140 },
+  { title: '设备名称', dataIndex: 'name', width: 160, ellipsis: true },
+  { title: '设备类型', dataIndex: 'category', width: 110 },
+  { title: '规格型号', dataIndex: 'model', width: 120 },
+  { title: '安装位置', dataIndex: 'location', width: 120 },
+  { title: '状态', key: 'status', width: 140 },
+]
+
+const parentColumns = [
+  { title: '序号', key: 'index', width: 64, align: 'center' },
+  { title: '设备编码', key: 'code', width: 140 },
+  { title: '设备名称', dataIndex: 'name', ellipsis: true },
+  { title: '设备类型', dataIndex: 'category', width: 110 },
+  { title: '状态', key: 'status', width: 140 },
+]
 
 const maintainColumns = [
   { title: '序号', key: 'index', width: 64, align: 'center' },
@@ -210,6 +280,20 @@ const repairColumns = [
   { title: '报修人', dataIndex: 'reporter', width: 90 },
   { title: '报修时间', dataIndex: 'reportedAt', width: 160 },
 ]
+
+const auxiliaryRows = computed(() => {
+  const id = record.value?.id
+  if (!id) return []
+  void equipmentState.devices.length
+  return listAuxiliaryDevices(id)
+})
+
+const parentRows = computed(() => {
+  const id = record.value?.id
+  if (!id) return []
+  void equipmentState.devices.length
+  return listParentDevices(id)
+})
 
 const maintainRows = computed(() => {
   const id = record.value?.id
@@ -325,6 +409,13 @@ function repairStatusColor(status) {
   if (status === REPAIR_STATUS.DOING) return 'processing'
   if (status === REPAIR_STATUS.ACCEPT) return 'blue'
   return 'default'
+}
+
+function openDevice(row) {
+  if (!row?.id) return
+  const path = `/equipment/devices/${row.id}`
+  openTab(path, `设备 ${row.code || row.name || ''}`.trim())
+  router.push(path)
 }
 
 function openMaintain(row) {

@@ -3,6 +3,7 @@ import dayjs from 'dayjs'
 import {
   createEquipmentCategorySeed,
   createEquipmentDeviceSeed,
+  createSlurryTankDemoDevices,
   createInspectionItemSeed,
   createInspectionStandardSeed,
   createInspectionTaskSeed,
@@ -132,6 +133,20 @@ function loadInitial() {
   const stored = loadRaw()
   if (stored?.devices?.length) {
     const devices = (stored.devices || []).map(normalizeDevice)
+    createSlurryTankDemoDevices().forEach((row) => {
+      if (!devices.some((item) => item.id === row.id || item.code === row.code)) {
+        devices.push(normalizeDevice(row))
+      }
+    })
+    const slurry = devices.find((row) => row.id === 'eq-slurry-11')
+    if (slurry && !(slurry.auxiliaryDeviceIds || []).length) {
+      slurry.auxiliaryDeviceIds = [
+        'eq-slurry-11-m1',
+        'eq-slurry-11-p1',
+        'eq-slurry-11-m2',
+        'eq-slurry-11-g1',
+      ].filter((id) => devices.some((item) => item.id === id))
+    }
     if (!devices.some((row) => row.id === 'eq-handoff-refined')) {
       devices.push(
         normalizeDevice({
@@ -478,6 +493,80 @@ export function formatDeviceLabel(device) {
   return [code, name].filter(Boolean).join(' ')
 }
 
+function uniqueDeviceIds(ids = []) {
+  const seen = new Set()
+  const out = []
+  ;(ids || []).forEach((id) => {
+    const value = String(id || '').trim()
+    if (!value || seen.has(value)) return
+    seen.add(value)
+    out.push(value)
+  })
+  return out
+}
+
+export function listAuxiliaryDevices(deviceId) {
+  const row = getDeviceById(deviceId)
+  if (!row) return []
+  return uniqueDeviceIds(row.auxiliaryDeviceIds)
+    .map((id) => getDeviceById(id))
+    .filter(Boolean)
+}
+
+export function listParentDevices(deviceId) {
+  const id = String(deviceId || '').trim()
+  if (!id) return []
+  return (equipmentState.devices || []).filter((row) =>
+    uniqueDeviceIds(row.auxiliaryDeviceIds).includes(id),
+  )
+}
+
+function auxiliaryReaches(fromId, targetId, overrideMap = {}) {
+  const target = String(targetId || '').trim()
+  const start = String(fromId || '').trim()
+  if (!start || !target) return false
+  const seen = new Set()
+  const stack = [start]
+  while (stack.length) {
+    const current = stack.pop()
+    if (!current || seen.has(current)) continue
+    seen.add(current)
+    const nextIds =
+      overrideMap[current] || uniqueDeviceIds(getDeviceById(current)?.auxiliaryDeviceIds)
+    if (nextIds.includes(target)) return true
+    nextIds.forEach((id) => stack.push(id))
+  }
+  return false
+}
+
+function validateAuxiliaryDeviceIds(mainId, ids, previousIds = []) {
+  const next = uniqueDeviceIds(ids)
+  const selfId = String(mainId || '').trim()
+  if (selfId && next.includes(selfId)) {
+    return { ok: false, message: '不能把设备自身设为辅助设备' }
+  }
+  const previous = new Set(uniqueDeviceIds(previousIds))
+  for (const id of next) {
+    const device = getDeviceById(id)
+    if (!device) return { ok: false, message: '辅助设备不存在' }
+    if (previous.has(id)) continue
+    const label = formatDeviceLabel(device) || id
+    if (device.archived) return { ok: false, message: `「${label}」已归档，不能新挂为辅助设备` }
+    if (device.status === EQUIPMENT_STATUS.SCRAPPED) {
+      return { ok: false, message: `「${label}」已报废，不能新挂为辅助设备` }
+    }
+  }
+  if (selfId) {
+    const overrideMap = { [selfId]: next }
+    for (const id of next) {
+      if (auxiliaryReaches(id, selfId, overrideMap)) {
+        return { ok: false, message: '辅助设备会形成循环挂接' }
+      }
+    }
+  }
+  return { ok: true, ids: next }
+}
+
 export function deviceLabelById(id) {
   if (!id) return ''
   return formatDeviceLabel(getDeviceById(id))
@@ -642,11 +731,14 @@ export function addDevice(payload = {}, operator = 'admin1') {
   if (!String(payload.name || '').trim()) return { ok: false, message: '请输入设备名称' }
   const capacityCheck = validateVesselCapacity(payload)
   if (!capacityCheck.ok) return capacityCheck
+  const auxCheck = validateAuxiliaryDeviceIds('', payload.auxiliaryDeviceIds)
+  if (!auxCheck.ok) return auxCheck
   const t = nowText()
   const row = normalizeDevice({
     ...payload,
-    id: `eq-d-${Date.now()}`,
+    id: `eq-d-${Date.now()}-${deviceSeq}`,
     code,
+    auxiliaryDeviceIds: auxCheck.ids,
     creator: operator,
     createdAt: t,
     updater: operator,
@@ -654,7 +746,8 @@ export function addDevice(payload = {}, operator = 'admin1') {
   })
   equipmentState.devices.unshift(row)
   syncDeviceStockLocation(row)
-  logOp(row, '创建', '新建设备', operator)
+  const auxCount = row.auxiliaryDeviceIds.length
+  logOp(row, '创建', auxCount ? `新建设备，挂接辅助设备 ${auxCount} 台` : '新建设备', operator)
   return { ok: true, device: row }
 }
 
@@ -711,16 +804,78 @@ export function updateDevice(id, payload = {}, operator = 'admin1') {
   }
   const capacityCheck = validateVesselCapacity({ ...row, ...payload, code: nextCode })
   if (!capacityCheck.ok) return capacityCheck
-  Object.assign(row, normalizeDevice({ ...row, ...payload, code: nextCode }), {
-    id: row.id,
-    creator: row.creator,
-    createdAt: row.createdAt,
-    updater: operator,
-    updatedAt: nowText(),
-  })
+  const nextAuxIds =
+    payload.auxiliaryDeviceIds != null ? payload.auxiliaryDeviceIds : row.auxiliaryDeviceIds
+  const auxCheck = validateAuxiliaryDeviceIds(id, nextAuxIds, row.auxiliaryDeviceIds)
+  if (!auxCheck.ok) return auxCheck
+  Object.assign(
+    row,
+    normalizeDevice({ ...row, ...payload, code: nextCode, auxiliaryDeviceIds: auxCheck.ids }),
+    {
+      id: row.id,
+      creator: row.creator,
+      createdAt: row.createdAt,
+      updater: operator,
+      updatedAt: nowText(),
+    },
+  )
   syncDeviceStockLocation(row, previouslyAsStock)
   logOp(row, '更新', '保存修改', operator)
   return { ok: true, device: row }
+}
+
+function draftCodeTaken(code, reservedCodes) {
+  const value = String(code || '').trim()
+  if (!value) return false
+  if (reservedCodes.has(value)) return true
+  return equipmentState.devices.some((row) => row.code === value)
+}
+
+/** 保存主设备，并把当场新建的辅助设备一并写入台账后挂接 */
+export function saveDeviceWithAuxiliaries(
+  { id, payload = {}, newAuxiliaries = [] } = {},
+  operator = 'admin1',
+) {
+  const drafts = Array.isArray(newAuxiliaries) ? newAuxiliaries : []
+  const reservedCodes = new Set()
+  const mainCode = String(payload.code || '').trim()
+  if (mainCode) reservedCodes.add(mainCode)
+  for (const draft of drafts) {
+    if (!String(draft?.name || '').trim()) return { ok: false, message: '请输入辅助设备名称' }
+    const capacityCheck = validateVesselCapacity(draft)
+    if (!capacityCheck.ok) {
+      return { ok: false, message: `辅助设备「${draft.name}」：${capacityCheck.message}` }
+    }
+    const code = String(draft.code || '').trim()
+    if (code && draftCodeTaken(code, reservedCodes)) {
+      return { ok: false, message: `设备编码「${code}」已存在` }
+    }
+    if (code) reservedCodes.add(code)
+  }
+
+  const created = []
+  for (const draft of drafts) {
+    const res = addDevice({ ...draft, auxiliaryDeviceIds: [] }, operator)
+    if (!res.ok) {
+      created.forEach((row) => deleteDevice(row.id))
+      return res
+    }
+    created.push(res.device)
+  }
+
+  const nextPayload = {
+    ...payload,
+    auxiliaryDeviceIds: uniqueDeviceIds([
+      ...(payload.auxiliaryDeviceIds || []),
+      ...created.map((row) => row.id),
+    ]),
+  }
+  const res = id ? updateDevice(id, nextPayload, operator) : addDevice(nextPayload, operator)
+  if (!res.ok) {
+    created.forEach((row) => deleteDevice(row.id))
+    return res
+  }
+  return { ok: true, device: res.device, createdAuxiliaries: created }
 }
 
 export function deleteDevice(id) {
@@ -2745,11 +2900,14 @@ export function enrichRepairOrder(t = {}) {
       checkOrderId: t.checkOrderId,
     })
   const device = deviceMap.get(t.deviceId)
+  const parent = t.parentDeviceId ? deviceMap.get(t.parentDeviceId) : null
   return {
     ...t,
     status: normalizeRepairStatus(t.status),
     sourceOrderNo: sourceOrderNo || '',
     deviceModel: t.deviceModel || device?.model || '',
+    parentDeviceCode: t.parentDeviceCode || parent?.code || '',
+    parentDeviceName: t.parentDeviceName || parent?.name || '',
     finishedAt: t.finishedAt || '',
   }
 }
@@ -2820,6 +2978,15 @@ export function addRepairOrder(payload = {}, operator = 'admin1') {
   if (!device) return { ok: false, message: '请选择设备' }
   if (device.archived) return { ok: false, message: '已归档的设备不能报修' }
   if (!String(payload.faultDesc || '').trim()) return { ok: false, message: '请填写故障描述' }
+  const parentId = String(payload.parentDeviceId || '').trim()
+  let parent = null
+  if (parentId && parentId !== device.id) {
+    parent = getDeviceById(parentId)
+    if (!parent) return { ok: false, message: '上级设备不存在' }
+    if (!uniqueDeviceIds(parent.auxiliaryDeviceIds).includes(device.id)) {
+      return { ok: false, message: '该设备不是所选上级设备的辅助设备' }
+    }
+  }
   repairSeq += 1
   const t = nowText()
   const row = {
@@ -2828,6 +2995,9 @@ export function addRepairOrder(payload = {}, operator = 'admin1') {
     deviceId: device.id,
     deviceCode: device.code,
     deviceName: device.name,
+    parentDeviceId: parent?.id || '',
+    parentDeviceCode: parent?.code || '',
+    parentDeviceName: parent?.name || '',
     source: payload.source || '人工报修',
     sourceOrderNo: resolveRepairSourceOrderNo(payload),
     faultDesc: String(payload.faultDesc).trim(),

@@ -139,6 +139,12 @@
             <a-tag v-if="record.asStockLocation" color="processing">是</a-tag>
             <span v-else>—</span>
           </template>
+          <template v-else-if="column.key === 'auxiliaryDevices'">
+            {{ relatedDeviceText(listAuxiliaryDevices(record.id)) }}
+          </template>
+          <template v-else-if="column.key === 'parentDevices'">
+            {{ relatedDeviceText(listParentDevices(record.id)) }}
+          </template>
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
               <a-button v-if="!record.archived" type="link" size="small" @click="openEdit(record)">
@@ -205,8 +211,11 @@ import { EQUIPMENT_STATUS, EQUIPMENT_STATUS_OPTIONS } from '@/mock/equipmentSeed
 import {
   archiveDevice,
   equipmentState,
+  formatDeviceLabel,
+  listAuxiliaryDevices,
   listCategorySelectOptions,
   listDevices,
+  listParentDevices,
   unarchiveDevice,
 } from '@/store/equipmentStore'
 import { formatWorkCenterLabel } from '@/store/workCenterStore'
@@ -279,6 +288,8 @@ const baseColumns = [
   { title: '规格型号', dataIndex: 'model', width: 110 },
   { title: '工作中心', key: 'workCenterId', width: 120, ellipsis: true },
   { title: '库存存放点', key: 'asStockLocation', width: 100, align: 'center' },
+  { title: '辅助设备', key: 'auxiliaryDevices', width: 180, ellipsis: true },
+  { title: '所属主设备', key: 'parentDevices', width: 180, ellipsis: true },
   { title: '位置', dataIndex: 'location', width: 100 },
   { title: '责任人', dataIndex: 'responsible', width: 90 },
   { title: '投用日期', dataIndex: 'installDate', width: 110 },
@@ -290,8 +301,8 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('equipment-device-list-cols-v4', baseColumns, {
-    minScrollX: 1600,
+  useTableColumnSettings('equipment-device-list-cols-v5', baseColumns, {
+    minScrollX: 1960,
   })
 
 function openQr(record) {
@@ -339,6 +350,14 @@ function rowIndex(index) {
 function cell(record, column) {
   const v = record[column.dataIndex]
   return v != null && String(v).trim() !== '' ? v : '—'
+}
+
+function relatedDeviceText(rows) {
+  const text = (rows || [])
+    .map((row) => formatDeviceLabel(row))
+    .filter(Boolean)
+    .join('、')
+  return text || '—'
 }
 
 function statusColor(status) {

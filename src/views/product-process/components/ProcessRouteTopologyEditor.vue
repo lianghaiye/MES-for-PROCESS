@@ -174,12 +174,15 @@ const columns = [
   { title: '操作', key: 'action', width: 160, fixed: 'right' },
 ]
 
-const processOptions = computed(() =>
-  (processConfigState.processes || []).map((p) => ({
-    value: p.id,
-    label: p.name,
-  })),
-)
+const processOptions = computed(() => {
+  const selectedIds = new Set((props.nodes || []).map((node) => node?.processId).filter(Boolean))
+  return (processConfigState.processes || [])
+    .filter((p) => p.status === '使用中' || selectedIds.has(p.id))
+    .map((p) => ({
+      value: p.id,
+      label: p.status === '使用中' ? p.name : `${p.name}（${p.status}）`,
+    }))
+})
 
 const equipmentOpts = computed(() => {
   void equipmentState.devices

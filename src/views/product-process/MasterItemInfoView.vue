@@ -422,6 +422,15 @@
     />
     <ImportExportHistoryModal v-model:open="historyOpen" />
 
+    <ExportExcelModal
+      v-model:open="exportModalOpen"
+      v-model:settings="exportFieldSettings"
+      :default-settings="defaultExportFieldSettings"
+      :filtered-count="filteredList.length"
+      :selected-count="selectedRowKeys.length"
+      @export="doExport"
+    />
+
     <ProductLabelPrintModal v-model:open="labelPrintOpen" :items="labelPrintItems" />
 
     <ProductArchiveReferenceModal
@@ -516,6 +525,9 @@ import { matrixRowsToSkuCombos } from '@/utils/spuMatrix'
 import VariantSkuMatrixPreview from '@/views/product-process/components/VariantSkuMatrixPreview.vue'
 import ImportExcelModal from '@/components/ImportExcelModal.vue'
 import ImportExportHistoryModal from '@/components/ImportExportHistoryModal.vue'
+import ExportExcelModal from '@/components/ExportExcelModal.vue'
+import { useListExport } from '@/composables/useListExport'
+import { productInfoExportFields } from '@/utils/exportFields/productInfoExport'
 import { masterItemImportDef } from '@/utils/importDefs/masterItemImport'
 
 const router = useRouter()
@@ -1330,16 +1342,32 @@ function openLabelPrint() {
 const importOpen = ref(false)
 const historyOpen = ref(false)
 
+const {
+  exportModalOpen,
+  openExportModal,
+  exportFieldSettings,
+  defaultExportFieldSettings,
+  doExport,
+} = useListExport({
+  storageKey: 'master-item-info-list-v2',
+  fieldDefinitions: productInfoExportFields,
+  getFilteredRows: () => filteredList.value,
+  getSelectedRows: () => filteredList.value.filter((row) => selectedRowKeys.value.includes(row.id)),
+  fileNamePrefix: '产品信息',
+})
+
 function onBatchMenu({ key }) {
   if (key === 'import') {
     importOpen.value = true
     return
   }
-  if (key === 'history') {
-    historyOpen.value = true
+  if (key === 'export') {
+    openExportModal()
     return
   }
-  message.info('批量导出功能开发中')
+  if (key === 'history') {
+    historyOpen.value = true
+  }
 }
 
 function onAddCategory() {

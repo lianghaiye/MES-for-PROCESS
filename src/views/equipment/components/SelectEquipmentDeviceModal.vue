@@ -148,6 +148,8 @@ const props = defineProps({
   selectedIds: { type: Array, default: () => [] },
   /** 是否排除报废（默认排除；已选报废仍可回显） */
   excludeScrapped: { type: Boolean, default: true },
+  /** 不出现在可选列表中的设备，例如当前主设备 */
+  excludeIds: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['update:open', 'confirm'])
@@ -179,7 +181,9 @@ const filteredList = computed(() => {
   const category = applied.value.category
   const status = applied.value.status
   const selectedSet = new Set(selectedRowKeys.value)
+  const excludeSet = new Set((props.excludeIds || []).filter(Boolean))
   return (equipmentState.devices || []).filter((d) => {
+    if (excludeSet.has(d.id) && !selectedSet.has(d.id)) return false
     if (d.archived && !selectedSet.has(d.id)) return false
     if (props.excludeScrapped && d.status === EQUIPMENT_STATUS.SCRAPPED && !selectedSet.has(d.id)) {
       return false
