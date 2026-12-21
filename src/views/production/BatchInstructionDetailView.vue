@@ -1956,7 +1956,7 @@
       <div v-if="stepConfirmAssayChecklist.length" class="modal-basic-card step-report-card">
         <div class="section-title">本步化验清单</div>
         <p class="section-hint">
-          硬门禁项须合格后才能确认本步；已发起的各化验物料最新结果都要合格。「记录」项可后补，不挡确认。投料前核对按本步投料物料选料；中控取样、转序放行按默认产出。多种物料各占一行，一种物料一张检单，点该行「发起」。记录项可只发一种，其余稍后发起；硬门禁仅可发起一次，未发物料不能再补发。待检按方案+物料分开卡。产出检请在「产出」过账时发起。取样位置按行选填，点「发起」时写入对应检单。
+          硬门禁项须合格后才能确认本步；已发起的各化验物料最新结果都要合格。「记录」项可后补，不挡确认。投料前核对按本步投料物料选料；中控取样、转序放行按默认产出。每个方案先展示一行，化验物料可多选，点「发起」后一种物料一张检单。记录项可再点「添加化验」，只选尚未开启或上次未通过的物料。硬门禁仅可发起一次。产出检请在「产出」过账时发起。取样位置按行选填，点「发起」时写入对应检单。
         </p>
         <p class="section-meta">执行设备：{{ stepConfirmEquipmentText }}</p>
         <a-table
@@ -1967,11 +1967,36 @@
           row-key="rowKey"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'gate'">
+            <template v-if="column.key === 'typeLabel'">
+              <a-select
+                v-if="record.schemePickable"
+                :value="record.schemeId || undefined"
+                size="small"
+                :options="record.schemeOptions"
+                placeholder="请选择方案"
+                style="width: 100%"
+                @change="(val) => onAssayDraftSchemeChange(record, val)"
+              />
+              <span v-else>{{ record.typeLabel || '—' }}</span>
+            </template>
+            <template v-else-if="column.key === 'gate'">
               <a-tag :color="record.hardGate ? 'warning' : 'default'">{{ record.gateLabel }}</a-tag>
             </template>
             <template v-else-if="column.key === 'assayItem'">
-              <span>{{ record.itemLabel || '—' }}</span>
+              <a-select
+                v-if="record.canStart"
+                v-model:value="assayPickByRow[record.rowKey]"
+                mode="multiple"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :options="record.itemOptions"
+                :max-tag-count="2"
+                placeholder="请选择化验物料"
+                style="width: 100%"
+              />
+              <span v-else>{{ record.itemLabel || '—' }}</span>
             </template>
             <template v-else-if="column.key === 'sampleLocation'">
               <a-input
@@ -1984,16 +2009,27 @@
               <span v-else>{{ record.sampleLocation || '—' }}</span>
             </template>
             <template v-else-if="column.key === 'status'">
-              <a-tag :color="record.statusColor">{{ record.statusLabel }}</a-tag>
+              <div v-if="record.sheets?.length" class="assay-sheet-stack">
+                <div
+                  v-for="sheet in record.sheets"
+                  :key="sheet.taskId || sheet.itemId"
+                  class="assay-sheet-line"
+                >
+                  <span class="assay-sheet-name">{{ sheet.itemLabel }}</span>
+                  <a-tag :color="sheet.statusColor">{{ sheet.statusLabel }}</a-tag>
+                  <a-button
+                    v-if="sheet.taskId || sheet.qcNo"
+                    type="link"
+                    size="small"
+                    @click="goQcTask(sheet.taskId, sheet.qcNo)"
+                  >
+                    {{ sheet.qcNo || '查看' }}
+                  </a-button>
+                </div>
+              </div>
+              <a-tag v-else :color="record.statusColor">{{ record.statusLabel }}</a-tag>
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-button
-                v-if="record.taskId || record.qcNo"
-                type="link"
-                size="small"
-                @click="goQcTask(record.taskId, record.qcNo)"
-                >查看</a-button
-              >
               <a-button
                 v-if="order.status === 'running' && record.canStart"
                 type="link"
@@ -2002,10 +2038,20 @@
                 @click="startAssayFromChecklist(record, currentStep)"
                 >发起</a-button
               >
-              <span v-else-if="!record.taskId && !record.canStart">—</span>
+              <a-button
+                v-if="record.extraDraft"
+                type="link"
+                size="small"
+                @click="removeAssayDraftRow(record.rowKey)"
+                >删除</a-button
+              >
+              <span v-else-if="!record.canStart && !record.sheets?.length">—</span>
             </template>
           </template>
         </a-table>
+        <div v-if="canAddConfirmAssayRow" class="assay-add-row">
+          <a-button size="small" @click="addAssayLaunchRow(currentStep)">添加化验</a-button>
+        </div>
       </div>
       <div v-if="stepFeedSummary.length" class="modal-basic-card step-report-card">
         <div class="section-title">本步投料（只读）</div>
@@ -2648,7 +2694,7 @@
       <div class="modal-basic-card step-report-card">
         <div class="section-title">本步必做 / 可做化验</div>
         <p class="section-hint">
-          下列为过程检清单（投料前核对、中控取样、转序放行）。投料前核对按本步投料物料选料；中控取样、转序放行按默认产出。多种物料各占一行，一种物料一张检单，点该行「发起」。记录项可只发一种，其余稍后发起，完成后可再次发起；硬门禁仅可发起一次，未发物料不能再补发。硬门禁下，已发起的物料最新结果都要合格才能确认本步。同一方案下不同物料的待检分开卡。产出检请在本步「产出」过账时按产出行勾选并发起。取样位置按行选填，点「发起」时写入对应检单。
+          下列为过程检清单（投料前核对、中控取样、转序放行）。投料前核对按本步投料物料选料；中控取样、转序放行按默认产出。每个方案先展示一行，化验物料可多选，点「发起」后一种物料一张检单。记录项可再点「添加化验」，只选尚未开启或上次未通过的物料。硬门禁仅可发起一次。硬门禁下，已发起的物料最新结果都要合格才能确认本步。产出检请在本步「产出」过账时按产出行勾选并发起。取样位置按行选填，点「发起」时写入对应检单。
         </p>
         <p class="section-meta">工序设备：{{ assayEquipmentText }}</p>
         <a-table
@@ -2660,11 +2706,36 @@
           row-key="rowKey"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'gate'">
+            <template v-if="column.key === 'typeLabel'">
+              <a-select
+                v-if="record.schemePickable"
+                :value="record.schemeId || undefined"
+                size="small"
+                :options="record.schemeOptions"
+                placeholder="请选择方案"
+                style="width: 100%"
+                @change="(val) => onAssayDraftSchemeChange(record, val)"
+              />
+              <span v-else>{{ record.typeLabel || '—' }}</span>
+            </template>
+            <template v-else-if="column.key === 'gate'">
               <a-tag :color="record.hardGate ? 'warning' : 'default'">{{ record.gateLabel }}</a-tag>
             </template>
             <template v-else-if="column.key === 'assayItem'">
-              <span>{{ record.itemLabel || '—' }}</span>
+              <a-select
+                v-if="record.canStart"
+                v-model:value="assayPickByRow[record.rowKey]"
+                mode="multiple"
+                size="small"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :options="record.itemOptions"
+                :max-tag-count="2"
+                placeholder="请选择化验物料"
+                style="width: 100%"
+              />
+              <span v-else>{{ record.itemLabel || '—' }}</span>
             </template>
             <template v-else-if="column.key === 'sampleLocation'">
               <a-input
@@ -2677,15 +2748,25 @@
               <span v-else>{{ record.sampleLocation || '—' }}</span>
             </template>
             <template v-else-if="column.key === 'status'">
-              <a-tag :color="record.statusColor">{{ record.statusLabel }}</a-tag>
-              <a-button
-                v-if="record.taskId"
-                type="link"
-                size="small"
-                @click="openAssayQcPreview(record.taskId)"
-              >
-                {{ record.qcNo || '检单' }}
-              </a-button>
+              <div v-if="record.sheets?.length" class="assay-sheet-stack">
+                <div
+                  v-for="sheet in record.sheets"
+                  :key="sheet.taskId || sheet.itemId"
+                  class="assay-sheet-line"
+                >
+                  <span class="assay-sheet-name">{{ sheet.itemLabel }}</span>
+                  <a-tag :color="sheet.statusColor">{{ sheet.statusLabel }}</a-tag>
+                  <a-button
+                    v-if="sheet.taskId"
+                    type="link"
+                    size="small"
+                    @click="openAssayQcPreview(sheet.taskId)"
+                  >
+                    {{ sheet.qcNo || '检单' }}
+                  </a-button>
+                </div>
+              </div>
+              <a-tag v-else :color="record.statusColor">{{ record.statusLabel }}</a-tag>
             </template>
             <template v-else-if="column.key === 'action'">
               <a-button
@@ -2695,20 +2776,23 @@
                 :loading="assayStartingId === record.rowKey"
                 @click="startAssayFromChecklist(record, assayStep)"
               >
-                {{ record.doneOnce ? '再次发起' : '发起' }}
+                发起
               </a-button>
-              <span
-                v-else-if="record.hasPending"
-                class="muted"
-                :title="record.hardGate ? '硬门禁仅可发起一次' : '待检中不可再发，完成后点再次发起'"
-                >{{ record.hardGate ? '已发起' : '已发起（待检中不可再发）' }}</span
+              <a-button
+                v-if="record.extraDraft"
+                type="link"
+                size="small"
+                @click="removeAssayDraftRow(record.rowKey)"
+                >删除</a-button
               >
-              <span v-else-if="record.hardGate && record.taskId" class="muted">已发起</span>
-              <span v-else-if="record.doneOnce && !record.allowMultiple" class="muted">已完成</span>
-              <span v-else>—</span>
+              <span v-else-if="record.hardGate && record.sheets?.length" class="muted">已发起</span>
+              <span v-else-if="!record.canStart && !record.sheets?.length">—</span>
             </template>
           </template>
         </a-table>
+        <div v-if="canAddAssayRow" class="assay-add-row">
+          <a-button size="small" @click="addAssayLaunchRow(assayStep)">添加化验</a-button>
+        </div>
         <a-alert
           v-if="assayFinishedHint"
           style="margin-top: 12px"
@@ -4263,13 +4347,13 @@ const outputRelatedQcColumns = [
   { title: '状态', key: 'status', width: 120 },
 ]
 const assayChecklistColumns = [
-  { title: '化验类型', dataIndex: 'typeLabel', width: 120 },
+  { title: '化验类型', key: 'typeLabel', dataIndex: 'typeLabel', width: 140 },
   { title: '业务类型', dataIndex: 'bizLabel', width: 100 },
-  { title: '化验物料', key: 'assayItem', width: 220 },
+  { title: '化验物料', key: 'assayItem', width: 260 },
   { title: '门禁', key: 'gate', width: 90 },
   { title: '取样位置', key: 'sampleLocation', width: 140 },
-  { title: '状态', key: 'status', width: 200 },
-  { title: '发起', key: 'action', width: 168 },
+  { title: '状态', key: 'status', width: 280 },
+  { title: '发起', key: 'action', width: 140 },
 ]
 const roleLabel = OUTPUT_ROLE_LABEL
 
@@ -7605,13 +7689,8 @@ function stepConfirmListBlockers(step) {
   errors.push(...stepFeedConfirmErrors(order.value, step))
   errors.push(...stepOutputConfirmErrors(order.value, step))
   const gate = normalizeProcessGate(step.gateMode)
-  if (gate === PROCESS_GATE_HARD) {
-    const rows = buildAssayChecklistForStep(step, { processOnly: true })
-    const hardRows = rows.filter((row) => row.hardGate)
-    const targets = hardRows.length ? hardRows : rows
-    if (targets.length && targets.some((row) => !row.passed)) {
-      errors.push('硬门禁化验未完成或未通过')
-    }
+  if (gate === PROCESS_GATE_HARD && stepProcessHardGateBlocked(order.value, step)) {
+    errors.push('硬门禁化验未完成或未通过')
   }
   return errors
 }
@@ -7747,7 +7826,6 @@ function assayLaunchStateForItem(records, scheme, itemId) {
     (qcResult === QC_TASK_RESULT.FAIL ||
       String(qcResult).includes('不') ||
       String(qcResult).includes('失败'))
-  const allowMultiple = scheme.allowMultiple !== false
   return {
     latest,
     task,
@@ -7759,7 +7837,7 @@ function assayLaunchStateForItem(records, scheme, itemId) {
     completed,
     passed,
     failed,
-    canStart: !pending && (!completed || allowMultiple),
+    canStart: !pending && (!completed || !passed),
     sampleLocation: String(task?.sampleLocation || latest?.sampleLocation || '').trim(),
   }
 }
@@ -7783,59 +7861,152 @@ function latestRecordForSchemeItem(records, scheme, itemId) {
   return list.length ? list[list.length - 1] : null
 }
 
-function buildAssayChecklistForStep(step, { processOnly = true } = {}) {
-  void assayListTick.value
-  const schemes = processOnly ? stepProcessAssaySchemes(step || {}) : stepAssaySchemes(step || {})
-  const records = getStepQcRecords(order.value, step?.stepNo) || []
-  return schemes.flatMap((scheme) => {
-    const candidates = assayCandidatesOfStep(step, scheme)
-    const hardGate = isAssaySchemeHardGate(scheme)
-    const allowMultiple = hardGate ? false : scheme.allowMultiple !== false
-    const itemStates = candidates.map((cand) => ({
-      itemId: cand.itemId,
-      ...assayLaunchStateForItem(records, scheme, cand.itemId),
-    }))
-    const schemeLaunched = itemStates.some((row) => row.taskId || row.pending || row.completed)
-    const rows = candidates.length ? candidates : [{ itemId: '', itemCode: '', itemName: '' }]
-    return rows.map((cand) => {
-      const itemId = cand.itemId || ''
-      const state = itemId
-        ? itemStates.find((row) => row.itemId === itemId) ||
-          assayLaunchStateForItem(records, scheme, itemId)
-        : assayLaunchStateForItem(records, scheme, '')
-      const status = assayItemRowStatus(state)
-      const canStart =
-        order.value?.status === 'running' &&
-        Boolean(itemId) &&
-        !(hardGate && schemeLaunched) &&
-        Boolean(state?.canStart)
-      return {
-        rowKey: assayChecklistRowKey(scheme.id, itemId),
-        schemeId: scheme.id,
-        typeLabel: assayTypeLabel(scheme.assayType, scheme.bizScope) || scheme.name || '化验',
-        bizLabel: qcBizScopeLabel(scheme.bizScope),
-        hardGate,
-        gateLabel: hardGate ? '硬门禁' : '记录',
-        sampleLocation: state?.sampleLocation || '',
-        statusLabel: status.statusLabel,
-        statusColor: status.statusColor,
-        qcNo: state?.qcNo || '',
-        taskId: state?.taskId || '',
-        hasPending: Boolean(state?.pending),
-        doneOnce: Boolean(state?.completed),
-        allowMultiple,
-        canStart,
-        passed: Boolean(state?.passed),
-        itemId,
-        itemLabel: itemId ? defaultOutputItemLabel(itemId) : '—',
-        canQuickStartAny: canStart,
-      }
-    })
+function assayItemCanFollowUp(state) {
+  if (!state || state.pending) return false
+  if (!state.taskId && !state.completed) return true
+  if (state.qcStatus === QC_TASK_STATUS.CANCELLED) return true
+  return Boolean(state.completed && !state.passed)
+}
+
+function assayCandidateOptions(candidates) {
+  return (candidates || []).map((cand) => ({
+    value: cand.itemId,
+    label: defaultOutputItemLabel(cand.itemId),
+  }))
+}
+
+function assaySchemeFollowUpOptions(step, scheme, records) {
+  if (isAssaySchemeHardGate(scheme)) return []
+  return assayCandidatesOfStep(step, scheme).filter((cand) =>
+    assayItemCanFollowUp(assayLaunchStateForItem(records, scheme, cand.itemId)),
+  )
+}
+
+function assaySchemeHasLaunch(records, scheme) {
+  return (records || []).some((row) => {
+    if (scheme.id && row.schemeId !== scheme.id) return false
+    if (!row.taskId) return false
+    const task = getQcTaskById(row.taskId)
+    const status = task?.qcStatus || row.qcStatus || ''
+    return status !== QC_TASK_STATUS.CANCELLED
   })
 }
 
-function stepProcessAssayChecklist(step) {
-  return buildAssayChecklistForStep(step, { processOnly: true })
+function buildAssayLaunchRowBase(scheme) {
+  const hardGate = isAssaySchemeHardGate(scheme)
+  return {
+    schemeId: scheme.id,
+    typeLabel: assayTypeLabel(scheme.assayType, scheme.bizScope) || scheme.name || '化验',
+    bizLabel: qcBizScopeLabel(scheme.bizScope),
+    hardGate,
+    gateLabel: hardGate ? '硬门禁' : '记录',
+    schemePickable: false,
+    extraDraft: false,
+    sheets: [],
+  }
+}
+
+function buildAssayChecklistForStep(step, { processOnly = true } = {}) {
+  void assayListTick.value
+  void assayExtraDrafts.value
+  const schemes = processOnly ? stepProcessAssaySchemes(step || {}) : stepAssaySchemes(step || {})
+  const records = getStepQcRecords(order.value, step?.stepNo) || []
+  const running = order.value?.status === 'running'
+  const rows = []
+  schemes.forEach((scheme) => {
+    const candidates = assayCandidatesOfStep(step, scheme)
+    const hardGate = isAssaySchemeHardGate(scheme)
+    const launched = assaySchemeHasLaunch(records, scheme)
+    const base = buildAssayLaunchRowBase(scheme)
+    if (!launched) {
+      const options = assayCandidateOptions(candidates)
+      rows.push({
+        ...base,
+        rowKey: `${scheme.id}::draft0`,
+        sampleLocation: '',
+        statusLabel: candidates.length ? '未发起' : '缺少物料',
+        statusColor: 'default',
+        canStart: running && candidates.length > 0,
+        itemOptions: options,
+        itemLabel: '—',
+        defaultPick: options.length === 1 ? [options[0].value] : [],
+      })
+      return
+    }
+    const sheets = candidates
+      .map((cand) => {
+        const state = assayLaunchStateForItem(records, scheme, cand.itemId)
+        if (!state.taskId && !state.pending && !state.completed) return null
+        const status = assayItemRowStatus(state)
+        return {
+          itemId: cand.itemId,
+          itemLabel: defaultOutputItemLabel(cand.itemId),
+          statusLabel: status.statusLabel,
+          statusColor: status.statusColor,
+          qcNo: state.qcNo || '',
+          taskId: state.taskId || '',
+          sampleLocation: state.sampleLocation || '',
+        }
+      })
+      .filter(Boolean)
+    const locations = [...new Set(sheets.map((sheet) => sheet.sampleLocation).filter(Boolean))]
+    rows.push({
+      ...base,
+      rowKey: `${scheme.id}::launched`,
+      sampleLocation: locations.join('；') || '',
+      statusLabel: sheets.length ? '' : '已发起',
+      statusColor: 'default',
+      canStart: false,
+      itemOptions: [],
+      itemLabel: sheets.map((sheet) => sheet.itemLabel).join('、') || '—',
+      sheets,
+    })
+    if (hardGate) return
+    assayExtraDrafts.value
+      .filter((draft) => draft.schemeId === scheme.id)
+      .forEach((draft) => {
+        const follow = assaySchemeFollowUpOptions(step, scheme, records)
+        const options = assayCandidateOptions(follow)
+        rows.push({
+          ...base,
+          rowKey: draft.rowKey,
+          extraDraft: true,
+          schemePickable: Boolean(draft.schemePickable),
+          schemeOptions: draft.schemeOptions || [],
+          sampleLocation: '',
+          statusLabel: options.length ? '未发起' : '无可再发物料',
+          statusColor: 'default',
+          canStart: running && options.length > 0,
+          itemOptions: options,
+          itemLabel: '—',
+          defaultPick: options.length === 1 ? [options[0].value] : [],
+        })
+      })
+  })
+  assayExtraDrafts.value
+    .filter((draft) => draft.schemePickable && !draft.schemeId)
+    .forEach((draft) => {
+      rows.push({
+        rowKey: draft.rowKey,
+        schemeId: '',
+        typeLabel: '',
+        bizLabel: '—',
+        hardGate: false,
+        gateLabel: '记录',
+        schemePickable: true,
+        extraDraft: true,
+        schemeOptions: draft.schemeOptions || [],
+        sampleLocation: '',
+        statusLabel: '未发起',
+        statusColor: 'default',
+        canStart: false,
+        itemOptions: [],
+        itemLabel: '—',
+        sheets: [],
+        defaultPick: [],
+      })
+    })
+  return rows
 }
 
 /** 本阶段产出化验摘要（来自 outputQcRecords + 配方已配未发起） */
@@ -7913,22 +8084,52 @@ function stepOutputAssayChecklist(step) {
 
 /** 工艺阶段「化验」列：过程检 + 产出检 */
 function stepAssaySummaryLines(step) {
-  const processRows = stepProcessAssayChecklist(step).map((row) => ({
-    key: `proc-${row.rowKey || row.schemeId || row.typeLabel}`,
-    typeLabel:
-      row.itemLabel && row.itemLabel !== '—'
-        ? `${row.typeLabel || '过程化验'} · ${row.itemLabel}`
-        : row.typeLabel || '过程化验',
-    statusLabel: row.statusLabel,
-    statusColor: row.statusColor,
-    qcNo: row.qcNo || '',
-    taskId: row.taskId || '',
-    schemeId: row.schemeId || '',
-    rowKey: row.rowKey || '',
-    itemId: row.itemId || '',
-    hardGate: row.hardGate,
-    canQuickStart: Boolean(row.canStart),
-  }))
+  void assayListTick.value
+  const records = getStepQcRecords(order.value, step?.stepNo) || []
+  const processRows = stepProcessAssaySchemes(step).flatMap((scheme) => {
+    const candidates = assayCandidatesOfStep(step, scheme)
+    const hardGate = isAssaySchemeHardGate(scheme)
+    const typeLabel = assayTypeLabel(scheme.assayType, scheme.bizScope) || scheme.name || '过程化验'
+    const launched = candidates
+      .map((cand) => ({
+        cand,
+        state: assayLaunchStateForItem(records, scheme, cand.itemId),
+      }))
+      .filter((row) => row.state.taskId || row.state.pending || row.state.completed)
+    if (!launched.length) {
+      return [
+        {
+          key: `proc-${scheme.id}`,
+          typeLabel,
+          statusLabel: candidates.length ? '未发起' : '缺少物料',
+          statusColor: 'default',
+          qcNo: '',
+          taskId: '',
+          schemeId: scheme.id,
+          rowKey: `${scheme.id}::draft0`,
+          itemId: candidates.length === 1 ? candidates[0].itemId : '',
+          hardGate,
+          canQuickStart: order.value?.status === 'running' && candidates.length > 0,
+        },
+      ]
+    }
+    return launched.map((row) => {
+      const status = assayItemRowStatus(row.state)
+      return {
+        key: `proc-${scheme.id}-${row.cand.itemId}`,
+        typeLabel: `${typeLabel} · ${defaultOutputItemLabel(row.cand.itemId)}`,
+        statusLabel: status.statusLabel,
+        statusColor: status.statusColor,
+        qcNo: row.state.qcNo || '',
+        taskId: row.state.taskId || '',
+        schemeId: scheme.id,
+        rowKey: `${scheme.id}::${row.cand.itemId}`,
+        itemId: row.cand.itemId,
+        hardGate,
+        canQuickStart: false,
+      }
+    })
+  })
   return [...processRows, ...stepOutputAssayChecklist(step)]
 }
 
@@ -8042,13 +8243,82 @@ const outputModalWidth = ref(1600)
 const deviationLogsOpen = ref(false)
 const assayQcDrawerOpen = ref(false)
 const assayQcPreviewTask = ref(null)
-/** 各化验行独立的取样位置（schemeId::itemId → 文本） */
+/** 各化验行独立的取样位置（rowKey → 文本） */
 const assaySampleLocationByScheme = reactive({})
+/** 各化验行已选物料（rowKey → itemId[]） */
+const assayPickByRow = reactive({})
+/** 「添加化验」插入的草稿行 */
+const assayExtraDrafts = ref([])
 
 function resetAssaySampleLocations() {
   Object.keys(assaySampleLocationByScheme).forEach((key) => {
     delete assaySampleLocationByScheme[key]
   })
+  Object.keys(assayPickByRow).forEach((key) => {
+    delete assayPickByRow[key]
+  })
+  assayExtraDrafts.value = []
+}
+
+function ensureAssayRowPicks(rows) {
+  ;(rows || []).forEach((row) => {
+    if (!row?.canStart) return
+    if (!Array.isArray(assayPickByRow[row.rowKey])) {
+      assayPickByRow[row.rowKey] = [...(row.defaultPick || [])]
+    }
+  })
+}
+
+function assayFollowUpSchemes(step) {
+  const records = getStepQcRecords(order.value, step?.stepNo) || []
+  if (assayExtraDrafts.value.some((draft) => draft.schemePickable && !draft.schemeId)) return []
+  return stepProcessAssaySchemes(step || {}).filter((scheme) => {
+    if (isAssaySchemeHardGate(scheme)) return false
+    if (!assaySchemeHasLaunch(records, scheme)) return false
+    if (assayExtraDrafts.value.some((draft) => draft.schemeId === scheme.id)) return false
+    return assaySchemeFollowUpOptions(step, scheme, records).length > 0
+  })
+}
+
+function addAssayLaunchRow(step) {
+  const schemes = assayFollowUpSchemes(step)
+  if (!schemes.length) {
+    message.warning('没有可再发起的化验物料')
+    return
+  }
+  const rowKey = `extra::${Date.now()}`
+  if (schemes.length === 1) {
+    assayExtraDrafts.value = [
+      ...assayExtraDrafts.value,
+      { rowKey, schemeId: schemes[0].id, schemePickable: false, schemeOptions: [] },
+    ]
+  } else {
+    assayExtraDrafts.value = [
+      ...assayExtraDrafts.value,
+      {
+        rowKey,
+        schemeId: '',
+        schemePickable: true,
+        schemeOptions: schemes.map((scheme) => ({
+          value: scheme.id,
+          label: assayTypeLabel(scheme.assayType, scheme.bizScope) || scheme.name || '化验',
+        })),
+      },
+    ]
+  }
+}
+
+function onAssayDraftSchemeChange(record, schemeId) {
+  assayExtraDrafts.value = assayExtraDrafts.value.map((row) =>
+    row.rowKey === record.rowKey ? { ...row, schemeId: schemeId || '' } : row,
+  )
+  delete assayPickByRow[record.rowKey]
+}
+
+function removeAssayDraftRow(rowKey) {
+  assayExtraDrafts.value = assayExtraDrafts.value.filter((row) => row.rowKey !== rowKey)
+  delete assayPickByRow[rowKey]
+  delete assaySampleLocationByScheme[rowKey]
 }
 
 function syncAssayModalWidth() {
@@ -8091,6 +8361,11 @@ const assayChecklistRows = computed(() =>
   buildAssayChecklistForStep(assayStep.value || {}, { processOnly: true }),
 )
 
+const canAddAssayRow = computed(() => {
+  if (!assayOpen.value || order.value?.status !== 'running') return false
+  return assayFollowUpSchemes(assayStep.value).length > 0
+})
+
 const assayEquipmentText = computed(() => {
   const step = assayStep.value
   if (!step) return '—'
@@ -8119,6 +8394,20 @@ const assayFinishedHint = computed(() => {
 
 const stepConfirmAssayChecklist = computed(() =>
   stepOpen.value ? buildAssayChecklistForStep(currentStep.value || {}, { processOnly: true }) : [],
+)
+
+const canAddConfirmAssayRow = computed(() => {
+  if (!stepOpen.value || order.value?.status !== 'running') return false
+  return assayFollowUpSchemes(currentStep.value).length > 0
+})
+
+watch(
+  [assayChecklistRows, stepConfirmAssayChecklist],
+  ([assayRows, confirmRows]) => {
+    ensureAssayRowPicks(assayRows)
+    ensureAssayRowPicks(confirmRows)
+  },
+  { immediate: true },
 )
 
 const stepConfirmHardGateBlocked = computed(() => {
@@ -8228,7 +8517,11 @@ function startAssayFromStepCell(step, row) {
 }
 
 async function startAssayFromChecklist(row, step) {
-  if (!row?.schemeId || !step?.stepNo) return
+  if (!step?.stepNo) return
+  if (!row?.schemeId) {
+    message.warning('请选择化验方案')
+    return
+  }
   const scheme =
     stepProcessAssaySchemes(step).find((item) => item.id === row.schemeId) ||
     stepAssaySchemes(step).find((item) => item.id === row.schemeId)
@@ -8239,8 +8532,15 @@ async function startAssayFromChecklist(row, step) {
     )
     return
   }
-  const itemId = String(row.itemId || '').trim()
-  if (!itemId) {
+  const picked = Array.isArray(assayPickByRow[row.rowKey]) ? assayPickByRow[row.rowKey] : []
+  const itemIds = [
+    ...new Set(
+      (picked.length ? picked : row.itemId ? [row.itemId] : [])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean),
+    ),
+  ]
+  if (!itemIds.length) {
     message.warning('请选择化验物料')
     return
   }
@@ -8253,26 +8553,37 @@ async function startAssayFromChecklist(row, step) {
       return
     }
   }
-  const rowKey = row.rowKey || assayChecklistRowKey(row.schemeId, itemId)
+  const rowKey = row.rowKey || assayChecklistRowKey(row.schemeId, itemIds[0])
   assayStartingId.value = rowKey
   try {
-    const result = createProcessQcFromBatchStep({
-      orderId: order.value.id,
-      stepNo: step.stepNo,
-      schemeId: row.schemeId,
-      sampleLocation: assaySampleLocationByScheme[rowKey],
-      itemId,
-      sameLaunch: true,
-    })
-    assayListTick.value += 1
-    if (!result.ok) {
-      message.error(result.message || '发起失败')
-      return
+    let created = 0
+    let reused = 0
+    let lastNo = ''
+    for (const itemId of itemIds) {
+      const result = createProcessQcFromBatchStep({
+        orderId: order.value.id,
+        stepNo: step.stepNo,
+        schemeId: row.schemeId,
+        sampleLocation: assaySampleLocationByScheme[rowKey],
+        itemId,
+        sameLaunch: true,
+      })
+      if (!result.ok) {
+        assayListTick.value += 1
+        message.error(result.message || '发起失败')
+        return
+      }
+      lastNo = result.task?.qcNo || lastNo
+      if (result.created) created += 1
+      else reused += 1
     }
-    if (result.created) {
-      message.success(`已发起化验 ${result.task?.qcNo || ''}`.trim())
+    assayListTick.value += 1
+    if (created) {
+      message.success(created === 1 ? `已发起化验 ${lastNo}`.trim() : `已发起 ${created} 张化验单`)
       delete assaySampleLocationByScheme[rowKey]
-    } else {
+      delete assayPickByRow[rowKey]
+      if (row.extraDraft) removeAssayDraftRow(rowKey)
+    } else if (reused) {
       message.info('已有待检单，状态列可查看')
     }
   } catch (error) {
@@ -9590,6 +9901,27 @@ function finishMain() {
   margin: 0 0 10px;
   font-size: 12px;
   color: #86909c;
+}
+
+.assay-add-row {
+  margin-top: 8px;
+}
+
+.assay-sheet-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.assay-sheet-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.assay-sheet-name {
+  color: #1f2329;
 }
 
 .param-round-history {

@@ -714,12 +714,27 @@ export function createProcessQcFromBatchStep({
     })
     if (launched) return { ok: false, message: '硬门禁仅可发起一次' }
   }
-  if (!scheme.allowMultiple && records.some((row) => row.qcStatus === QC_TASK_STATUS.COMPLETED)) {
-    return { ok: false, message: `「${scheme.name}」不允许重复发起` }
+  const completedRecords = records.filter((row) => {
+    const prev = getQcTaskById(row.taskId)
+    const status = prev?.qcStatus || row.qcStatus || ''
+    return status === QC_TASK_STATUS.COMPLETED
+  })
+  if (completedRecords.length) {
+    const last = completedRecords[completedRecords.length - 1]
+    const lastTask = last.taskId ? getQcTaskById(last.taskId) : null
+    const result = lastTask?.qcResult || last.qcResult || ''
+    const passed = result === QC_TASK_RESULT.PASS || result === '合格'
+    if (passed) {
+      return { ok: false, message: '该物料上次化验已通过，无需再次发起' }
+    }
   }
   if (
     isAssaySchemeHardGate(scheme) &&
-    records.some((row) => row.qcStatus === QC_TASK_STATUS.COMPLETED)
+    records.some((row) => {
+      const prev = getQcTaskById(row.taskId)
+      const status = prev?.qcStatus || row.qcStatus || ''
+      return status === QC_TASK_STATUS.COMPLETED
+    })
   ) {
     return { ok: false, message: '硬门禁仅可发起一次' }
   }
