@@ -1463,11 +1463,13 @@ export function validateFormula(payload) {
     if (!OUTPUT_ROLE_LABEL[o.role]) throw new Error('产出角色不正确')
     if (!o.itemId) throw new Error('产出物料不能为空')
     if (!(Number(o.expectedQty) > 0)) throw new Error('预期产出必须大于 0')
+    if (!(Number(o.stepNo) > 0)) throw new Error('请选择产出工序')
   })
   const lines = payload.lines || []
   if (!lines.length) throw new Error('请至少维护一行投料')
   lines.forEach((line) => {
     if (!line.itemId) throw new Error('投料物料不能为空')
+    if (!(Number(line.stepNo) > 0)) throw new Error(`${itemLabel(line.itemId)}：请选择所属阶段`)
   })
   const stepCount = (payload.steps || []).length
   const normalized = lines.map((line) => {

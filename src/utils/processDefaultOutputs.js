@@ -82,8 +82,49 @@ export function snapshotDefaultOutputs(itemIds) {
   })
 }
 
-/** 发起过程化验时的候选物料：有默认产出用默认产出，否则回落指令主产品 */
-export function assayItemCandidatesForStep(step, process, fallbackItemId) {
+export function isFeedCheckAssay(schemeOrType) {
+  const raw =
+    typeof schemeOrType === 'string'
+      ? schemeOrType
+      : schemeOrType?.assayType || schemeOrType?.name || ''
+  const text = String(raw || '').trim()
+  return text === 'feed_check' || text.includes('投料前') || text.includes('投料核对')
+}
+
+/** 本步投料物料：配方挂在该步的计划投料 + 本步已过账投料（含补加） */
+export function feedItemCandidatesForStep(order, step) {
+  const stepNo = Number(step?.stepNo)
+  const ids = []
+  const seen = new Set()
+  const push = (itemId) => {
+    const id = String(itemId || '').trim()
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    ids.push(id)
+  }
+  const planned = order?.theoreticalFeeds || []
+  planned.forEach((line) => {
+    if (stepNo > 0 && Number(line.stepNo) === stepNo) push(line.itemId)
+  })
+  if (!ids.length) {
+    planned.forEach((line) => {
+      if (!(Number(line.stepNo) > 0)) push(line.itemId)
+    })
+  }
+  ;(order?.feeds || []).forEach((feed) => {
+    if (stepNo > 0 && Number(feed.stepNo) === stepNo) push(feed.itemId)
+  })
+  return snapshotDefaultOutputs(ids)
+}
+
+/**
+ * 发起过程化验时的候选物料。
+ * 投料前核对：本步投料物料；中控取样 / 转序放行：默认产出，否则回落指令主产品。
+ */
+export function assayItemCandidatesForStep(step, process, fallbackItemId, opts = {}) {
+  if (isFeedCheckAssay(opts.assayType || opts.scheme)) {
+    return feedItemCandidatesForStep(opts.order, step)
+  }
   const ids = resolveDefaultOutputItemIds(step, process)
   if (ids.length) {
     return snapshotDefaultOutputs(ids)

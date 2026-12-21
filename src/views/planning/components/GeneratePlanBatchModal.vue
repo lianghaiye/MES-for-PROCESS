@@ -215,11 +215,11 @@
             <a-form-item label="批次" required>
               <a-input-number
                 v-model:value="count"
+                class="split-metric-input"
                 size="small"
                 :min="1"
                 :max="200"
                 :disabled="!coverage.remaining"
-                style="width: 100%"
                 @change="resizeByCount"
               />
             </a-form-item>
@@ -228,6 +228,7 @@
             <a-form-item label="本次投料量" required>
               <a-input-number
                 v-model:value="feedQty"
+                class="split-metric-input"
                 size="small"
                 :min="0.001"
                 :step="0.001"
@@ -235,14 +236,13 @@
                 :parser="inputNumberParser"
                 addon-after="kg"
                 :disabled="!coverage.remaining"
-                style="width: 100%"
                 @change="rebuildByQty"
               />
             </a-form-item>
           </a-col>
           <!-- 按批次 / 按投料量均支持：余数不足基准批量时向上取整为一整批 -->
           <a-col v-if="!chargeIssue" :span="8">
-            <a-form-item label="向上取整">
+            <a-form-item label="向上取整" class="ceil-form-item">
               <a-switch
                 v-model:checked="ceil"
                 size="small"
@@ -941,5 +941,17 @@ export default { name: 'GeneratePlanBatchModal' }
   &.accent {
     color: #307068;
   }
+}
+
+.split-metric-input,
+:deep(.split-metric-input.ant-input-number),
+:deep(.ant-input-number-group-wrapper.split-metric-input) {
+  width: 100%;
+}
+
+.ceil-form-item :deep(.ant-form-item-control-input) {
+  min-height: var(--control-height, 32px);
+  display: flex;
+  align-items: center;
 }
 </style>

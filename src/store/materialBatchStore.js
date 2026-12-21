@@ -1023,7 +1023,7 @@ function recycleBatchPassesAssayGate(batch) {
  * @param {object} [order]
  * @param {{ source?: 'fresh'|'recycle'|'hold_feed' }} [options]
  *   fresh 线边新料（可用库存；多配方不含产出·下游待投）
- *   hold_feed 产出·下游待投（多配方路线；单配方仍走 fresh+预填源批）
+ *   hold_feed 产出·下游待投（多配方路线或单配方产出；同物料可扣）
  *   recycle 回流料（待回用；有硬门禁则须化验通过才出现）
  *   再提指令仅允许本单对应的待再提批次
  */
@@ -1044,18 +1044,26 @@ export function listFeedableBatches(itemId, order, options = {}) {
       if (b.status === 'await_hold_feed') {
         if (source === 'recycle') return false
         let routeHold = false
+        let sameOrderHold = false
         try {
-          const { canConsumeRouteHoldBatch } = require('@/store/batchInstructionStore')
+          const {
+            canConsumeRouteHoldBatch,
+            canConsumeSingleFormulaHoldBatch,
+          } = require('@/store/batchInstructionStore')
           routeHold = canConsumeRouteHoldBatch(b, order)
+          sameOrderHold = canConsumeSingleFormulaHoldBatch(b, order)
         } catch {
           routeHold = false
+          sameOrderHold = false
         }
         const allowed =
-          (isPreferredSourceBatch(b, order) || routeHold) && recycleBatchPassesAssayGate(b)
+          (isPreferredSourceBatch(b, order) || routeHold || sameOrderHold) &&
+          recycleBatchPassesAssayGate(b)
         if (source === 'hold_feed') return allowed
         if (order?.productionRouteId) return false
         return isPreferredSourceBatch(b, order) && recycleBatchPassesAssayGate(b)
       }
+      if (source === 'hold_feed') return false
       if (source === 'recycle') {
         // 待回用；或「允许回流」物料的待合并入库批次（不含留位待投）
         if (b.status === 'await_reuse') return recycleBatchPassesAssayGate(b)
@@ -1346,14 +1354,21 @@ export function canConsumeBatchForFeed(batch, order, source) {
   }
   if (batch.status === 'await_hold_feed') {
     let routeHold = false
+    let sameOrderHold = false
     try {
-      const { canConsumeRouteHoldBatch } = require('@/store/batchInstructionStore')
+      const {
+        canConsumeRouteHoldBatch,
+        canConsumeSingleFormulaHoldBatch,
+      } = require('@/store/batchInstructionStore')
       routeHold = canConsumeRouteHoldBatch(batch, order)
+      sameOrderHold = canConsumeSingleFormulaHoldBatch(batch, order)
     } catch {
       routeHold = false
+      sameOrderHold = false
     }
     const allowed =
-      (isPreferredSourceBatch(batch, order) || routeHold) && recycleBatchPassesAssayGate(batch)
+      (isPreferredSourceBatch(batch, order) || routeHold || sameOrderHold) &&
+      recycleBatchPassesAssayGate(batch)
     if (source === 'hold_feed') return allowed
     if (order?.productionRouteId) return false
     return isPreferredSourceBatch(batch, order) && recycleBatchPassesAssayGate(batch)
@@ -1390,7 +1405,7 @@ export function consumeBatchQty(id, qty, movement, order, source) {
   if (!row) throw new Error('批次不存在')
   if (!canConsumeBatchForFeed(row, order, source)) {
     throw new Error(
-      '线边新料须可用；回流料须已确认回用且通过化验硬门禁（如有）；上一段产出请选投料来源「上游产出」并指定批次；再提只可用本单待再提批次',
+      '线边新料须可用；回流料须已确认回用且通过化验硬门禁（如有）；上游产出请选投料来源「上游产出」并指定批次；再提只可用本单待再提批次',
     )
   }
   if (row.negativeBalance) {

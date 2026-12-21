@@ -301,7 +301,10 @@
         :scroll="{ x: outputTableScrollX }"
       >
         <template #headerCell="{ column }">
-          <span>{{ column.title }}</span>
+          <span>
+            <span v-if="column.required" class="col-required-star">*</span>
+            {{ column.title }}
+          </span>
           <a-tooltip v-if="column.tip" :title="column.tip">
             <QuestionCircleOutlined class="tip-icon" />
           </a-tooltip>
@@ -916,7 +919,7 @@ const outputColumns = computed(() => {
     { title: '编码', key: 'code', width: 120 },
     { title: '类型', key: 'materialType', width: 90 },
     { title: '规格', key: 'specModel', width: 150 },
-    { title: '产出工序', key: 'stage', width: 160 },
+    { title: '产出工序', key: 'stage', width: 160, required: true },
     // 约 200：完整显示「硬门禁 · 系统自动卡」
     { title: '产出化验 / 门禁', key: 'assay', width: 200 },
   ]
@@ -946,7 +949,7 @@ const lineColumns = computed(() =>
     { title: '编码', key: 'code', width: 120 },
     { title: '类型', key: 'materialType', width: 90 },
     { title: '规格', key: 'specModel', width: 150 },
-    { title: '所属阶段', key: 'stage', width: 160 },
+    { title: '所属阶段', key: 'stage', width: 160, required: true },
     {
       title: '投料量',
       key: 'feedQty',

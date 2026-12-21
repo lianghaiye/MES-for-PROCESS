@@ -2866,14 +2866,22 @@ export function postFeed(
   }
   const source =
     feedSource ||
-    (order.reextractOfBatchId ? 'reextract' : batch.status === 'await_reuse' ? 'recycle' : 'fresh')
-  if (source === 'recycle') {
+    (order.reextractOfBatchId
+      ? 'reextract'
+      : batch.status === 'await_reuse'
+        ? 'recycle'
+        : batch.status === 'await_hold_feed'
+          ? 'hold_feed'
+          : 'fresh')
+  if (source === 'recycle' || source === 'hold_feed' || batch.status === 'await_hold_feed') {
     const donor = batchInstructionState.orders.find((o) =>
       (o.outputs || []).some((x) => x.batchId === batch.id),
     )
     const donorOutput = donor?.outputs?.find((x) => x.batchId === batch.id)
     if (donor && donorOutput) {
-      assertSideOutputAssayAllowsUse(donor, donorOutput, { action: '回流投料' })
+      assertSideOutputAssayAllowsUse(donor, donorOutput, {
+        action: source === 'recycle' ? '回流投料' : '下游投料',
+      })
     }
   }
   consumeBatchQty(batchId, take, { orderId: order.id, orderNo: order.batchNo }, order, source)
@@ -3313,8 +3321,10 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
           sourceId: order.id,
           previousBatchId: order.reworkOfBatchId || order.reextractOfBatchId || '',
           holdStepNo:
-            row.holdStepNo != null && row.holdStepNo !== '' ? Number(row.holdStepNo) : null,
-          holdOrderId: String(row.holdOrderId || '').trim(),
+            disposition === 'reuse' && row.holdStepNo != null && row.holdStepNo !== ''
+              ? Number(row.holdStepNo)
+              : null,
+          holdOrderId: disposition === 'reuse' ? String(row.holdOrderId || '').trim() : '',
         })
       : null
     const spawn = normalizeDownstreamSpawn(plan || row)
@@ -3328,8 +3338,11 @@ export function postOutput(id, { rows, locationId, deviation, stepNo }) {
       batchNo: batch?.batchNo || '',
       locationId: rowLocation,
       equipmentId: rowEquipment,
-      holdStepNo: row.holdStepNo != null && row.holdStepNo !== '' ? Number(row.holdStepNo) : null,
-      holdOrderId: String(row.holdOrderId || '').trim(),
+      holdStepNo:
+        disposition === 'reuse' && row.holdStepNo != null && row.holdStepNo !== ''
+          ? Number(row.holdStepNo)
+          : null,
+      holdOrderId: disposition === 'reuse' ? String(row.holdOrderId || '').trim() : '',
       stepNo: step > 0 ? step : plan?.stepNo || null,
       assayScopes,
       assayHardGate: hardGate,
@@ -3541,7 +3554,6 @@ export function deleteOutputPosting(orderId, outputId) {
 
 /**
  * 多配方产出的下游待投：同物料、任意执行中批令可扣（不绑生产计划）；化验硬门禁另卡。
- * 单配方开下游的 await_hold_feed 无 productionRouteId 来源，仍只认预填源批。
  */
 export function canConsumeRouteHoldBatch(batch, order) {
   if (!batch?.id || batch.status !== 'await_hold_feed') return false
@@ -3550,6 +3562,19 @@ export function canConsumeRouteHoldBatch(batch, order) {
   if (order.instructionRole === 'route' || order.instructionRole === 'formula') return false
   const source = getBatchOrder(batch.sourceId)
   return Boolean(source?.productionRouteId)
+}
+
+/**
+ * 单配方产出的下游待投：与多配方同一套放行。
+ * 任意执行中批令投同一种料即可扣；同物料、余量、效期、硬门禁另卡。不绑本单、不绑工序。
+ */
+export function canConsumeSingleFormulaHoldBatch(batch, order) {
+  if (!batch?.id || batch.status !== 'await_hold_feed') return false
+  if (!order) return false
+  if (order.status === 'cancelled') return false
+  if (order.instructionRole === 'route' || order.instructionRole === 'formula') return false
+  const source = getBatchOrder(batch.sourceId)
+  return Boolean(source) && !source.productionRouteId
 }
 
 function listRouteHoldConsumers(order, itemId) {

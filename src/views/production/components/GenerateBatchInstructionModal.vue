@@ -152,20 +152,20 @@
             <a-col :span="24">
               <a-form-item label="拆分方式">
                 <a-radio-group v-model:value="splitMode" size="small" @change="onSplitModeChange">
-                  <a-radio-button value="by_count">按张数</a-radio-button>
+                  <a-radio-button value="by_count">按批次</a-radio-button>
                   <a-radio-button value="by_qty">按投料量</a-radio-button>
                   <a-radio-button value="by_output">按目标产出</a-radio-button>
                 </a-radio-group>
               </a-form-item>
             </a-col>
             <a-col v-if="splitMode === 'by_count'" :span="8">
-              <a-form-item label="张数" required>
+              <a-form-item label="批次" required>
                 <a-input-number
                   v-model:value="batchCount"
+                  class="split-metric-input"
                   size="small"
                   :min="1"
                   :max="200"
-                  style="width: 100%"
                   @change="refreshPreview"
                 />
               </a-form-item>
@@ -174,13 +174,13 @@
               <a-form-item label="本次投料量" required>
                 <a-input-number
                   v-model:value="demandQty"
+                  class="split-metric-input"
                   size="small"
                   :min="0.001"
                   :step="0.001"
                   :formatter="inputNumberFormatter"
                   :parser="inputNumberParser"
                   :addon-after="feedUnit"
-                  style="width: 100%"
                   @change="refreshPreview"
                 />
               </a-form-item>
@@ -189,24 +189,24 @@
               <a-form-item label="目标产出" required>
                 <a-input-number
                   v-model:value="targetOutputQty"
+                  class="split-metric-input"
                   size="small"
                   :min="0.001"
                   :step="0.001"
                   :formatter="inputNumberFormatter"
                   :parser="inputNumberParser"
                   :addon-after="outputUnit"
-                  style="width: 100%"
                   @change="refreshPreview"
                 />
               </a-form-item>
             </a-col>
             <a-col :span="8">
-              <a-form-item label="向上取整">
+              <a-form-item label="向上取整" class="ceil-form-item">
                 <a-switch v-model:checked="ceil" size="small" @change="refreshPreview" />
               </a-form-item>
             </a-col>
             <a-col v-if="splitMode === 'by_qty' || splitMode === 'by_output'" :span="8">
-              <a-form-item label="预计张数">
+              <a-form-item label="预计批次">
                 <a-input :value="String(preview.length || 0)" size="small" disabled />
               </a-form-item>
             </a-col>
@@ -582,7 +582,7 @@ const hint = computed(() => {
   if (splitMode.value === 'by_qty') {
     return `${planTip}按投料量拆分，${ceilTip}本次合计 ${sumQty.value} ${unit}。批次号已按编码规则预填，可改。`
   }
-  return `${planTip}按张数拆分，${ceilTip}本次合计 ${sumQty.value} ${unit}。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
+  return `${planTip}按批次拆分，${ceilTip}本次合计 ${sumQty.value} ${unit}。明细倒序展示（补足/余数在上）。批次号已按编码规则预填，可改；清空后提交时再自动生成。`
 })
 
 watch(
@@ -958,6 +958,18 @@ function submit() {
   color: #4e5969;
   font-size: 13px;
   line-height: 20px;
+}
+
+.split-metric-input,
+:deep(.split-metric-input.ant-input-number),
+:deep(.ant-input-number-group-wrapper.split-metric-input) {
+  width: 100%;
+}
+
+.ceil-form-item :deep(.ant-form-item-control-input) {
+  min-height: var(--control-height, 32px);
+  display: flex;
+  align-items: center;
 }
 
 .plan-metric-bar {

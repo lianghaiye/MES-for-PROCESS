@@ -400,9 +400,9 @@ const allRows = computed(() => {
       .map(enrichBatchRow)
   }
   if (!props.itemId) return []
-  return listFeedableBatches(props.itemId, props.order, { source: props.feedSource }).map(
-    enrichBatchRow,
-  )
+  return listFeedableBatches(props.itemId, props.order, {
+    source: props.feedSource,
+  }).map(enrichBatchRow)
 })
 
 const filteredRows = computed(() =>
