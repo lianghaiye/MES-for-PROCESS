@@ -140,6 +140,7 @@
         :kind="conflictKind"
         :conflicts="conflictRows"
         :current-template-name="form.name"
+        :current-template-code="editingTemplateCode"
         @confirm="onConflictConfirm"
         @cancel="pendingSavePayload = null"
       />
@@ -538,6 +539,10 @@ const bizScopeOpts = qcTemplateBizScopeOptions.map((v) => ({
 const conclusionResultOpts = QC_CONCLUSION_RESULT_OPTIONS
 
 const isEdit = computed(() => Boolean(editingId.value))
+const editingTemplateCode = computed(() => {
+  if (!editingId.value) return ''
+  return getQcTemplateById(editingId.value)?.code || ''
+})
 const editingConclusion = computed(() => {
   if (editingFieldIndex.value == null) return false
   return isQcConclusionField(form.fields[editingFieldIndex.value])

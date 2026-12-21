@@ -17,6 +17,7 @@
             >
               编辑
             </a-button>
+            <a-button size="small" @click="syncOpen = true">同步至配方</a-button>
             <a-button v-if="record.status !== '已归档'" size="small" @click="confirmArchive">
               归档
             </a-button>
@@ -102,6 +103,7 @@
       </template>
       <a-empty v-else-if="!loading" description="未找到该工序" />
     </a-spin>
+    <SyncProcessToFormulaModal v-model:open="syncOpen" :process-id="record?.id || ''" />
   </div>
 </template>
 
@@ -131,12 +133,14 @@ import { openCreateTab } from '@/utils/openCreateTab'
 import { qcBizScopeLabel } from '@/constants/qcBizScopeLabel'
 import { assayTypeLabel } from '@/utils/qcProcessConfig'
 import { formatDefaultOutputLabels } from '@/utils/processDefaultOutputs'
+import SyncProcessToFormulaModal from '@/views/product-process/components/SyncProcessToFormulaModal.vue'
 
 const route = useRoute()
 const router = useRouter()
 const { openTab } = useTabs()
 const loading = ref(false)
 const record = ref(null)
+const syncOpen = ref(false)
 
 function display(val) {
   return val !== undefined && val !== null && String(val).trim() !== '' ? String(val) : '—'

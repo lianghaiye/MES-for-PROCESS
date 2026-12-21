@@ -49,17 +49,20 @@ export function formatObjectLabel(obj = {}, scopeType) {
  */
 export function findEnabledScopeConflicts(
   rows = [],
-  { id, bizScope, scopeType, objects = [], processLinks } = {},
+  { id, bizScope, scopeType, objects = [], processLinks, assayType } = {},
   { isEnabled = isEnabledCustom, nameOf = (row) => row?.name, codeOf = (row) => row?.code } = {},
 ) {
   if (!scopeType) return { hasConflict: false, conflicts: [], kind: scopeType }
   const scope = bizScope != null ? String(bizScope).trim() : ''
   const currentLinks = { processLinks, bizScope }
   const inspectProcess = isProcessInspectBizScope(scope)
+  const wantAssayType = String(assayType || '').trim()
 
   const others = (rows || []).filter((t) => {
     if (!isEnabled(t) || t.scopeType !== scopeType || t.id === id) return false
     if (scope && t.bizScope !== scope) return false
+    // 过程检：不同化验类型互不抢同一产品/工序，不视为冲突
+    if (inspectProcess && String(t.assayType || '').trim() !== wantAssayType) return false
     if (inspectProcess && !resolveProcessLinkOverlap(currentLinks, t).overlap) return false
     return true
   })

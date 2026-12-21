@@ -203,6 +203,7 @@
       :kind="conflictKind"
       :conflicts="conflictRows"
       :current-template-name="conflictTemplateName"
+      :current-template-code="conflictTemplateCode"
       @confirm="onConflictConfirm"
       @cancel="pendingEnableId = ''"
     />
@@ -279,6 +280,7 @@ const conflictOpen = ref(false)
 const conflictKind = ref('single')
 const conflictRows = ref([])
 const conflictTemplateName = ref('')
+const conflictTemplateCode = ref('')
 const pendingEnableId = ref('')
 const probeOpen = ref(false)
 
@@ -446,6 +448,7 @@ function handleToggleStatus(record) {
     conflictKind.value = res.conflict.kind
     conflictRows.value = res.conflict.conflicts || []
     conflictTemplateName.value = record.name || ''
+    conflictTemplateCode.value = record.code || ''
     conflictOpen.value = true
     return
   }

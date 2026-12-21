@@ -2,7 +2,7 @@
   <a-modal
     :open="open"
     :title="title"
-    :width="kind === 'global' ? 520 : 880"
+    :width="kind === 'global' ? 520 : 960"
     :mask-closable="false"
     destroy-on-close
     @cancel="handleCancel"
@@ -34,8 +34,17 @@
       row-key="key"
     >
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'current'">
-          {{ currentTemplateName || '—' }}
+        <template v-if="column.key === 'effective'">
+          <div class="tpl-cell">
+            <div>{{ record.currentTemplateName || '—' }}</div>
+            <div class="tpl-code">{{ record.currentTemplateCode || '—' }}</div>
+          </div>
+        </template>
+        <template v-else-if="column.key === 'current'">
+          <div class="tpl-cell">
+            <div>{{ currentTemplateName || '—' }}</div>
+            <div class="tpl-code">{{ currentTemplateCode || '—' }}</div>
+          </div>
         </template>
         <template v-else-if="column.key === 'action'">
           <a-select
@@ -75,6 +84,7 @@ const props = defineProps({
   kind: { type: String, default: 'single' },
   conflicts: { type: Array, default: () => [] },
   currentTemplateName: { type: String, default: '' },
+  currentTemplateCode: { type: String, default: '' },
   title: { type: String, default: '模板冲突' },
   entityLabel: { type: String, default: '模板' },
   /** 覆盖默认「产品/类别」，如结算规则传「供应商」 */
@@ -89,6 +99,13 @@ const emit = defineEmits(['update:open', 'confirm', 'cancel'])
 
 /** @type {Record<string, 'replace'|'skip'>} */
 const rowModes = reactive({})
+
+function formatTemplateBrief(name, code) {
+  const n = String(name || '').trim()
+  const c = String(code || '').trim()
+  if (n && c) return `${n}（${c}）`
+  return n || c
+}
 
 const isCategory = computed(() => props.kind === QC_TEMPLATE_SCOPE_TYPE.CATEGORY)
 
@@ -112,7 +129,7 @@ const listHint = computed(() => {
 
 const globalHint = computed(() => {
   const names = (props.conflicts || [])
-    .map((c) => c.currentTemplateName || c.currentTemplateCode)
+    .map((c) => formatTemplateBrief(c.currentTemplateName, c.currentTemplateCode))
     .filter(Boolean)
   const processBit = hasProcessOverlap.value
     ? `重叠工序：${[...new Set((props.conflicts || []).map((c) => c.processLabel).filter(Boolean))].join('；')}。`
@@ -136,8 +153,8 @@ const columns = computed(() => {
     cols.push({ title: '重叠工序', dataIndex: 'processLabel', ellipsis: true, width: 160 })
   }
   cols.push(
-    { title: `当前生效${props.entityLabel}`, dataIndex: 'currentTemplateName', ellipsis: true },
-    { title: `本次操作${props.entityLabel}`, key: 'current', ellipsis: true, width: 140 },
+    { title: `当前生效${props.entityLabel}`, key: 'effective', ellipsis: true, width: 200 },
+    { title: `本次操作${props.entityLabel}`, key: 'current', ellipsis: true, width: 200 },
     { title: '处理方式', key: 'action', width: 200 },
   )
   return cols
@@ -233,5 +250,14 @@ function handleOk() {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.tpl-cell {
+  line-height: 1.4;
+}
+
+.tpl-code {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
 }
 </style>

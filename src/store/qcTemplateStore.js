@@ -154,6 +154,7 @@ export function enableQcTemplate(id, { conflictResolution, operator = 'admin1' }
     scopeType: row.scopeType,
     objects: row.objects || [],
     processLinks: row.processLinks || [],
+    assayType: row.assayType || '',
   })
 
   if (conflict.hasConflict && !conflictResolution) {
@@ -270,12 +271,14 @@ export function updateQcTemplate(
   if (willEnable) {
     const nextProcessLinks =
       payload.processLinks != null ? payload.processLinks : row.processLinks || []
+    const nextAssayType = payload.assayType != null ? payload.assayType : row.assayType || ''
     const conflict = findQcTemplateConflicts(qcTemplateState.templates, {
       id: row.id,
       bizScope: nextBizScope,
       scopeType: nextScopeType,
       objects: nextObjects,
       processLinks: nextProcessLinks,
+      assayType: nextAssayType,
     })
     if (conflict.hasConflict && !conflictResolution) {
       return { ok: false, needConflict: true, conflict, template: row }
@@ -302,6 +305,7 @@ export function updateQcTemplate(
       bizScope: nextBizScope,
       objects: objectsToSave,
       processLinks: nextProcessLinks,
+      assayType: nextAssayType,
       status: '启用',
       sheetPassRule:
         payload.sheetPassRule != null ? payload.sheetPassRule : row.sheetPassRule || 'manual',
@@ -323,6 +327,7 @@ export function updateQcTemplate(
     bizScope: nextBizScope,
     objects: nextObjects,
     processLinks: payload.processLinks != null ? payload.processLinks : row.processLinks || [],
+    assayType: payload.assayType != null ? payload.assayType : row.assayType || '',
     status: nextStatus,
     sheetPassRule:
       payload.sheetPassRule != null ? payload.sheetPassRule : row.sheetPassRule || 'manual',
