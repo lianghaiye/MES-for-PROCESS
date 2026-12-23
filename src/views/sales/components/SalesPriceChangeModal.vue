@@ -191,6 +191,19 @@
               </a-col>
               <a-col :span="6">
                 <a-form-item
+                  label="交货方式"
+                  :class="{ 'is-changed': !!headerDiffs.deliveryMethod }"
+                >
+                  <a-select
+                    v-model:value="form.header.deliveryMethod"
+                    size="small"
+                    :options="deliveryMethodOpts"
+                  />
+                  <FieldChangeHint :diff="headerDiffs.deliveryMethod" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="6">
+                <a-form-item
                   label="交货地址"
                   :class="{ 'is-changed': !!headerDiffs.deliveryAddress }"
                 >
@@ -203,16 +216,26 @@
                 </a-form-item>
               </a-col>
               <a-col :span="6">
-                <a-form-item
-                  label="交货方式"
-                  :class="{ 'is-changed': !!headerDiffs.deliveryMethod }"
-                >
-                  <a-select
-                    v-model:value="form.header.deliveryMethod"
+                <a-form-item label="收货人" :class="{ 'is-changed': !!headerDiffs.consignee }">
+                  <a-input
+                    v-model:value="form.header.consignee"
                     size="small"
-                    :options="deliveryMethodOpts"
+                    placeholder="请输入 收货人"
                   />
-                  <FieldChangeHint :diff="headerDiffs.deliveryMethod" />
+                  <FieldChangeHint :diff="headerDiffs.consignee" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="6">
+                <a-form-item
+                  label="收货人电话"
+                  :class="{ 'is-changed': !!headerDiffs.consigneePhone }"
+                >
+                  <a-input
+                    v-model:value="form.header.consigneePhone"
+                    size="small"
+                    placeholder="请输入 收货人电话"
+                  />
+                  <FieldChangeHint :diff="headerDiffs.consigneePhone" />
                 </a-form-item>
               </a-col>
               <a-col :span="6">
@@ -626,7 +649,11 @@ import { createLineItem } from '@/mock/salesOrders'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
 import { resolveSalesListPrice } from '@/utils/tradePrice'
 import { resolveSalesLinePrice } from '@/utils/customerPrice'
-import { getCustomerByName, getCustomerOptions } from '@/store/customerStore'
+import {
+  getCustomerByName,
+  getCustomerOptions,
+  resolveCustomerShippingContact,
+} from '@/store/customerStore'
 import { getSalesContractByNo } from '@/store/salesContractStore'
 import {
   approveSalesPriceChange,
@@ -1462,6 +1489,9 @@ function onCustomerChange(nextName) {
   form.header.customerName = nextName || ''
   form.header.contactPerson = undefined
   form.header.contactPhone = ''
+  const shipping = resolveCustomerShippingContact(getCustomerByName(form.header.customerName))
+  form.header.consignee = shipping.consignee
+  form.header.consigneePhone = shipping.consigneePhone
   form.newCustomerName = form.header.customerName
   if (isCustomerChanged(form)) {
     message.info(`原客户：${form.oldCustomerName || '—'} → 新客户：${form.newCustomerName || '—'}`)

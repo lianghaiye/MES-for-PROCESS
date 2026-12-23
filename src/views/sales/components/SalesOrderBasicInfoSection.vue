@@ -78,8 +78,10 @@ const fields = computed(() => {
     { key: 'customerName', label: '客户名称' },
     { key: 'contactPerson', label: '联系人' },
     { key: 'contactPhone', label: '联系人电话' },
-    { key: 'deliveryAddress', label: '交货地址' },
     { key: 'deliveryMethod', label: '交货方式' },
+    { key: 'deliveryAddress', label: '交货地址' },
+    { key: 'consignee', label: '收货人' },
+    { key: 'consigneePhone', label: '收货人电话' },
     { key: 'reminderDate', label: '交货日期' },
     { key: 'salesperson', label: '业务员' },
     {

@@ -139,6 +139,8 @@ export function createSalesOrder(partial) {
     approver: '',
     approvedAt: '',
     deliveryAddress: '',
+    consignee: '',
+    consigneePhone: '',
     techSpecCode: '',
     ...partial,
   }

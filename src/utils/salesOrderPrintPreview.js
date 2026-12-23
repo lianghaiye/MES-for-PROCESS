@@ -78,6 +78,8 @@ export function buildSalesOrderPrintPayload(order, options = {}) {
     { label: '结算币种', value: order.settlementCurrency },
     { label: '结算类型', value: order.settlementType },
     { label: '交货方式', value: order.deliveryMethod },
+    { label: '收货人', value: order.consignee },
+    { label: '收货人电话', value: order.consigneePhone },
     ...(showDiscount
       ? [
           {

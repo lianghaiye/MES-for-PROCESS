@@ -191,15 +191,105 @@ const LEGACY_CUSTOMER_SEED = [
   },
 ]
 
+const SEED_SHIPPING_BY_NAME = {
+  测试人员: {
+    consignee: 'TEST',
+    consigneePhone: '16522033362',
+    province: '上海市',
+    city: '上海市',
+    district: '浦东新区',
+    detailAddress: '测试路 1 号',
+  },
+  人纷纷: {
+    consignee: '张三',
+    consigneePhone: '13800138000',
+    province: '江苏省',
+    city: '苏州市',
+    district: '工业园区',
+    detailAddress: '演示路 8 号',
+  },
+  华东机械制造有限公司: {
+    consignee: '李经理',
+    consigneePhone: '13800138001',
+    province: '上海市',
+    city: '上海市',
+    district: '浦东新区',
+    detailAddress: '张江路 100 号仓库',
+  },
+  华北水泵经销有限公司: {
+    consignee: '赵采购',
+    consigneePhone: '13900139001',
+    province: '河北省',
+    city: '石家庄市',
+    district: '循环化工园区',
+    detailAddress: '纬五路 6 号库房',
+  },
+  西南矿业设备集团: {
+    consignee: '周工',
+    consigneePhone: '13700137002',
+    province: '四川省',
+    city: '成都市',
+    district: '高新区',
+    detailAddress: '天府大道 88 号收货口',
+  },
+  江苏环保工程有限公司: {
+    consignee: '吴经理',
+    consigneePhone: '13600136003',
+    province: '江苏省',
+    city: '苏州市',
+    district: '吴中区',
+    detailAddress: '涂装产业园 12 栋',
+  },
+  深圳海洋装备股份: {
+    consignee: '陈总',
+    consigneePhone: '13500135004',
+    province: '广东省',
+    city: '深圳市',
+    district: '坪山区',
+    detailAddress: '锂电材料产业园 B 区',
+  },
+}
+
+function seedShippingAddress(name) {
+  const row = SEED_SHIPPING_BY_NAME[name]
+  if (!row) return null
+  return createEmptyAddress({
+    id: `addr-ship-${name}`,
+    addressType: '收货地址',
+    province: row.province,
+    city: row.city,
+    district: row.district,
+    detailAddress: row.detailAddress,
+    isDefault: true,
+    consignee: row.consignee,
+    consigneePhone: row.consigneePhone,
+  })
+}
+
+function ensureSeedShippingAddresses(customers) {
+  return (customers || []).map((customer) => {
+    const hasShipping = (customer.addresses || []).some((row) => row.addressType === '收货地址')
+    if (hasShipping) return customer
+    const shipping = seedShippingAddress(customer.name)
+    if (!shipping) return customer
+    return normalizeCustomerRecord({
+      ...customer,
+      addresses: [...(customer.addresses || []), shipping],
+    })
+  })
+}
+
 function seedCustomers() {
   const now = dayjs().format('YYYY-MM-DD HH:mm')
-  return LEGACY_CUSTOMER_SEED.map((item, index) =>
-    normalizeCustomerRecord({
+  return LEGACY_CUSTOMER_SEED.map((item, index) => {
+    const shipping = seedShippingAddress(item.name)
+    return normalizeCustomerRecord({
       ...createDefaultCustomerForm(item),
       id: `cust-${index + 1}`,
       code: `KH${dayjs().format('YY')}${String(10001 + index).slice(-5)}`,
       name: item.name,
       contacts: [...(item.contacts || [])],
+      addresses: shipping ? [shipping] : item.addresses || [],
       customerPriceList: item.customerPriceList || [],
       priceLevel: item.priceLevel || '标准',
       defaultDiscountRate: item.defaultDiscountRate ?? 1,
@@ -207,8 +297,8 @@ function seedCustomers() {
       lastModifier: 'admin',
       createdAt: now,
       updatedAt: now,
-    }),
-  )
+    })
+  })
 }
 
 function loadFromStorage() {
@@ -217,10 +307,10 @@ function loadFromStorage() {
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed.version === DATA_VERSION && Array.isArray(parsed.customers)) {
-        return parsed.customers.map(normalizeCustomerRecord)
+        return ensureSeedShippingAddresses(parsed.customers.map(normalizeCustomerRecord))
       }
       if (Array.isArray(parsed.customers)) {
-        return parsed.customers.map(normalizeCustomerRecord)
+        return ensureSeedShippingAddresses(parsed.customers.map(normalizeCustomerRecord))
       }
     }
   } catch {
@@ -277,6 +367,17 @@ export function resolveCustomerAddressText(customer) {
     list.find((a) => a.detailAddress || a.detail)
   if (preferred) return String(preferred.detailAddress || preferred.detail || '').trim()
   return String(customer.invoiceAddressPhone || customer.registeredAddress || '').trim()
+}
+
+/** 客户档案收货地址上的收货人 / 电话（优先默认收货地址） */
+export function resolveCustomerShippingContact(customer) {
+  const list = Array.isArray(customer?.addresses) ? customer.addresses : []
+  const shipping = list.filter((row) => row.addressType === '收货地址')
+  const preferred = shipping.find((row) => row.isDefault) || shipping[0] || null
+  return {
+    consignee: String(preferred?.consignee || '').trim(),
+    consigneePhone: String(preferred?.consigneePhone || '').trim(),
+  }
 }
 
 /**

@@ -108,6 +108,29 @@
                   />
                 </a-form-item>
               </a-col>
+              <template v-if="selectedCustomerSummary">
+                <a-col :span="6" />
+                <a-col :span="18" class="customer-summary-col">
+                  <div class="customer-summary">
+                    <span>类型：{{ selectedCustomerSummary.typeName }}</span>
+                    <span class="summary-sep">/</span>
+                    <span>分级：{{ selectedCustomerSummary.grade }}</span>
+                    <span class="summary-sep">/</span>
+                    <span>业务员：{{ selectedCustomerSummary.salesperson }}</span>
+                    <span class="summary-sep">/</span>
+                    <span>备注：{{ selectedCustomerSummary.remark }}</span>
+                  </div>
+                </a-col>
+              </template>
+              <a-col :span="6">
+                <a-form-item label="交货方式" required>
+                  <a-select
+                    v-model:value="form.deliveryMethod"
+                    size="small"
+                    :options="deliveryMethodOpts"
+                  />
+                </a-form-item>
+              </a-col>
               <a-col :span="6">
                 <a-form-item label="交货地址">
                   <a-input
@@ -118,11 +141,20 @@
                 </a-form-item>
               </a-col>
               <a-col :span="6">
-                <a-form-item label="交货方式" required>
-                  <a-select
-                    v-model:value="form.deliveryMethod"
+                <a-form-item label="收货人">
+                  <a-input
+                    v-model:value="form.consignee"
                     size="small"
-                    :options="deliveryMethodOpts"
+                    placeholder="请输入 收货人"
+                  />
+                </a-form-item>
+              </a-col>
+              <a-col :span="6">
+                <a-form-item label="收货人电话">
+                  <a-input
+                    v-model:value="form.consigneePhone"
+                    size="small"
+                    placeholder="请输入 收货人电话"
                   />
                 </a-form-item>
               </a-col>
@@ -936,7 +968,12 @@ import SalesOrderShipAccessorySection from './SalesOrderShipAccessorySection.vue
 import { summarizeShipAccessoryGaps } from '@/utils/salesOrderShipAccessories'
 import { ensureStockTransferDemoMocksForOrder } from '@/store/salesStockAllocationStore'
 import { normalizeStockFulfillmentMode } from '@/utils/salesStockFulfillment'
-import { getCustomerOptions, getCustomerByName } from '@/store/customerStore'
+import {
+  getCustomerOptions,
+  getCustomerByName,
+  resolveCustomerShippingContact,
+} from '@/store/customerStore'
+import { getCustomerTypeById } from '@/store/customerTypeStore'
 import { CONTRACT_CASH_DIRECTION } from '@/constants/salesContract'
 import { checkContractQuotaWarning, getSalesContractByNo } from '@/store/salesContractStore'
 import { resolveSalesLinePrice } from '@/utils/customerPrice'
@@ -1175,6 +1212,8 @@ const form = reactive({
   contactPhone: '',
   deliveryAddress: '',
   deliveryMethod: '送货',
+  consignee: '',
+  consigneePhone: '',
   techSpecCode: '',
   reminderDate: null,
   salesperson: 'admin1',
@@ -1412,12 +1451,19 @@ function removeContractPickRow(pickKey) {
   syncContractPickSelectedFromKeys(contractPickKeys.value.filter((k) => k !== pickKey))
 }
 
+function applyCustomerShippingContact() {
+  const contact = resolveCustomerShippingContact(getCustomerByName(form.customerName))
+  form.consignee = contact.consignee
+  form.consigneePhone = contact.consigneePhone
+}
+
 function bindContractHeader(contract) {
   if (contract.contractType && form.contractType !== '临时合同') {
     form.contractType = contract.contractType
   }
   if (!form.customerName && contract.customerName) {
     form.customerName = contract.customerName
+    applyCustomerShippingContact()
   }
 }
 
@@ -1576,6 +1622,24 @@ const customerDiscountHint = computed(() => {
   return `已应用客户默认折扣 ${formatDiscountRatePercent(customer.defaultDiscountRate)}（新加行自动带出，可改）`
 })
 
+function displayCustomerSummary(val) {
+  const text = String(val ?? '').trim()
+  return text || '—'
+}
+
+const selectedCustomerSummary = computed(() => {
+  const name = String(form.customerName || '').trim()
+  if (!name) return null
+  const customer = getCustomerByName(name)
+  const typeName = getCustomerTypeById(customer?.customerTypeId)?.name
+  return {
+    typeName: displayCustomerSummary(typeName),
+    grade: displayCustomerSummary(customer?.customerGrade),
+    salesperson: displayCustomerSummary(customer?.salesperson),
+    remark: displayCustomerSummary(customer?.remark),
+  }
+})
+
 const showLineDiscount = computed(
   () => salesDiscountEnabled.value && !isLineDiscountDisabled(form.discountStrategy),
 )
@@ -1628,6 +1692,8 @@ watch(
         contactPhone: r.contactPhone || '',
         deliveryAddress: r.deliveryAddress || '',
         deliveryMethod: r.deliveryMethod,
+        consignee: r.consignee || '',
+        consigneePhone: r.consigneePhone || '',
         techSpecCode: r.techSpecCode || '',
         reminderDate: r.reminderDate ? dayjs(r.reminderDate) : null,
         salesperson: r.salesperson,
@@ -1717,6 +1783,8 @@ function resetForm() {
   form.contactPhone = ''
   form.deliveryAddress = ''
   form.deliveryMethod = '送货'
+  form.consignee = ''
+  form.consigneePhone = ''
   form.techSpecCode = ''
   form.reminderDate = null
   prevHeaderDeliveryDate.value = ''
@@ -1937,6 +2005,7 @@ function repriceLinesForCustomer() {
 function onCustomerChange() {
   form.contactPerson = undefined
   form.contactPhone = ''
+  applyCustomerShippingContact()
   repriceLinesForCustomer()
 }
 
@@ -2476,6 +2545,29 @@ function persistOrder() {
     .section-title-row {
       margin-bottom: 0;
     }
+  }
+}
+
+.customer-summary-col {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.customer-summary {
+  margin: 0 0 -6px;
+  padding: 6px 12px;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--text-1, #1f2329);
+  background: var(--primary-bg, #e7f3f1);
+  border-radius: 4px;
+  white-space: nowrap;
+
+  .summary-sep {
+    margin: 0 8px;
+    color: rgba(0, 0, 0, 0.25);
   }
 }
 
