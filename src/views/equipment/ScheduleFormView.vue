@@ -227,6 +227,27 @@
         </div>
       </div>
 
+      <div v-if="previewRows.length" class="section-block">
+        <div class="section-title">匹配方案</div>
+        <div v-if="previewHint" class="form-hint preview-hint">{{ previewHint }}</div>
+        <a-table
+          :columns="previewColumns"
+          :data-source="previewRows"
+          row-key="key"
+          size="small"
+          :pagination="false"
+        >
+          <template #bodyCell="{ column, record, index }">
+            <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+            <template v-else-if="column.key === 'planName'">
+              <span v-if="record.matched">{{ record.planName || '—' }}</span>
+              <a-tag v-else>未匹配到启用方案</a-tag>
+            </template>
+            <template v-else>{{ record[column.dataIndex] || '—' }}</template>
+          </template>
+        </a-table>
+      </div>
+
       <EquipmentOperationLogCard v-if="editId" :record="editRecord" />
     </template>
   </FormCreateShell>
@@ -259,6 +280,7 @@ import {
   normalizeSchedulePostponeStop,
 } from '@/mock/equipmentSeed'
 import { getEnabledEmployeeGroups } from '@/store/employeeGroupStore'
+import { equipmentPlanTemplateState } from '@/store/equipmentPlanTemplateStore'
 import {
   addSchedule,
   equipmentState,
@@ -266,6 +288,8 @@ import {
   getScheduleById,
   listAuxiliaryDevices,
   listEnabledPatrolRoutes,
+  previewCheckPlanMatches,
+  previewMaintainPlanMatches,
   updateSchedule,
 } from '@/store/equipmentStore'
 import WorkOrderOwnerSelect from '@/views/production/components/WorkOrderOwnerSelect.vue'
@@ -314,6 +338,40 @@ const skipStopChecked = computed(() =>
   (form.generateRules || []).includes(SCHEDULE_GENERATE_RULE.SKIP_STOP),
 )
 const deviceBizLabel = computed(() => (form.kind === SCHEDULE_KIND.MAINTAIN ? '保养' : '点检'))
+const previewColumns = [
+  { title: '序号', key: 'index', width: 56, align: 'center' },
+  { title: '设备编码', dataIndex: 'deviceCode', width: 140 },
+  { title: '设备名称', dataIndex: 'deviceName', ellipsis: true },
+  { title: '方案', key: 'planName', ellipsis: true },
+]
+const previewRows = computed(() => {
+  void equipmentState.devices.length
+  void equipmentState.standards.length
+  void equipmentState.maintainPlans.length
+  void equipmentPlanTemplateState.templates.length
+  if (form.kind === SCHEDULE_KIND.PATROL) {
+    if (!form.routeId) return []
+    const stops = (form.routeStops || []).filter((stop) => String(stop?.deviceId || '').trim())
+    if (!stops.length) return []
+    return previewCheckPlanMatches('巡检', { routeId: form.routeId, stops })
+  }
+  const payload = {
+    deviceIds: form.deviceIds,
+    includeAuxiliaryDeviceIds: form.includeAuxiliaryDeviceIds,
+    excludedAuxiliaries: form.excludedAuxiliaries,
+  }
+  if (form.kind === SCHEDULE_KIND.MAINTAIN) return previewMaintainPlanMatches(payload)
+  return previewCheckPlanMatches('点检', payload)
+})
+const previewHint = computed(() => {
+  if (form.kind === SCHEDULE_KIND.PATROL) {
+    return '按当前站点顺序预览，含勾选一起巡检的辅助设备。未匹配到启用方案的设备，生成时不进入工单。'
+  }
+  if (!(form.deviceIds || []).length) {
+    return '未添加设备时，预览全部能匹配到启用方案的设备。生成时按此范围出任务。'
+  }
+  return '未匹配到启用方案的设备，生成时不进入工单。辅助设备没有自己的方案时，沿用主设备的方案。'
+})
 function routeStopDeviceIds() {
   const ids = []
   const seen = new Set()
@@ -720,6 +778,10 @@ async function handleSave() {
   font-size: var(--fs-aux, 12px);
   color: #86909c;
   line-height: 1.5;
+}
+.preview-hint {
+  margin-top: 0;
+  margin-bottom: 12px;
 }
 .assign-readonly {
   display: inline-block;
