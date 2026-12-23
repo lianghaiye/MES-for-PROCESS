@@ -324,8 +324,6 @@
         </div>
       </a-col>
     </a-row>
-
-    <RepairFormModal v-model:open="repairOpen" @saved="onRepairSaved" />
   </div>
 </template>
 
@@ -338,11 +336,10 @@ import { EQUIPMENT_STATUS, REPAIR_STATUS } from '@/mock/equipmentSeed'
 import { EQUIPMENT_PLAN_BIZ_SCOPE } from '@/mock/equipmentPlanTemplate'
 import { equipmentState, getEquipmentOverview } from '@/store/equipmentStore'
 import { useTabs } from '@/composables/useTabs'
-import RepairFormModal from './components/RepairFormModal.vue'
+import { openCreateTab } from '@/utils/openCreateTab'
 
 const router = useRouter()
 const { openTab } = useTabs()
-const repairOpen = ref(false)
 const refreshTick = ref(0)
 const refreshing = ref(false)
 const refreshedAt = ref(dayjs())
@@ -482,13 +479,11 @@ function goActivity(a) {
 }
 
 function openRepair() {
-  repairOpen.value = true
-}
-
-function onRepairSaved() {
-  repairOpen.value = false
-  refreshOverview()
-  router.push('/equipment/repair-orders')
+  openCreateTab(router, openTab, {
+    path: '/equipment/repair-orders/new',
+    title: '新增报修单',
+    query: { returnTo: '/equipment/repair-orders', returnTitle: '维修工单' },
+  })
 }
 </script>
 

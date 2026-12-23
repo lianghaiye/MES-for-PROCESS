@@ -8,6 +8,9 @@
         <a-select
           :value="baseUnit"
           size="middle"
+          show-search
+          option-filter-prop="label"
+          :filter-option="filterUnitOption"
           :options="unitOptions"
           placeholder="请选择主单位"
           :disabled="disabled"
@@ -112,6 +115,7 @@
             :options="auxUnitSelectOpts"
             placeholder="请选择单位"
             show-search
+            option-filter-prop="label"
             :filter-option="filterUnitOption"
           />
         </a-form-item>
@@ -203,6 +207,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { message, Modal } from 'ant-design-vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import { buildUnitCaliberHint } from '@/utils/unitCaliber'
+import { getAuxUnitOptions, unitState } from '@/store/unitStore'
 import {
   UNIT_CONVERT,
   UNIT_CONVERT_OPTIONS,
@@ -336,7 +341,8 @@ const auxUnitSelectOpts = computed(() => {
       .map((r) => String(r.unit || '').trim())
       .filter(Boolean),
   )
-  return (props.unitOptions || []).filter((o) => {
+  void unitState.units
+  return getAuxUnitOptions().filter((o) => {
     const v = String(o.value ?? o.label ?? '').trim()
     if (!v || v === base) return false
     if (used.has(v) && v !== draft.unit) return false

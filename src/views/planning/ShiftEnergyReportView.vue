@@ -296,7 +296,10 @@
           :locale="{ emptyText: '本班暂无化验单，点同步拉取' }"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'result'">
+            <template v-if="column.key === 'qcNo'">
+              <QcDocNoLink :qc-no="record.qcNo" :task-id="record.id" />
+            </template>
+            <template v-else-if="column.key === 'result'">
               <a-tag v-if="record.qcResult" :color="resultColor(record.qcResult)">
                 {{ record.qcResult }}
               </a-tag>
@@ -430,6 +433,7 @@ import {
 import { listEnabledWorkCenters, workCenterState } from '@/store/workCenterStore'
 import ShiftReportTemplatePanel from './components/ShiftReportTemplatePanel.vue'
 import ShiftReportSharePanel from './components/ShiftReportSharePanel.vue'
+import QcDocNoLink from '@/components/QcDocNoLink.vue'
 
 const shiftOptions = SHIFT_OPTIONS
 const shiftLabel = SHIFT_LABEL

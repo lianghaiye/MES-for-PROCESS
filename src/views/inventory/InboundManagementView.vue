@@ -139,6 +139,7 @@
           <PrinterOutlined />
           批量打印
         </a-button>
+        <a-button size="small" @click="openBatchLabelSelected">打印批次标签</a-button>
         <a-dropdown>
           <a-button size="small" @click.prevent>
             批量操作
@@ -306,6 +307,7 @@
             <PrinterOutlined />
             批量打印
           </a-button>
+          <a-button size="small" @click="openBatchLabelSelected">打印批次标签</a-button>
           <a-dropdown>
             <a-button size="small" @click.prevent>
               批量操作
@@ -420,7 +422,7 @@
               <span v-else>—</span>
             </template>
             <template v-else-if="column.key === 'supplier'">
-              {{ record.inboundType === '采购入库' ? record.supplier || '—' : '—' }}
+              {{ record.partnerName || '—' }}
             </template>
             <template v-else-if="column.key === 'inboundDate'">
               {{ record.inboundDate || '—' }}
@@ -515,6 +517,7 @@
       :order="printOrder"
       :orders="printOrders"
     />
+    <BatchLabelPrintModal v-model:open="batchLabelPrintOpen" :items="batchLabelItems" />
 
     <TableColumnSettingDrawer
       v-model:open="columnDrawerOpen"
@@ -594,6 +597,8 @@ import { findSalesOrderByOrderNo } from '@/store/salesOrderStore'
 import InboundOrderDetailPanel from './components/InboundOrderDetailPanel.vue'
 import InboundRefuseModal from './components/InboundRefuseModal.vue'
 import InboundOrderPrintModal from './components/InboundOrderPrintModal.vue'
+import BatchLabelPrintModal from './components/BatchLabelPrintModal.vue'
+import { collectInboundOrdersBatchLabelItems } from '@/utils/batchLabelItems'
 
 const router = useRouter()
 const { openTab } = useTabs()
@@ -644,6 +649,8 @@ const refuseTargets = ref([])
 const printModalOpen = ref(false)
 const printOrder = ref(null)
 const printOrders = ref([])
+const batchLabelPrintOpen = ref(false)
+const batchLabelItems = ref([])
 const refuseDocNos = computed(() => (refuseTargets.value || []).map((o) => o.docNo || o.id))
 
 const statusOpts = inboundStatusOptions.map((v) => ({ label: v, value: v }))
@@ -684,7 +691,13 @@ const baseColumns = [
   { title: '失效日期', key: 'expiryDate', dataIndex: 'expiryDate', width: 120 },
   { title: '源单号', key: 'sourceOrderNo', dataIndex: 'sourceOrderNo', width: 140, ellipsis: true },
   { title: '销售单号', key: 'salesOrderNo', dataIndex: 'salesOrderNo', width: 140, ellipsis: true },
-  { title: '供应商', key: 'supplier', dataIndex: 'supplier', width: 120, ellipsis: true },
+  {
+    title: '工作中心/供应商',
+    key: 'supplier',
+    dataIndex: 'partnerName',
+    width: 150,
+    ellipsis: true,
+  },
   { title: '入库时间', key: 'inboundDate', dataIndex: 'inboundDate', width: 120 },
   { title: '来源', key: 'sourceChannel', width: 80 },
   { title: '发票号', key: 'invoiceNo', dataIndex: 'invoiceNo', width: 120, ellipsis: true },
@@ -904,6 +917,29 @@ function openPrintOne(record) {
   printOrder.value = record
   printOrders.value = []
   printModalOpen.value = true
+}
+
+function selectedInboundOrders() {
+  return selectedRowKeys.value.length
+    ? filteredOrders.value.filter((r) => selectedRowKeys.value.includes(r.id))
+    : selectedRecord.value
+      ? [selectedRecord.value]
+      : []
+}
+
+function openBatchLabelSelected() {
+  const rows = selectedInboundOrders()
+  if (!rows.length) {
+    message.warning('请先选择入库单')
+    return
+  }
+  const items = collectInboundOrdersBatchLabelItems(rows)
+  if (!items.length) {
+    message.warning('所选入库单还没有可打印的批次号')
+    return
+  }
+  batchLabelItems.value = items
+  batchLabelPrintOpen.value = true
 }
 
 function openPrintSelected() {

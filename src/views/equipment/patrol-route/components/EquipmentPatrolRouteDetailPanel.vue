@@ -36,12 +36,15 @@
         size="small"
         bordered
         :pagination="false"
-        :scroll="{ x: 720 }"
+        :scroll="{ x: 940 }"
       >
         <template #bodyCell="{ column, record: row, index }">
           <template v-if="column.key === 'seq'">{{ row.seq || index + 1 }}</template>
           <template v-else-if="column.key === 'device'">
             {{ display(`${row.deviceCode || ''} ${row.deviceName || ''}`.trim()) }}
+          </template>
+          <template v-else-if="column.key === 'auxiliary'">
+            {{ auxiliaryText(row) }}
           </template>
           <template v-else-if="column.key === 'requireScan'">
             <a-tag :color="row.requireScan !== false ? 'blue' : 'default'">
@@ -85,6 +88,8 @@ export default { name: 'EquipmentPatrolRouteDetailPanel' }
 <script setup>
 import { computed } from 'vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
+import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import { equipmentState, listAuxiliaryDevices } from '@/store/equipmentStore'
 import {
   EQUIPMENT_TEMPLATE_LOG_COLUMNS,
   ensureEquipmentTemplateOperationLogs,
@@ -125,11 +130,24 @@ const fields = computed(() => [
 const stopColumns = [
   { title: '序号', key: 'seq', width: 64, align: 'center' },
   { title: '设备', key: 'device', width: 220, ellipsis: true },
+  { title: '辅助设备', key: 'auxiliary', width: 220, ellipsis: true },
   { title: '需扫码', key: 'requireScan', width: 88, align: 'center' },
   { title: '执行模式', key: 'requireCheckItems', width: 96, align: 'center' },
   { title: '说明', key: 'mode', width: 160 },
   { title: '备注', key: 'remark', ellipsis: true },
 ]
+
+function auxiliaryText(row) {
+  void equipmentState.devices.length
+  if (!row?.includeAuxiliaries) return '—'
+  const excluded = new Set(row.excludedAuxiliaryIds || [])
+  const names = listAuxiliaryDevices(row.deviceId)
+    .filter((aux) => aux && !aux.archived && aux.status !== EQUIPMENT_STATUS.SCRAPPED)
+    .filter((aux) => !excluded.has(aux.id))
+    .map((aux) => `${aux.code || ''} ${aux.name || ''}`.trim())
+    .filter(Boolean)
+  return names.length ? names.join('、') : '—'
+}
 
 function display(v) {
   if (v == null || String(v).trim() === '') return '—'

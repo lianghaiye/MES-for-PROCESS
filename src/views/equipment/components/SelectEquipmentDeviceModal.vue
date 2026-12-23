@@ -150,6 +150,8 @@ const props = defineProps({
   excludeScrapped: { type: Boolean, default: true },
   /** 不出现在可选列表中的设备，例如当前主设备 */
   excludeIds: { type: Array, default: () => [] },
+  /** 单选：站点只选一台设备 */
+  single: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['update:open', 'confirm'])
@@ -222,9 +224,17 @@ function syncSelectionFromKeys(keys, rows = []) {
 }
 
 const rowSelection = computed(() => ({
+  type: props.single ? 'radio' : 'checkbox',
   selectedRowKeys: selectedRowKeys.value,
   preserveSelectedRowKeys: true,
-  onChange: (keys, rows) => syncSelectionFromKeys(keys, rows),
+  onChange: (keys, rows) => {
+    if (props.single) {
+      const key = keys[keys.length - 1]
+      syncSelectionFromKeys(key ? [key] : [], rows)
+      return
+    }
+    syncSelectionFromKeys(keys, rows)
+  },
   getCheckboxProps: (record) => ({
     disabled:
       Boolean(record.archived) ||
@@ -242,6 +252,10 @@ function rowLocked(record) {
 function toggleRow(record) {
   if (rowLocked(record)) return
   const key = record.id
+  if (props.single) {
+    syncSelectionFromKeys([key], [record])
+    return
+  }
   if (selectedRowKeys.value.includes(key)) {
     syncSelectionFromKeys(
       selectedRowKeys.value.filter((k) => k !== key),
@@ -258,7 +272,13 @@ function customRow(record) {
     style: { cursor: disabled ? 'not-allowed' : 'pointer' },
     onClick: (e) => {
       const target = e.target
-      if (target?.closest?.('.ant-checkbox-wrapper') || target?.closest?.('.ant-checkbox')) return
+      if (
+        target?.closest?.('.ant-checkbox-wrapper') ||
+        target?.closest?.('.ant-checkbox') ||
+        target?.closest?.('.ant-radio-wrapper') ||
+        target?.closest?.('.ant-radio')
+      )
+        return
       toggleRow(record)
     },
   }
@@ -332,7 +352,7 @@ watch(
   () => props.open,
   (val) => {
     if (!val) return
-    const ids = (props.selectedIds || []).filter(Boolean)
+    const ids = (props.selectedIds || []).filter(Boolean).slice(0, props.single ? 1 : undefined)
     openedSnapshot.value = [...ids]
     syncSelectionFromKeys(ids, [])
     handleReset()

@@ -12,6 +12,11 @@ import {
 } from '@/utils/inboundLineHelpers'
 import { formatQtyWithUnit } from '@/utils/numberFormat'
 import { hasSettleUnit } from '@/utils/settleUnit'
+import {
+  inboundPartyLabel,
+  inboundWorkCenterName,
+  isProductionInbound,
+} from '@/utils/inboundPartnerDisplay'
 
 const STORAGE_PREFIX = 'inbound-order-print-preview:'
 
@@ -99,7 +104,14 @@ export function buildInboundOrderPrintPayload(row, options = {}) {
     { label: '销售订单', value: row.salesOrderNo },
     { label: '合同编号', value: row.contractNo },
     { label: '申请部门', value: row.requisitionDept },
-    { label: '供应商', value: row.supplier },
+    {
+      label: inboundPartyLabel(row),
+      value: isProductionInbound(row)
+        ? inboundWorkCenterName(row)
+        : row.inboundType === '客供料入库'
+          ? row.customerName || row.supplier
+          : row.supplier,
+    },
     { label: '创建人', value: row.creator },
     { label: '创建时间', value: row.createdAt },
     { label: '确认人', value: row.confirmer },

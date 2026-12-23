@@ -256,7 +256,7 @@ const parentColumns = [
 const maintainColumns = [
   { title: '序号', key: 'index', width: 64, align: 'center' },
   { title: '工单状态', key: 'orderStatus', width: 100 },
-  { title: '工单号', key: 'orderNo', width: 150 },
+  { title: '任务单号', key: 'orderNo', width: 150 },
   { title: '计划日期', dataIndex: 'planDate', width: 110 },
   { title: '派工', dataIndex: 'assignText', width: 110, ellipsis: true },
   { title: '执行状态', key: 'lineStatus', width: 96 },
@@ -312,7 +312,9 @@ const repairRows = computed(() => {
   const id = record.value?.id
   if (!id) return []
   void equipmentState.repairOrders.length
-  return listRepairOrders({}).filter((row) => row.deviceId === id)
+  return listRepairOrders({}).filter(
+    (row) => row.deviceId === id || (row.lines || []).some((line) => line.deviceId === id),
+  )
 })
 
 const metaItems = computed(() => {

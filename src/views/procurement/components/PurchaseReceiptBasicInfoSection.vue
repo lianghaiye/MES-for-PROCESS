@@ -18,6 +18,9 @@
         <span v-if="field.slot === 'purchaseOrderNo'" class="field-value">
           <slot name="purchaseOrderNo" />
         </span>
+        <span v-else-if="field.key === 'qcNo'" class="field-value">
+          <QcDocNoLink :qc-no="record.qcNo" biz-scope="来料质检" />
+        </span>
         <span v-else class="field-value" :title="fieldText(field)">{{ fieldText(field) }}</span>
       </div>
     </div>
@@ -27,6 +30,7 @@
 <script setup>
 import { computed } from 'vue'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
+import QcDocNoLink from '@/components/QcDocNoLink.vue'
 
 const props = defineProps({
   record: { type: Object, required: true },

@@ -789,7 +789,18 @@
             :locale="{ emptyText: '暂无过程化验' }"
           >
             <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'status'">
+              <template v-if="column.key === 'qcNo'">
+                <a-button
+                  v-if="record.taskId || (record.qcNo && record.qcNo !== '—')"
+                  type="link"
+                  size="small"
+                  @click="goQcTask(record.taskId, record.qcNo)"
+                >
+                  {{ record.qcNo || '查看' }}
+                </a-button>
+                <span v-else>—</span>
+              </template>
+              <template v-else-if="column.key === 'status'">
                 <a-tag :color="record.statusColor">{{ record.statusLabel }}</a-tag>
               </template>
             </template>
@@ -1476,6 +1487,16 @@
                   </template>
                   <span v-else>—</span>
                 </template>
+                <template v-else-if="column.key === 'action'">
+                  <a-button
+                    v-if="canPrintOutputBatchLabel(record)"
+                    type="link"
+                    size="small"
+                    @click="printOutputBatchLabel(record)"
+                    >打印批次标签</a-button
+                  >
+                  <span v-else>—</span>
+                </template>
               </template>
             </a-table>
           </DetailSectionCard>
@@ -1549,7 +1570,7 @@
             </template>
             <p class="section-hint">
               「处理状态」表示去向是否落地（待处理 / 待入库 / 已入库 / 下游待投 / 留位待判 /
-              待回用等）；「当前位置」为批次此刻所在仓/罐。单配方可在操作列开下游；可多选待开产出后按下游基准批量开槽。多配方已按路线生成各段，不另开下游。「入库--仓库」「入库--储罐」生成生产入库单；下游待投与留位待判不进回流料池；硬门禁卡使用/确认去向，不卡登记选型。
+              待回用等）；「当前位置」为批次此刻所在仓/罐。单配方可在操作列开下游；可多选待开产出后按下游基准批量开槽。多配方已按路线生成各段，不另开下游。「入库--仓库」「入库--储罐」生成生产入库单，操作列可打印批次标签；下游待投与留位待判不进回流料池；硬门禁卡使用/确认去向，不卡登记选型。产出过账后不再询问是否打印。
             </p>
             <a-form
               layout="inline"
@@ -1697,6 +1718,13 @@
                     size="small"
                     @click="spawnBranchOrder(record)"
                     >开下游指令</a-button
+                  >
+                  <a-button
+                    v-if="canPrintOutputBatchLabel(record)"
+                    type="link"
+                    size="small"
+                    @click="printOutputBatchLabel(record)"
+                    >打印批次标签</a-button
                   >
                 </template>
               </template>
@@ -2808,7 +2836,7 @@
       </template>
     </a-modal>
 
-    <QcTaskDetailDrawer v-model:open="assayQcDrawerOpen" :task="assayQcPreviewTask" />
+    <BatchLabelPrintModal v-model:open="batchLabelPrintOpen" :items="batchLabelItems" />
 
     <a-modal
       :open="isOutputRegisterPage || openOutput"
@@ -3605,7 +3633,9 @@ import {
   isInspectConclusionPass,
 } from '@/utils/inspectConclusion'
 import { resolveBatchInspectInfo } from '@/utils/resolveBatchInspect'
-import QcTaskDetailDrawer from '@/views/quality/components/QcTaskDetailDrawer.vue'
+import { openQcDocDetail } from '@/utils/openQcDocDetail'
+import BatchLabelPrintModal from '@/views/inventory/components/BatchLabelPrintModal.vue'
+import { canPrintOutputBatchLabel, toOutputBatchLabelItem } from '@/utils/outputBatchLabelPrint'
 import {
   allocateSuggestedFeedQtys,
   basisDivisor,
@@ -3690,7 +3720,6 @@ import {
   createOutputInboundQc,
   createProcessQcFromBatchStep,
   getQcTaskById,
-  listQcTasks,
   resolveQcTask,
   QC_TASK_RESULT,
   QC_TASK_STATUS,
@@ -3771,6 +3800,8 @@ import dayjs from 'dayjs'
 
 const route = useRoute()
 const router = useRouter()
+const batchLabelPrintOpen = ref(false)
+const batchLabelItems = ref([])
 const { openTab, closeTab } = useTabs()
 const { goBack } = useFormCreatePage('/production/work-orders')
 const pageOrder = computed(() => getBatchOrder(route.params.id))
@@ -4260,7 +4291,7 @@ const outColumns = computed(() =>
     { title: '检验结论', key: 'inspectConclusion', width: 100 },
     { title: '化验单号', key: 'qcLinks', width: 160 },
     { title: '入库单号', key: 'inbound', width: 140 },
-    { title: '操作', key: 'action', width: 160, fixed: 'right' },
+    { title: '操作', key: 'action', width: 240, fixed: 'right' },
   ]),
 )
 const expectColumns = computed(() =>
@@ -4701,10 +4732,8 @@ const routeOverviewAssayColumns = [
   { title: '状态', key: 'status', width: 88 },
 ]
 
-/** 多配方产出分段表：沿用 outColumns，仅去掉「操作」列（多配方不开下游/确认去向，回到页头切子令操作） */
-const routeOutColumns = computed(() =>
-  (outColumns.value || []).filter((col) => col.key !== 'action'),
-)
+/** 多配方产出分段表：保留操作列，仅用于入库类产出打印批次标签；确认去向与开下游仍回子令。 */
+const routeOutColumns = computed(() => outColumns.value || [])
 
 function countAssayForCharge(charge) {
   let count = 0
@@ -4815,6 +4844,7 @@ const routeOverviewOutputRows = computed(() => {
         key: `${charge.id}-out-${row.id || index}`,
         formulaOrderId: formulaOrder.id,
         formulaName,
+        outputBatchNo: row.batchNo,
         batchNo: charge.batchNo || '—',
         campaignSeq: charge.campaignSeq,
       })
@@ -6061,7 +6091,9 @@ function buildOutRows(source) {
       downstreamSpawnLabel,
       specText: card.specModel || '—',
       item: unit ? `${name} ${unit}` : name,
+      unit,
       batchNo: row.batchNo || '—',
+      outputBatchNo: row.batchNo || '',
       locationName: formatOutputDestinationText({
         locationId,
         equipmentId: batch?.equipmentId || row.equipmentId,
@@ -7451,16 +7483,7 @@ function onFeedBatchSelectChange(record, ids) {
 
 function openFeedBatchQc(record) {
   if (!record) return
-  let task = record.qcTaskId ? getQcTaskById(record.qcTaskId) : null
-  if (!task && record.qcNo && record.qcNo !== '—') {
-    task = listQcTasks().find((row) => String(row.qcNo || '').trim() === String(record.qcNo).trim())
-  }
-  if (!task) {
-    message.warning('未找到完整化验单，仅有检验结论时可在质检列表核对')
-    return
-  }
-  assayQcPreviewTask.value = task
-  assayQcDrawerOpen.value = true
+  openQcDocDetail({ taskId: record.qcTaskId, qcNo: record.qcNo }, { router, openTab })
 }
 
 const feedBatchPickerSelectedIds = computed(() => {
@@ -8241,8 +8264,6 @@ const assayModalWidth = ref(960)
 const outputModalWidth = ref(1600)
 /** 异常偏差历史流水弹窗 */
 const deviationLogsOpen = ref(false)
-const assayQcDrawerOpen = ref(false)
-const assayQcPreviewTask = ref(null)
 /** 各化验行独立的取样位置（rowKey → 文本） */
 const assaySampleLocationByScheme = reactive({})
 /** 各化验行已选物料（rowKey → itemId[]） */
@@ -8344,17 +8365,7 @@ onBeforeUnmount(() => {
 })
 
 function openAssayQcPreview(taskId, qcNo) {
-  const task = resolveQcTask(taskId, qcNo)
-  if (!task) {
-    message.warning(
-      qcNo
-        ? `未找到质检单 ${qcNo}（本地质检缓存可能已清理，请重新勾选发起化验过账）`
-        : '未找到质检单',
-    )
-    return
-  }
-  assayQcPreviewTask.value = task
-  assayQcDrawerOpen.value = true
+  openQcDocDetail({ taskId, qcNo }, { router, openTab })
 }
 
 const assayChecklistRows = computed(() =>
@@ -9001,6 +9012,16 @@ function saveOutput({ close = true } = {}) {
       ? `${lead}，得率差已计算。已生成生产入库单，仓管确认入库后才可发货${contentTip}${stayTip}`
       : `${lead}，得率差已计算${contentTip}${stayTip}`,
   )
+}
+
+function printOutputBatchLabel(record) {
+  const item = toOutputBatchLabelItem(record)
+  if (!item || !canPrintOutputBatchLabel(record)) {
+    message.warning('仅入库--仓库、入库--储罐的产出可打印批次标签')
+    return
+  }
+  batchLabelItems.value = [item]
+  batchLabelPrintOpen.value = true
 }
 
 function openDecideDisposition(record) {

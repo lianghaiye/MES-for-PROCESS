@@ -98,7 +98,7 @@
     </div>
 
     <div class="toolbar-row">
-      <a-button type="primary" size="small" @click="createOpen = true">
+      <a-button type="primary" size="small" @click="openCreate">
         <PlusOutlined />
         报修
       </a-button>
@@ -178,11 +178,11 @@
               <span v-if="record.status === REPAIR_STATUS.CLOSED" class="muted">已完成</span>
             </a-space>
           </template>
+          <template v-else>{{ record[column.dataIndex] || '—' }}</template>
         </template>
       </a-table>
     </div>
 
-    <RepairFormModal v-model:open="createOpen" @saved="tick++" />
     <RepairHandleModal
       v-model:open="handleOpen"
       :order="current"
@@ -210,8 +210,8 @@ import { useListFilterSettings } from '@/composables/useListFilterSettings'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import { useTabs } from '@/composables/useTabs'
 import { REPAIR_SOURCE_OPTIONS, REPAIR_STATUS } from '@/mock/equipmentSeed'
+import { openCreateTab } from '@/utils/openCreateTab'
 import { equipmentState, listRepairOrders } from '@/store/equipmentStore'
-import RepairFormModal from './components/RepairFormModal.vue'
 import RepairHandleModal from './components/RepairHandleModal.vue'
 
 const route = useRoute()
@@ -252,7 +252,6 @@ const {
 
 const applied = ref({ ...filters })
 const tick = ref(0)
-const createOpen = ref(false)
 const handleOpen = ref(false)
 const handleMode = ref('dispatch')
 const current = ref(null)
@@ -263,8 +262,8 @@ const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
   { title: '状态', key: 'status', width: 90, fixed: 'left' },
   { title: '维修单号', key: 'orderNo', dataIndex: 'orderNo', width: 140, fixed: 'left' },
-  { title: '设备名称', dataIndex: 'deviceName', width: 130 },
-  { title: '设备编码', dataIndex: 'deviceCode', width: 120 },
+  { title: '设备名称', dataIndex: 'deviceName', width: 160, ellipsis: true },
+  { title: '设备编码', dataIndex: 'deviceCode', width: 160, ellipsis: true },
   { title: '规格型号', key: 'deviceModel', width: 120 },
   { title: '来源类型', key: 'source', width: 100 },
   { title: '来源单号', key: 'sourceOrderNo', dataIndex: 'sourceOrderNo', width: 150 },
@@ -284,6 +283,10 @@ const list = computed(() => {
   void equipmentState.repairOrders.length
   return listRepairOrders(applied.value)
 })
+
+function openCreate() {
+  openCreateTab(router, openTab, { path: '/equipment/repair-orders/new', title: '新增报修单' })
+}
 
 function statusColor(status) {
   if (status === REPAIR_STATUS.CLOSED) return 'success'

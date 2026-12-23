@@ -20,7 +20,7 @@ export function normalizeLabelPerRow(value) {
 /**
  * @param {import('vue-router').Router} router
  * @param {Array<object>} items
- * @param {{ copies?: number, perRow?: number }} [opts]
+ * @param {{ copies?: number, perRow?: number, autoPrint?: boolean }} [opts]
  */
 export function openProductLabelPrintPreview(router, items = [], opts = {}) {
   const list = (Array.isArray(items) ? items : [])
@@ -36,6 +36,7 @@ export function openProductLabelPrintPreview(router, items = [], opts = {}) {
   const payload = {
     copies,
     perRow,
+    autoPrint: Boolean(opts.autoPrint),
     items: list,
     createdAt: new Date().toISOString(),
   }

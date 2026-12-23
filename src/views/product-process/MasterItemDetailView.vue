@@ -771,14 +771,6 @@ const alertFields = computed(() => {
       value: Number.isFinite(days) && days > 0 ? `${days} 天` : '—',
     })
   }
-  fields.push({
-    key: 'defectRateThreshold',
-    label: '不良率预警阈值',
-    value:
-      a.defectRateThreshold == null || a.defectRateThreshold === ''
-        ? '—'
-        : `${a.defectRateThreshold}%`,
-  })
   return fields
 })
 

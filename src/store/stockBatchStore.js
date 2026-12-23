@@ -73,12 +73,19 @@ function nid(prefix = 'bat') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 }
 
+let extraBatchNoOccupiedProvider = () => []
+
+/** 入库预占号等外部占用，避免确认建批时与待入库预打号冲突 */
+export function setBatchNoOccupiedProvider(fn) {
+  extraBatchNoOccupiedProvider = typeof fn === 'function' ? fn : () => []
+}
+
 /**
  * 批次号：B-YYMMDD-流水（3 位，001–999）
  * 例：B-260909-001
  * @param {Date|string|number} [at] 入库时间，默认当前
  */
-export function generateBatchNo(at = new Date()) {
+export function generateBatchNo(at = new Date(), extraOccupied = []) {
   const d = at instanceof Date ? at : new Date(at || Date.now())
   const yy = String(d.getFullYear()).slice(-2)
   const mm = String(d.getMonth() + 1).padStart(2, '0')
@@ -86,16 +93,40 @@ export function generateBatchNo(at = new Date()) {
   const datePart = `${yy}${mm}${dd}`
   const prefix = `B-${datePart}-`
   let maxSeq = 0
+  const occupied = new Set(
+    [...(extraOccupied || []), ...(extraBatchNoOccupiedProvider() || [])]
+      .map((no) => String(no || '').trim())
+      .filter(Boolean),
+  )
+  try {
+    const { listMaterialBatches } = require('@/store/materialBatchStore')
+    listMaterialBatches().forEach((batch) => {
+      if (batch?.batchNo) occupied.add(String(batch.batchNo))
+    })
+  } catch {
+    /* 流程批尚未就绪 */
+  }
   const list = stockBatchState?.batches || []
   list.forEach((b) => {
     const no = String(b.batchNo || '')
+    occupied.add(no)
     if (!no.startsWith(prefix)) return
     // 兼容历史 2 位流水，取当日最大序号后续编 3 位
     const m = no.match(/^B-\d{6}-(\d{2,3})$/)
     if (m) maxSeq = Math.max(maxSeq, Number(m[1]) || 0)
   })
-  const next = Math.min(maxSeq + 1, 999)
-  return `${prefix}${String(next).padStart(3, '0')}`
+  occupied.forEach((no) => {
+    if (!no.startsWith(prefix)) return
+    const m = no.match(/^B-\d{6}-(\d{2,3})$/)
+    if (m) maxSeq = Math.max(maxSeq, Number(m[1]) || 0)
+  })
+  let next = Math.min(maxSeq + 1, 999)
+  let candidate = `${prefix}${String(next).padStart(3, '0')}`
+  while (occupied.has(candidate) && next < 999) {
+    next += 1
+    candidate = `${prefix}${String(next).padStart(3, '0')}`
+  }
+  return candidate
 }
 
 const initialBatchLoad = initBatches()
@@ -466,6 +497,7 @@ export function applyInboundBatchesFromRoots(payload) {
   ) {
     const total = thisCallStock
     const parent = createBatch({
+      batchNo: payload.batchNo || undefined,
       warehouse: payload.warehouse,
       itemCode: payload.itemCode,
       itemName: payload.itemName || '',
@@ -506,8 +538,9 @@ export function applyInboundBatchesFromRoots(payload) {
     }
   }
 
-  const batches = values.map((val) =>
+  const batches = values.map((val, index) =>
     createBatch({
+      batchNo: index === 0 ? payload.batchNo || undefined : undefined,
       warehouse: payload.warehouse,
       itemCode: payload.itemCode,
       itemName: payload.itemName || '',

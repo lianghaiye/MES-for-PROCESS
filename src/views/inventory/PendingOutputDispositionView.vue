@@ -120,7 +120,7 @@
           showSizeChanger: true,
           showTotal: (n) => `共 ${n} 条`,
         }"
-        :scroll="{ x: 1580 }"
+        :scroll="{ x: 1720 }"
         :locale="{ emptyText: tableEmptyText }"
       >
         <template #bodyCell="{ column, record }">
@@ -321,6 +321,8 @@
         </p>
       </div>
     </a-modal>
+
+    <BatchLabelPrintModal v-model:open="batchLabelPrintOpen" :items="batchLabelItems" />
   </div>
 </template>
 
@@ -347,8 +349,11 @@ import {
   OUTPUT_DISPOSITION_OPTIONS,
   OUTPUT_ROLE_LABEL,
   isPendingDecideDisposition,
+  isStockOutputDisposition,
   itemLabel,
 } from '@/store/processFormulaStore'
+import BatchLabelPrintModal from '@/views/inventory/components/BatchLabelPrintModal.vue'
+import { collectOutputBatchLabelItems } from '@/utils/outputBatchLabelPrint'
 import {
   BATCH_STATUS_LABEL,
   getMaterialBatch,
@@ -370,7 +375,7 @@ const { openTab } = useTabs()
 
 /** 与批次指令列表同壳：提示条文案 */
 const pageHint =
-  '汇总留位待判、待合并入库、下游待投、待回用、待再提。用途未定可选留位待判，后再确认去向；本页也可合并入库。硬门禁须化验合格后才能确认最终处置或回流/下游投（废弃除外）。下游待投不进回流料池。'
+  '汇总留位待判、待合并入库、下游待投、待回用、待再提。用途未定可选留位待判，后再确认去向；本页也可合并入库。确认去向为入库--仓库或入库--储罐后，以及合并入库后，可打印批次标签。硬门禁须化验合格后才能确认最终处置或回流/下游投（废弃除外）。下游待投不进回流料池。'
 
 /** 列序对齐批次指令：序号 → 状态 → 业务列；状态不再叫「放行状态」 */
 const columns = computed(() =>
@@ -387,7 +392,7 @@ const columns = computed(() =>
     { title: '批次属性', key: 'qcAttrs', width: 180, ellipsis: true },
     { title: '剩余', key: 'qty', width: 120, align: 'right' },
     { title: '登记时间', dataIndex: 'at', width: 150 },
-    { title: '操作', key: 'action', width: 140, fixed: 'right' },
+    { title: '操作', key: 'action', width: 200, fixed: 'right' },
   ]),
 )
 
@@ -478,6 +483,21 @@ const tableEmptyText = computed(() => {
   )
   return active ? '无匹配产出' : '暂无待处置产出'
 })
+
+const batchLabelPrintOpen = ref(false)
+const batchLabelItems = ref([])
+
+function printOutputBatchLabel(records) {
+  const items = collectOutputBatchLabelItems(
+    (records || []).filter((row) => isStockOutputDisposition(row.disposition)),
+  )
+  if (!items.length) {
+    message.warning('没有可打印的批次标签')
+    return
+  }
+  batchLabelItems.value = items
+  batchLabelPrintOpen.value = true
+}
 
 const selectedRowKeys = ref([])
 const selectedStagingKeys = computed(() =>
@@ -689,6 +709,18 @@ function saveDecide() {
     const inboundNo = result?.inbound?.docNo
     message.success(inboundNo ? `已确认产出去向，入库单 ${inboundNo}` : '已确认产出去向')
     decideOpen.value = false
+    if (isStockOutputDisposition(decideForm.disposition)) {
+      printOutputBatchLabel([
+        {
+          batchNo: result?.batch?.batchNo || decideForm.batchNo,
+          qty: result?.batch?.qty,
+          unit: result?.batch?.unit,
+          itemId: result?.batch?.itemId || decideForm.itemId,
+          disposition: decideForm.disposition,
+          statusText: '待入库',
+        },
+      ])
+    }
   } catch (error) {
     message.error(error.message)
   } finally {
@@ -786,6 +818,12 @@ function saveMerge() {
     message.success(`已生成生产入库单 ${result.inbound?.docNo || ''}`)
     selectedRowKeys.value = []
     mergeOpen.value = false
+    printOutputBatchLabel(
+      (result.lines || []).map((row) => ({
+        ...row,
+        statusText: '待入库',
+      })),
+    )
   } catch (error) {
     message.error(error.message)
   } finally {

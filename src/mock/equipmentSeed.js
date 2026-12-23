@@ -140,6 +140,44 @@ export const SCHEDULE_CALENDAR_POLICY_OPTIONS = [
   { label: '顺延至下一生产日', value: SCHEDULE_CALENDAR_POLICY.POSTPONE },
 ]
 
+/** 定时任务生成规则：勾选的日类型当天不生成；未勾选则不跳过 */
+export const SCHEDULE_GENERATE_RULE = {
+  SKIP_REST: 'skipRest',
+  SKIP_STOP: 'skipStop',
+}
+
+export const SCHEDULE_GENERATE_RULE_OPTIONS = [
+  { label: '跳过休息日', value: SCHEDULE_GENERATE_RULE.SKIP_REST },
+  { label: '跳过停线日', value: SCHEDULE_GENERATE_RULE.SKIP_STOP },
+]
+
+export function normalizeScheduleGenerateRules(row = {}) {
+  const allowed = new Set(Object.values(SCHEDULE_GENERATE_RULE))
+  if (Array.isArray(row.generateRules)) {
+    return [...new Set(row.generateRules.filter((value) => allowed.has(value)))]
+  }
+  if (row.calendarPolicy === SCHEDULE_CALENDAR_POLICY.SKIP) {
+    return [SCHEDULE_GENERATE_RULE.SKIP_REST, SCHEDULE_GENERATE_RULE.SKIP_STOP]
+  }
+  return []
+}
+
+/** 仅在勾选跳过停线日时生效：停线日任务顺延到下一工作日 */
+export function normalizeSchedulePostponeStop(row = {}) {
+  const rules = normalizeScheduleGenerateRules(row)
+  if (!rules.includes(SCHEDULE_GENERATE_RULE.SKIP_STOP)) return false
+  return row.postponeStop === true
+}
+
+export function formatScheduleGenerateRules(row = {}) {
+  const selected = new Set(normalizeScheduleGenerateRules(row))
+  const labels = SCHEDULE_GENERATE_RULE_OPTIONS.filter((item) => selected.has(item.value)).map(
+    (item) => item.label,
+  )
+  if (normalizeSchedulePostponeStop(row)) labels.push('停线日任务顺延')
+  return labels.length ? labels.join('、') : '—'
+}
+
 /** 调度派工对象 */
 export const SCHEDULE_ASSIGN_TYPE = {
   PERSON: 'person',
@@ -363,6 +401,22 @@ export function resolveCalendarDayTypeByPolicy(dateStr, policy = {}) {
   return CALENDAR_DAY_TYPE.WORK
 }
 
+/** 该定时任务是否跳过这一类日历日 */
+export function scheduleSkipsDayType(schedule = {}, dayType = '') {
+  const rules = normalizeScheduleGenerateRules(schedule)
+  if (dayType === CALENDAR_DAY_TYPE.REST) return rules.includes(SCHEDULE_GENERATE_RULE.SKIP_REST)
+  if (dayType === CALENDAR_DAY_TYPE.STOP) return rules.includes(SCHEDULE_GENERATE_RULE.SKIP_STOP)
+  return false
+}
+
+/** 跳过停线日且勾选顺延时，停线日任务改到下一工作日生成 */
+export function schedulePostponesStopDay(schedule = {}) {
+  return (
+    scheduleSkipsDayType(schedule, CALENDAR_DAY_TYPE.STOP) &&
+    normalizeSchedulePostponeStop(schedule)
+  )
+}
+
 export const INSPECTION_CYCLE_OPTIONS = [
   { label: '每班', value: '每班' },
   { label: '每日', value: '每日' },
@@ -575,6 +629,57 @@ export const REPAIR_STATUS = {
 export function normalizeRepairStatus(status) {
   if (status === '已关闭') return REPAIR_STATUS.CLOSED
   return status || REPAIR_STATUS.PENDING
+}
+
+function normalizeRepairLine(line = {}, orderId = '', index = 0) {
+  return {
+    id: line.id || `${orderId || 'ro'}-line-${index + 1}`,
+    deviceId: String(line.deviceId || '').trim(),
+    deviceCode: String(line.deviceCode || '').trim(),
+    deviceName: String(line.deviceName || '').trim(),
+    parentDeviceId: String(line.parentDeviceId || '').trim(),
+    parentDeviceCode: String(line.parentDeviceCode || '').trim(),
+    parentDeviceName: String(line.parentDeviceName || '').trim(),
+  }
+}
+
+/** 维修单：旧数据只有一台设备，归一成明细行；表头保留首台设备，并汇总全部设备编码和名称 */
+export function normalizeRepairOrder(row = {}) {
+  const rawLines = Array.isArray(row.lines) ? row.lines : []
+  let lines = rawLines
+    .map((line, index) => normalizeRepairLine(line, row.id, index))
+    .filter((line) => line.deviceId)
+  if (!lines.length && row.deviceId) {
+    lines = [
+      normalizeRepairLine(
+        {
+          deviceId: row.deviceId,
+          deviceCode: row.deviceCode,
+          deviceName: row.deviceName,
+          parentDeviceId: row.parentDeviceId,
+          parentDeviceCode: row.parentDeviceCode,
+          parentDeviceName: row.parentDeviceName,
+        },
+        row.id,
+        0,
+      ),
+    ]
+  }
+  const first = lines[0] || {}
+  const codes = lines.map((line) => line.deviceCode).filter(Boolean)
+  const names = lines.map((line) => line.deviceName).filter(Boolean)
+  return {
+    ...row,
+    lines,
+    deviceId: first.deviceId || String(row.deviceId || '').trim(),
+    deviceCode: codes.join('、') || String(row.deviceCode || '').trim(),
+    deviceName: names.join('、') || String(row.deviceName || '').trim(),
+    parentDeviceId: first.parentDeviceId || String(row.parentDeviceId || '').trim(),
+    parentDeviceCode: first.parentDeviceCode || String(row.parentDeviceCode || '').trim(),
+    parentDeviceName: first.parentDeviceName || String(row.parentDeviceName || '').trim(),
+    planDate: String(row.planDate || row.reportedAt || '').slice(0, 10),
+    status: normalizeRepairStatus(row.status),
+  }
 }
 
 /**
@@ -2327,8 +2432,12 @@ export function normalizeSchedule(row = {}) {
     intervalDays: Math.max(1, Number(row.intervalDays) || 1),
     startDate: row.startDate || '',
     endDate: row.endDate || '',
+    generateRules: normalizeScheduleGenerateRules(row),
+    postponeStop: normalizeSchedulePostponeStop(row),
     calendarPolicy:
-      row.calendarPolicy === SCHEDULE_CALENDAR_POLICY.SKIP
+      normalizeScheduleGenerateRules(row).includes(SCHEDULE_GENERATE_RULE.SKIP_REST) &&
+      normalizeScheduleGenerateRules(row).includes(SCHEDULE_GENERATE_RULE.SKIP_STOP) &&
+      !normalizeSchedulePostponeStop(row)
         ? SCHEDULE_CALENDAR_POLICY.SKIP
         : SCHEDULE_CALENDAR_POLICY.POSTPONE,
     assignType:
@@ -2341,9 +2450,23 @@ export function normalizeSchedule(row = {}) {
     groupId: String(row.groupId || '').trim(),
     groupName: String(row.groupName || '').trim(),
     deviceIds,
+    includeAuxiliaryDeviceIds: Array.isArray(row.includeAuxiliaryDeviceIds)
+      ? row.includeAuxiliaryDeviceIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : [],
+    excludedAuxiliaries: (Array.isArray(row.excludedAuxiliaries) ? row.excludedAuxiliaries : [])
+      .map((item) => ({
+        parentId: String(item?.parentId || '').trim(),
+        auxId: String(item?.auxId || '').trim(),
+      }))
+      .filter((item) => item.parentId && item.auxId),
     /** 巡检专用：绑定路线后按站点顺序生成明细 */
     routeId: String(row.routeId || '').trim(),
     routeName: String(row.routeName || '').trim(),
+    /** 本条定时任务自己的站点；空则生成时回落路线本身的站点 */
+    stops: (Array.isArray(row.stops) ? row.stops : [])
+      .map((stop, index) => normalizePatrolRouteStop(stop, index))
+      .filter((stop) => stop.deviceId)
+      .map((stop, index) => ({ ...stop, seq: index + 1 })),
     enabled: row.enabled !== false,
     remark: row.remark || '',
     lastRunAt: row.lastRunAt || '',
@@ -2373,6 +2496,15 @@ export function normalizePatrolRouteStop(row = {}, index = 0) {
      * 未传时默认 false（轻量到站），显式 true 才强制填表
      */
     requireCheckItems: row.requireCheckItems === true || row.requireCheckItems === 'true',
+    /** 勾选后，该站设备的辅助设备按顺序纳入本路线 */
+    includeAuxiliaries: row.includeAuxiliaries === true || row.includeAuxiliaries === 'true',
+    excludedAuxiliaryIds: [
+      ...new Set(
+        (Array.isArray(row.excludedAuxiliaryIds) ? row.excludedAuxiliaryIds : [])
+          .map((id) => String(id || '').trim())
+          .filter(Boolean),
+      ),
+    ],
     remark: String(row.remark || '').trim(),
   }
 }

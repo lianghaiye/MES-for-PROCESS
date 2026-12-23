@@ -32,7 +32,11 @@
         </a-button>
         <a-button type="link" size="small" class="header-action-btn" @click="emit('print')">
           <PrinterOutlined />
-          打印
+          打印单据
+        </a-button>
+        <a-button type="link" size="small" class="header-action-btn" @click="openBatchLabelPrint">
+          <PrinterOutlined />
+          打印批次标签
         </a-button>
       </a-space>
     </div>
@@ -520,6 +524,9 @@
       <a-tab-pane key="batches" :tab="`批次详情 (${batchList.length})`">
         <div class="tab-scroll-body">
           <DetailSectionCard title="批次详情">
+            <template #actions>
+              <a-button size="small" @click="openBatchLabelPrint">打印批次标签</a-button>
+            </template>
             <a-empty v-if="!batchGroups.length" :image="false" description="暂无入库明细" />
             <div v-for="group in batchGroups" :key="group.key" class="batch-item-block">
               <div class="batch-item-head">
@@ -623,6 +630,7 @@
   <div v-else class="detail-empty-inner">
     <a-empty description="请选择左侧入库单" />
   </div>
+  <BatchLabelPrintModal v-model:open="batchLabelPrintOpen" :items="batchLabelItems" />
 </template>
 
 <script setup>
@@ -685,6 +693,8 @@ import {
 } from '@/utils/inboundRelatedDocs'
 import InboundOrderBasicInfoSection from './InboundOrderBasicInfoSection.vue'
 import InboundOrderFormModal from './InboundOrderFormModal.vue'
+import BatchLabelPrintModal from './BatchLabelPrintModal.vue'
+import { collectInboundBatchLabelItems } from '@/utils/batchLabelItems'
 
 const props = defineProps({
   orderId: { type: String, default: '' },
@@ -708,6 +718,8 @@ const router = useRouter()
 const { openTab } = useTabs()
 const internalTab = ref('basic')
 const editFormRef = ref(null)
+const batchLabelPrintOpen = ref(false)
+const batchLabelItems = ref([])
 
 const record = computed(() => {
   void inboundOrderState.orders
@@ -726,6 +738,16 @@ const activeTab = computed({
     emit('update:detailTab', val)
   },
 })
+
+function openBatchLabelPrint() {
+  const items = collectInboundBatchLabelItems(record.value)
+  if (!items.length) {
+    message.warning('当前入库单还没有可打印的批次号')
+    return
+  }
+  batchLabelItems.value = items
+  batchLabelPrintOpen.value = true
+}
 
 function handleSaveEdit() {
   if (activeTab.value !== 'edit') {

@@ -49,22 +49,28 @@
               </a-col>
               <a-col :span="6">
                 <a-form-item label="销售订单">
-                  <SalesOrderSearchSelect
-                    :value="form.salesOrderNo"
-                    @update:value="onSalesOrderNoChange"
-                  />
+                  <div class="sales-order-field">
+                    <SalesOrderSearchSelect
+                      :value="form.salesOrderNo"
+                      @update:value="onSalesOrderNoChange"
+                    />
+                    <a-popover
+                      v-if="linkedSalesOrderSummary"
+                      trigger="click"
+                      placement="bottomLeft"
+                    >
+                      <template #content>
+                        <div class="sales-order-summary-pop">
+                          <div>订单号：{{ linkedSalesOrderSummary.orderNo }}</div>
+                          <div>客户名称：{{ linkedSalesOrderSummary.customerName }}</div>
+                          <div>交期：{{ linkedSalesOrderSummary.deliveryDate }}</div>
+                          <div>业务员：{{ linkedSalesOrderSummary.salesperson }}</div>
+                        </div>
+                      </template>
+                      <InfoCircleOutlined class="sales-order-summary-icon" />
+                    </a-popover>
+                  </div>
                 </a-form-item>
-              </a-col>
-              <a-col v-if="linkedSalesOrderSummary" :span="24" class="sales-order-summary-col">
-                <div class="sales-order-summary">
-                  <span>订单号：{{ linkedSalesOrderSummary.orderNo }}</span>
-                  <span class="summary-sep">/</span>
-                  <span>客户名称：{{ linkedSalesOrderSummary.customerName }}</span>
-                  <span class="summary-sep">/</span>
-                  <span>交期：{{ linkedSalesOrderSummary.deliveryDate }}</span>
-                  <span class="summary-sep">/</span>
-                  <span>业务员：{{ linkedSalesOrderSummary.salesperson }}</span>
-                </div>
               </a-col>
               <a-col :span="6">
                 <a-form-item label="合同编号">
@@ -806,6 +812,7 @@ import {
   CloseOutlined,
   UpOutlined,
   DownOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons-vue'
 import {
   settlementTypeOptions,
@@ -2265,27 +2272,32 @@ function handleSave() {
   }
 }
 
-.sales-order-summary-col {
+.sales-order-field {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+
+  :deep(.ant-select) {
+    flex: 1;
+    min-width: 0;
+    width: auto !important;
+  }
 }
 
-.sales-order-summary {
-  margin: 0 0 -6px;
-  padding: 6px 12px;
-  width: fit-content;
-  max-width: 100%;
+.sales-order-summary-icon {
+  flex: 0 0 auto;
+  color: #8c8c8c;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.sales-order-summary-pop {
+  min-width: 140px;
   font-size: 13px;
   line-height: 22px;
   color: var(--text-1, #1f2329);
-  background: var(--primary-bg, #e7f3f1);
-  border-radius: 4px;
-  white-space: nowrap;
-
-  .summary-sep {
-    margin: 0 8px;
-    color: rgba(0, 0, 0, 0.25);
-  }
 }
 
 .header-form {

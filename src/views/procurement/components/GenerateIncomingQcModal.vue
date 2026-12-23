@@ -77,7 +77,10 @@
         :scroll="{ x: 1280 }"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'qcStatus'">
+          <template v-if="column.key === 'qcNo'">
+            <QcDocNoLink :qc-no="record.qcNo" :task-id="record.taskId" />
+          </template>
+          <template v-else-if="column.key === 'qcStatus'">
             <a-tag :color="qcStatusColor(record.qcStatus)">{{ record.qcStatus || '—' }}</a-tag>
           </template>
           <template v-else-if="column.key === 'qcResult'">
@@ -192,6 +195,7 @@ import {
   updateOutsourcingReceipt,
 } from '@/store/outsourcingReceiptStore'
 import { inboundQcOptions } from '@/mock/materialInfoOptions'
+import QcDocNoLink from '@/components/QcDocNoLink.vue'
 import { resolveEditableInboundQcRequirement } from '@/utils/inboundQcRequirement'
 import { canStartReceiptQc } from '@/utils/qcInboundFromReceipt'
 import { calcReceiptLineConfirmedInboundQty } from '@/utils/purchaseReceiptSettle'

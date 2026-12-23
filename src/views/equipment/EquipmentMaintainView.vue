@@ -92,11 +92,11 @@
 
     <div class="toolbar-row">
       <a-space :size="8">
-        <a-button type="primary" size="small" @click="createOpen = true">
+        <a-button type="primary" size="small" @click="openCreate">
           <PlusOutlined />
           新建保养工单
         </a-button>
-        <a-button size="small" @click="scheduleOpen = true">添加定时任务</a-button>
+        <a-button size="small" @click="openScheduleCreate">添加定时任务</a-button>
         <a-button danger size="small" :disabled="!selectedOrderIds.length" @click="handleBatchVoid">
           作废{{ selectedOrderIds.length ? ` (${selectedOrderIds.length})` : '' }}
         </a-button>
@@ -211,12 +211,6 @@
       </div>
     </div>
 
-    <MaintainOrderFormModal v-model:open="createOpen" @saved="onSaved" />
-    <ScheduleFormModal
-      v-model:open="scheduleOpen"
-      :default-kind="SCHEDULE_KIND.MAINTAIN"
-      @saved="onScheduleSaved"
-    />
     <EquipmentOrderHeaderEditModal
       v-model:open="editOpen"
       kind="maintain"
@@ -248,6 +242,7 @@ import {
   useMergedDetailSelection,
 } from '@/composables/useMergedDetailSelection'
 import { useTabs } from '@/composables/useTabs'
+import { openCreateTab } from '@/utils/openCreateTab'
 import {
   EQUIPMENT_ORDER_STATUS,
   EQUIPMENT_ORDER_STATUS_FILTER_OPTIONS,
@@ -255,7 +250,6 @@ import {
   MAINTAIN_ORDER_STATUS,
   MAINTAIN_SHEET_CONCLUSION,
   MAINTAIN_TYPE_OPTIONS,
-  SCHEDULE_KIND,
   displayEquipmentOrderStatus,
   displayMaintainLineStatus,
 } from '@/mock/equipmentSeed'
@@ -267,8 +261,6 @@ import {
   voidMaintainOrder,
   voidMaintainOrderLine,
 } from '@/store/equipmentStore'
-import MaintainOrderFormModal from './components/MaintainOrderFormModal.vue'
-import ScheduleFormModal from './components/ScheduleFormModal.vue'
 import EquipmentOrderHeaderEditModal from './components/EquipmentOrderHeaderEditModal.vue'
 
 const route = useRoute()
@@ -309,8 +301,6 @@ const {
 
 const applied = ref({ ...filters })
 const tick = ref(0)
-const createOpen = ref(false)
-const scheduleOpen = ref(false)
 const pagination = reactive({ current: 1, pageSize: 10 })
 
 const orderStatusOpts = EQUIPMENT_ORDER_STATUS_FILTER_OPTIONS
@@ -333,7 +323,7 @@ const ORDER_MERGE_KEYS = new Set([
 const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
   { title: '状态', key: 'orderStatus', width: 96 },
-  { title: '工单号', key: 'orderNo', width: 150 },
+  { title: '任务单号', key: 'orderNo', width: 150 },
   { title: '计划日期', key: 'planDate', dataIndex: 'planDate', width: 110 },
   { title: '派工', key: 'assignText', dataIndex: 'assignText', width: 110, ellipsis: true },
   { title: '执行状态', key: 'lineStatus', width: 96 },
@@ -644,13 +634,23 @@ function handleVoidLine(record) {
   })
 }
 
-function onSaved() {
-  tick.value += 1
+function openCreate() {
+  openCreateTab(router, openTab, {
+    path: '/equipment/maintain-orders/new',
+    title: '新建保养工单',
+  })
 }
 
-function onScheduleSaved() {
-  message.success('定时任务已保存')
-  tick.value += 1
+function openScheduleCreate() {
+  openCreateTab(router, openTab, {
+    path: '/equipment/schedules/new',
+    title: '新增定时任务',
+    query: {
+      kind: '保养',
+      returnTo: '/equipment/maintain-orders',
+      returnTitle: '保养工单',
+    },
+  })
 }
 </script>
 

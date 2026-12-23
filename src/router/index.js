@@ -146,6 +146,12 @@ const routes = [
     meta: { title: '入库单预览', standalone: true },
   },
   {
+    path: '/inventory/batch-label-print-preview',
+    name: 'inventory-batch-label-preview',
+    component: () => import('@/views/inventory/BatchLabelPrintPreviewView.vue'),
+    meta: { title: '批次标签打印', standalone: true },
+  },
+  {
     path: '/board/work-order-monitor/screen',
     name: 'board-work-order-monitor-screen',
     component: () => import('@/views/board/WorkOrderMonitorView.vue'),
@@ -589,6 +595,30 @@ const routes = [
         meta: { title: '班组交班' },
       },
       {
+        path: 'planning/shift-handover',
+        name: 'planning-shift-handover',
+        component: () => import('@/views/planning/ShiftHandoverListView.vue'),
+        meta: { title: '交接班' },
+      },
+      {
+        path: 'planning/shift-handover/new',
+        name: 'planning-shift-handover-new',
+        component: () => import('@/views/planning/ShiftHandoverEditView.vue'),
+        meta: { title: '新增交接班', listPath: '/planning/shift-handover' },
+      },
+      {
+        path: 'planning/shift-handover/:id/edit',
+        name: 'planning-shift-handover-edit',
+        component: () => import('@/views/planning/ShiftHandoverEditView.vue'),
+        meta: { title: '编辑交接班', listPath: '/planning/shift-handover' },
+      },
+      {
+        path: 'planning/shift-handover/:id',
+        name: 'planning-shift-handover-detail',
+        component: () => import('@/views/planning/ShiftHandoverDetailView.vue'),
+        meta: { title: '交接班详情', listPath: '/planning/shift-handover' },
+      },
+      {
         path: 'planning/kit-supply',
         redirect: '/production/kit-supply',
       },
@@ -936,6 +966,12 @@ const routes = [
         name: 'inventory-expiry-alerts',
         component: () => import('@/views/inventory/ExpiryAlertView.vue'),
         meta: { title: '效期预警' },
+      },
+      {
+        path: 'inventory/batch-labels',
+        name: 'inventory-batch-labels',
+        component: () => import('@/views/inventory/BatchLabelPrintView.vue'),
+        meta: { title: '批次标签' },
       },
       {
         path: 'inventory/tanks',
@@ -1738,6 +1774,12 @@ const routes = [
         name: 'equipment-schedules',
         component: () => import('@/views/equipment/EquipmentScheduleView.vue'),
         meta: { title: '定时任务' },
+      },
+      {
+        path: 'equipment/schedules/:id/edit',
+        name: 'equipment-schedule-edit',
+        component: () => import('@/views/equipment/ScheduleFormView.vue'),
+        meta: { title: '编辑定时任务', listPath: '/equipment/schedules' },
       },
       {
         path: 'equipment/miniapp',

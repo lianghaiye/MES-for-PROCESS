@@ -291,7 +291,50 @@ export function createEquipmentPlanTemplateSeed() {
       ]
     : []
 
-  return [...insp, ...patrol, ...main]
+  const processCategories = [
+    '反应设备',
+    '换热设备',
+    '分离设备',
+    '储运设备',
+    '输送设备',
+    '干燥设备',
+    '计量灌装',
+    '公用工程',
+    '焊接设备',
+    '其他',
+  ]
+  const processObjects = processCategories.map((name) => ({
+    type: 'category',
+    value: name,
+    label: name,
+  }))
+  const processInsp = insp[0]
+    ? [
+        createEquipmentPlanTemplate({
+          ...insp[0],
+          id: 'eq-is-process',
+          code: 'IS-PROCESS-DAY',
+          name: '流程设备日点检',
+          category: '反应设备',
+          scopeType: EQUIPMENT_PLAN_SCOPE_TYPE.CATEGORY,
+          objects: processObjects,
+          remark: '覆盖流程型台账分类，手工新增点检任务按此匹配检查项',
+        }),
+      ]
+    : []
+  const processPatrol = processInsp[0]
+    ? [
+        createEquipmentPlanTemplate({
+          ...processInsp[0],
+          id: 'eq-pt-patrol-process',
+          code: 'XJFA-002',
+          name: '流程设备巡检',
+          bizScope: EQUIPMENT_PLAN_BIZ_SCOPE.PATROL,
+        }),
+      ]
+    : []
+
+  return [...insp, ...processInsp, ...patrol, ...processPatrol, ...main]
 }
 
 export function cloneEquipmentPlanTemplates() {

@@ -107,8 +107,8 @@
               formatScheduleAssignee(record)
             }}</span>
           </template>
-          <template v-else-if="column.key === 'calendarPolicy'">
-            {{ record.calendarPolicy === SCHEDULE_CALENDAR_POLICY.SKIP ? '跳过' : '顺延' }}
+          <template v-else-if="column.key === 'generateRules'">
+            {{ formatScheduleGenerateRules(record) }}
           </template>
           <template v-else-if="column.key === 'period'">
             {{ periodText(record) }}
@@ -160,7 +160,6 @@
       </a-table>
     </div>
 
-    <ScheduleFormModal v-model:open="modalOpen" :record="editRecord" @saved="tick++" />
     <CalendarPolicyModal v-model:open="policyOpen" :month="monthCursor" @saved="tick++" />
     <TableColumnSettingDrawer
       v-model:open="columnDrawerOpen"
@@ -172,9 +171,12 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { Modal, message } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
+import { useTabs } from '@/composables/useTabs'
+import { openCreateTab } from '@/utils/openCreateTab'
 import ListFilterBar from '@/components/ListFilterBar.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
@@ -182,11 +184,11 @@ import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
 import {
   CALENDAR_DAY_TYPE,
   CALENDAR_TASK_STATUS,
-  SCHEDULE_CALENDAR_POLICY,
   SCHEDULE_KIND,
   SCHEDULE_KIND_OPTIONS,
   formatScheduleAssignee,
   formatScheduleFreq,
+  formatScheduleGenerateRules,
   isScheduleDueOnDate,
 } from '@/mock/equipmentSeed'
 import {
@@ -201,13 +203,12 @@ import {
   runScheduleNow,
   updateSchedule,
 } from '@/store/equipmentStore'
-import ScheduleFormModal from './components/ScheduleFormModal.vue'
 import CalendarPolicyModal from './components/CalendarPolicyModal.vue'
 
+const router = useRouter()
+const { openTab } = useTabs()
 const tick = ref(0)
-const modalOpen = ref(false)
 const policyOpen = ref(false)
-const editRecord = ref(null)
 const monthCursor = ref(dayjs().startOf('month'))
 const weekNames = ['一', '二', '三', '四', '五', '六', '日']
 
@@ -334,7 +335,7 @@ const baseColumns = [
   { title: '类型', key: 'kind', width: 72 },
   { title: '执行计划', key: 'freq', width: 140 },
   { title: '派工', key: 'assignee', width: 130, ellipsis: true },
-  { title: '非生产日', key: 'calendarPolicy', width: 88 },
+  { title: '生成规则', key: 'generateRules', width: 220, ellipsis: true },
   { title: '生效期', key: 'period', width: 130, ellipsis: true },
   { title: '巡检路线', key: 'routeName', width: 140, ellipsis: true },
   { title: '适用设备', key: 'devices', width: 130, ellipsis: true },
@@ -349,7 +350,7 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('equipment-schedule-list-cols-v2', baseColumns, { minScrollX: 2000 })
+  useTableColumnSettings('equipment-schedule-list-cols-v4', baseColumns, { minScrollX: 2060 })
 
 /** 空=全部设备各自匹配方案；否则拼设备编码/名称；巡检绑路线时显示路线站点摘要 */
 function deviceBindText(record) {
@@ -414,12 +415,14 @@ function cell(record, column) {
 }
 
 function openCreate() {
-  editRecord.value = null
-  modalOpen.value = true
+  openCreateTab(router, openTab, { path: '/equipment/schedules/new', title: '新增定时任务' })
 }
 function openEdit(record) {
-  editRecord.value = { ...record }
-  modalOpen.value = true
+  if (!record?.id) return
+  openCreateTab(router, openTab, {
+    path: `/equipment/schedules/${record.id}/edit`,
+    title: `编辑定时任务 ${record.name || record.code || ''}`.trim(),
+  })
 }
 
 function toggleEnabled(record, v) {

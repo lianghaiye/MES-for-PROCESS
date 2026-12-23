@@ -82,6 +82,16 @@
                 }}</a>
                 <span v-else>—</span>
               </template>
+              <template v-else-if="column.key === 'action'">
+                <a-button
+                  v-if="canPrintOutputBatchLabel(record)"
+                  type="link"
+                  size="small"
+                  @click="printOutputBatchLabel(record)"
+                  >打印批次标签</a-button
+                >
+                <span v-else>—</span>
+              </template>
               <template v-else>{{ record[column.dataIndex] ?? '—' }}</template>
             </template>
           </a-table>
@@ -103,6 +113,7 @@
     <LightInstructionFormModal v-model:open="formOpen" :order-id="order.id" />
     <LightFeedModal v-model:open="feedOpen" :order-id="order.id" />
     <LightOutputModal v-model:open="outputOpen" :order-id="order.id" />
+    <BatchLabelPrintModal v-model:open="batchLabelPrintOpen" :items="batchLabelItems" />
   </div>
   <a-empty v-else description="未找到轻量指令" />
 </template>
@@ -134,6 +145,8 @@ import { useTabs } from '@/composables/useTabs'
 import LightInstructionFormModal from '@/views/production/components/LightInstructionFormModal.vue'
 import LightFeedModal from '@/views/production/components/LightFeedModal.vue'
 import LightOutputModal from '@/views/production/components/LightOutputModal.vue'
+import BatchLabelPrintModal from '@/views/inventory/components/BatchLabelPrintModal.vue'
+import { canPrintOutputBatchLabel, toOutputBatchLabelItem } from '@/utils/outputBatchLabelPrint'
 
 const route = useRoute()
 const router = useRouter()
@@ -163,6 +176,7 @@ const outputColumns = [
   { title: '实产', dataIndex: 'qtyText', width: 120, align: 'right' },
   { title: '入库单', key: 'inbound', width: 180 },
   { title: '时间', dataIndex: 'at', width: 160 },
+  { title: '操作', key: 'action', width: 140, fixed: 'right' },
 ]
 
 function statusLabel(status) {
@@ -232,12 +246,27 @@ const outputRows = computed(() =>
     return {
       ...row,
       itemText: itemLabel(row.itemId),
+      itemName: itemLabel(row.itemId),
+      unit: order.value?.unit || '',
+      disposition: row.disposition || 'warehouse',
       qtyText: qtyText(row.qty, order.value?.unit),
       inboundText: inbound ? `${inbound.docNo || row.inboundOrderNo || '入库单'} ${status}` : '—',
     }
   }),
 )
 const logs = computed(() => [...(order.value?.operationLogs || [])].reverse())
+const batchLabelPrintOpen = ref(false)
+const batchLabelItems = ref([])
+
+function printOutputBatchLabel(record) {
+  const item = toOutputBatchLabelItem(record)
+  if (!item || !canPrintOutputBatchLabel(record)) {
+    message.warning('仅入库--仓库、入库--储罐的产出可打印批次标签')
+    return
+  }
+  batchLabelItems.value = [item]
+  batchLabelPrintOpen.value = true
+}
 
 function goList() {
   const path = '/production/light-orders'

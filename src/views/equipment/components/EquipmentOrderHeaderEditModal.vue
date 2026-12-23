@@ -141,7 +141,12 @@ const rules = {
     {
       validator: async (_r, v) => {
         if (form.assignType !== SCHEDULE_ASSIGN_TYPE.PERSON) return
-        const list = Array.isArray(v) ? v.filter(Boolean) : []
+        const list = Array.isArray(v)
+          ? v.filter(Boolean)
+          : String(v || '')
+              .split(/[,，、;；]+/)
+              .map((item) => item.trim())
+              .filter(Boolean)
         if (!list.length) throw new Error('请选择执行人')
       },
       trigger: 'change',

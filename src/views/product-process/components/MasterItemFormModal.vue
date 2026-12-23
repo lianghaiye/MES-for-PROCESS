@@ -147,6 +147,9 @@
                       <a-select
                         v-model:value="form.inventoryUnit"
                         size="small"
+                        show-search
+                        option-filter-prop="label"
+                        :filter-option="filterSelectOption"
                         :options="unitOpts"
                         placeholder="请选择 库存单位"
                         :disabled="viewOnly"
@@ -1109,21 +1112,6 @@
                         placeholder="到期前几天预警"
                         style="width: 100%"
                         addon-after="天"
-                      />
-                    </a-form-item>
-                  </a-col>
-                  <a-col :span="8">
-                    <a-form-item label="不良率预警阈值">
-                      <a-input-number
-                        v-model:value="form.alert.defectRateThreshold"
-                        size="small"
-                        :min="0"
-                        :max="100"
-                        :precision="2"
-                        :disabled="viewOnly"
-                        placeholder="请输入"
-                        style="width: 100%"
-                        addon-after="%"
                       />
                     </a-form-item>
                   </a-col>

@@ -79,12 +79,29 @@
               </a-col>
               <a-col :span="6">
                 <a-form-item label="客户名称" required>
-                  <CustomerSelect
-                    v-model="form.customerName"
-                    size="small"
-                    placeholder="请搜索或选择客户名称"
-                    @change="onCustomerChange"
-                  />
+                  <div class="customer-name-field">
+                    <CustomerSelect
+                      v-model="form.customerName"
+                      size="small"
+                      placeholder="请搜索或选择客户名称"
+                      @change="onCustomerChange"
+                    />
+                    <a-popover
+                      v-if="selectedCustomerSummary"
+                      trigger="click"
+                      placement="bottomLeft"
+                    >
+                      <template #content>
+                        <div class="customer-summary-pop">
+                          <div>类型：{{ selectedCustomerSummary.typeName }}</div>
+                          <div>分级：{{ selectedCustomerSummary.grade }}</div>
+                          <div>业务员：{{ selectedCustomerSummary.salesperson }}</div>
+                          <div>备注：{{ selectedCustomerSummary.remark }}</div>
+                        </div>
+                      </template>
+                      <InfoCircleOutlined class="customer-summary-icon" />
+                    </a-popover>
+                  </div>
                 </a-form-item>
               </a-col>
               <a-col :span="6">
@@ -108,20 +125,6 @@
                   />
                 </a-form-item>
               </a-col>
-              <template v-if="selectedCustomerSummary">
-                <a-col :span="6" />
-                <a-col :span="18" class="customer-summary-col">
-                  <div class="customer-summary">
-                    <span>类型：{{ selectedCustomerSummary.typeName }}</span>
-                    <span class="summary-sep">/</span>
-                    <span>分级：{{ selectedCustomerSummary.grade }}</span>
-                    <span class="summary-sep">/</span>
-                    <span>业务员：{{ selectedCustomerSummary.salesperson }}</span>
-                    <span class="summary-sep">/</span>
-                    <span>备注：{{ selectedCustomerSummary.remark }}</span>
-                  </div>
-                </a-col>
-              </template>
               <a-col :span="6">
                 <a-form-item label="交货方式" required>
                   <a-select
@@ -937,6 +940,7 @@ import {
   AppstoreOutlined,
   UploadOutlined,
   CloseOutlined,
+  InfoCircleOutlined,
 } from '@ant-design/icons-vue'
 import { formatQty, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import {
@@ -2548,27 +2552,30 @@ function persistOrder() {
   }
 }
 
-.customer-summary-col {
+.customer-name-field {
   display: flex;
-  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+
+  :deep(.ant-select) {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
-.customer-summary {
-  margin: 0 0 -6px;
-  padding: 6px 12px;
-  width: fit-content;
-  max-width: 100%;
+.customer-summary-icon {
+  flex: 0 0 auto;
+  color: #8c8c8c;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.customer-summary-pop {
+  min-width: 140px;
   font-size: 13px;
   line-height: 22px;
   color: var(--text-1, #1f2329);
-  background: var(--primary-bg, #e7f3f1);
-  border-radius: 4px;
-  white-space: nowrap;
-
-  .summary-sep {
-    margin: 0 8px;
-    color: rgba(0, 0, 0, 0.25);
-  }
 }
 
 .header-form {

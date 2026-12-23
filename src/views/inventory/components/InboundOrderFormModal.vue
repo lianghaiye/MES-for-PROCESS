@@ -70,7 +70,7 @@
               </a-form-item>
             </a-col>
             <a-col :span="6">
-              <a-form-item :label="isCustomerSupplyType ? '客户' : '供应商'">
+              <a-form-item :label="partyFieldLabel">
                 <a-select
                   v-if="isCustomerSupplyType"
                   v-model:value="form.customerName"
@@ -80,6 +80,12 @@
                   placeholder="请选择客户"
                   :options="customerOpts"
                   @change="onCustomerSupplyChange"
+                />
+                <a-input
+                  v-else-if="isProductionInboundType"
+                  :value="productionWorkCenterName || '—'"
+                  size="small"
+                  disabled
                 />
                 <a-select
                   v-else
@@ -679,6 +685,7 @@
   />
 
   <UnitConvertToolModal v-model:open="convertToolOpen" />
+  <BatchLabelPrintModal v-model:open="batchLabelPrintOpen" :items="batchLabelItems" />
 </template>
 
 <script setup>
@@ -705,6 +712,13 @@ import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSal
 import InboundLineEditModal from './InboundLineEditModal.vue'
 import InboundRefuseModal from './InboundRefuseModal.vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
+import BatchLabelPrintModal from './BatchLabelPrintModal.vue'
+import { collectInboundBatchLabelItems } from '@/utils/batchLabelItems'
+import {
+  inboundPartyLabel,
+  inboundWorkCenterName,
+  isProductionInbound,
+} from '@/utils/inboundPartnerDisplay'
 import InventoryLineItemSelect from './InventoryLineItemSelect.vue'
 import InventoryLineEditableCell from './InventoryLineEditableCell.vue'
 import InventoryLineTableFooter from './InventoryLineTableFooter.vue'
@@ -828,6 +842,9 @@ const addingItems = ref(false)
 const pickerOpen = ref(false)
 /** 清单工具栏「换算工具」弹窗 */
 const convertToolOpen = ref(false)
+const batchLabelPrintOpen = ref(false)
+const batchLabelItems = ref([])
+const closeAfterLabelPrint = ref(false)
 const {
   variantConfigOpen,
   variantConfigSpuId,
@@ -859,6 +876,28 @@ const isFinishedOrSemiType = computed(
   () => form.inboundType === '成品入库' || form.inboundType === '半成品入库',
 )
 const isCustomerSupplyType = computed(() => form.inboundType === '客供料入库')
+const isProductionInboundType = computed(() =>
+  isProductionInbound({
+    inboundType: form.inboundType,
+    sourceType: props.editRecord?.sourceType,
+  }),
+)
+const partyFieldLabel = computed(() =>
+  inboundPartyLabel({
+    inboundType: form.inboundType,
+    sourceType: props.editRecord?.sourceType,
+  }),
+)
+const productionWorkCenterName = computed(() =>
+  inboundWorkCenterName({
+    ...(props.editRecord || {}),
+    inboundType: form.inboundType,
+    sourceType: props.editRecord?.sourceType,
+    sourceOrderNo: props.editRecord?.sourceOrderNo,
+    sourceWorkshop: props.editRecord?.sourceWorkshop,
+    workOrders: form.workOrders,
+  }),
+)
 
 function onCustomerSupplyChange(val) {
   form.supplier = val || undefined
@@ -1501,6 +1540,38 @@ function persistInboundOrder() {
   return { ok: true, order }
 }
 
+function askPrintBatchLabelsThenClose(order, title) {
+  const latest = order?.id ? getInboundOrderById(order.id) || order : order
+  const items = collectInboundBatchLabelItems(latest)
+  const finish = () => {
+    closeAfterLabelPrint.value = false
+    closeAfterSave()
+  }
+  if (!items.length) {
+    finish()
+    return
+  }
+  Modal.confirm({
+    title,
+    content:
+      '未确认入库也可预打。二维码含批次号与库存数量。确认后数量若有变化，请到「批次标签」补打。',
+    okText: '打印',
+    cancelText: '稍后',
+    onOk: () => {
+      closeAfterLabelPrint.value = !props.embedded
+      batchLabelItems.value = items
+      batchLabelPrintOpen.value = true
+    },
+    onCancel: finish,
+  })
+}
+
+watch(batchLabelPrintOpen, (open) => {
+  if (open || !closeAfterLabelPrint.value) return
+  closeAfterLabelPrint.value = false
+  closeAfterSave()
+})
+
 function handleSave() {
   if (!validateInboundForm()) return
   saving.value = true
@@ -1512,7 +1583,7 @@ function handleSave() {
   }
   message.success(isEdit.value ? '入库单已更新' : '入库单已创建')
   emit('saved', res.order)
-  closeAfterSave()
+  askPrintBatchLabelsThenClose(res.order, '入库单已保存，是否预打批次标签？')
 }
 
 function handleSaveAndConfirm() {

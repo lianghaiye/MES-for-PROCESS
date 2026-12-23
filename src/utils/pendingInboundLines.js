@@ -3,6 +3,7 @@
 import dayjs from 'dayjs'
 import { inboundSourceLabel, normalizeInboundStatus } from '@/mock/inboundOptions'
 import { resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
+import { inboundPartnerName } from '@/utils/inboundPartnerDisplay'
 
 export const PENDING_INBOUND_STATUSES = ['待入库', '部分入库']
 
@@ -35,6 +36,7 @@ function orderLevelFields(order, status, inboundQtyTotalText) {
     sourceOrderNo: order.sourceOrderNo || '',
     salesOrderNo: order.salesOrderNo || '',
     supplier: order.supplier || '',
+    partnerName: inboundPartnerName(order),
     inboundDate: order.inboundDate || '',
     sourceChannel: order.sourceChannel || '',
     sourceChannelLabel: inboundSourceLabel(order.sourceChannel),

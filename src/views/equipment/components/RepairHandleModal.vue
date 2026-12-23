@@ -13,7 +13,7 @@
       <div class="meta">
         <div>{{ order.orderNo }} · {{ order.deviceCode }} {{ order.deviceName }}</div>
         <div>来源：{{ order.source }} · 状态：{{ order.status }}</div>
-        <div>故障：{{ order.faultDesc }}</div>
+        <div>故障：{{ order.faultDesc || '—' }}</div>
       </div>
 
       <a-form layout="inline" class="horizontal-form" style="width: 100%">

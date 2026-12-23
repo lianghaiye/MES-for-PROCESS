@@ -24,6 +24,9 @@
           </a-tag>
           <span v-else>—</span>
         </template>
+        <template v-else-if="column.key === 'qcNo'">
+          <QcDocNoLink :qc-no="record.qcNo" :task-id="record.id" />
+        </template>
       </template>
     </a-table>
   </div>
@@ -36,6 +39,7 @@ import {
   qcInfoResultColor,
   qcInfoStatusColor,
 } from '@/utils/workOrderRelatedInfo'
+import QcDocNoLink from '@/components/QcDocNoLink.vue'
 
 const props = defineProps({
   workOrder: { type: Object, required: true },
@@ -48,7 +52,7 @@ const columns = [
   { title: '状态', key: 'status', width: 90 },
   { title: '质检类型', dataIndex: 'qcType', width: 110 },
   { title: '质检结果', key: 'result', width: 100 },
-  { title: '质检单号', dataIndex: 'qcNo', width: 140 },
+  { title: '质检单号', key: 'qcNo', width: 140 },
   { title: '质检方式', dataIndex: 'qcMode', width: 90 },
   { title: '工序', dataIndex: 'processName', width: 100 },
   { title: '排产批次', dataIndex: 'scheduleBatch', width: 100 },

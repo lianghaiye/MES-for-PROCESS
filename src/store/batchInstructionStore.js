@@ -293,7 +293,7 @@ function buildDemoBatchOrder(demo) {
     reworkOfBatchId: '',
     feedPlanId: '',
     productionLineId: '',
-    workCenterId: '',
+    workCenterId: 'wc-paint',
     executeBy: 'formula',
     sourceLabel: demo.sourceLabel,
     demandQty: formula.baseBatchQty,
@@ -308,9 +308,11 @@ function buildDemoBatchOrder(demo) {
 function ensureDemoBatchOrders() {
   DEMO_BATCH_ORDERS.forEach((demo) => {
     if (isPurgedBatchNo(demo.batchNo)) return
-    if (
-      batchInstructionState.orders.some((row) => row.id === demo.id || row.batchNo === demo.batchNo)
-    ) {
+    const existed = batchInstructionState.orders.find(
+      (row) => row.id === demo.id || row.batchNo === demo.batchNo,
+    )
+    if (existed) {
+      if (!existed.workCenterId) existed.workCenterId = 'wc-paint'
       return
     }
     const order = buildDemoBatchOrder(demo)
@@ -327,6 +329,7 @@ function ensureDemoPendingDispositionOutputs() {
   const batches = ensureDemoPendingDispositionBatches()
   const byId = Object.fromEntries(batches.map((b) => [b.id, b]))
   let order = batchInstructionState.orders.find((row) => row.id === 'bo-demo-dispose')
+  if (order && !order.workCenterId) order.workCenterId = 'wc-paint'
   if (!order) {
     const formula = getFormula('formula-paint') || getFormula(DEMO_BATCH_ORDERS[0]?.formulaId)
     order = {
@@ -363,7 +366,7 @@ function ensureDemoPendingDispositionOutputs() {
       reworkOfBatchId: '',
       feedPlanId: '',
       productionLineId: '',
-      workCenterId: '',
+      workCenterId: 'wc-paint',
       executeBy: 'formula',
       sourceLabel: '演示：待处置产出',
       demandQty: formula?.baseBatchQty || 1000,
@@ -417,6 +420,46 @@ function ensureDemoPendingDispositionOutputs() {
       disposition: 'staging',
       assayHardGate: false,
       at: '2026-11-25 10:30',
+    },
+    {
+      id: 'out-demo-staging-d',
+      batchId: 'mb-demo-staging-d',
+      role: 'co',
+      disposition: 'staging',
+      assayHardGate: false,
+      at: '2026-11-25 10:31',
+    },
+    {
+      id: 'out-demo-staging-e',
+      batchId: 'mb-demo-staging-e',
+      role: 'co',
+      disposition: 'staging',
+      assayHardGate: false,
+      at: '2026-11-25 10:32',
+    },
+    {
+      id: 'out-demo-staging-f',
+      batchId: 'mb-demo-staging-f',
+      role: 'by',
+      disposition: 'staging',
+      assayHardGate: false,
+      at: '2026-11-25 10:33',
+    },
+    {
+      id: 'out-demo-inbound-wh',
+      batchId: 'mb-demo-inbound-wh',
+      role: 'main',
+      disposition: 'warehouse',
+      assayHardGate: false,
+      at: '2026-11-25 10:34',
+    },
+    {
+      id: 'out-demo-inbound-tank',
+      batchId: 'mb-demo-inbound-tank',
+      role: 'main',
+      disposition: 'tank',
+      assayHardGate: false,
+      at: '2026-11-25 10:36',
     },
     {
       id: 'out-demo-reuse-1',
@@ -3710,6 +3753,7 @@ function createOutputInboundOrder(order, created) {
     itemType: '产品',
     sourceOrderNo: order.batchNo,
     sourceType: '批次指令',
+    sourceWorkshop: getWorkCenterById(order.workCenterId)?.name || '',
     creator: who,
     handler: who,
     confirmer: '',
@@ -4287,6 +4331,11 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
     itemType: '产品',
     sourceOrderNo: orderNos.join('、'),
     sourceType: '合并入库',
+    sourceWorkshop: [
+      ...new Set(
+        rows.map((row) => getWorkCenterById(row.order?.workCenterId)?.name || '').filter(Boolean),
+      ),
+    ].join('、'),
     creator: who,
     handler: who,
     confirmer: '',

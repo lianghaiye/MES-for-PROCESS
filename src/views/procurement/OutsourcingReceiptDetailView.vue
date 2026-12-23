@@ -237,7 +237,7 @@ import { getInboundOrdersByReceipt } from '@/store/inboundOrderStore'
 import { qcTaskState, QC_TASK_RESULT } from '@/store/qcTaskStore'
 import { listQcProductResultLinesForOutsourcingReceipt } from '@/utils/purchaseOrderQc'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
-import { getQcTaskRouteBundle } from '@/utils/qcTaskRoutes'
+import { openQcDocDetail } from '@/utils/openQcDocDetail'
 import {
   flattenPurchaseOrderInboundLines,
   createInboundInfoLineColumns,
@@ -349,14 +349,10 @@ function openQcDetail(row) {
     message.info('暂无质检单号')
     return
   }
-  const bundle = getQcTaskRouteBundle('外协回货检')
-  if (row.taskId) {
-    const path = `${bundle.listPath}/${row.taskId}`
-    openTab(path, row.qcNo || bundle.detailTitle)
-    router.push({ name: bundle.detailName, params: { id: row.taskId } })
-    return
-  }
-  message.info(`未找到质检单「${row.qcNo}」`)
+  openQcDocDetail(
+    { taskId: row.taskId, qcNo: row.qcNo, bizScope: '外协回货检' },
+    { router, openTab },
+  )
 }
 
 function inboundStatusColor(status) {

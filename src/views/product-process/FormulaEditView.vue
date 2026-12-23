@@ -53,7 +53,7 @@
               <template #label>
                 基准批量
                 <a-tooltip
-                  title="一槽的记账口径。主产出理论数量 = 基准批量 × 理论得率。按投料正推时，开槽倍数 = 锚点投料 ÷ 基准批量。"
+                  title="一槽主产品的经验量产规模，不是投料加起来的总和。主产出理论数量 = 基准批量 × 理论得率。按投料正推时，开槽倍数 = 锚点投料 ÷ 基准批量。"
                 >
                   <QuestionCircleOutlined class="tip-icon" />
                 </a-tooltip>
@@ -146,8 +146,14 @@
         row-key="key"
         :scroll="{ x: 1720 }"
         :locale="{ emptyText: '还没有阶段' }"
+        :custom-row="stageCustomRow"
       >
         <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'dragHandle'">
+            <a-tooltip v-if="record.rowSpan" title="拖动调整顺序">
+              <HolderOutlined class="drag-handle" />
+            </a-tooltip>
+          </template>
           <template v-if="column.key === 'stepNo'">{{ record.stepIndex + 1 }}</template>
           <template v-else-if="column.key === 'stepName'">
             <a-input
@@ -470,6 +476,7 @@
         size="small"
         row-key="key"
         :scroll="{ x: 2360 }"
+        :custom-row="lineCustomRow"
       >
         <template #headerCell="{ column }">
           <span>
@@ -481,6 +488,11 @@
           </a-tooltip>
         </template>
         <template #bodyCell="{ column, record, index }">
+          <template v-if="column.key === 'dragHandle'">
+            <a-tooltip title="拖动调整顺序">
+              <HolderOutlined class="drag-handle" />
+            </a-tooltip>
+          </template>
           <template v-if="column.key === 'index'">{{ index + 1 }}</template>
           <template v-else-if="column.key === 'item'">
             <MasterItemSelect
@@ -617,7 +629,7 @@ import {
 import { basisFeedFormulaText } from '@/store/businessRuleStore'
 import { useRoute } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
-import { QuestionCircleOutlined } from '@ant-design/icons-vue'
+import { QuestionCircleOutlined, HolderOutlined } from '@ant-design/icons-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import UnitConvertToolModal from '@/components/UnitConvertToolModal.vue'
 import { useFormCreatePage } from '@/composables/useFormCreatePage'
@@ -944,6 +956,7 @@ const outputTableScrollX = computed(() =>
 )
 const lineColumns = computed(() =>
   withContentBasisTitles([
+    { title: '', key: 'dragHandle', width: 40, align: 'center' },
     { title: '序号', key: 'index', width: 64, align: 'center' },
     { title: '物料', key: 'item', width: 180, required: true },
     { title: '编码', key: 'code', width: 120 },
@@ -1015,7 +1028,70 @@ function stageCell(record) {
   return { rowSpan: record.rowSpan }
 }
 
+function stageCustomRow(record) {
+  const stepKey = record.step?.key
+  // 只有阶段首行（rowSpan>0）可拖拽，参数子行不触发
+  if (!stepKey || !record.rowSpan) return {}
+  return {
+    draggable: true,
+    onDragstart(e) {
+      onStepDragStart(e, stepKey)
+      e.currentTarget.classList.add('row-dragging')
+    },
+    onDragover(e) {
+      onStepDragOver(e, stepKey)
+      if (draggingStepKey.value && draggingStepKey.value !== stepKey) {
+        e.currentTarget.classList.add('row-drag-over')
+      }
+    },
+    onDragleave(e) {
+      onStepDragLeave(stepKey)
+      e.currentTarget.classList.remove('row-drag-over')
+    },
+    onDrop(e) {
+      onStepDrop(e, stepKey)
+      e.currentTarget.classList.remove('row-drag-over')
+    },
+    onDragend(e) {
+      draggingStepKey.value = null
+      dragOverStepKey.value = null
+      e.currentTarget.classList.remove('row-dragging')
+    },
+  }
+}
+
+function lineCustomRow(record) {
+  const lineKey = record.key
+  return {
+    draggable: true,
+    onDragstart(e) {
+      onLineDragStart(e, lineKey)
+      e.currentTarget.classList.add('row-dragging')
+    },
+    onDragover(e) {
+      onLineDragOver(e, lineKey)
+      if (draggingLineKey.value && draggingLineKey.value !== lineKey) {
+        e.currentTarget.classList.add('row-drag-over')
+      }
+    },
+    onDragleave(e) {
+      onLineDragLeave(lineKey)
+      e.currentTarget.classList.remove('row-drag-over')
+    },
+    onDrop(e) {
+      onLineDrop(e, lineKey)
+      e.currentTarget.classList.remove('row-drag-over')
+    },
+    onDragend(e) {
+      draggingLineKey.value = null
+      dragOverLineKey.value = null
+      e.currentTarget.classList.remove('row-dragging')
+    },
+  }
+}
+
 const stageColumns = [
+  { title: '', key: 'dragHandle', width: 40, align: 'center', customCell: stageCell },
   { title: '阶段', key: 'stepNo', width: 64, align: 'center', customCell: stageCell },
   { title: '阶段名称', key: 'stepName', width: 140, customCell: stageCell },
   { title: '工序', key: 'process', width: 140, customCell: stageCell },
@@ -1281,8 +1357,77 @@ function removeLine(key) {
   form.lines = form.lines.filter((line) => line.key !== key)
 }
 
+const draggingLineKey = ref(null)
+const dragOverLineKey = ref(null)
+
+function onLineDragStart(event, lineKey) {
+  draggingLineKey.value = lineKey
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', lineKey)
+}
+
+function onLineDragOver(event, lineKey) {
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'move'
+  if (draggingLineKey.value && draggingLineKey.value !== lineKey) {
+    dragOverLineKey.value = lineKey
+  }
+}
+
+function onLineDragLeave(lineKey) {
+  if (dragOverLineKey.value === lineKey) dragOverLineKey.value = null
+}
+
+function onLineDrop(event, lineKey) {
+  event.preventDefault()
+  const fromKey = draggingLineKey.value
+  dragOverLineKey.value = null
+  draggingLineKey.value = null
+  if (!fromKey || fromKey === lineKey) return
+  const fromIndex = form.lines.findIndex((l) => l.key === fromKey)
+  const toIndex = form.lines.findIndex((l) => l.key === lineKey)
+  if (fromIndex < 0 || toIndex < 0) return
+  const [moved] = form.lines.splice(fromIndex, 1)
+  form.lines.splice(toIndex, 0, moved)
+}
+
 function addStep() {
   form.steps.push(blankStep('', [blankParam()]))
+}
+
+const draggingStepKey = ref(null)
+const dragOverStepKey = ref(null)
+
+function onStepDragStart(event, stepKey) {
+  draggingStepKey.value = stepKey
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', stepKey)
+}
+
+function onStepDragOver(event, stepKey) {
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'move'
+  if (draggingStepKey.value && draggingStepKey.value !== stepKey) {
+    dragOverStepKey.value = stepKey
+  }
+}
+
+function onStepDragLeave(stepKey) {
+  if (dragOverStepKey.value === stepKey) dragOverStepKey.value = null
+}
+
+function onStepDrop(event, stepKey) {
+  event.preventDefault()
+  const fromKey = draggingStepKey.value
+  dragOverStepKey.value = null
+  draggingStepKey.value = null
+  if (!fromKey || fromKey === stepKey) return
+  const fromIndex = form.steps.findIndex((s) => s.key === fromKey)
+  const toIndex = form.steps.findIndex((s) => s.key === stepKey)
+  if (fromIndex < 0 || toIndex < 0) return
+  const [moved] = form.steps.splice(fromIndex, 1)
+  form.steps.splice(toIndex, 0, moved)
+  assignLineSteps()
 }
 
 function addParam(step) {
@@ -1782,6 +1927,24 @@ function handleSaveAsNew() {
 .col-required-star {
   color: #f5222d;
   margin-right: 2px;
+}
+.drag-handle {
+  cursor: grab;
+  color: #86909c;
+  font-size: 14px;
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+.ant-table-tbody > tr.row-dragging {
+  opacity: 0.5;
+  background: #f0f7ff;
+}
+.ant-table-tbody > tr.row-drag-over {
+  border-top: 2px solid #307068;
+}
+.ant-table-tbody > tr.row-drag-over > td {
+  border-top-color: transparent;
 }
 .output-downstream-panel {
   display: flex;

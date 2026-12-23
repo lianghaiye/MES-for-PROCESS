@@ -189,7 +189,10 @@
         :scroll="{ x: 1280 }"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'qcStatus'">
+          <template v-if="column.key === 'qcNo'">
+            <QcDocNoLink :qc-no="record.qcNo" :task-id="record.taskId" biz-scope="来料质检" />
+          </template>
+          <template v-else-if="column.key === 'qcStatus'">
             <a-tag :color="qcStatusColor(record.qcStatus)">{{ record.qcStatus || '—' }}</a-tag>
           </template>
           <template v-else-if="column.key === 'qcResult'">
@@ -555,6 +558,7 @@ import { applyQcQtyHintsToInboundLines } from '@/utils/qcInboundFromReceipt'
 import { listQcProductResultLinesForReceipt } from '@/utils/purchaseOrderQc'
 import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
 import { inboundQcOptions } from '@/mock/materialInfoOptions'
+import QcDocNoLink from '@/components/QcDocNoLink.vue'
 
 /** 采购场景生成入库：不展示状态/库存换算/货位相关列 */
 const HIDDEN_LINE_KEYS = new Set([

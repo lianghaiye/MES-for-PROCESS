@@ -87,6 +87,10 @@
                   <span class="field-value">{{ order.orderNo || '—' }}</span>
                 </div>
                 <div class="info-item">
+                  <span class="field-label">计划日期</span>
+                  <span class="field-value">{{ order.planDate || '—' }}</span>
+                </div>
+                <div class="info-item">
                   <span class="field-label">来源类型</span>
                   <span class="field-value">{{ order.source || '—' }}</span>
                 </div>
@@ -94,28 +98,36 @@
                   <span class="field-label">来源单号</span>
                   <span class="field-value">{{ order.sourceOrderNo || '—' }}</span>
                 </div>
-                <div class="info-item">
-                  <span class="field-label">设备编码</span>
-                  <span class="field-value">{{ order.deviceCode || '—' }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="field-label">设备名称</span>
-                  <span class="field-value">{{ order.deviceName || '—' }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="field-label">规格型号</span>
-                  <span class="field-value">{{ order.deviceModel || '—' }}</span>
-                </div>
-                <div class="info-item">
-                  <span class="field-label">上级设备</span>
-                  <span class="field-value">{{ parentDeviceText }}</span>
-                </div>
                 <div class="info-item info-item-full">
                   <span class="field-label">故障描述</span>
                   <span class="field-value">{{ order.faultDesc || '—' }}</span>
                 </div>
               </div>
             </div>
+          </DetailSectionCard>
+
+          <DetailSectionCard title="维修设备">
+            <a-table
+              :columns="deviceColumns"
+              :data-source="deviceRows"
+              row-key="id"
+              size="small"
+              :pagination="false"
+            >
+              <template #bodyCell="{ column, record, index }">
+                <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+                <template v-else-if="column.key === 'status'">
+                  <a-tag v-if="record.status" :color="deviceStatusColor(record.status)">
+                    {{ record.status }}
+                  </a-tag>
+                  <span v-else>—</span>
+                </template>
+                <template v-else-if="column.key === 'parent'">
+                  {{ parentText(record) }}
+                </template>
+                <template v-else>{{ record[column.dataIndex] || '—' }}</template>
+              </template>
+            </a-table>
           </DetailSectionCard>
 
           <DetailSectionCard title="维修结果">
@@ -185,7 +197,7 @@ import { ArrowLeftOutlined } from '@ant-design/icons-vue'
 import DetailSectionCard from '@/components/DetailSectionCard.vue'
 import EquipmentOperationLogCard from './components/EquipmentOperationLogCard.vue'
 import { useTabs } from '@/composables/useTabs'
-import { REPAIR_STATUS } from '@/mock/equipmentSeed'
+import { EQUIPMENT_STATUS, REPAIR_STATUS } from '@/mock/equipmentSeed'
 import { detectRepairResultPresets } from '@/mock/repairResultPresets'
 import { ensureEquipmentTemplateOperationLogs } from '@/utils/equipmentTemplateOperationLog'
 import { equipmentState, getRepairOrderById, getRepairOrderByNo } from '@/store/equipmentStore'
@@ -204,12 +216,21 @@ const handleMode = ref('dispatch')
 const activeTab = ref('overview')
 const operationLogCount = computed(() => ensureEquipmentTemplateOperationLogs(order.value).length)
 const resultPresets = computed(() => detectRepairResultPresets(order.value?.result))
-const parentDeviceText = computed(() => {
-  const row = order.value
-  if (!row?.parentDeviceId) return '—'
-  const text = [row.parentDeviceCode, row.parentDeviceName].filter(Boolean).join(' ')
-  return text || '—'
-})
+const deviceColumns = [
+  { title: '序号', key: 'index', width: 56, align: 'center' },
+  { title: '设备编码', dataIndex: 'deviceCode', width: 140 },
+  { title: '设备名称', dataIndex: 'deviceName', ellipsis: true },
+  { title: '分类', dataIndex: 'category', width: 110 },
+  { title: '规格型号', dataIndex: 'deviceModel', width: 120 },
+  { title: '状态', key: 'status', width: 100 },
+  { title: '上级设备', key: 'parent', width: 180 },
+]
+const deviceRows = computed(() => order.value?.lines || [])
+
+function parentText(record) {
+  if (!record?.parentDeviceId) return '—'
+  return [record.parentDeviceCode, record.parentDeviceName].filter(Boolean).join(' ') || '—'
+}
 
 const spareColumns = [
   { title: '序号', key: 'index', width: 64, align: 'center' },
@@ -244,6 +265,14 @@ function statusColor(status) {
   if (status === REPAIR_STATUS.PENDING) return 'warning'
   if (status === REPAIR_STATUS.DOING) return 'processing'
   if (status === REPAIR_STATUS.ACCEPT) return 'blue'
+  return 'default'
+}
+
+function deviceStatusColor(status) {
+  if (status === EQUIPMENT_STATUS.IN_USE) return 'success'
+  if (status === EQUIPMENT_STATUS.REPAIRING) return 'error'
+  if (status === EQUIPMENT_STATUS.FAULT) return 'magenta'
+  if (status === EQUIPMENT_STATUS.IDLE) return 'warning'
   return 'default'
 }
 

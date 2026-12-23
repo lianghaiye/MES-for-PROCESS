@@ -28,6 +28,11 @@
 import { computed } from 'vue'
 import { inboundSourceLabel } from '@/mock/inboundOptions'
 import { INBOUND_LOCATION_TYPE, resolveInboundLocationType } from '@/utils/inboundBatchDisplay'
+import {
+  inboundPartyLabel,
+  inboundWorkCenterName,
+  isProductionInbound,
+} from '@/utils/inboundPartnerDisplay'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -66,6 +71,7 @@ const metaItems = computed(() => {
 
 const fields = computed(() => {
   const isCustomerSupply = props.record?.inboundType === '客供料入库'
+  const isProduction = isProductionInbound(props.record)
   return [
     { key: 'docNo', label: '入库单号' },
     { key: 'inboundType', label: '入库类型' },
@@ -75,9 +81,13 @@ const fields = computed(() => {
     { key: 'warehouseKeeper', label: '仓管员' },
     { key: 'itemType', label: '物品类型' },
     {
-      key: isCustomerSupply ? 'customerName' : 'supplier',
-      label: isCustomerSupply ? '客户' : '供应商',
-      format: isCustomerSupply ? (row) => display(row.customerName || row.supplier) : undefined,
+      key: isCustomerSupply ? 'customerName' : isProduction ? 'workCenterName' : 'supplier',
+      label: inboundPartyLabel(props.record),
+      format: isCustomerSupply
+        ? (row) => display(row.customerName || row.supplier)
+        : isProduction
+          ? (row) => display(inboundWorkCenterName(row))
+          : undefined,
     },
     { key: 'sourceOrderNo', label: '源单号', slot: 'sourceOrderNo' },
     { key: 'sourceWorkshop', label: '来源车间' },

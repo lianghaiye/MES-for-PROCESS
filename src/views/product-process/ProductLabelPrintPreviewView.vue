@@ -102,6 +102,9 @@ onMounted(async () => {
   perRow.value = normalizeLabelPerRow(payload.value.perRow)
   const codes = [...new Set(payload.value.items.map((i) => i.code).filter(Boolean))]
   await Promise.all(codes.map((c) => ensureQr(c)))
+  if (payload.value.autoPrint) {
+    window.setTimeout(() => window.print(), 300)
+  }
 })
 
 function handlePrint() {

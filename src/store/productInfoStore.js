@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue'
 import dayjs from 'dayjs'
-import { migrateProductList } from '@/utils/masterDataMigrate'
+import { dropSparePartMasters, migrateProductList } from '@/utils/masterDataMigrate'
 import { dropLegacyPumpMasters } from '@/utils/legacyPumpMaster'
 import {
   generateSharedItemId,
@@ -42,12 +42,14 @@ function loadFromStorage() {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed.products)) {
         const force = parsed.version !== DATA_VERSION
-        return mergeMasterRows(
-          dropLegacyPumpMasters(
-            applyLaborConfigSeed(migrateProductList(parsed.products), { force }),
+        return dropSparePartMasters(
+          mergeMasterRows(
+            dropLegacyPumpMasters(
+              applyLaborConfigSeed(migrateProductList(parsed.products), { force }),
+            ),
+            PROCESS_PRODUCTS,
+            force,
           ),
-          PROCESS_PRODUCTS,
-          force,
         )
       }
     }
@@ -62,7 +64,9 @@ function persist() {
 }
 
 export const productInfoState = reactive({
-  products: loadFromStorage() || dropLegacyPumpMasters(PROCESS_PRODUCTS.map((row) => ({ ...row }))),
+  products:
+    loadFromStorage() ||
+    dropSparePartMasters(dropLegacyPumpMasters(PROCESS_PRODUCTS.map((row) => ({ ...row })))),
 })
 
 watch(

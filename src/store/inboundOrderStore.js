@@ -18,7 +18,11 @@ import {
   applyInboundToSalesAllocation,
   takeRepayInboundSegments,
 } from '@/store/salesStockAllocationStore'
-import { applyInboundBatchesFromRoots } from '@/store/stockBatchStore'
+import {
+  applyInboundBatchesFromRoots,
+  generateBatchNo,
+  setBatchNoOccupiedProvider,
+} from '@/store/stockBatchStore'
 import { buildLineUomConvert } from '@/utils/batchUomConvert'
 import { generateCodeByBusiness } from '@/store/codingRuleStore'
 import {
@@ -169,6 +173,8 @@ export function ensureDemoProcessInboundOrders() {
 }
 
 ensureDemoProcessInboundOrders()
+setBatchNoOccupiedProvider(() => listReservedInboundBatchNos())
+inboundOrderState.orders.forEach((order) => reserveInboundBatchNos(order))
 
 persist()
 
@@ -390,6 +396,51 @@ function buildInboundLineItems(payload, headerWarehouse = '') {
   )
 }
 
+export function listReservedInboundBatchNos() {
+  const nos = []
+  inboundOrderState.orders.forEach((order) => {
+    ;(order.lineItems || []).forEach((line) => {
+      const reserved = String(line.barcodeBatchNo || '').trim()
+      if (reserved) nos.push(reserved)
+      ;(line.batchNos || []).forEach((no) => {
+        if (no) nos.push(String(no))
+      })
+    })
+  })
+  return nos
+}
+
+/** 待入库阶段预占批次号，供未确认入库预打标签；确认入库时沿用该号建批。 */
+function reserveInboundBatchNos(order) {
+  if (
+    !order ||
+    order.inboundType === '调拨入库' ||
+    order.transferOrderId ||
+    order.transferSoftReceive
+  ) {
+    return
+  }
+  const occupied = listReservedInboundBatchNos()
+  try {
+    const { listMaterialBatches } = require('@/store/materialBatchStore')
+    listMaterialBatches().forEach((batch) => {
+      if (batch?.batchNo) occupied.push(String(batch.batchNo))
+    })
+  } catch {
+    /* 流程批尚未就绪时仍按入库预占号与库存批占号 */
+  }
+  ;(order.lineItems || []).forEach((line) => {
+    if (String(line.barcodeBatchNo || '').trim()) return
+    if ((line.batchNos || []).length) {
+      line.barcodeBatchNo = String(line.batchNos[0])
+      return
+    }
+    const next = generateBatchNo(new Date(), occupied)
+    line.barcodeBatchNo = next
+    occupied.push(next)
+  })
+}
+
 export function addInboundOrder(payload) {
   const docNo = String(payload.docNo || '').trim() || generateInboundNo()
   const lineItems = buildInboundLineItems(payload, payload.warehouse || '')
@@ -420,6 +471,7 @@ export function addInboundOrder(payload) {
     })
   }
   inboundOrderState.orders.unshift(row)
+  reserveInboundBatchNos(row)
   return row
 }
 
@@ -443,6 +495,7 @@ export function updateInboundOrder(id, patch) {
     patch.docNo = String(patch.docNo || '').trim() || row.docNo
   }
   Object.assign(row, patch)
+  reserveInboundBatchNos(row)
   appendInboundOperationLog(row, {
     action: '编辑',
     operator: patch.handler || patch.creator || row.creator || 'admin1',
@@ -535,6 +588,7 @@ function prepareAndApplyInboundLine(order, line) {
     itemName: line.itemName,
     sourceType: order.inboundType || '采购入库',
     sourceDocNo: order.docNo,
+    batchNo: String(line.barcodeBatchNo || '').trim() || undefined,
     unit: line.unit || (line.isVariableLength ? '米' : '件'),
     barcodeType,
     inboundEntryMode: line.inboundEntryMode,
@@ -567,6 +621,15 @@ function prepareAndApplyInboundLine(order, line) {
   const allBatches = []
   const allPieces = []
   let manageByPiece = false
+  let reservedLeft = Boolean(basePayload.batchNo)
+  const applyRoots = (payload) => {
+    const res = applyInboundBatchesFromRoots({
+      ...payload,
+      batchNo: reservedLeft ? basePayload.batchNo : undefined,
+    })
+    reservedLeft = false
+    return res
+  }
 
   // 成品/半成品且已挂销售订单：按销售行未满足数量切开打单 vs 自由备货。
   // 工单成品检未挂销售订单时，整批按自由备货入库，不在生成弹窗里再选销售订单。
@@ -579,7 +642,7 @@ function prepareAndApplyInboundLine(order, line) {
       itemName: line.itemName || line.productName || '',
     })
     for (const seg of repay.segments) {
-      const res = applyInboundBatchesFromRoots({
+      const res = applyRoots({
         ...basePayload,
         pieceValues: seg.pieceValues,
         pieceLengths: seg.pieceValues,
@@ -605,7 +668,7 @@ function prepareAndApplyInboundLine(order, line) {
     line.salesOrderId = salesOrder.id
 
     for (const seg of split.segments) {
-      const res = applyInboundBatchesFromRoots({
+      const res = applyRoots({
         ...basePayload,
         pieceValues: seg.pieceValues,
         pieceLengths: seg.pieceValues,
@@ -621,7 +684,7 @@ function prepareAndApplyInboundLine(order, line) {
       if (!line.salesLineId) line.salesLineId = seg.salesLineId
     }
     if (split.freePieceValues.length) {
-      const res = applyInboundBatchesFromRoots({
+      const res = applyRoots({
         ...basePayload,
         pieceValues: split.freePieceValues,
         pieceLengths: split.freePieceValues,
@@ -636,7 +699,7 @@ function prepareAndApplyInboundLine(order, line) {
       if (res.manageByPiece) manageByPiece = true
     }
   } else {
-    const res = applyInboundBatchesFromRoots({
+    const res = applyRoots({
       ...basePayload,
       pieceValues,
       pieceLengths: pieceValues,

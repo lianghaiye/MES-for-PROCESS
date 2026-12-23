@@ -117,7 +117,7 @@
           <PlusOutlined />
           新增任务
         </a-button>
-        <a-button size="small" @click="scheduleOpen = true">添加定时任务</a-button>
+        <a-button size="small" @click="openScheduleCreate">添加定时任务</a-button>
         <a-button danger size="small" :disabled="!selectedOrderIds.length" @click="handleBatchVoid">
           作废{{ selectedOrderIds.length ? ` (${selectedOrderIds.length})` : '' }}
         </a-button>
@@ -257,11 +257,6 @@
       </div>
     </div>
 
-    <ScheduleFormModal
-      v-model:open="scheduleOpen"
-      :default-kind="scheduleDefaultKind"
-      @saved="onScheduleSaved"
-    />
     <EquipmentOrderHeaderEditModal
       v-model:open="editOpen"
       kind="check"
@@ -317,7 +312,6 @@ import {
   voidCheckOrder,
   voidCheckOrderLine,
 } from '@/store/equipmentStore'
-import ScheduleFormModal from './ScheduleFormModal.vue'
 import EquipmentOrderHeaderEditModal from './EquipmentOrderHeaderEditModal.vue'
 
 const props = defineProps({
@@ -371,7 +365,6 @@ const {
 
 const applied = ref({ ...filters })
 const tick = ref(0)
-const scheduleOpen = ref(false)
 const pagination = reactive({ current: 1, pageSize: 10 })
 
 const scheduleDefaultKind = computed(() =>
@@ -397,7 +390,7 @@ const ORDER_MERGE_KEYS = new Set([
 const baseColumns = [
   { title: '序号', key: 'index', width: 56, align: 'center', fixed: 'left' },
   { title: '状态', key: 'orderStatus', width: 96 },
-  { title: '工单号', key: 'orderNo', width: 150 },
+  { title: '任务单号', key: 'orderNo', width: 150 },
   { title: '计划日期', key: 'planDate', dataIndex: 'planDate', width: 110 },
   { title: '派工', key: 'assignText', dataIndex: 'assignText', width: 110, ellipsis: true },
   ...(props.bizLabel === '巡检'
@@ -681,6 +674,18 @@ function handleCreate() {
   openCreateTab(router, openTab, { path: page.newPath, title: page.title })
 }
 
+function openScheduleCreate() {
+  openCreateTab(router, openTab, {
+    path: '/equipment/schedules/new',
+    title: '新增定时任务',
+    query: {
+      kind: scheduleDefaultKind.value,
+      returnTo: listPath.value,
+      returnTitle: isPatrol.value ? '巡检任务' : '点检任务',
+    },
+  })
+}
+
 function openOrderDetail(record) {
   if (!record?.orderId) return
   const path = isPatrol.value
@@ -770,11 +775,6 @@ function handleVoidLine(record) {
       tick.value += 1
     },
   })
-}
-
-function onScheduleSaved() {
-  message.success('定时任务已保存')
-  tick.value += 1
 }
 </script>
 

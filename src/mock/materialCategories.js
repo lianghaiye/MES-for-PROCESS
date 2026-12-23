@@ -19,7 +19,10 @@ const DEMO_MATERIAL_CATEGORIES = [
   { key: 'cat-recycle', code: '030', title: '回收料', count: 0 },
   { key: 'cat-byproduct', code: '031', title: '副产品', count: 0 },
   { key: 'cat-waste', code: '040', title: '废弃物', count: 0 },
+  { key: 'cat-ppe', code: '051', title: '劳保用品', count: 0 },
 ]
+
+const PPE_CATEGORY_KEYS = new Set(['cat-ppe'])
 
 /** 新租户 / 空库种子：业务演示类别在前，系统默认「物料」靠后 */
 export function createMaterialCategorySeed() {
@@ -38,6 +41,14 @@ function walkFind(nodes, key) {
   return null
 }
 
+function walkRemove(nodes, key) {
+  const list = Array.isArray(nodes) ? nodes : []
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (list[i]?.key === key) list.splice(i, 1)
+    else if (list[i]?.children) walkRemove(list[i].children, key)
+  }
+}
+
 /**
  * 补齐系统默认类别（旧租户升级、localStorage 缺项时调用）。
  * 已存在则只强制 system 标记，不覆盖用户改过的名称。
@@ -51,6 +62,11 @@ export function ensureSystemMaterialCategories(tree) {
   } else {
     list.push({ ...MATERIAL_CATEGORY_DEFAULT })
   }
+  walkRemove(list, 'cat-spare')
+  DEMO_MATERIAL_CATEGORIES.filter((n) => PPE_CATEGORY_KEYS.has(n.key)).forEach((preset) => {
+    if (walkFind(list, preset.key)) return
+    list.push({ ...preset })
+  })
   return list
 }
 

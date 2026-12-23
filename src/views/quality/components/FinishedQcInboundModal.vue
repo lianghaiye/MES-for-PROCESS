@@ -124,7 +124,10 @@
         :scroll="{ x: 1280 }"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'qcStatus'">
+          <template v-if="column.key === 'qcNo'">
+            <QcDocNoLink :qc-no="record.qcNo" :task-id="record.taskId" biz-scope="成品检" />
+          </template>
+          <template v-else-if="column.key === 'qcStatus'">
             <a-tag :color="qcStatusColor(record.qcStatus)">{{ record.qcStatus || '—' }}</a-tag>
           </template>
           <template v-else-if="column.key === 'qcResult'">
@@ -212,6 +215,9 @@
               移除本单
             </a-button>
           </template>
+          <template v-else-if="column.key === 'qcNo'">
+            <QcDocNoLink :qc-no="record.qcNo" :task-id="record.taskId" biz-scope="成品检" />
+          </template>
           <template v-else>{{ record[column.dataIndex] || '—' }}</template>
         </template>
         <template #emptyText>
@@ -247,6 +253,7 @@ import { qcWorkOrderState } from '@/store/qcWorkOrderStore'
 import { workOrderStatusColor } from '@/utils/workOrderStatus'
 import { formatQty } from '@/utils/numberFormat'
 import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
+import QcDocNoLink from '@/components/QcDocNoLink.vue'
 import { getDispositionFieldLabels } from '@/utils/qcTreatmentPlan'
 
 const props = defineProps({
@@ -467,6 +474,7 @@ const qcResultRows = computed(() =>
   props.tasks.flatMap((task) =>
     (task.lineItems || []).map((line) => ({
       id: `${task.id}-${line.id}`,
+      taskId: task.id,
       qcNo: task.qcNo || '',
       qcStatus: task.qcStatus || '',
       qcResult: line.lineQcResult || task.qcResult || '',

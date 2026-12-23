@@ -275,7 +275,7 @@ import { attachQcTaskInboundOrder, qcTaskState } from '@/store/qcTaskStore'
 import { listQcProductResultLinesForReceipt } from '@/utils/purchaseOrderQc'
 import { formatDateTimeMinute } from '@/utils/dateTimeDisplay'
 import { QC_TASK_RESULT } from '@/constants/qcTaskResult'
-import { getQcTaskRouteBundle } from '@/utils/qcTaskRoutes'
+import { openQcDocDetail } from '@/utils/openQcDocDetail'
 import { tabStore, useTabs } from '@/composables/useTabs'
 import PurchaseReceiptBasicInfoSection from './components/PurchaseReceiptBasicInfoSection.vue'
 import PurchaseReceiptPrintModal from './components/PurchaseReceiptPrintModal.vue'
@@ -395,14 +395,7 @@ function openQcDetail(row) {
     message.info('暂无质检单号')
     return
   }
-  const bundle = getQcTaskRouteBundle('来料质检')
-  if (row.taskId) {
-    const path = `${bundle.listPath}/${row.taskId}`
-    openTab(path, row.qcNo || bundle.detailTitle)
-    router.push({ name: bundle.detailName, params: { id: row.taskId } })
-    return
-  }
-  message.info(`未找到质检单「${row.qcNo}」`)
+  openQcDocDetail({ taskId: row.taskId, qcNo: row.qcNo, bizScope: '来料质检' }, { router, openTab })
 }
 
 function inboundStatusColor(status) {

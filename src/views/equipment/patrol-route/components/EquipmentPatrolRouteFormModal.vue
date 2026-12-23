@@ -68,66 +68,32 @@
       </div>
 
       <div class="stops-block">
-        <div class="stops-head">
-          <div>
-            <div class="section-title">巡检站点（按顺序执行）</div>
-            <div class="fields-hint">
-              「必填检查项」开启：到站须填写点巡检表。关闭：打卡型，可直接标正常，异常时登记说明即可。
-            </div>
-          </div>
-          <a-button size="small" type="primary" ghost @click="addStop">添加站点</a-button>
+        <div class="section-title">巡检站点（按顺序执行）</div>
+        <div class="fields-hint">
+          点「添加设备」从台账多选加入站点。点「添加站点」加一行空站点，再在行内搜索或选择设备。不含已归档、已报废。可再添加或移除，并用上移、下移调整顺序。「必填检查项」开启：到站须填写点巡检表。关闭：打卡型，可直接标正常，异常时登记说明即可。有辅助设备的站点可勾选一起巡检，勾选后按顺序纳入本路线。
+        </div>
+        <CheckTaskRouteStopList v-model:stops="form.stops" />
+      </div>
+
+      <div v-if="previewRows.length" class="stops-block">
+        <div class="section-title">匹配方案</div>
+        <div class="fields-hint">
+          仅展示已打开「必填检查项」的站点。勾选一起巡检的辅助设备跟随该站。未匹配到启用方案的设备，生成巡检时不会进入工单。
         </div>
         <a-table
-          :columns="stopColumns"
-          :data-source="form.stops"
-          row-key="id"
+          :columns="previewColumns"
+          :data-source="previewRows"
+          row-key="key"
           size="small"
-          bordered
           :pagination="false"
         >
           <template #bodyCell="{ column, record, index }">
-            <template v-if="column.key === 'seq'">{{ index + 1 }}</template>
-            <template v-else-if="column.key === 'device'">
-              <a-select
-                v-model:value="record.deviceId"
-                size="small"
-                show-search
-                option-filter-prop="label"
-                placeholder="选择设备"
-                style="width: 100%"
-                :options="deviceOpts"
-                @change="(v) => onDeviceChange(record, v)"
-              />
+            <template v-if="column.key === 'index'">{{ index + 1 }}</template>
+            <template v-else-if="column.key === 'planName'">
+              <span v-if="record.matched">{{ record.planName || '—' }}</span>
+              <a-tag v-else>未匹配到启用方案</a-tag>
             </template>
-            <template v-else-if="column.key === 'requireScan'">
-              <a-switch v-model:checked="record.requireScan" size="small" />
-            </template>
-            <template v-else-if="column.key === 'requireCheckItems'">
-              <a-switch v-model:checked="record.requireCheckItems" size="small" />
-            </template>
-            <template v-else-if="column.key === 'action'">
-              <a-space :size="4">
-                <a-button
-                  type="link"
-                  size="small"
-                  :disabled="index === 0"
-                  @click="moveStop(index, -1)"
-                >
-                  上移
-                </a-button>
-                <a-button
-                  type="link"
-                  size="small"
-                  :disabled="index >= form.stops.length - 1"
-                  @click="moveStop(index, 1)"
-                >
-                  下移
-                </a-button>
-                <a-button type="link" size="small" danger @click="removeStop(index)">
-                  删除
-                </a-button>
-              </a-space>
-            </template>
+            <template v-else>{{ record[column.dataIndex] || '—' }}</template>
           </template>
         </a-table>
       </div>
@@ -154,13 +120,17 @@ import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import FormCreateShell from '@/components/FormCreateShell.vue'
 import { useFormCreateModal } from '@/composables/useFormCreateModal'
+import { equipmentPlanTemplateState } from '@/store/equipmentPlanTemplateStore'
 import {
   addPatrolRoute,
   equipmentState,
   getPatrolRouteById,
+  listAuxiliaryDevices,
+  previewCheckPlanMatches,
   updatePatrolRoute,
 } from '@/store/equipmentStore'
 import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import CheckTaskRouteStopList from '@/views/equipment/components/CheckTaskRouteStopList.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -185,6 +155,23 @@ const editingId = computed(() => {
 })
 const isEdit = computed(() => Boolean(editingId.value))
 
+const previewColumns = [
+  { title: '序号', key: 'index', width: 56, align: 'center' },
+  { title: '设备编码', dataIndex: 'deviceCode', width: 140 },
+  { title: '设备名称', dataIndex: 'deviceName', ellipsis: true },
+  { title: '方案', key: 'planName', ellipsis: true },
+]
+const previewRows = computed(() => {
+  void equipmentState.devices.length
+  void equipmentState.standards.length
+  void equipmentPlanTemplateState.templates.length
+  const stops = (form.stops || []).filter(
+    (stop) => String(stop?.deviceId || '').trim() && stop.requireCheckItems === true,
+  )
+  if (!stops.length) return []
+  return previewCheckPlanMatches('巡检', { stops })
+})
+
 const { shellTitle, handleCancel, closeAfterSave } = useFormCreateModal(props, emit, {
   listPath: '/equipment/patrol-routes',
   getTitle: () => (isEdit.value ? '编辑巡检路线' : '新增巡检路线'),
@@ -193,26 +180,6 @@ const { shellTitle, handleCancel, closeAfterSave } = useFormCreateModal(props, e
 const rules = {
   name: [{ required: true, message: '请输入路线名称', trigger: 'blur' }],
 }
-
-const stopColumns = [
-  { title: '序号', key: 'seq', width: 56, align: 'center' },
-  { title: '设备', key: 'device', width: 260 },
-  { title: '需扫码', key: 'requireScan', width: 88, align: 'center' },
-  { title: '必填检查项', key: 'requireCheckItems', width: 110, align: 'center' },
-  { title: '操作', key: 'action', width: 180 },
-]
-
-const deviceOpts = computed(() => {
-  void equipmentState.devices.length
-  const used = new Set((form.stops || []).map((stop) => stop.deviceId).filter(Boolean))
-  return (equipmentState.devices || [])
-    .filter((d) => !d.archived || used.has(d.id))
-    .filter((d) => d.status !== EQUIPMENT_STATUS.SCRAPPED || used.has(d.id))
-    .map((d) => ({
-      value: d.id,
-      label: `${d.code} ${d.name}`,
-    }))
-})
 
 function emptyForm() {
   return {
@@ -225,22 +192,22 @@ function emptyForm() {
   }
 }
 
-function newStop() {
-  return {
-    id: `stop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    deviceId: undefined,
-    deviceCode: '',
-    deviceName: '',
-    requireScan: true,
-    requireCheckItems: false,
-    remark: '',
-  }
+function ledgerAuxiliaries(deviceId) {
+  void equipmentState.devices.length
+  return listAuxiliaryDevices(deviceId).filter(
+    (aux) => aux && !aux.archived && aux.status !== EQUIPMENT_STATUS.SCRAPPED,
+  )
+}
+
+function usableAuxiliaries(stop) {
+  const excluded = new Set(stop?.excludedAuxiliaryIds || [])
+  return ledgerAuxiliaries(stop?.deviceId).filter((aux) => !excluded.has(aux.id))
 }
 
 function applyRecord(row) {
   Object.assign(form, emptyForm())
   if (!row?.id) {
-    form.stops = [newStop()]
+    form.stops = []
     return
   }
   form.code = row.code || ''
@@ -248,16 +215,17 @@ function applyRecord(row) {
   form.workshop = row.workshop || ''
   form.enabled = row.enabled !== false
   form.remark = row.remark || ''
-  form.stops = (row.stops || []).map((s) => ({
-    id: s.id || newStop().id,
+  form.stops = (row.stops || []).map((s, index) => ({
+    id: s.id || `stop-${index + 1}`,
     deviceId: s.deviceId,
     deviceCode: s.deviceCode || '',
     deviceName: s.deviceName || '',
     requireScan: s.requireScan !== false,
     requireCheckItems: s.requireCheckItems === true,
+    includeAuxiliaries: s.includeAuxiliaries === true,
+    excludedAuxiliaryIds: Array.isArray(s.excludedAuxiliaryIds) ? [...s.excludedAuxiliaryIds] : [],
     remark: s.remark || '',
   }))
-  if (!form.stops.length) form.stops = [newStop()]
 }
 
 function loadForm() {
@@ -286,33 +254,6 @@ watch(
   { immediate: true },
 )
 
-function onDeviceChange(stop, deviceId) {
-  const d = (equipmentState.devices || []).find((x) => x.id === deviceId)
-  stop.deviceCode = d?.code || ''
-  stop.deviceName = d?.name || ''
-}
-
-function addStop() {
-  form.stops.push(newStop())
-}
-
-function removeStop(index) {
-  if (form.stops.length <= 1) {
-    message.warning('至少保留一个站点')
-    return
-  }
-  form.stops.splice(index, 1)
-}
-
-function moveStop(index, delta) {
-  const next = index + delta
-  if (next < 0 || next >= form.stops.length) return
-  const arr = form.stops
-  const tmp = arr[index]
-  arr[index] = arr[next]
-  arr[next] = tmp
-}
-
 async function handleSave() {
   try {
     await formRef.value?.validate()
@@ -327,15 +268,25 @@ async function handleSave() {
       deviceName: s.deviceName,
       requireScan: s.requireScan !== false,
       requireCheckItems: s.requireCheckItems === true,
+      includeAuxiliaries: s.includeAuxiliaries === true && usableAuxiliaries(s).length > 0,
+      excludedAuxiliaryIds: s.includeAuxiliaries ? [...(s.excludedAuxiliaryIds || [])] : [],
       remark: s.remark || '',
     }))
   if (!stops.length) {
-    message.warning('请为站点选择设备')
+    message.warning('请添加设备')
     return
   }
-  const ids = stops.map((s) => s.deviceId)
+  const ids = []
+  stops.forEach((stop) => {
+    ids.push(stop.deviceId)
+    if (!stop.includeAuxiliaries) return
+    const excluded = new Set(stop.excludedAuxiliaryIds || [])
+    ledgerAuxiliaries(stop.deviceId).forEach((aux) => {
+      if (!excluded.has(aux.id)) ids.push(aux.id)
+    })
+  })
   if (new Set(ids).size !== ids.length) {
-    message.warning('同一路线内设备不可重复')
+    message.warning('同一路线内设备不可重复，含勾选纳入的辅助设备')
     return
   }
   saving.value = true
@@ -386,16 +337,12 @@ async function handleSave() {
   border-radius: 8px;
 }
 
-.stops-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+.stops-block + .stops-block {
+  margin-top: 8px;
 }
 
 .fields-hint {
-  margin-top: 4px;
+  margin: 4px 0 8px;
   font-size: 12px;
   color: #86909c;
   line-height: 1.5;

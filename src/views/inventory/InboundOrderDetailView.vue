@@ -10,7 +10,8 @@
               <span class="sub">{{ record.inboundType }}</span>
             </div>
             <a-space :size="8">
-              <a-button size="small" @click="openPrint">打印</a-button>
+              <a-button size="small" @click="openPrint">打印单据</a-button>
+              <a-button size="small" @click="openBatchLabelPrint">打印批次标签</a-button>
               <template v-if="canApproveInbound(record)">
                 <a-button type="primary" size="small" @click="handleApprovePass">通过</a-button>
                 <a-button size="small" danger @click="handleApproveReject">拒绝</a-button>
@@ -578,6 +579,9 @@
 
           <template v-else-if="activeTab === 'batches'">
             <DetailSectionCard title="批次详情">
+              <template #actions>
+                <a-button size="small" @click="openBatchLabelPrint">打印批次标签</a-button>
+              </template>
               <a-empty v-if="!batchGroups.length" :image="false" description="暂无入库明细" />
               <div v-for="group in batchGroups" :key="group.key" class="batch-item-block">
                 <div class="batch-item-head">
@@ -690,6 +694,7 @@
       @confirm="onRefuseConfirm"
     />
     <InboundOrderPrintModal v-model:open="printModalOpen" :order="record" />
+    <BatchLabelPrintModal v-model:open="batchLabelPrintOpen" :items="batchLabelItems" />
   </div>
 </template>
 
@@ -772,6 +777,8 @@ import InboundOrderBasicInfoSection from './components/InboundOrderBasicInfoSect
 import InboundWorkOrderList from './components/InboundWorkOrderList.vue'
 import InboundRefuseModal from './components/InboundRefuseModal.vue'
 import InboundOrderPrintModal from './components/InboundOrderPrintModal.vue'
+import BatchLabelPrintModal from './components/BatchLabelPrintModal.vue'
+import { collectInboundBatchLabelItems } from '@/utils/batchLabelItems'
 import { resolveInboundWorkOrders } from '@/utils/inboundWorkOrders'
 
 const route = useRoute()
@@ -782,6 +789,8 @@ const record = ref(null)
 const activeTab = ref('basic')
 const refuseModalOpen = ref(false)
 const printModalOpen = ref(false)
+const batchLabelPrintOpen = ref(false)
+const batchLabelItems = ref([])
 const refuseDocNos = computed(() => (record.value ? [record.value.docNo || record.value.id] : []))
 
 const workOrderList = computed(() => resolveInboundWorkOrders(record.value))
@@ -1197,6 +1206,16 @@ function openRefuse() {
 function openPrint() {
   if (!record.value) return
   printModalOpen.value = true
+}
+
+function openBatchLabelPrint() {
+  const items = collectInboundBatchLabelItems(record.value)
+  if (!items.length) {
+    message.warning('当前入库单还没有可打印的批次号')
+    return
+  }
+  batchLabelItems.value = items
+  batchLabelPrintOpen.value = true
 }
 
 function onRefuseConfirm(reason) {

@@ -6,6 +6,7 @@ export const MATERIAL_TYPE_OPTIONS = [
   '中间体',
   '原材料',
   '辅料',
+  '劳保用品',
   '联产品',
   '副产品',
   '回收料',
@@ -49,6 +50,11 @@ export function normalizeSupplyForm(value) {
   if (!v) return ''
   if (SUPPLY_FORM_OPTIONS.includes(v)) return v
   return LEGACY_SUPPLY_MAP[v] || v
+}
+
+/** 备品备件在设备管理维护，产品信息不保留该类型档案 */
+export function dropSparePartMasters(list) {
+  return (Array.isArray(list) ? list : []).filter((row) => row?.materialType !== '备品备件')
 }
 
 export function normalizeMaterialType(value) {

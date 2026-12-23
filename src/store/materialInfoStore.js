@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue'
 import dayjs from 'dayjs'
-import { migrateMaterialList } from '@/utils/masterDataMigrate'
+import { dropSparePartMasters, migrateMaterialList } from '@/utils/masterDataMigrate'
 import {
   generateSharedItemId,
   syncAfterMaterialSave,
@@ -40,8 +40,10 @@ function loadFromStorage() {
       if (Array.isArray(parsed.materials)) {
         const force = parsed.version !== DATA_VERSION
         if (force) return cloneProcessMaterials()
-        return dropLegacyPumpMasters(
-          mergeMasterRows(migrateMaterialList(parsed.materials), PROCESS_MATERIALS, false),
+        return dropSparePartMasters(
+          dropLegacyPumpMasters(
+            mergeMasterRows(migrateMaterialList(parsed.materials), PROCESS_MATERIALS, false),
+          ),
         )
       }
     }
@@ -59,7 +61,7 @@ function persist() {
 }
 
 export const materialInfoState = reactive({
-  materials: loadFromStorage() || cloneProcessMaterials(),
+  materials: dropSparePartMasters(loadFromStorage() || cloneProcessMaterials()),
 })
 
 watch(

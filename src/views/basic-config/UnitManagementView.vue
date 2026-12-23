@@ -67,6 +67,8 @@
             <a-space :size="4" wrap>
               <a-tag v-if="record.scopes.includes('inventory')" color="blue">库存</a-tag>
               <a-tag v-if="record.scopes.includes('purchase')" color="green">采购</a-tag>
+              <a-tag v-if="record.scopes.includes('settle')" color="orange">结算</a-tag>
+              <a-tag v-if="record.scopes.includes('spare')" color="purple">备件</a-tag>
             </a-space>
           </template>
           <template v-else-if="column.key === 'precision'">
@@ -134,7 +136,7 @@ const columns = [
   { title: '单位名称', dataIndex: 'name', width: 100 },
   { title: '精度位数', key: 'precision', width: 96, align: 'right' },
   { title: '取舍规则', key: 'roundingRule', width: 110 },
-  { title: '适用类型', key: 'scopes', width: 140 },
+  { title: '适用类型', key: 'scopes', width: 220 },
   { title: '状态', key: 'status', width: 90 },
   { title: '排序', dataIndex: 'sort', width: 72, align: 'right' },
   { title: '备注', dataIndex: 'remark', ellipsis: true },
