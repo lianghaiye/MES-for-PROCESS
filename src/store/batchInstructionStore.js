@@ -917,7 +917,7 @@ function snapshotFeeds(formula) {
         : null
     return {
       itemId: line.itemId,
-      qty: line.theoreticalQty ?? (calc.ok ? calc.qty : 0),
+      qty: calc.ok ? calc.qty : Number(line.theoreticalQty) || 0,
       unit: itemUnit(line.itemId),
       feedSequence: line.feedSequence,
       stepNo: step ? step.stepNo : null,
@@ -2914,6 +2914,16 @@ export function postFeed(
         : batch.status === 'await_hold_feed'
           ? 'hold_feed'
           : 'fresh')
+  if (source === 'fresh') {
+    try {
+      const { isFreshFeedBatchAllowed } = require('@/utils/feedDirectDeduct')
+      if (!isFreshFeedBatchAllowed(batch, order)) {
+        throw new Error('未开启仓库直扣时，线边新料只能从本工作中心绑定的线边仓或储罐扣减')
+      }
+    } catch (error) {
+      if (error?.message?.includes('仓库直扣') || error?.message?.includes('线边新料')) throw error
+    }
+  }
   if (source === 'recycle' || source === 'hold_feed' || batch.status === 'await_hold_feed') {
     const donor = batchInstructionState.orders.find((o) =>
       (o.outputs || []).some((x) => x.batchId === batch.id),

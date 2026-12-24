@@ -17,6 +17,19 @@
           <a-radio-button v-for="n in perRowOptions" :key="n" :value="n">{{ n }}个</a-radio-button>
         </a-radio-group>
       </div>
+      <div class="toolbar-fields">
+        <span class="toolbar-fields-label">打印字段</span>
+        <a-checkbox-group v-model:value="fields" @change="onFieldsChange">
+          <a-checkbox
+            v-for="field in fieldDefs"
+            :key="field.key"
+            :value="field.key"
+            :disabled="field.required"
+          >
+            {{ field.label }}
+          </a-checkbox>
+        </a-checkbox-group>
+      </div>
     </div>
 
     <div v-if="!labels.length" class="empty no-print">
@@ -36,13 +49,26 @@
         <div class="label-meta">
           <div class="label-code">{{ label.batchNo }}</div>
           <div class="label-name" :title="label.itemName">{{ label.itemName || '—' }}</div>
-          <div v-if="label.itemCode" class="label-sub">编码 {{ label.itemCode }}</div>
-          <div v-if="label.specModel" class="label-sub">规格 {{ label.specModel }}</div>
-          <div class="label-sub">数量 {{ qtyText(label) }}</div>
-          <div class="label-sub">含量 {{ label.contentText || '—' }}</div>
-          <div class="label-sub label-attrs">批次属性 {{ label.qcAttrText || '—' }}</div>
-          <div class="label-sub">入库时间 {{ label.inboundTime || '—' }}</div>
-          <div class="label-sub">效期 {{ label.expiryDate || '—' }}</div>
+          <div v-if="showField('itemCode') && label.itemCode" class="label-sub">
+            编码 {{ label.itemCode }}
+          </div>
+          <div v-if="showField('specModel') && label.specModel" class="label-sub">
+            规格 {{ label.specModel }}
+          </div>
+          <div v-if="showField('qty')" class="label-sub">入库数量 {{ qtyText(label) }}</div>
+          <div v-if="showField('content')" class="label-sub">
+            含量 {{ label.contentText || '—' }}
+          </div>
+          <div v-if="showField('qcAttr')" class="label-sub label-attrs">
+            批次属性 {{ label.qcAttrText || '—' }}
+          </div>
+          <div v-if="showField('inboundTime')" class="label-sub">
+            入库时间 {{ label.inboundTime || '—' }}
+          </div>
+          <div v-if="showField('expiryDate')" class="label-sub">
+            效期 {{ label.expiryDate || '—' }}
+          </div>
+          <div v-if="showField('source')" class="label-sub">来源 {{ label.sourceName || '—' }}</div>
         </div>
       </div>
     </div>
@@ -57,10 +83,14 @@ import { PrinterOutlined } from '@ant-design/icons-vue'
 import QRCode from 'qrcode'
 import { formatQtyWithUnit } from '@/utils/numberFormat'
 import {
+  BATCH_LABEL_FIELD_DEFS,
+  DEFAULT_BATCH_LABEL_FIELDS,
   DEFAULT_BATCH_LABEL_PER_ROW,
   BATCH_LABEL_PER_ROW_OPTIONS,
   loadBatchLabelPrintPayload,
+  normalizeBatchLabelFields,
   normalizeBatchLabelPerRow,
+  saveBatchLabelPrintFields,
 } from '@/utils/batchLabelPrintPreview'
 import { markBatchLabelsPrinted } from '@/store/batchLabelPrintStore'
 
@@ -71,6 +101,16 @@ const payload = ref(null)
 const qrMap = reactive({})
 const perRow = ref(DEFAULT_BATCH_LABEL_PER_ROW)
 const perRowOptions = BATCH_LABEL_PER_ROW_OPTIONS
+const fields = ref([...DEFAULT_BATCH_LABEL_FIELDS])
+const fieldDefs = BATCH_LABEL_FIELD_DEFS
+
+function showField(key) {
+  return fields.value.includes(key)
+}
+
+function onFieldsChange(value) {
+  fields.value = saveBatchLabelPrintFields(value)
+}
 
 const labels = computed(() => {
   const items = payload.value?.items || []
@@ -108,6 +148,7 @@ onMounted(async () => {
     return
   }
   perRow.value = normalizeBatchLabelPerRow(payload.value.perRow)
+  fields.value = normalizeBatchLabelFields(payload.value.fields)
   const codes = [...new Set(payload.value.items.map((i) => i.qrPayload).filter(Boolean))]
   await Promise.all(codes.map((c) => ensureQr(c)))
   if (payload.value.autoPrint) {
@@ -147,6 +188,17 @@ function handleClose() {
 }
 .toolbar-hint {
   color: rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+.toolbar-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+}
+.toolbar-fields-label {
+  color: #4e5969;
   font-size: 13px;
 }
 .label-sheet {

@@ -3,11 +3,10 @@
  *
  * - 来料：合格/让步 + 退换（合并桶）
  * - 外协回货：合格/让步 + 返工/报废
- * - 生产过程检（流程 MES）：放行 / 偏差放行 / 待复检 / 废弃
- * - 成品检·产出（流程 MES）：可入库存 / 偏差可入 / 转再提 / 废弃
+ * - 生产过程检 / 成品检·产出：不展示数量处置，结论看整单；去向在批令办理
  * treatmentPlan 由数量自动汇总，无需手选单一方案。
  *
- * 注意：过程中补加/复检留在原批令；「返工」仅指已入库后再加工，过程/产出检数量桶不再使用「返工」文案。
+ * 注意：过程中补加/复检留在原批令；「返工」仅指已入库后再加工。
  */
 
 export const QC_BIZ_INCOMING = '来料质检'
@@ -42,6 +41,11 @@ export function isMultiBucketDisposition(bizScope) {
     isOutsourcingQcScope(bizScope) ||
     isProductionDispositionScope(bizScope)
   )
+}
+
+/** 录入/详情/打印展示数量处置。过程/产出化验只看整单结论，数量去向在批令办理。 */
+export function showsQcQtyDisposition(bizScope) {
+  return isIncomingQcScope(bizScope) || isOutsourcingQcScope(bizScope)
 }
 
 /** @deprecated 选项仅作兼容；多桶模式下录入不再展示 */

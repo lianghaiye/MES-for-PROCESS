@@ -170,23 +170,23 @@ export function setBasisConcentrationUnit(unit) {
 export function basisCalcModeDescription() {
   const mode = getBasisCalcMode()
   if (mode === BASIS_CALC_MODES.MOISTURE) {
-    return '投料按干基折算：毛重 = 干基 ÷ (1 − 水分)。发货结算重量 = 过磅净重 × (1 − 水分)。合并时水分须相同。取值检验项只决定化验完把哪个实测值写入这个数。'
+    return '开了按水分折算时，投料量是该水分下的毛重。现场指导量 = 剩余理论 × (1−假定水分) ÷ (1−当前水分)。发货结算重量 = 过磅净重 × (1 − 水分)。合并时水分须相同。取值检验项只决定化验完把哪个实测值写入这个数。'
   }
   if (mode === BASIS_CALC_MODES.CONCENTRATION) {
-    return `投料按浓度折算：体积 = 有效量 ÷ 浓度。发货按有效量结算：有效量 = 体积 × 浓度。单位 ${getBasisConcentrationUnit()}。合并时浓度须相同。`
+    return `开了按浓度折算时，投料量是该浓度下的量。现场指导量 = 剩余理论 × 假定浓度 ÷ 当前浓度。发货按有效量结算：有效量 = 体积 × 浓度。单位 ${getBasisConcentrationUnit()}。合并时浓度须相同。`
   }
-  return '投料按含量折算：毛重 = 有效量 ÷ 含量。发货按含量比基准高几档、低几档加减价。合并时含量须相同。'
+  return '开了按含量折算时，投料量是该假定含量下的毛重。现场指导量 = 剩余理论量 × 假定含量 ÷ 当前含量。发货按含量比基准高几档、低几档加减价。合并时含量须相同。'
 }
 
 export function basisFeedFormulaText() {
   const mode = getBasisCalcMode()
   if (mode === BASIS_CALC_MODES.MOISTURE) {
-    return '（投料量或基准批量×配比）×(1+损耗) ÷ (1−水分)'
+    return '（投料量或基准批量×配比）×(1+损耗)，这个毛重对应所填水分。现场指导量 = 剩余理论 × (1−假定水分) ÷ (1−当前水分)'
   }
   if (mode === BASIS_CALC_MODES.CONCENTRATION) {
-    return '（投料量或基准批量×配比）×(1+损耗) ÷ 浓度'
+    return `（投料量或基准批量×配比）×(1+损耗)，这个量对应所填浓度。现场指导量 = 剩余理论 × 假定浓度 ÷ 当前浓度`
   }
-  return '（投料量或基准批量×配比）×(1+损耗) ÷ 含量'
+  return '（投料量或基准批量×配比）×(1+损耗)，这个毛重对应所填含量。现场指导量 = 剩余理论 × 假定含量 ÷ 当前含量'
 }
 
 watch(

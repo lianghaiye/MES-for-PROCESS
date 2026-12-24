@@ -2384,12 +2384,14 @@
       </div>
 
       <div class="feed-lines-title">投料明细</div>
-      <p v-if="feedHasConvertByContent" class="section-hint feed-assay-hint">
-        按{{ contentBasisLabel('含量') }}折算物料：「指导量」= 目标有效量 ÷ 批次{{
+      <p class="section-hint feed-assay-hint">
+        指导量只作对照。开了按{{ contentBasisLabel('含量') }}折算：指导量 = 剩余理论 × 配方假定{{
           contentBasisLabel('含量')
-        }}（只读对照）。打开时实投为空，手填；改选批次后会按指导量带出，可改。理论量仍按配方假定{{
+        }}
+        ÷ 当前{{ contentBasisLabel('含量') }}。没开折算：含量为空或达到 100%
+        时指导量等于剩余理论；低于 100% 时指导量 = 剩余理论 ÷ 当前{{
           contentBasisLabel('含量')
-        }}。
+        }}。实投始终手填。
       </p>
       <a-table
         :columns="feedDraftColumns"
@@ -2528,11 +2530,10 @@
               :addon-after="contentBasisUnit()"
               :placeholder="feedContentPlaceholder(record)"
               :disabled="record.included === false"
-              @change="() => onFeedContentPctChange(record)"
             />
           </template>
           <template v-else-if="column.key === 'guideQty'">
-            <span :class="{ 'feed-guide-qty': record.convertByContent }">
+            <span class="feed-guide-qty">
               {{ feedGuideQtyText(record) }}
             </span>
           </template>
@@ -3625,12 +3626,10 @@ import { openQcDocDetail } from '@/utils/openQcDocDetail'
 import BatchLabelPrintModal from '@/views/inventory/components/BatchLabelPrintModal.vue'
 import { canPrintOutputBatchLabel, toOutputBatchLabelItem } from '@/utils/outputBatchLabelPrint'
 import {
-  allocateSuggestedFeedQtys,
-  basisDivisor,
+  calcFeedGuideQty,
   contentAsFraction,
   hasBasisMeasure,
   round3,
-  suggestActualFeedQty,
 } from '@/utils/processBatchMath'
 import { orderFeedOutputRatio, orderMetalRecoveryRate } from '@/utils/batchOrderMetrics'
 import {
@@ -4198,7 +4197,7 @@ const feedDraftColumns = computed(() => {
     { title: '来源储罐/库位', key: 'feedLocation', width: 220 },
     { title: '实投量', key: 'qty', width: 140 },
     { title: '有效含量 (%)', key: 'content', width: 160 },
-    // 指导量：按「目标有效量 ÷ 批次含量」算出的建议实投，只读对照，不替代手填实投
+    // 指导量只读对照。开了折算按剩余理论 × 假定含量 ÷ 当前含量；没开折算按含量 100%，低于 100% 才除以当前含量。
     { title: '指导量', key: 'guideQty', width: 150, align: 'right' },
     { title: '化验单号', key: 'qcNo', width: 140, ellipsis: true },
     { title: '检验结论', key: 'qcResult', width: 110 },
@@ -6337,6 +6336,7 @@ function feedLocationFollowText(record) {
 }
 
 function feedLocationOptionsForItem(itemId, feedSource) {
+  void functionParamState.params.enableWarehouseDirectDeduct
   if (normalizeRowFeedSource(feedSource) === 'hold_feed') return []
   return listFeedSourceLocations(itemId, order.value, {
     source: feedSourceForBatchList(feedSource) === 'recycle' ? 'recycle' : 'fresh',
@@ -7221,6 +7221,7 @@ function buildFeedLineDrafts() {
   }
   void functionParamState.params.processFeedDeductMode
   void functionParamState.params.processFeedDeductModeRecycle
+  void functionParamState.params.enableWarehouseDirectDeduct
   const drafts = []
   lines.forEach((line, index) => {
     const posted = postedQtyForItem(line.itemId)
@@ -7316,11 +7317,6 @@ function buildFeedLineDrafts() {
   feedLineDrafts.value = drafts
 }
 
-/** 本弹窗是否含「按含量折算」行（用于提示文案） */
-const feedHasConvertByContent = computed(() =>
-  (feedLineDrafts.value || []).some((row) => row.convertByContent),
-)
-
 /** 剩余理论毛重 = 计划 − 已过账 */
 function planRemainGross(row) {
   return round3(Math.max(0, Number(row?.planQty || 0) - Number(row?.posted || 0)))
@@ -7350,49 +7346,20 @@ function resolveAssumedContent(row) {
   return resolveAssumedContentForLine(row)
 }
 
-/**
- * 指导量（只读）：按含量折算时 = 剩余理论 × 配方假定含量 ÷ 批次有效含量；
- * 非折算或条件不足时显示 —。
- */
-function calcFeedGuideQty(record) {
-  if (!record?.convertByContent) return null
-  const remain = planRemainGross(record)
-  if (!(remain > 0)) return null
-  const assumed = resolveAssumedContent(record)
-  const batchC = contentPctToFraction(record?.contentPct)
-  if (!(basisDivisor(assumed) > 0) || !(basisDivisor(batchC) > 0)) return null
-  return suggestActualFeedQty({
-    planRemainQty: remain,
-    convertByContent: true,
-    assumedContent: assumed,
-    batchContent: batchC,
-    // 指导量按公式展示，不按库存截断，便于对照「该投多少」
-    availableQty: undefined,
+/** 指导量（只读，不按库存截断）。 */
+function feedGuideQtyOf(record) {
+  return calcFeedGuideQty({
+    planRemainQty: planRemainGross(record),
+    convertByContent: Boolean(record?.convertByContent),
+    assumedContent: resolveAssumedContent(record),
+    batchContent: contentPctToFraction(record?.contentPct),
   })
 }
 
 function feedGuideQtyText(record) {
-  const qty = calcFeedGuideQty(record)
+  const qty = feedGuideQtyOf(record)
   if (qty == null) return '—'
   return formatQtyWithUnit(qty, record?.unit || '')
-}
-
-/** 改有效含量后，折算物料同步重算建议实投（可再手改） */
-function onFeedContentPctChange(record) {
-  if (!record?.convertByContent) return
-  const remain = planRemainGross(record)
-  if (!(remain > 0)) return
-  const assumed = resolveAssumedContent(record)
-  const batchC = contentPctToFraction(record.contentPct)
-  if (!(basisDivisor(assumed) > 0) || !(basisDivisor(batchC) > 0)) return
-  const batch = record.batchId ? getMaterialBatch(record.batchId) : null
-  record.qty = suggestActualFeedQty({
-    planRemainQty: remain,
-    convertByContent: true,
-    assumedContent: assumed,
-    batchContent: batchC,
-    availableQty: batch?.qty,
-  })
 }
 
 function resolveMaterialBatchQc(batch) {
@@ -7423,23 +7390,12 @@ function feedBatchSelectValue(record) {
 function onFeedBatchChange(record, batchId) {
   const batch = batchId ? getMaterialBatch(batchId) : null
   record.batchId = batchId || undefined
-  const remain = planRemainGross(record)
   if (batch) {
     record.contentPct = contentToPct(batch.content)
     record.locationId = batch.locationId || undefined
-    // 选批后按含量反算建议实投；理论量列仍用 planQty 对照
-    record.qty = suggestActualFeedQty({
-      planRemainQty: remain,
-      convertByContent: Boolean(record.convertByContent),
-      assumedContent: resolveAssumedContent(record),
-      batchContent: batch.content,
-      availableQty: batch.qty,
-    })
   } else {
-    // 清空批次 → 改走选罐/库位：含量置空，实投留空手填
     record.contentPct = null
     record.locationId = undefined
-    record.qty = null
   }
   const qc = resolveMaterialBatchQc(batch)
   record.qcNo = qc.qcNo
@@ -7519,8 +7475,7 @@ function makeFeedDraftRow(base, batch, qty) {
 }
 
 /**
- * 搜索更多多选确认后：一个批次一行。
- * 按含量折算 → 按「目标有效量」分摊再反算各批实投；否则按剩余理论毛重分摊（候选批已按近效先出排序）。
+ * 搜索更多多选确认后：一个批次一行。实投留空手填。
  */
 function onFeedBatchesPicked(batches) {
   const row = feedBatchPickerRow.value
@@ -7536,13 +7491,7 @@ function onFeedBatchesPicked(batches) {
   }
   const idx = feedLineDrafts.value.findIndex((item) => item.key === row.key)
   if (idx < 0) return
-  const allocated = allocateSuggestedFeedQtys({
-    planRemainQty: planRemainGross(row),
-    convertByContent: Boolean(row.convertByContent),
-    assumedContent: resolveAssumedContent(row),
-    batches: list,
-  })
-  const nextRows = allocated.map(({ batch, qty }) => makeFeedDraftRow(row, batch, qty))
+  const nextRows = list.map((batch) => makeFeedDraftRow(row, batch, null))
   feedLineDrafts.value.splice(idx, 1, ...nextRows)
 }
 

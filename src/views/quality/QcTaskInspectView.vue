@@ -588,6 +588,7 @@ import {
   getDispositionFieldLabels,
   isMultiBucketDisposition,
   isProductionDispositionScope,
+  showsQcQtyDisposition,
   buildTreatmentPlanSummary,
 } from '@/utils/qcTreatmentPlan'
 import { useTabs, tabStore } from '@/composables/useTabs'
@@ -1300,9 +1301,9 @@ function needTreatmentForLine(line) {
   return false
 }
 
-/** 来料/外协/过程检/成品检：始终展示数量处置（合格也可填） */
+/** 来料/外协：始终展示数量处置（合格也可填）。过程/产出化验不展示。 */
 function showDispositionForLine() {
-  return supportsDispositionBizScope(task.value?.bizScope || bizScope.value)
+  return showsQcQtyDisposition(task.value?.bizScope || bizScope.value)
 }
 
 /** 不合格/部分/让步：处置必填；合格可选 */

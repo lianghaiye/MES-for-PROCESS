@@ -655,7 +655,24 @@ export function listTanks() {
 
 export function getStockLocation(id) {
   if (!id) return null
-  return materialBatchState.tanks.find((row) => row.id === id) || null
+  const tank = materialBatchState.tanks.find((row) => row.id === id)
+  if (tank) return tank
+  try {
+    const { warehouseState } = require('@/store/warehouseStore')
+    const warehouse = (warehouseState.warehouses || []).find(
+      (row) => row.id === id || row.name === id,
+    )
+    if (!warehouse) return null
+    return {
+      id: warehouse.id,
+      name: warehouse.name,
+      code: warehouse.code || '',
+      kind: 'silo',
+      managerName: warehouse.managerName || '',
+    }
+  } catch {
+    return null
+  }
 }
 
 export function getStockLocationByEquipmentId(equipmentId) {
@@ -1091,7 +1108,7 @@ export function listFeedableBatches(itemId, order, options = {}) {
   return listMaterialBatches()
     .filter((b) => {
       if (itemId && b.itemId !== itemId) return false
-      if (locationId && String(b.locationId || '') !== locationId) return false
+      if (locationId && !batchMatchesFeedLocation(b, locationId)) return false
       if (!(Number(b.qty) > 0)) return false
       if (b.expiryDate && String(b.expiryDate) < day) return false
       if (reextractId) {
@@ -1137,7 +1154,16 @@ export function listFeedableBatches(itemId, order, options = {}) {
       ) {
         return false
       }
-      return isIssueAllowedBatch(b, day)
+      if (!isIssueAllowedBatch(b, day)) return false
+      if (source === 'fresh') {
+        try {
+          const { isFreshFeedBatchAllowed } = require('@/utils/feedDirectDeduct')
+          if (!isFreshFeedBatchAllowed(b, order)) return false
+        } catch {
+          /* 直扣规则未就绪时不额外拦截 */
+        }
+      }
+      return true
     })
     .sort((a, b) => {
       const ka = feedableBatchSortKey(a, order)
@@ -1147,22 +1173,100 @@ export function listFeedableBatches(itemId, order, options = {}) {
     })
 }
 
+function batchMatchesFeedLocation(batch, locationId) {
+  const want = String(locationId || '').trim()
+  if (!want) return true
+  const got = String(batch?.locationId || '').trim()
+  if (got === want) return true
+  const wantLoc = getStockLocation(want)
+  const gotLoc = getStockLocation(got)
+  if (wantLoc?.name && gotLoc?.name && wantLoc.name === gotLoc.name) return true
+  if (
+    wantLoc?.name &&
+    String(batch?.locationName || batch?.warehouse || '').trim() === wantLoc.name
+  ) {
+    return true
+  }
+  return false
+}
+
+function qtyAtFeedLocation(itemId, locationId, locationName = '') {
+  const ids = new Set([String(locationId || '').trim()].filter(Boolean))
+  const name = String(locationName || '').trim()
+  if (name) {
+    listTanks().forEach((tank) => {
+      if (tank.name === name) ids.add(tank.id)
+    })
+  }
+  return round3(
+    listMaterialBatches()
+      .filter((batch) => {
+        if (itemId && batch.itemId !== itemId) return false
+        if (batch.status === 'await_inbound') return false
+        const loc = String(batch.locationId || '').trim()
+        if (ids.has(loc)) return true
+        if (name && String(batch.locationName || batch.warehouse || '').trim() === name) return true
+        return false
+      })
+      .reduce((sum, batch) => sum + Number(batch.qty || 0), 0),
+  )
+}
+
 /** 某物料当前可按库位 FEFO 扣减的来源库位（仓/罐），带可扣量。 */
 export function listFeedSourceLocations(itemId, order, options = {}) {
-  void order
-  void options
+  const source = options.source || 'fresh'
   const item = findProcessItem(itemId)
   const unit = item?.unit || 'kg'
-  const ready = listTanks().map((tank) => {
-    const net = netQtyAtLocation(itemId, tank.id)
+  const tankRows = listTanks().map((tank) => {
+    const net = qtyAtFeedLocation(itemId, tank.id, tank.name)
     const kindLabel = tank.kind === 'tank' ? '储罐' : '仓库'
     const qtyLabel = net < -1e-9 ? `欠 ${round3(-net)}` : `可扣 ${net > 0 ? net : 0}`
     return {
       value: tank.id,
+      name: tank.name,
       label: `${tank.name}（${kindLabel} · ${qtyLabel}${unit}）`,
       kind: tank.kind === 'tank' ? 'tank' : 'silo',
       qty: net,
       disabled: false,
+    }
+  })
+  let extraWarehouses = []
+  if (source !== 'recycle') {
+    try {
+      const {
+        listFreshFeedWarehouses,
+        isFreshFeedLocationAllowed,
+      } = require('@/utils/feedDirectDeduct')
+      const seenNames = new Set(tankRows.map((row) => row.name))
+      const seenIds = new Set(tankRows.map((row) => row.value))
+      extraWarehouses = listFreshFeedWarehouses(order)
+        .filter((wh) => !seenIds.has(wh.id) && !seenNames.has(wh.name))
+        .map((wh) => {
+          const net = qtyAtFeedLocation(itemId, wh.id, wh.name)
+          const qtyLabel = net < -1e-9 ? `欠 ${round3(-net)}` : `可扣 ${net > 0 ? net : 0}`
+          return {
+            value: wh.id,
+            name: wh.name,
+            label: `${wh.name}（仓库 · ${qtyLabel}${unit}）`,
+            kind: 'silo',
+            qty: net,
+            disabled: false,
+          }
+        })
+      extraWarehouses = extraWarehouses.filter((row) =>
+        isFreshFeedLocationAllowed(row.value, order, row.name),
+      )
+    } catch {
+      extraWarehouses = []
+    }
+  }
+  const ready = [...tankRows, ...extraWarehouses].filter((row) => {
+    if (source === 'recycle' || row.kind === 'tank') return true
+    try {
+      const { isFreshFeedLocationAllowed } = require('@/utils/feedDirectDeduct')
+      return isFreshFeedLocationAllowed(row.value, order, row.name)
+    } catch {
+      return true
     }
   })
   const readyIds = new Set(ready.map((row) => row.value))
@@ -1175,7 +1279,10 @@ export function listFeedSourceLocations(itemId, order, options = {}) {
     if (!id || readyIds.has(id)) return
     pendingQty.set(id, round3((pendingQty.get(id) || 0) + Number(batch.qty || 0)))
   })
-  const pending = listTanks()
+  const pending = [
+    ...listTanks(),
+    ...extraWarehouses.map((row) => ({ id: row.value, name: row.name, kind: 'silo' })),
+  ]
     .filter((tank) => pendingQty.has(tank.id))
     .map((tank) => {
       const qty = pendingQty.get(tank.id) || 0
@@ -1200,12 +1307,20 @@ export function planFeedFifoAllocations(itemId, qty, order, options = {}) {
   if (!(need > 0)) return []
   const source = options.source || 'fresh'
   const locationId = String(options.locationId || '').trim()
+  if (source === 'fresh' && locationId) {
+    try {
+      const { isFreshFeedLocationAllowed } = require('@/utils/feedDirectDeduct')
+      if (!isFreshFeedLocationAllowed(locationId, order)) {
+        throw new Error('未开启仓库直扣时，线边新料只能从本工作中心绑定的线边仓或储罐扣减')
+      }
+    } catch (error) {
+      if (error?.message?.includes('仓库直扣') || error?.message?.includes('线边新料')) throw error
+    }
+  }
   const batches = listFeedableBatches(itemId, order, { source, locationId })
   const item = findProcessItem(itemId)
   const name = item?.name || itemId || '物料'
-  const locName = locationId
-    ? listTanks().find((tank) => tank.id === locationId)?.name || locationId
-    : ''
+  const locName = locationId ? getStockLocation(locationId)?.name || locationId : ''
   let left = need
   const rows = []
   for (const batch of batches) {
@@ -1443,6 +1558,14 @@ export function canConsumeBatchForFeed(batch, order, source) {
     return false
   }
   if (!isIssueAllowedBatch(batch, day)) return false
+  if (mode === 'fresh') {
+    try {
+      const { isFreshFeedBatchAllowed } = require('@/utils/feedDirectDeduct')
+      if (!isFreshFeedBatchAllowed(batch, order)) return false
+    } catch {
+      /* 直扣规则未就绪时不额外拦截 */
+    }
+  }
   // 流程产出：入库确认后还须过硬门禁检单（如有）
   if (batch.sourceType && batch.sourceType !== 'purchase') {
     try {

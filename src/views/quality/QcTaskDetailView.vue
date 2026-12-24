@@ -214,7 +214,7 @@ import {
   formatDispositionSecondaryQty,
   formatTreatmentPlanDisplay,
   getDispositionFieldLabels,
-  isMultiBucketDisposition,
+  showsQcQtyDisposition,
 } from '@/utils/qcTreatmentPlan'
 import { getQcTaskRouteBundle } from '@/utils/qcTaskRoutes'
 import { isProductionQcScope, resolveProductionQcHeader } from '@/utils/qcProductionContext'
@@ -273,7 +273,7 @@ const isOutsourcingScope = computed(
   () => (route.meta.bizScope || task.value?.bizScope) === '外协回货检',
 )
 const isMultiBucketScope = computed(() =>
-  isMultiBucketDisposition(route.meta.bizScope || task.value?.bizScope),
+  showsQcQtyDisposition(route.meta.bizScope || task.value?.bizScope),
 )
 const isProductionScope = computed(() =>
   isProductionQcScope(route.meta.bizScope || task.value?.bizScope || ''),
@@ -303,7 +303,7 @@ const lineColumns = computed(() => {
   if (isMultiBucketScope.value) {
     // 来料/外协：处理方案已汇总四桶数量，不再拆「合格/让步」「退换/返工报废」列
     cols.push({ title: '处理方案', key: 'treatmentPlan', width: 260, ellipsis: true })
-  } else {
+  } else if (!isProductionScope.value) {
     cols.push(
       { title: '处理方案', dataIndex: 'treatmentPlan', width: 140, ellipsis: true },
       { title: '合格入库数', key: 'acceptInboundQty', width: 100, align: 'right' },

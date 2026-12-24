@@ -96,7 +96,17 @@
                           <div>类型：{{ selectedCustomerSummary.typeName }}</div>
                           <div>分级：{{ selectedCustomerSummary.grade }}</div>
                           <div>业务员：{{ selectedCustomerSummary.salesperson }}</div>
-                          <div>备注：{{ selectedCustomerSummary.remark }}</div>
+                          <div class="customer-summary-remark">
+                            <span>备注：{{ selectedCustomerSummary.remark }}</span>
+                            <a-button
+                              type="link"
+                              size="small"
+                              :disabled="!selectedCustomerSummary.remarkText"
+                              @click.stop="copyCustomerRemarkToOrder"
+                            >
+                              复制到订单备注
+                            </a-button>
+                          </div>
                         </div>
                       </template>
                       <InfoCircleOutlined class="customer-summary-icon" />
@@ -1641,8 +1651,29 @@ const selectedCustomerSummary = computed(() => {
     grade: displayCustomerSummary(customer?.customerGrade),
     salesperson: displayCustomerSummary(customer?.salesperson),
     remark: displayCustomerSummary(customer?.remark),
+    remarkText: String(customer?.remark ?? '').trim(),
   }
 })
+
+function copyCustomerRemarkToOrder() {
+  const text = selectedCustomerSummary.value?.remarkText
+  if (!text) {
+    message.warning('暂无备注可复制')
+    return
+  }
+  const current = String(form.remark || '').trim()
+  if (current.includes(text)) {
+    message.info('订单备注中已有该客户备注')
+    return
+  }
+  const next = current ? `${current}\n${text}` : text
+  if (next.length > 1000) {
+    message.warning('订单备注超过 1000 字，请先精简后再加入')
+    return
+  }
+  form.remark = next
+  message.success('已加入订单备注')
+}
 
 const showLineDiscount = computed(
   () => salesDiscountEnabled.value && !isLineDiscountDisabled(form.discountStrategy),
@@ -2572,10 +2603,23 @@ function persistOrder() {
 }
 
 .customer-summary-pop {
-  min-width: 140px;
+  min-width: 200px;
   font-size: 13px;
   line-height: 22px;
   color: var(--text-1, #1f2329);
+}
+
+.customer-summary-remark {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+
+  :deep(.ant-btn-link) {
+    height: 22px;
+    padding: 0;
+    line-height: 22px;
+  }
 }
 
 .header-form {

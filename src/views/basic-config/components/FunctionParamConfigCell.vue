@@ -147,6 +147,14 @@
       @change="onEnableSequentialBatchStepChange"
     />
 
+    <a-switch
+      v-else-if="record.key === 'enableWarehouseDirectDeduct'"
+      :checked="enableWarehouseDirectDeduct"
+      checked-children="开"
+      un-checked-children="关"
+      @change="onEnableWarehouseDirectDeductChange"
+    />
+
     <a-radio-group
       v-else-if="record.key === 'batchStepConfirmPostGate'"
       :value="batchStepConfirmPostGate"
@@ -288,6 +296,8 @@ import {
   setEnableSalesOrderDiscount,
   isSequentialBatchStepEnabled,
   setEnableSequentialBatchStep,
+  isWarehouseDirectDeductEnabled,
+  setEnableWarehouseDirectDeduct,
   BATCH_STEP_CONFIRM_POST_GATE_OPTIONS,
   getBatchStepConfirmPostGate,
   setBatchStepConfirmPostGate,
@@ -344,6 +354,10 @@ const enableSalesOrderDiscount = computed(() => isSalesOrderDiscountEnabled())
 const enableSequentialBatchStep = computed(() => {
   void functionParamState.params.enableSequentialBatchStep
   return isSequentialBatchStepEnabled()
+})
+const enableWarehouseDirectDeduct = computed(() => {
+  void functionParamState.params.enableWarehouseDirectDeduct
+  return isWarehouseDirectDeductEnabled()
 })
 const batchStepConfirmPostGate = computed(() => {
   void functionParamState.params.batchStepConfirmPostGate
@@ -427,6 +441,9 @@ function onEnableSequentialBatchStepChange(checked) {
     setEnableSequentialBatchStep(checked),
     checked ? '已开启批次阶段时序确认' : '已关闭批次阶段时序确认',
   )
+}
+function onEnableWarehouseDirectDeductChange(checked) {
+  toastSave(setEnableWarehouseDirectDeduct(checked), checked ? '已开启仓库直扣' : '已关闭仓库直扣')
 }
 function onSalesOrderStockFulfillmentDefaultChange(mode) {
   toastSave(setSalesOrderStockFulfillmentDefault(mode), '已更新销售订单库存履约默认值')

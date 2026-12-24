@@ -404,14 +404,14 @@ const lineColumns = computed(() =>
       title: '按有效含量折算',
       dataIndex: 'contentText',
       width: 160,
-      tip: `开启后，理论投料再按${contentBasisLabel()}折算。`,
+      tip: `开启后，投料量按所填${contentBasisLabel()}理解。理论投料不再除以${contentBasisLabel()}。`,
     },
     {
       title: '理论投料',
       dataIndex: 'theoreticalQty',
       align: 'right',
       width: 120,
-      tip: `有投料量时 = 投料量 × (1+损耗)；有配比时 = 基准批量 × 配比 × (1+损耗)。按${contentBasisLabel()}折算时再除以${contentBasisLabel()}。下游一槽吃进量用这个数。`,
+      tip: `有投料量时 = 投料量 × (1+损耗)；有配比时 = 基准批量 × 配比 × (1+损耗)。按${contentBasisLabel()}折算时，这个数就是假定${contentBasisLabel()}下的毛重。下游一槽吃进量用这个数。`,
     },
   ]),
 )

@@ -290,6 +290,41 @@ export function listBatchLabelCatalog() {
   }))
 }
 
+function workCenterNameOfBatchOrder(orderId) {
+  const id = dash(orderId)
+  if (!id) return ''
+  try {
+    const { getBatchOrder } = require('@/store/batchInstructionStore')
+    const { getWorkCenterById } = require('@/store/workCenterStore')
+    const order = getBatchOrder(id)
+    return dash(getWorkCenterById(order?.workCenterId)?.name)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 标签来源：采购入库打供应商，生产入库打工作中心。
+ * 还没有入库单的产出批，用来源批次指令的工作中心。
+ */
+export function resolveBatchLabelSource(batchNo, item = {}) {
+  const no = dash(batchNo)
+  const inboundHit = no ? findInboundItemByBatchNo(no) : null
+  let inbound = inboundHit?.order || null
+  if (!inbound) {
+    inbound = findInboundByDocNo(item?.inboundDocNo || item?.sourceDocNo)
+  }
+  if (!inbound && no) {
+    const stock = listBatches().find((row) => String(row.batchNo || '') === no)
+    inbound = findInboundByDocNo(stock?.sourceDocNo)
+  }
+  if (inbound) return inboundPartnerName(inbound)
+  const passed = dash(item?.partnerName) || dash(item?.sourceName)
+  if (passed) return passed
+  const process = no ? listMaterialBatches().find((row) => String(row.batchNo || '') === no) : null
+  return workCenterNameOfBatchOrder(process?.sourceId || process?.orderId)
+}
+
 /** 打印标签用的入库时间与效期。效期优先入库行，其次库存批、流程批。 */
 export function resolveBatchLabelDates(batchNo) {
   const no = String(batchNo || '').trim()

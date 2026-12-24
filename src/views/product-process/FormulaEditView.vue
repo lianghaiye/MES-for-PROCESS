@@ -453,10 +453,11 @@
         </a-space>
       </div>
       <p class="block-hint">
-        投料量与配比二选一。开启「按{{ contentBasisLabel() }}折算」时，右侧「理论投料」=
-        {{ basisFeedFormulaText() }}；配方上的{{
+        投料量与配比二选一。理论投料 = 投料量或配比 × (1+损耗)。开启「按{{
           contentBasisLabel()
-        }}只用于算出计划领用量。现场实投以手填或原料批次为准，缺数不能过账。
+        }}折算」后，这个理论投料就是所填{{ contentBasisLabel() }}下的毛重，{{
+          basisFeedFormulaText()
+        }}。现场缺{{ contentBasisLabel() }}不能过账。
       </p>
       <p class="block-hint">
         关键料是本配方的主原料，也是和上一段交接、决定本段开几槽的那一行。上一段一槽交出多少、本段这一行一槽吃进多少，槽数就按这两个数传下来。辅料不改变槽数。开了多少槽，辅料按自己的一槽用量跟着放大，写进每张指令的理论投料，不出现在路线计划的目标投料和目标产出里。
@@ -1006,20 +1007,20 @@ const lineColumns = computed(() =>
       title: '按有效含量折算',
       key: 'contentFlag',
       width: 130,
-      tip: `开启后，理论投料再按${contentBasisLabel()}折算。`,
+      tip: `开启后，投料量按所填${contentBasisLabel()}理解。理论投料不再除以${contentBasisLabel()}，现场指导量用它反算。`,
     },
     {
       title: '有效含量(%)',
       key: 'content',
       width: 130,
-      tip: `按${contentBasisLabel()}折算时的除数。未开启折算时不参与理论投料。`,
+      tip: `按${contentBasisLabel()}折算时，理论投料对应的假定${contentBasisLabel()}。未开启折算时不参与计算。`,
     },
     {
       title: '理论投料',
       key: 'theoreticalQty',
       width: 120,
       align: 'right',
-      tip: `有投料量时 = 投料量 × (1+损耗)；有配比时 = 基准批量 × 配比 × (1+损耗)。按${contentBasisLabel()}折算时：${basisFeedFormulaText()}。下游一槽吃进量用这个数。`,
+      tip: `有投料量时 = 投料量 × (1+损耗)；有配比时 = 基准批量 × 配比 × (1+损耗)。按${contentBasisLabel()}折算时，这个数就是假定${contentBasisLabel()}下的毛重，不再除以${contentBasisLabel()}。下游一槽吃进量用这个数。`,
     },
     { title: '操作', key: 'action', width: 80 },
   ]),

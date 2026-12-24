@@ -61,8 +61,10 @@
                   <span>收货数量：{{ block.receiptQty || '—' }}</span>
                   <span>仓库：{{ block.receivingWarehouse || '—' }}</span>
                   <span>质检结果：{{ block.lineQcResult || '—' }}</span>
-                  <span>处理方案：{{ block.treatmentPlan || '—' }}</span>
-                  <template v-if="!block.isMultiBucket">
+                  <span v-if="block.showDisposition !== false"
+                    >处理方案：{{ block.treatmentPlan || '—' }}</span
+                  >
+                  <template v-if="block.showDisposition !== false && !block.isMultiBucket">
                     <span>合格入库数：{{ block.acceptInboundQty || '—' }}</span>
                     <span
                       >{{ block.returnExchangeLabel || '退/换货' }}：{{

@@ -95,6 +95,7 @@ import {
   materialBatchState,
 } from '@/store/materialBatchStore'
 import { warehouseState } from '@/store/warehouseStore'
+import { functionParamState } from '@/store/functionParamStore'
 import { getDeviceById } from '@/store/equipmentStore'
 import { formatWorkCenterLabel } from '@/store/workCenterStore'
 
@@ -132,6 +133,7 @@ const kindOptions = [
 const nameOptions = computed(() => {
   void materialBatchState.tanks
   void warehouseState.warehouses
+  void functionParamState.params.enableWarehouseDirectDeduct
   const kind = filters.kind
   const tanks = listTanks()
     .filter((row) => row.kind === 'tank')
@@ -140,13 +142,21 @@ const nameOptions = computed(() => {
       kind: 'tank',
       label: [row.code, row.name].filter(Boolean).join(' ') || row.id,
     }))
-  const warehouses = warehouseState.warehouses
-    .filter((row) => row.enabled !== false)
-    .map((row) => ({
-      value: row.id,
-      kind: 'silo',
-      label: [row.code, row.name].filter(Boolean).join(' ') || row.id,
-    }))
+  let warehouses = warehouseState.warehouses.filter((row) => row.enabled !== false)
+  if (props.feedSource !== 'recycle') {
+    try {
+      const { listFreshFeedWarehouses } = require('@/utils/feedDirectDeduct')
+      const allowed = new Set(listFreshFeedWarehouses(props.order).map((row) => row.id))
+      warehouses = warehouses.filter((row) => allowed.has(row.id))
+    } catch {
+      /* 直扣规则未就绪时保持原下拉 */
+    }
+  }
+  warehouses = warehouses.map((row) => ({
+    value: row.id,
+    kind: 'silo',
+    label: [row.code, row.name].filter(Boolean).join(' ') || row.id,
+  }))
   const rows = kind === 'tank' ? tanks : kind === 'silo' ? warehouses : [...warehouses, ...tanks]
   return rows.sort((a, b) => String(a.label).localeCompare(String(b.label), 'zh'))
 })
@@ -213,6 +223,7 @@ const allRows = computed(() => {
   void materialBatchState.batches
   void materialBatchState.tanks
   void warehouseState.warehouses
+  void functionParamState.params.enableWarehouseDirectDeduct
   if (!props.itemId) return []
   return listFeedSourceLocations(props.itemId, props.order, {
     source: props.feedSource === 'recycle' ? 'recycle' : 'fresh',

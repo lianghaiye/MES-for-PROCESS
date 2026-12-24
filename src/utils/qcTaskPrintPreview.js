@@ -21,7 +21,7 @@ import {
   formatDispositionSecondaryQty,
   formatTreatmentPlanDisplay,
   getDispositionFieldLabels,
-  isMultiBucketDisposition,
+  showsQcQtyDisposition,
 } from '@/utils/qcTreatmentPlan'
 
 const STORAGE_PREFIX = 'qc-task-print-preview:'
@@ -63,7 +63,7 @@ function formatReturnExchange(line = {}, bizScope = '来料质检') {
 }
 
 function formatAcceptInboundPrint(line = {}, bizScope = '来料质检') {
-  if (isMultiBucketDisposition(bizScope)) {
+  if (showsQcQtyDisposition(bizScope)) {
     const parts = []
     const a = Number(line.acceptInboundQty)
     const c = Number(line.concessionQty)
@@ -188,10 +188,11 @@ function buildLineSheetBlock(line, index, task) {
     treatmentPlan:
       formatTreatmentPlanDisplay(task?.bizScope, line, formatPrintQty) ||
       formatPrintFieldValue(line.treatmentPlan),
-    isMultiBucket: isMultiBucketDisposition(task?.bizScope),
+    showDisposition: showsQcQtyDisposition(task?.bizScope),
+    isMultiBucket: showsQcQtyDisposition(task?.bizScope),
     acceptInboundQty: formatAcceptInboundPrint(line, task?.bizScope),
     returnExchange: formatReturnExchange(line, task?.bizScope),
-    returnExchangeLabel: isMultiBucketDisposition(task?.bizScope)
+    returnExchangeLabel: showsQcQtyDisposition(task?.bizScope)
       ? getDispositionFieldLabels(task?.bizScope).columnReturnExchange
       : '退/换货',
     inspectRows,

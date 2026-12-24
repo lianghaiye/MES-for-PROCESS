@@ -218,6 +218,7 @@ import { inspectConclusionColor } from '@/utils/inspectConclusion'
 import { resolveBatchInspectInfo } from '@/utils/resolveBatchInspect'
 import {
   findProcessItem,
+  getStockLocation,
   listFeedableBatches,
   listIssueableBatches,
   listProcessItems,
@@ -299,17 +300,43 @@ const emptyText = computed(() => {
 })
 
 const locationOptions = computed(() => {
+  void materialBatchState.tanks
   const kind = filters.locationKind
-  return listTanks()
-    .filter((tank) => {
-      if (!kind) return true
-      const rowKind = tank.kind === 'tank' ? 'tank' : 'silo'
-      return rowKind === kind
-    })
-    .map((tank) => ({
-      value: tank.id,
-      label: tank.name,
-    }))
+  const tankRows = listTanks().filter((tank) => {
+    if (!kind) return true
+    const rowKind = tank.kind === 'tank' ? 'tank' : 'silo'
+    return rowKind === kind
+  })
+  const rows = tankRows.map((tank) => ({
+    value: tank.id,
+    name: tank.name,
+    kind: tank.kind === 'tank' ? 'tank' : 'silo',
+    label: tank.name,
+  }))
+  if (!props.pickAnyRaw && props.feedSource !== 'recycle' && props.feedSource !== 'hold_feed') {
+    try {
+      const {
+        listFreshFeedWarehouses,
+        isFreshFeedLocationAllowed,
+      } = require('@/utils/feedDirectDeduct')
+      const seenIds = new Set(rows.map((row) => row.value))
+      const seenNames = new Set(rows.map((row) => row.name))
+      listFreshFeedWarehouses(props.order).forEach((wh) => {
+        if (seenIds.has(wh.id) || seenNames.has(wh.name)) return
+        if (kind === 'tank') return
+        rows.push({ value: wh.id, name: wh.name, kind: 'silo', label: wh.name })
+      })
+      return rows
+        .filter(
+          (row) =>
+            row.kind === 'tank' || isFreshFeedLocationAllowed(row.value, props.order, row.name),
+        )
+        .map((row) => ({ value: row.value, label: row.label }))
+    } catch {
+      /* 直扣规则未就绪时保持原下拉 */
+    }
+  }
+  return rows.map((row) => ({ value: row.value, label: row.label }))
 })
 
 const columns = computed(() => {
@@ -341,7 +368,7 @@ function syncModalWidth() {
 
 function resolveLocation(locationId) {
   if (!locationId) return null
-  return listTanks().find((tank) => tank.id === locationId) || null
+  return getStockLocation(locationId) || listTanks().find((tank) => tank.id === locationId) || null
 }
 
 function locationNameOf(locationId) {
@@ -389,6 +416,7 @@ function selectedSummary(item) {
 
 const allRows = computed(() => {
   void materialBatchState.batches
+  void materialBatchState.tanks
   if (props.pickAnyRaw) {
     const rawIds = new Set(
       listProcessItems()

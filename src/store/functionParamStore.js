@@ -765,6 +765,10 @@ export const PROCESS_FEED_DEDUCT_RECYCLE_DESCRIPTION =
   '控制「回流料」行怎么扣：选手选批次（默认）/ 回用罐+量近效先出（FEFO） / 两者皆可。' +
   'FEFO 只扣待回用池中落在所选回用罐上的量。再提指令仍强制选手选批次，不受本项影响。'
 
+export const WAREHOUSE_DIRECT_DEDUCT_DESCRIPTION =
+  '关闭（默认）：投料「线边新料」仓库侧只能选本指令工作中心绑定的线边仓，储罐仍可选。' +
+  '打开：允许从全部启用仓库直扣，不必先领料到线边仓。领料菜单仍保留，企业可继续走领料。'
+
 /** @deprecated 文案兼容，等同新料说明 */
 export const PROCESS_FEED_DEDUCT_DESCRIPTION = PROCESS_FEED_DEDUCT_FRESH_DESCRIPTION
 
@@ -882,6 +886,13 @@ export const FUNCTION_PARAM_ROWS = [
     category: 'production',
     scenario: '回流投料扣减',
     description: PROCESS_FEED_DEDUCT_RECYCLE_DESCRIPTION,
+  },
+  {
+    key: 'enableWarehouseDirectDeduct',
+    category: 'production',
+    scenario: '仓库直扣',
+    description: WAREHOUSE_DIRECT_DEDUCT_DESCRIPTION,
+    controlType: 'switch',
   },
   {
     key: 'enableSequentialBatchStep',
@@ -1093,6 +1104,7 @@ function loadFromStorage() {
           processFeedDeductModeRecycle: normalizeProcessFeedDeductMode(
             parsed.processFeedDeductModeRecycle,
           ),
+          enableWarehouseDirectDeduct: Boolean(parsed.enableWarehouseDirectDeduct),
           enableSalesOrderDiscount: parsed.enableSalesOrderDiscount !== false,
           salesOrderStockFulfillmentDefault: normalizeSalesOrderStockFulfillmentDefault(
             parsed.salesOrderStockFulfillmentDefault,
@@ -1159,6 +1171,7 @@ export const functionParamState = reactive({
     processRouteMode: normalizeRouteMode(readLegacyProcessRouteMode()) || ROUTE_MODE_PROCESS,
     processFeedDeductMode: PROCESS_FEED_DEDUCT_MODES.BATCH_PICK,
     processFeedDeductModeRecycle: PROCESS_FEED_DEDUCT_MODES.BATCH_PICK,
+    enableWarehouseDirectDeduct: false,
     enableSalesOrderDiscount: true,
     salesOrderStockFulfillmentDefault: STOCK_FULFILLMENT_MODE.PREFER_STOCK,
     salesOrderPricingModeDefault: SALES_ORDER_PRICING_MODE.MANUAL,
@@ -1612,6 +1625,16 @@ export function getProcessFeedDeductModeRecycle() {
 
 export function setProcessFeedDeductModeRecycle(value) {
   functionParamState.params.processFeedDeductModeRecycle = normalizeProcessFeedDeductMode(value)
+  return { ok: true }
+}
+
+/** 投料线边新料是否允许从非绑定线边仓的仓库直扣（默认关） */
+export function isWarehouseDirectDeductEnabled() {
+  return Boolean(functionParamState.params.enableWarehouseDirectDeduct)
+}
+
+export function setEnableWarehouseDirectDeduct(enabled) {
+  functionParamState.params.enableWarehouseDirectDeduct = Boolean(enabled)
   return { ok: true }
 }
 

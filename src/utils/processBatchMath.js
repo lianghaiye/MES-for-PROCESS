@@ -37,8 +37,9 @@ export function planBatchCount(demandQty, baseBatchQty) {
 }
 
 /**
- * 一行理论投料。投料量与配比二选一。
- * 按含量折算时再除以含量。
+ * 一行理论投料。投料量与配比二选一，再乘 (1+损耗)。
+ * 开了按含量折算时，这个数就是假定含量下的毛重，不再除以含量。
+ * 假定含量仍必填，现场指导量再用它反算。
  */
 export function calcTheoreticalFeed(line, baseBatchQty) {
   const loss = Number(line?.lossRate) || 0
@@ -49,7 +50,7 @@ export function calcTheoreticalFeed(line, baseBatchQty) {
   if (hasQty === hasRatio) {
     return { ok: false, message: hasQty ? '投料量和配比只能填一个' : '请填写投料量或配比' }
   }
-  let qty = hasQty
+  const qty = hasQty
     ? Number(feedQty) * (1 + loss)
     : Number(baseBatchQty) * Number(ratio) * (1 + loss)
   if (line.convertByContent) {
@@ -62,7 +63,6 @@ export function calcTheoreticalFeed(line, baseBatchQty) {
           : `按${name}折算时${name}必须大于 0`
       return { ok: false, message }
     }
-    qty /= divisor
   }
   if (!(qty > 0)) return { ok: false, message: '理论投料必须大于 0' }
   return { ok: true, qty: round3(qty) }
@@ -102,13 +102,9 @@ export function trialFeedQty(line, planQty) {
   const hasQty = feedQty !== '' && feedQty != null && Number(feedQty) > 0
   const ratio = positiveRatio(line)
   if (hasQty === Boolean(ratio)) return null
-  let qty = hasQty ? Number(feedQty) * (1 + loss) : Number(planQty) * ratio * (1 + loss)
+  const qty = hasQty ? Number(feedQty) * (1 + loss) : Number(planQty) * ratio * (1 + loss)
   if (!(qty > 0)) return null
-  if (line.convertByContent) {
-    const divisor = basisDivisor(line.content)
-    if (!(divisor > 0)) return null
-    qty /= divisor
-  }
+  if (line.convertByContent && !(basisDivisor(line.content) > 0)) return null
   return round3(qty)
 }
 
@@ -206,73 +202,27 @@ export function contentAsFraction(value) {
 }
 
 /**
- * 按批次含量反算建议实投量。
- * 按含量折算：建议实投 = (剩余理论量 × 配方假定含量) ÷ 批次含量，且不超过库存；
- * 不折算：建议实投 = min(剩余理论量, 库存)。理论量本身不改。
+ * 指导量，不按库存截断。
+ * 开了折算：剩余理论是假定含量下的毛重，指导量 = 剩余理论 × 假定含量 ÷ 当前含量。
+ * 没开折算：按含量 100% 理解。含量为空、等于或高于 100% 时指导量 = 剩余理论；
+ * 低于 100% 时指导量 = 剩余理论 ÷ 当前含量。浓度口径没有 100% 基准，没开折算时等于剩余理论。
  */
-export function suggestActualFeedQty({
+export function calcFeedGuideQty({
   planRemainQty,
   convertByContent,
   assumedContent,
   batchContent,
-  availableQty,
 }) {
   const remain = round3(Math.max(0, Number(planRemainQty) || 0))
   if (!(remain > 0)) return null
-  const available = Number(availableQty)
-  const hasStock = Number.isFinite(available) && available >= 0
-  const assumed = basisDivisor(assumedContent)
+  const mode = getBasisCalcMode()
   const batchC = basisDivisor(batchContent)
-  if (convertByContent && assumed > 0 && batchC > 0) {
-    const suggested = round3((remain * assumed) / batchC)
-    if (hasStock) return round3(Math.min(suggested, available))
-    return suggested
+  if (!convertByContent) {
+    if (mode === BASIS_CALC_MODES.CONCENTRATION) return remain
+    if (batchC == null || !(batchC < 1)) return remain
+    return round3(remain / batchC)
   }
-  if (hasStock) return round3(Math.min(remain, available))
-  return remain
-}
-
-/**
- * 多批分摊建议实投：折算物料按「有效量」FIFO；否则按毛重库存 FIFO。
- * @returns {{ batch: object, qty: number|null }[]}
- */
-export function allocateSuggestedFeedQtys({
-  planRemainQty,
-  convertByContent,
-  assumedContent,
-  batches,
-}) {
-  const remain = round3(Math.max(0, Number(planRemainQty) || 0))
-  const list = Array.isArray(batches) ? batches : []
-  if (!list.length) return []
-  if (!(remain > 0)) return list.map((batch) => ({ batch, qty: null }))
-
   const assumed = basisDivisor(assumedContent)
-  // 按当前核算方式：先算还要多少有效量/干基，再按各批反算毛重或体积
-  if (convertByContent && assumed > 0) {
-    let leftEff = round3(remain * assumed)
-    return list.map((batch) => {
-      const content = basisDivisor(batch?.content)
-      const available = Number(batch?.qty) || 0
-      if (!(leftEff > 1e-9) || !(content > 0) || !(available > 0)) {
-        return { batch, qty: null }
-      }
-      const maxEff = round3(available * content)
-      const takeEff = round3(Math.min(leftEff, maxEff))
-      const qty = round3(takeEff / content)
-      leftEff = round3(leftEff - takeEff)
-      return { batch, qty: qty > 0 ? qty : null }
-    })
-  }
-
-  // 不折算：按剩余理论毛重与库存顺序分摊
-  let left = remain
-  return list.map((batch) => {
-    if (!(left > 1e-9)) return { batch, qty: null }
-    const available = Number(batch?.qty) || 0
-    const take = round3(Math.min(left, available))
-    if (!(take > 0)) return { batch, qty: null }
-    left = round3(left - take)
-    return { batch, qty: take }
-  })
+  if (!(assumed > 0) || !(batchC > 0)) return null
+  return round3((remain * assumed) / batchC)
 }
