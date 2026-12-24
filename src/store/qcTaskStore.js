@@ -656,7 +656,6 @@ export function createProcessQcFromBatchStep({
 
   const {
     assayItemCandidatesForStep,
-    isFeedCheckAssay,
     recordAssayItemKey,
   } = require('@/utils/processDefaultOutputs')
   const candidates = assayItemCandidatesForStep(step, proc, order.itemId, {
@@ -666,26 +665,13 @@ export function createProcessQcFromBatchStep({
   let selectedItemId = String(itemId || '').trim()
   if (!selectedItemId && candidates.length === 1) selectedItemId = candidates[0].itemId
   if (!selectedItemId) {
-    const feedCheck = isFeedCheckAssay(scheme)
-    return {
-      ok: false,
-      message:
-        candidates.length > 1
-          ? '请选择化验物料'
-          : feedCheck
-            ? '本步没有投料物料，不能发起投料前核对'
-            : '缺少化验物料',
-    }
-  }
-  if (candidates.length && !candidates.some((row) => row.itemId === selectedItemId)) {
-    const feedCheck = isFeedCheckAssay(scheme)
-    return {
-      ok: false,
-      message: feedCheck ? '所选物料不在本步投料物料里' : '所选物料不在本步默认可选产出里',
-    }
+    return { ok: false, message: '请选择化验物料' }
   }
 
   const selectedProfile = resolveBatchItemProfile(selectedItemId)
+  if (!selectedProfile) {
+    return { ok: false, message: '化验物料不存在' }
+  }
   const selectedCode = selectedProfile?.code || selectedItemId
   const records = getStepQcRecords(order, step.stepNo).filter((row) => {
     if (row.schemeId !== scheme.id) return false

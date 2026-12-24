@@ -1276,17 +1276,15 @@ export function syncBatchStepQcFromTask(task) {
       const byCode = code
         ? listProcessItems().find((item) => String(item.code || '') === code)
         : null
-      const itemId =
-        byCode?.id ||
-        (order.feeds || []).find((feed) => Number(feed.stepNo) === stepNo && feed.contentPending)
-          ?.itemId ||
-        ''
-      backfillFeedContentFromAssay(order.id, { stepNo, itemId, content: frac, overwrite: true })
-      const feed = (order.feeds || []).find(
-        (row) => Number(row.stepNo) === stepNo && (!itemId || row.itemId === itemId),
-      )
-      const batch = feed?.materialBatchId ? getMaterialBatch(feed.materialBatchId) : null
-      if (batch && !(Number(batch.content) > 0)) batch.content = frac
+      const itemId = String(task.itemId || '').trim() || byCode?.id || ''
+      if (itemId) {
+        backfillFeedContentFromAssay(order.id, { stepNo, itemId, content: frac, overwrite: true })
+        const feed = (order.feeds || []).find(
+          (row) => Number(row.stepNo) === stepNo && row.itemId === itemId,
+        )
+        const batch = feed?.materialBatchId ? getMaterialBatch(feed.materialBatchId) : null
+        if (batch && !(Number(batch.content) > 0)) batch.content = frac
+      }
     }
     applyFeedQcAttrs(order, task, stepNo)
   }
