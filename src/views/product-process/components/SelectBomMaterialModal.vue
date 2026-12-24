@@ -22,6 +22,9 @@
           @search="handleEcnSearch"
           @reset="handleEcnClear"
         >
+          <a-form-item v-if="enableCatalogSource" label="来源">
+            <a-select v-model:value="catalogSource" size="small" :options="catalogSourceOpts" />
+          </a-form-item>
           <a-form-item label="类型">
             <a-select
               v-model:value="quickMaterialType"
@@ -29,7 +32,7 @@
               size="small"
               placeholder="全部"
               class="type-select"
-              :options="materialTypeOpts"
+              :options="typeFilterOpts"
             />
           </a-form-item>
           <a-form-item label="物品名称">
@@ -96,6 +99,9 @@
           @search="handleEcnSearch"
           @reset="handleEcnClear"
         >
+          <a-form-item v-if="enableCatalogSource" label="来源">
+            <a-select v-model:value="catalogSource" size="small" :options="catalogSourceOpts" />
+          </a-form-item>
           <a-form-item label="类型">
             <a-select
               v-model:value="quickMaterialType"
@@ -103,10 +109,10 @@
               size="small"
               placeholder="全部"
               class="type-select"
-              :options="materialTypeOpts"
+              :options="typeFilterOpts"
             />
           </a-form-item>
-          <a-form-item v-if="includeSpuTemplates" label="产品族/SKU">
+          <a-form-item v-if="includeSpuTemplates && !isSpareCatalog" label="产品族/SKU">
             <a-select
               v-model:value="catalogKindFilter"
               allow-clear
@@ -206,7 +212,7 @@
         <div class="list-toolbar">
           <div class="list-toolbar-left">
             <a-button
-              v-if="!ecnNewMaterialMode && !onlyWithBom && !hideAddMaterial"
+              v-if="!ecnNewMaterialMode && !onlyWithBom && !hideAddMaterial && !isSpareCatalog"
               type="primary"
               size="small"
               @click="openAddMasterItem"
@@ -258,7 +264,12 @@
             show-size-changer
             show-quick-jumper
             :page-size-options="['20', '50', '100']"
-            :show-total="(total) => `共 ${total} 条（产品信息 + 物料信息）`"
+            :show-total="
+              (total) =>
+                isSpareCatalog
+                  ? `共 ${total} 条（备件台账）`
+                  : `共 ${total} 条（产品信息 + 物料信息）`
+            "
           />
         </div>
       </div>
@@ -329,12 +340,16 @@ import { message } from 'ant-design-vue'
 import { SettingOutlined, PlusOutlined, CloseOutlined, FilterOutlined } from '@ant-design/icons-vue'
 import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
+  PICKER_CATALOG_SOURCE,
+  PICKER_CATALOG_SOURCE_OPTIONS,
   buildBomSubItemPickerRows,
+  buildSparePartPickerRows,
   dedupePickerRowsPreferProduct,
   filterEcnNewMaterialRows,
   invalidateBomSubItemPickerRowsCache,
   toBomSubItemPayload,
 } from '@/utils/bomSubItemPicker'
+import { equipmentSparePartState } from '@/store/equipmentSparePartStore'
 import { buildBomLinkedPickerRows } from '@/utils/bomWithBomPicker'
 import { applyBomSubItemFilterConditions } from '@/utils/bomSubItemFilter'
 import {
@@ -368,6 +383,10 @@ const props = defineProps({
   initialSelectedIds: { type: Array, default: () => [] },
   /** 领料选品不展示材质、图号 */
   hideMaterialDrawing: { type: Boolean, default: false },
+  /** 采购选品：展示来源（产品库/备件库） */
+  enableCatalogSource: { type: Boolean, default: false },
+  /** 打开时默认来源：product | spare */
+  defaultCatalogSource: { type: String, default: PICKER_CATALOG_SOURCE.PRODUCT },
 })
 
 const emit = defineEmits(['update:open', 'selected'])
@@ -379,6 +398,11 @@ const productCreatePage = findCreatePageByListPath('/product-process/products')
 const keyword = ref('')
 const quickMaterialType = ref(undefined)
 const catalogKindFilter = ref(undefined)
+const catalogSource = ref(PICKER_CATALOG_SOURCE.PRODUCT)
+const catalogSourceOpts = PICKER_CATALOG_SOURCE_OPTIONS
+const isSpareCatalog = computed(
+  () => props.enableCatalogSource && catalogSource.value === PICKER_CATALOG_SOURCE.SPARE,
+)
 const loading = ref(false)
 const confirming = ref(false)
 const page = ref(1)
@@ -410,8 +434,9 @@ function buildDefaultColumnSettings() {
 }
 
 const searchFieldCount = computed(() => {
-  let count = props.includeSpuTemplates ? 8 : 7
+  let count = props.includeSpuTemplates && !isSpareCatalog.value ? 8 : 7
   if (props.hideMaterialDrawing) count -= 2
+  if (props.enableCatalogSource) count += 1
   return count
 })
 
@@ -422,6 +447,20 @@ const listVersion = ref(0)
 const appliedFilterConditions = ref([])
 
 const materialTypeOpts = MATERIAL_TYPE_OPTIONS.map((v) => ({ label: v, value: v }))
+const typeFilterOpts = computed(() => {
+  if (!isSpareCatalog.value) return materialTypeOpts
+  const names = [
+    ...new Set(allRows.value.map((row) => String(row.categoryName || '').trim()).filter(Boolean)),
+  ]
+  return names.map((name) => ({ label: name, value: name }))
+})
+
+function resolveDefaultCatalogSource() {
+  if (!props.enableCatalogSource) return PICKER_CATALOG_SOURCE.PRODUCT
+  return props.defaultCatalogSource === PICKER_CATALOG_SOURCE.SPARE
+    ? PICKER_CATALOG_SOURCE.SPARE
+    : PICKER_CATALOG_SOURCE.PRODUCT
+}
 
 function resolveDefaultMaterialTypeFilter() {
   const v = String(props.pickerDefaultItemType || '').trim()
@@ -465,6 +504,10 @@ const widthMap = {
 
 const allRows = computed(() => {
   void listVersion.value
+  if (isSpareCatalog.value) {
+    void equipmentSparePartState.parts.length
+    return buildSparePartPickerRows()
+  }
   if (props.onlyWithBom) {
     return buildBomLinkedPickerRows({
       skipSubItemCount: props.ecnNewMaterialMode,
@@ -487,7 +530,7 @@ const filteredRows = computed(() => {
   if (quickMaterialType.value) {
     rows = rows.filter((r) => r.materialType === quickMaterialType.value)
   }
-  if (props.includeSpuTemplates && catalogKindFilter.value) {
+  if (props.includeSpuTemplates && !isSpareCatalog.value && catalogKindFilter.value) {
     rows = rows.filter((r) => (r.catalogKind || 'sku') === catalogKindFilter.value)
   }
   if (props.ecnNewMaterialMode) {
@@ -652,6 +695,12 @@ watch(catalogKindFilter, () => {
   page.value = 1
 })
 
+watch(catalogSource, () => {
+  quickMaterialType.value = undefined
+  catalogKindFilter.value = undefined
+  page.value = 1
+})
+
 watch(
   () => props.open,
   async (visible) => {
@@ -664,6 +713,7 @@ watch(
     Object.assign(appliedEcnFilters, emptyEcnFilters())
     quickMaterialType.value = resolveDefaultMaterialTypeFilter()
     catalogKindFilter.value = undefined
+    catalogSource.value = resolveDefaultCatalogSource()
     page.value = 1
     appliedFilterConditions.value = []
     columnSettings.value = JSON.parse(JSON.stringify(buildDefaultColumnSettings()))
@@ -719,6 +769,8 @@ function handleEcnClear() {
   Object.assign(appliedEcnFilters, emptyEcnFilters())
   appliedFilterConditions.value = []
   catalogKindFilter.value = undefined
+  catalogSource.value = resolveDefaultCatalogSource()
+  quickMaterialType.value = resolveDefaultMaterialTypeFilter()
   page.value = 1
 }
 

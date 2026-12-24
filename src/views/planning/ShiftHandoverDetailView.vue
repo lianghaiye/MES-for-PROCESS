@@ -64,6 +64,18 @@
           <span class="field-value">{{ doc.workCenterName || '—' }}</span>
         </div>
         <div class="info-item info-item--wide">
+          <span class="field-label">装置工况：</span>
+          <span class="field-value">{{ doc.conditionNote || '—' }}</span>
+        </div>
+        <div class="info-item info-item--wide">
+          <span class="field-label">报警：</span>
+          <span class="field-value">{{ doc.alarmNote || '—' }}</span>
+        </div>
+        <div class="info-item info-item--wide">
+          <span class="field-label">作业许可：</span>
+          <span class="field-value">{{ doc.permitNote || '—' }}</span>
+        </div>
+        <div class="info-item info-item--wide">
           <span class="field-label">备注：</span>
           <span class="field-value">{{ doc.remark || '—' }}</span>
         </div>

@@ -65,6 +65,62 @@
       </a-table>
     </DetailSectionCard>
 
+    <DetailSectionCard :title="`过程参数 (${(facts.processParams || []).length})`">
+      <a-table
+        :columns="paramColumns"
+        :data-source="facts.processParams || []"
+        :pagination="false"
+        size="small"
+        row-key="key"
+        :locale="{ emptyText: '当前没有过程参数记录' }"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'value'">
+            {{ record.value ?? '—' }} {{ record.unit || '' }}
+          </template>
+          <template v-else-if="column.key === 'over'">
+            <a-tag :color="record.over ? 'error' : 'success'">
+              {{ record.over ? '超限' : '正常' }}
+            </a-tag>
+          </template>
+        </template>
+      </a-table>
+    </DetailSectionCard>
+
+    <DetailSectionCard :title="`罐体液位 (${(facts.tankLevels || []).length})`">
+      <a-table
+        :columns="tankColumns"
+        :data-source="facts.tankLevels || []"
+        :pagination="false"
+        size="small"
+        row-key="id"
+        :locale="{ emptyText: '当前没有储罐或料仓' }"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'level'">
+            {{ record.level ?? '—' }} / {{ record.capacity ?? '—' }} {{ record.unit || '' }}
+          </template>
+        </template>
+      </a-table>
+    </DetailSectionCard>
+
+    <DetailSectionCard :title="`点检巡检异常 (${(facts.checkIssues || []).length})`">
+      <a-table
+        :columns="checkColumns"
+        :data-source="facts.checkIssues || []"
+        :pagination="false"
+        size="small"
+        row-key="id"
+        :locale="{ emptyText: '当前没有未关闭的点检或巡检异常' }"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'conclusion'">
+            <a-tag color="warning">{{ record.conclusion || '—' }}</a-tag>
+          </template>
+        </template>
+      </a-table>
+    </DetailSectionCard>
+
     <DetailSectionCard :title="`待处置产出 (${(facts.pendingOutputs || []).length})`">
       <a-table
         :columns="outputColumns"
@@ -111,6 +167,24 @@ const outputColumns = [
   { title: '物料', dataIndex: 'itemName' },
   { title: '状态', key: 'status', width: 120 },
   { title: '数量', key: 'qty', width: 120, align: 'right' },
+]
+const paramColumns = [
+  { title: '批次号', dataIndex: 'batchNo', width: 150 },
+  { title: '步骤', dataIndex: 'stepName', width: 120 },
+  { title: '参数', dataIndex: 'name' },
+  { title: '实测', key: 'value', width: 120 },
+  { title: '判定', key: 'over', width: 80 },
+]
+const tankColumns = [
+  { title: '位置', dataIndex: 'name' },
+  { title: '类型', dataIndex: 'kind', width: 80 },
+  { title: '液位 / 罐容', key: 'level', width: 180, align: 'right' },
+]
+const checkColumns = [
+  { title: '类型', dataIndex: 'kind', width: 80 },
+  { title: '任务号', dataIndex: 'orderNo', width: 140 },
+  { title: '设备', dataIndex: 'deviceName' },
+  { title: '结论', key: 'conclusion', width: 140 },
 ]
 
 function num(val, digits) {

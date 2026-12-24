@@ -4,8 +4,14 @@ import { persistJson } from '@/utils/safeStorage'
 import { getUser } from '@/utils/auth'
 import { itemLabel } from '@/store/processFormulaStore'
 import { getWorkCenterById } from '@/store/workCenterStore'
-import { SHIFT_LABEL, findShiftEnergyReport } from '@/store/shiftEnergyReportStore'
-import { BATCH_STATUS_LABEL } from '@/store/materialBatchStore'
+import {
+  SHIFT_LABEL,
+  findShiftEnergyReport,
+  resolveShiftRange,
+} from '@/store/shiftEnergyReportStore'
+import { resolveShiftReportTemplate } from '@/store/shiftReportTemplateStore'
+import { BATCH_STATUS_LABEL, listTanks, tankLevelDetail } from '@/store/materialBatchStore'
+import { CHECK_SHEET_CONCLUSION } from '@/mock/equipmentSeed'
 
 export const SHIFT_HANDOVER_STORAGE_KEY = 'i_doms_shift_handovers'
 const SEED_VERSION_KEY = 'i_doms_shift_handover_seed_v'
@@ -95,6 +101,96 @@ function getOrderSafe(id) {
   return require('@/store/batchInstructionStore').getBatchOrder(id)
 }
 
+function inShiftRange(at, start, end) {
+  const t = dayjs(at)
+  if (!t.isValid()) return false
+  return !t.isBefore(start) && t.isBefore(end)
+}
+
+function collectProcessParams(workCenterId, start, end) {
+  const rows = []
+  listOrdersSafe()
+    .filter((order) => matchWorkCenter(order.workCenterId, workCenterId))
+    .forEach((order) => {
+      const actuals = order.paramActuals || []
+      const maxRound = new Map()
+      actuals.forEach((row) => {
+        const stepNo = Number(row.stepNo)
+        const round = Number(row.round) > 0 ? Number(row.round) : 1
+        maxRound.set(stepNo, Math.max(maxRound.get(stepNo) || 0, round))
+      })
+      actuals.forEach((row) => {
+        const stepNo = Number(row.stepNo)
+        const round = Number(row.round) > 0 ? Number(row.round) : 1
+        const latest = round === (maxRound.get(stepNo) || 1)
+        const inShift = inShiftRange(row.at, start, end)
+        if (!latest && !inShift) return
+        if (order.status !== 'running' && !inShift) return
+        const step = (order.routeSnapshot || []).find((item) => Number(item.stepNo) === stepNo)
+        rows.push({
+          key: `${order.id}-${stepNo}-${row.paramKey || row.key || row.name}-${round}`,
+          batchNo: order.batchNo || '—',
+          stepName: step?.name || `步骤${stepNo}`,
+          name: row.name || row.key || '—',
+          value: row.value,
+          unit: row.unit || '',
+          min: row.min,
+          max: row.max,
+          over: Boolean(row.over),
+          round,
+          at: row.at || '',
+        })
+      })
+    })
+  return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)))
+}
+
+function collectTankLevels() {
+  return (listTanks() || []).map((tank) => {
+    const detail = tankLevelDetail(tank.id)
+    return {
+      id: tank.id,
+      name: tank.name || tank.code || '—',
+      kind: tank.kind === 'tank' ? '储罐' : '料仓',
+      level: detail.level,
+      capacity: detail.capacity,
+      unit: detail.capacityUnit || tank.capacityUnit || '',
+      missingDensity: Boolean(detail.missingDensity),
+    }
+  })
+}
+
+function isOpenCheckIssue(row) {
+  if (row.lineStatus === '作废' || row.orderStatus === '已作废') return false
+  const conclusion = String(row.sheetConclusion || '')
+  if (conclusion === CHECK_SHEET_CONCLUSION.OK) return false
+  if (
+    conclusion === CHECK_SHEET_CONCLUSION.ABNORMAL ||
+    conclusion === CHECK_SHEET_CONCLUSION.WATCH ||
+    conclusion.startsWith('维修')
+  ) {
+    return true
+  }
+  return Boolean(row.affectProduction || row.severeAbnormal || row.markAsWatch)
+}
+
+function collectCheckIssues() {
+  // eslint-disable-next-line global-require
+  const equipment = require('@/store/equipmentStore')
+  const lines = [
+    ...(equipment.listInspectionTaskLines() || []),
+    ...(equipment.listPatrolTaskLines() || []),
+  ]
+  return lines.filter(isOpenCheckIssue).map((row) => ({
+    id: row.id,
+    kind: row.bizScope === '巡检' ? '巡检' : '点检',
+    orderNo: row.orderNo || '—',
+    deviceName: row.deviceName || row.deviceCode || '—',
+    conclusion: row.sheetConclusion || (row.markAsWatch ? '待观察' : '异常'),
+    planDate: row.planDate || '',
+  }))
+}
+
 /** 带出本工作中心当前执行事实，以及本班班报摘要。 */
 export function collectHandoverFacts(date, shift, workCenterId) {
   const center = getWorkCenterById(workCenterId)
@@ -146,6 +242,12 @@ export function collectHandoverFacts(date, shift, workCenterId) {
       unit: row.unit || '',
     }))
 
+  const template = resolveShiftReportTemplate(null)
+  const { start, end } = resolveShiftRange(date, shift, template)
+  const processParams = collectProcessParams(workCenterId, start, end)
+  const tankLevels = collectTankLevels()
+  const checkIssues = collectCheckIssues()
+
   const report = findShiftEnergyReport(date, shift, workCenterId)
   const reportSummary = report
     ? {
@@ -166,6 +268,9 @@ export function collectHandoverFacts(date, shift, workCenterId) {
     runningOrders,
     pendingQc,
     pendingOutputs,
+    processParams,
+    tankLevels,
+    checkIssues,
     reportSummary,
   }
 }
@@ -257,6 +362,9 @@ function seedRows() {
         },
       ],
       remark: '夜班已交，白班接班后跟进复检',
+      conditionNote: '夜班工况平稳',
+      alarmNote: '无',
+      permitNote: '无',
       rejectReason: '',
       outgoingBy: '夜班班长',
       outgoingAt: `${yesterday} 20:05`,
@@ -334,6 +442,9 @@ export function buildEmptyHandoverForm(workCenterId = 'wc-acid-1') {
     workCenterId,
     leftovers: carryOpenLeftovers(workCenterId, date, shift),
     remark: '',
+    conditionNote: '',
+    alarmNote: '',
+    permitNote: '',
     facts: collectHandoverFacts(date, shift, workCenterId),
   }
 }
@@ -355,6 +466,9 @@ export function saveShiftHandover(payload, id) {
     : []
   const facts = payload.facts || collectHandoverFacts(date, shift, workCenterId)
   const remark = String(payload.remark || '').trim()
+  const conditionNote = String(payload.conditionNote || '').trim()
+  const alarmNote = String(payload.alarmNote || '').trim()
+  const permitNote = String(payload.permitNote || '').trim()
   const now = nowText()
   const operator = currentOperator()
 
@@ -371,6 +485,9 @@ export function saveShiftHandover(payload, id) {
       leftovers,
       facts,
       remark,
+      conditionNote,
+      alarmNote,
+      permitNote,
       updatedAt: now,
       updatedBy: operator,
     })
@@ -392,6 +509,9 @@ export function saveShiftHandover(payload, id) {
       : carryOpenLeftovers(workCenterId, date, shift),
     facts,
     remark,
+    conditionNote,
+    alarmNote,
+    permitNote,
     rejectReason: '',
     outgoingBy: '',
     outgoingAt: '',
@@ -409,6 +529,9 @@ export function saveShiftHandover(payload, id) {
 export function submitShiftHandover(id) {
   const row = getShiftHandover(id)
   assertEditable(row)
+  if (!String(row.conditionNote || '').trim()) throw new Error('请填写装置工况，无异常填「无」')
+  if (!String(row.alarmNote || '').trim()) throw new Error('请填写报警，无报警填「无」')
+  if (!String(row.permitNote || '').trim()) throw new Error('请填写作业许可，无许可填「无」')
   row.facts = collectHandoverFacts(row.date, row.shift, row.workCenterId)
   row.status = HANDOVER_STATUS.PENDING
   row.rejectReason = ''

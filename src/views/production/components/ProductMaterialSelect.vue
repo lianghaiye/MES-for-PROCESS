@@ -29,18 +29,28 @@
     hide-add-material
     ecn-new-material-mode
     picker-default-item-type="产品"
+    :enable-catalog-source="enableCatalogSource"
+    :default-catalog-source="defaultCatalogSource"
     @selected="onPicked"
   />
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { buildBomSubItemPickerRows, filterBomSubItemPickerRows } from '@/utils/bomSubItemPicker'
+import {
+  PICKER_CATALOG_SOURCE,
+  buildBomSubItemPickerRows,
+  buildSparePartPickerRows,
+  filterBomSubItemPickerRows,
+} from '@/utils/bomSubItemPicker'
+import { equipmentSparePartState } from '@/store/equipmentSparePartStore'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
   placeholder: { type: String, default: '请选择 产品' },
+  enableCatalogSource: { type: Boolean, default: false },
+  defaultCatalogSource: { type: String, default: PICKER_CATALOG_SOURCE.PRODUCT },
 })
 
 const emit = defineEmits(['update:modelValue', 'select'])
@@ -49,11 +59,23 @@ const pickerOpen = ref(false)
 const searchKeyword = ref('')
 const DROPDOWN_LIMIT = 8
 
-const allRows = computed(() => buildBomSubItemPickerRows())
+const optionRows = computed(() => {
+  if (props.enableCatalogSource && props.defaultCatalogSource === PICKER_CATALOG_SOURCE.SPARE) {
+    void equipmentSparePartState.parts.length
+    return buildSparePartPickerRows()
+  }
+  return buildBomSubItemPickerRows()
+})
+
+const lookupRows = computed(() => {
+  if (!props.enableCatalogSource) return optionRows.value
+  void equipmentSparePartState.parts.length
+  return [...optionRows.value, ...buildBomSubItemPickerRows(), ...buildSparePartPickerRows()]
+})
 
 const displayOptions = computed(() => {
   const kw = searchKeyword.value.trim()
-  const filtered = filterBomSubItemPickerRows(allRows.value, kw)
+  const filtered = filterBomSubItemPickerRows(optionRows.value, kw)
   const sliced = kw ? filtered.slice(0, 50) : filtered.slice(0, DROPDOWN_LIMIT)
   const options = sliced.map((row) => ({
     label: `[${row.code}] ${row.name}`,
@@ -62,8 +84,8 @@ const displayOptions = computed(() => {
   }))
   if (props.modelValue && !options.some((o) => o.item?.name === props.modelValue)) {
     const hit =
-      allRows.value.find((r) => r.name === props.modelValue) ||
-      allRows.value.find((r) => r.code === props.modelValue)
+      lookupRows.value.find((r) => r.name === props.modelValue) ||
+      lookupRows.value.find((r) => r.code === props.modelValue)
     if (hit) {
       options.unshift({
         label: `[${hit.code}] ${hit.name}`,
@@ -78,8 +100,8 @@ const displayOptions = computed(() => {
 const innerKey = computed(() => {
   if (!props.modelValue) return ''
   const hit =
-    allRows.value.find((r) => r.name === props.modelValue) ||
-    allRows.value.find((r) => r.code === props.modelValue)
+    lookupRows.value.find((r) => r.name === props.modelValue) ||
+    lookupRows.value.find((r) => r.code === props.modelValue)
   return hit?.rowKey || ''
 })
 
@@ -97,7 +119,9 @@ function onSelectChange(rowKey) {
     emit('select', null)
     return
   }
-  const item = allRows.value.find((r) => r.rowKey === rowKey)
+  const item =
+    optionRows.value.find((r) => r.rowKey === rowKey) ||
+    lookupRows.value.find((r) => r.rowKey === rowKey)
   if (!item) return
   emit('update:modelValue', item.name)
   emit('select', item)
@@ -111,7 +135,7 @@ function onPicked(items) {
   const payload = Array.isArray(items) ? items[0] : items
   if (!payload) return
   const item =
-    allRows.value.find(
+    lookupRows.value.find(
       (r) => r.itemType === payload.itemType && String(r.itemId) === String(payload.id),
     ) || payload
   emit('update:modelValue', item.name || payload.name)
@@ -123,6 +147,9 @@ function onPicked(items) {
     specModel: item.specModel || payload.specModel || '',
     material: item.material || payload.material || '',
     drawingNo: item.drawingNo || payload.drawingNo || '',
+    inventoryUnit: item.inventoryUnit || payload.inventoryUnit || '',
+    defaultWarehouse: item.defaultWarehouse || payload.defaultWarehouse || '',
+    categoryName: item.categoryName || payload.categoryName || '',
   })
 }
 </script>

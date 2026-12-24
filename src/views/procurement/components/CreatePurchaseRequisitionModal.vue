@@ -169,6 +169,8 @@
                   <ProductMaterialSelect
                     :model-value="record.productName"
                     placeholder="请选择产品"
+                    enable-catalog-source
+                    :default-catalog-source="pickerCatalogSource"
                     @select="(item) => onLineProductSelect(record, item)"
                   />
                 </template>
@@ -337,6 +339,8 @@
     :multiple="true"
     :include-spu-templates="true"
     hide-material-drawing
+    enable-catalog-source
+    :default-catalog-source="pickerCatalogSource"
     @selected="onSalesProductsSelected"
   />
 
@@ -401,6 +405,8 @@ import { AUTO_APPROVE_TYPES, isAutoApproveEnabled } from '@/store/functionParamS
 import { appendDocumentOperationLog } from '@/utils/documentOperationLog'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
 import ProductMaterialSelect from '@/views/production/components/ProductMaterialSelect.vue'
+import { PICKER_CATALOG_SOURCE } from '@/utils/bomSubItemPicker'
+import { getEquipmentSparePartByCode } from '@/store/equipmentSparePartStore'
 import BomBlankSizeModal from '@/views/product-process/components/BomBlankSizeModal.vue'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
@@ -490,6 +496,9 @@ const form = reactive({
 })
 
 const prevHeaderReceivingWarehouse = ref(undefined)
+const pickerCatalogSource = computed(() =>
+  form.purchaseType === '备件采购' ? PICKER_CATALOG_SOURCE.SPARE : PICKER_CATALOG_SOURCE.PRODUCT,
+)
 
 const lineSummary = computed(() => {
   const lines = form.lineItems.filter((line) => lineItemCode(line))
@@ -721,7 +730,17 @@ function openProductPicker() {
 function mapPickerToLineItem(payload) {
   const code = payload.code || ''
   const name = payload.name || ''
-  const master = materialInfoState.materials.find((m) => m.code === code) || payload
+  const spare = payload.itemType === '备件' ? getEquipmentSparePartByCode(code) : null
+  const master =
+    materialInfoState.materials.find((m) => m.code === code) ||
+    (spare
+      ? {
+          inventoryUnit: spare.unit,
+          unit: spare.unit,
+          inputTaxRate: spare.inputTaxRate,
+        }
+      : null) ||
+    payload
   const converted = convertStockDemandToPurchase(1, master)
   return createLineItem({
     productId: payload.itemId || payload.id || '',

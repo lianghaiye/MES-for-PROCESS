@@ -644,6 +644,8 @@
     picker-default-item-type="产品"
     :include-spu-templates="true"
     hide-material-drawing
+    enable-catalog-source
+    :default-catalog-source="pickerCatalogSource"
     @selected="onSalesProductsSelected"
   />
 
@@ -868,6 +870,11 @@ import {
 import { mergeRequisitionLines } from '@/utils/purchaseMerge'
 import { getSupplierByName } from '@/store/supplierStore'
 import SelectBomMaterialModal from '@/views/product-process/components/SelectBomMaterialModal.vue'
+import { PICKER_CATALOG_SOURCE } from '@/utils/bomSubItemPicker'
+import {
+  getEquipmentSparePartById,
+  getEquipmentSparePartByCode,
+} from '@/store/equipmentSparePartStore'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
 import ContractSelect from '@/views/sales/components/ContractSelect.vue'
@@ -1039,6 +1046,10 @@ const form = reactive({
   remark: '',
   lineItems: [],
 })
+
+const pickerCatalogSource = computed(() =>
+  form.applyType === '备件采购' ? PICKER_CATALOG_SOURCE.SPARE : PICKER_CATALOG_SOURCE.PRODUCT,
+)
 
 const lineSummary = computed(() => {
   const lines = form.lineItems.filter((line) => lineItemCode(line))
@@ -1582,6 +1593,28 @@ function resolveStockQty(code) {
 function resolveMasterRecord(payload) {
   if (payload.itemType === '产品') {
     return productInfoState.products.find((p) => p.id === payload.id) || null
+  }
+  if (payload.itemType === '备件') {
+    const part =
+      getEquipmentSparePartById(payload.id) || getEquipmentSparePartByCode(payload.code) || null
+    if (!part) {
+      return {
+        inventoryUnit: payload.inventoryUnit || payload.unit,
+        unit: payload.inventoryUnit || payload.unit,
+        specModel: payload.specModel,
+        categoryName: payload.categoryName,
+        material: payload.material,
+        inputTaxRate: payload.inputTaxRate,
+      }
+    }
+    return {
+      ...part,
+      inventoryUnit: part.unit,
+      specModel: part.spec,
+      categoryName: part.category,
+      material: part.material,
+      inputTaxRate: part.inputTaxRate,
+    }
   }
   return materialInfoState.materials.find((m) => m.id === payload.id) || null
 }

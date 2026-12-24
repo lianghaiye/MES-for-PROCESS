@@ -39,11 +39,15 @@
             </a-col>
             <a-col :span="8">
               <a-form-item label="所属车间" name="workshop">
-                <a-input
+                <a-select
                   v-model:value="form.workshop"
                   size="small"
                   allow-clear
-                  placeholder="选填"
+                  show-search
+                  option-filter-prop="label"
+                  placeholder="请选择"
+                  style="width: 100%"
+                  :options="workshopOpts"
                 />
               </a-form-item>
             </a-col>
@@ -130,6 +134,7 @@ import {
   updatePatrolRoute,
 } from '@/store/equipmentStore'
 import { EQUIPMENT_STATUS } from '@/mock/equipmentSeed'
+import { listWorkCenters, workCenterState } from '@/store/workCenterStore'
 import CheckTaskRouteStopList from '@/views/equipment/components/CheckTaskRouteStopList.vue'
 
 const props = defineProps({
@@ -161,6 +166,18 @@ const previewColumns = [
   { title: '设备名称', dataIndex: 'deviceName', ellipsis: true },
   { title: '方案', key: 'planName', ellipsis: true },
 ]
+const workshopOpts = computed(() => {
+  void workCenterState.centers
+  const opts = listWorkCenters({ status: '启用', orgType: 'workshop' }).map((row) => ({
+    value: row.name,
+    label: row.name,
+  }))
+  const current = String(form.workshop || '').trim()
+  if (current && !opts.some((item) => item.value === current)) {
+    opts.unshift({ value: current, label: current })
+  }
+  return opts
+})
 const previewRows = computed(() => {
   void equipmentState.devices.length
   void equipmentState.standards.length

@@ -43,6 +43,36 @@
             </a-form-item>
           </a-col>
           <a-col :span="24">
+            <a-form-item label="装置工况" required class="remark-item">
+              <a-textarea
+                v-model:value="form.conditionNote"
+                :rows="2"
+                size="small"
+                placeholder="无异常填「无」"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="24">
+            <a-form-item label="报警" required class="remark-item">
+              <a-textarea
+                v-model:value="form.alarmNote"
+                :rows="2"
+                size="small"
+                placeholder="无报警填「无」"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="24">
+            <a-form-item label="作业许可" required class="remark-item">
+              <a-textarea
+                v-model:value="form.permitNote"
+                :rows="2"
+                size="small"
+                placeholder="无许可填「无」"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :span="24">
             <a-form-item label="备注" class="remark-item">
               <a-textarea v-model:value="form.remark" :rows="2" size="small" />
             </a-form-item>
@@ -53,7 +83,9 @@
 
     <div class="sync-bar">
       <a-button size="small" type="primary" @click="reloadFacts">刷新本班状态</a-button>
-      <span class="hint">带出执行中批次、待质检、待处置产出和本班班报摘要</span>
+      <span class="hint">
+        带出执行中批次、待质检、待处置产出、过程参数、罐体液位、点检巡检异常和本班班报摘要
+      </span>
     </div>
 
     <ShiftHandoverFactsPanel :facts="form.facts" />
@@ -126,6 +158,9 @@ const form = reactive({
   workCenterId: empty.workCenterId,
   leftovers: empty.leftovers,
   remark: '',
+  conditionNote: '',
+  alarmNote: '',
+  permitNote: '',
   facts: empty.facts,
 })
 
@@ -137,6 +172,9 @@ if (isEdit.value) {
     form.workCenterId = row.workCenterId
     form.leftovers = (row.leftovers || []).map((item) => ({ ...item }))
     form.remark = row.remark || ''
+    form.conditionNote = row.conditionNote || ''
+    form.alarmNote = row.alarmNote || ''
+    form.permitNote = row.permitNote || ''
     form.facts = row.facts || refreshHandoverFacts({ ...form, date: row.date })
   }
 }
@@ -188,6 +226,9 @@ function persist() {
     workCenterId: form.workCenterId,
     leftovers: form.leftovers,
     remark: form.remark,
+    conditionNote: form.conditionNote,
+    alarmNote: form.alarmNote,
+    permitNote: form.permitNote,
     facts: form.facts,
   }
   return saveShiftHandover(payload, isEdit.value ? editingId.value : '')
@@ -205,6 +246,9 @@ function handleSave() {
 
 function handleSubmit() {
   try {
+    if (!String(form.conditionNote || '').trim()) throw new Error('请填写装置工况，无异常填「无」')
+    if (!String(form.alarmNote || '').trim()) throw new Error('请填写报警，无报警填「无」')
+    if (!String(form.permitNote || '').trim()) throw new Error('请填写作业许可，无许可填「无」')
     const row = persist()
     submitShiftHandover(row.id)
     message.success('已提交，等待接班确认')

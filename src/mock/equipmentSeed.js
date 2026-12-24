@@ -2554,7 +2554,7 @@ export function createPatrolRouteSeed(devices = []) {
       id: 'eq-pr-1',
       code: 'XL-JJ-01',
       name: '机加车间日巡路线',
-      workshop: '机加车间',
+      workshop: '反应车间',
       enabled: true,
       // 站1 必填检查项；站2 打卡即可
       stops: [

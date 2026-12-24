@@ -10,6 +10,17 @@ import { findSpuById, spuState } from '@/store/spuStore'
 import { formatVariantSummary, formatVariantTooltip } from '@/utils/spuVariant'
 import { isProductSyncedMirror } from '@/utils/bomMaterialPicker'
 import { isProductActive, isProductArchived } from '@/utils/productStatus'
+import { listEquipmentSpareParts } from '@/store/equipmentSparePartStore'
+
+export const PICKER_CATALOG_SOURCE = {
+  PRODUCT: 'product',
+  SPARE: 'spare',
+}
+
+export const PICKER_CATALOG_SOURCE_OPTIONS = [
+  { label: '产品库', value: PICKER_CATALOG_SOURCE.PRODUCT },
+  { label: '备件库', value: PICKER_CATALOG_SOURCE.SPARE },
+]
 
 function resolveBomItemType(itemType) {
   return itemType === '产品' ? 'product' : 'material'
@@ -376,6 +387,53 @@ export function filterBomSubItemPickerRowsAdvanced(rows, options = {}) {
   return result
 }
 
+/** 备件台账选品行：仅启用、未归档 */
+export function buildSparePartPickerRows() {
+  return listEquipmentSpareParts({ archiveScope: 'active' })
+    .filter((part) => part.status !== '停用')
+    .map((part) => {
+      const unit = part.unit || ''
+      const category = part.category || ''
+      return {
+        rowKey: `备件-${part.id}`,
+        itemType: '备件',
+        itemId: part.id,
+        name: part.name || '',
+        code: part.code || '',
+        specModel: part.spec || '',
+        categoryName: category,
+        categoryKey: part.categoryId || '',
+        parentCategoryKey: part.categoryId || '',
+        material: part.material || '',
+        drawingNo: '',
+        inventoryUnit: unit,
+        unit,
+        productAttribute: '',
+        materialType: category,
+        supplyForm: '外购件',
+        weight: '',
+        processRoute: '',
+        defaultWarehouse: part.defaultWarehouseName || '',
+        defaultSupplier: '',
+        defaultWorkCenter: '',
+        createdAt: part.createdAt || '',
+        creator: part.creator || '',
+        unitPrice: 0,
+        inputTaxRate: part.inputTaxRate,
+        subItemCount: 0,
+        spuId: '',
+        spuName: '',
+        variantValues: {},
+        materialGradeId: '',
+        variantSummary: '',
+        variantTooltip: '',
+        isSpuTemplate: false,
+        catalogKind: 'sku',
+        catalogSource: PICKER_CATALOG_SOURCE.SPARE,
+      }
+    })
+}
+
 /** 转为 addChildMaterial 所需结构 */
 export function toBomSubItemPayload(row) {
   return {
@@ -389,7 +447,11 @@ export function toBomSubItemPayload(row) {
     supplyForm: row.supplyForm || '外购件',
     material: row.material || '',
     drawingNo: row.drawingNo || '',
-    inventoryUnit: row.inventoryUnit || '件',
+    inventoryUnit: row.inventoryUnit || row.unit || '件',
+    unit: row.unit || row.inventoryUnit || '',
+    defaultWarehouse: row.defaultWarehouse || '',
+    defaultSupplier: row.defaultSupplier || '',
+    inputTaxRate: row.inputTaxRate,
     unitPrice: row.unitPrice ?? 0,
     spuId: row.spuId || '',
     spuName: row.spuName || '',
