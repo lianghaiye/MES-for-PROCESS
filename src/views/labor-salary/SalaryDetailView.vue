@@ -1,9 +1,17 @@
 <template>
   <div class="salary-detail-page">
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="salary-detail-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #startDate>
             <a-form-item label="开始日期">
               <a-date-picker
                 v-model:value="startDateValue"
@@ -12,8 +20,8 @@
                 placeholder="请选择 开始日期"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #endDate>
             <a-form-item label="结束日期">
               <a-date-picker
                 v-model:value="endDateValue"
@@ -22,8 +30,8 @@
                 placeholder="请选择 结束日期"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #employeeName>
             <a-form-item label="员工姓名">
               <a-select
                 v-model:value="filters.employeeName"
@@ -33,11 +41,10 @@
                 placeholder="请选择 员工姓名"
                 :options="employeeOptions"
                 :filter-option="filterEmployee"
-                style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #processName>
             <a-form-item label="工序名称">
               <a-select
                 v-model:value="filters.processName"
@@ -47,25 +54,10 @@
                 placeholder="请选择工序"
                 :options="processOptions"
                 :filter-option="filterProcess"
-                style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">
-                  <ClearOutlined />
-                  清空
-                </a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -164,7 +156,8 @@ export default { name: 'SalaryDetailView' }
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'
-import { ClearOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
@@ -186,6 +179,12 @@ const filters = reactive({
   employeeName: undefined,
   processName: undefined,
 })
+const filterFieldDefs = [
+  { key: 'startDate', label: '开始日期', clearTo: '' },
+  { key: 'endDate', label: '结束日期', clearTo: '' },
+  { key: 'employeeName', label: '员工姓名', clearTo: undefined },
+  { key: 'processName', label: '工序名称', clearTo: undefined },
+]
 
 const appliedFilters = ref({
   startDate: '',

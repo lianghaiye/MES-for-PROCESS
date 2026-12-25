@@ -45,20 +45,35 @@
       </a-radio>
     </a-radio-group>
 
-    <a-radio-group
-      v-else-if="record.key === 'workshopStagingMergeContentMode'"
-      :value="workshopStagingMergeContentMode"
-      @change="(e) => onWorkshopStagingMergeContentModeChange(e.target.value)"
-    >
-      <a-radio
-        v-for="option in WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS"
-        :key="option.value"
-        :value="option.value"
-        :disabled="option.disabled"
+    <div v-else-if="record.key === 'workshopStagingMergeContentMode'" class="staging-merge-cell">
+      <a-radio-group
+        class="staging-merge-modes"
+        :value="workshopStagingMergeContentMode"
+        @change="(e) => onWorkshopStagingMergeContentModeChange(e.target.value)"
       >
-        {{ option.label }}
-      </a-radio>
-    </a-radio-group>
+        <a-radio
+          v-for="option in WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS"
+          :key="option.value"
+          :value="option.value"
+        >
+          {{ option.label }}
+        </a-radio>
+      </a-radio-group>
+      <div
+        v-if="workshopStagingMergeContentMode !== WORKSHOP_STAGING_MERGE_CONTENT_MODES.SAME"
+        class="staging-merge-range"
+      >
+        <span>允许差额</span>
+        <a-input-number
+          size="small"
+          :min="0"
+          :step="0.1"
+          :value="workshopStagingMergeContentRange"
+          @change="onWorkshopStagingMergeContentRangeChange"
+        />
+        <span>{{ stagingMergeRangeUnit }}</span>
+      </div>
+    </div>
 
     <a-radio-group
       v-else-if="record.key === 'planArrangeMode'"
@@ -265,6 +280,7 @@ export default { name: 'FunctionParamConfigCell' }
 <script setup>
 import { computed } from 'vue'
 import { message } from 'ant-design-vue'
+import { contentBasisUnit, isConcentrationBasis } from '@/utils/qcBatchWriteback'
 import {
   PAYMENT_LINK_MODE_OPTIONS,
   SALARY_PUSH_OPTIONS,
@@ -279,8 +295,11 @@ import {
   getOutboundIssueRule,
   setOutboundIssueRule,
   WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS,
+  WORKSHOP_STAGING_MERGE_CONTENT_MODES,
   getWorkshopStagingMergeContentMode,
+  getWorkshopStagingMergeContentRange,
   setWorkshopStagingMergeContentMode,
+  setWorkshopStagingMergeContentRange,
   PROCESS_ROUTE_MODE_OPTIONS,
   PLAN_ARRANGE_MODE_OPTIONS,
   PROCESS_FEED_DEDUCT_OPTIONS,
@@ -334,6 +353,13 @@ const workshopStagingMergeContentMode = computed(() => {
   void functionParamState.params.workshopStagingMergeContentMode
   return getWorkshopStagingMergeContentMode()
 })
+const workshopStagingMergeContentRange = computed(() => {
+  void functionParamState.params.workshopStagingMergeContentRange
+  return getWorkshopStagingMergeContentRange()
+})
+const stagingMergeRangeUnit = computed(() =>
+  isConcentrationBasis() ? contentBasisUnit() || '单位' : '个百分点',
+)
 const planArrangeMode = computed(() => {
   void functionParamState.params.planArrangeMode
   return getPlanArrangeMode()
@@ -413,6 +439,9 @@ function onOutboundIssueRuleChange(mode) {
 }
 function onWorkshopStagingMergeContentModeChange(mode) {
   toastSave(setWorkshopStagingMergeContentMode(mode), '已更新待合并入库含量规则')
+}
+function onWorkshopStagingMergeContentRangeChange(value) {
+  toastSave(setWorkshopStagingMergeContentRange(value), '已更新待合并入库允许差额')
 }
 function onPlanArrangeModeChange(value) {
   toastSave(setPlanArrangeMode(value), '已更新生产计划方式')
@@ -528,5 +557,23 @@ function onDisplayCheckboxChange(record, keys) {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
+}
+
+.staging-merge-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.staging-merge-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.staging-merge-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

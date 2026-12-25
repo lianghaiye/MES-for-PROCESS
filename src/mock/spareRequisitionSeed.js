@@ -133,7 +133,7 @@ export function createSparePartsStockSeed() {
       itemName: '导电嘴',
       itemType: '物料',
       unit: '个',
-      qty: 150,
+      qty: 12,
     },
     {
       warehouse: SPARE_DEFAULT_WAREHOUSE,
@@ -165,7 +165,7 @@ export function createSparePartsStockSeed() {
       itemName: '密封圈',
       itemType: '物料',
       unit: '个',
-      qty: 200,
+      qty: 620,
     },
   ]
 }

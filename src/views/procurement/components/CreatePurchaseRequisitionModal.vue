@@ -365,6 +365,7 @@
 <script setup>
 import { formatQty, inputNumberFormatter, inputNumberParser } from '@/utils/numberFormat'
 import { computed, reactive, ref, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { warehouseState } from '@/store/warehouseStore'
@@ -407,6 +408,7 @@ import SelectBomMaterialModal from '@/views/product-process/components/SelectBom
 import ProductMaterialSelect from '@/views/production/components/ProductMaterialSelect.vue'
 import { PICKER_CATALOG_SOURCE } from '@/utils/bomSubItemPicker'
 import { getEquipmentSparePartByCode } from '@/store/equipmentSparePartStore'
+import { loadSpareAlertPurchaseDraft } from '@/utils/spareAlertPurchaseDraft'
 import BomBlankSizeModal from '@/views/product-process/components/BomBlankSizeModal.vue'
 import ConfigureSalesSpuVariantModal from '@/views/sales/components/ConfigureSalesSpuVariantModal.vue'
 import PlanSupplierSelect from '@/views/planning/components/PlanSupplierSelect.vue'
@@ -435,6 +437,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:open', 'saved'])
+const route = useRoute()
 
 const isEdit = computed(() => Boolean(props.editRecord?.id))
 const { isActive, shellTitle, handleCancel, closeAfterSave } = useFormCreateModal(props, emit, {
@@ -527,13 +530,69 @@ watch(
   },
 )
 
+function spareAlertDraftLines() {
+  const draft = loadSpareAlertPurchaseDraft(route.query.spareAlertKey)
+  if (draft) return draft.lines
+  const code = String(route.query.spareCode || '').trim()
+  if (!code) return []
+  return [{ code, qty: Number(route.query.qty), warehouse: '' }]
+}
+
+function applySpareAlertPrefill() {
+  const draftLines = spareAlertDraftLines()
+  if (!draftLines.length) return
+  const lines = []
+  draftLines.forEach((item) => {
+    const part = getEquipmentSparePartByCode(item.code)
+    if (!part) return
+    const line = mapPickerToLineItem({
+      code: part.code,
+      name: part.name,
+      itemType: '备件',
+      itemId: part.id,
+      specModel: part.spec || '',
+      material: part.material || '',
+    })
+    const qty = Number(item.qty)
+    if (Number.isFinite(qty) && qty > 0) {
+      line.planPurchaseQty = qty
+      line.demandQty = qty
+    }
+    const warehouse = item.warehouse || part.defaultWarehouseName || ''
+    if (warehouse) {
+      line.receivingLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
+      line.receivingWarehouse = warehouse
+    }
+    lines.push(line)
+  })
+  if (!lines.length) return
+  form.purchaseType = '备件采购'
+  form.remark = '备件预警补货'
+  const warehouses = [...new Set(lines.map((line) => line.receivingWarehouse).filter(Boolean))]
+  if (warehouses.length === 1) {
+    form.receivingLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
+    form.receivingWarehouse = warehouses[0]
+    prevHeaderReceivingWarehouse.value = warehouses[0]
+  }
+  form.lineItems = lines
+}
+
 watch(
-  () => [isActive.value, props.editRecord?.id],
+  () => [
+    isActive.value,
+    props.editRecord?.id,
+    route.query.spareCode,
+    route.query.qty,
+    route.query.spareAlertKey,
+  ],
   ([visible]) => {
     if (!visible) return
     basicInfoCollapsed.value = false
     if (props.editRecord) loadEditForm(props.editRecord)
-    else resetForm()
+    else {
+      resetForm()
+      applySpareAlertPrefill()
+    }
     nextTick(() => {
       updateScrollY()
       setTimeout(updateScrollY, 120)

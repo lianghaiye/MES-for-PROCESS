@@ -2,13 +2,22 @@
   <div class="qc-task-list-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          :key="filterStorageKey"
+          :storage-key="filterStorageKey"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #qcNo>
             <a-form-item label="质检单号">
               <a-input v-model:value="filters.qcNo" allow-clear size="small" placeholder="请输入" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #qcStatus>
             <a-form-item label="质检状态">
               <a-select
                 v-model:value="filters.qcStatus"
@@ -18,8 +27,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #qcResult>
             <a-form-item label="质检结果">
               <a-select
                 v-model:value="filters.qcResult"
@@ -29,8 +38,8 @@
                 :options="resultOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="isProcessOnlyScope" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #assayType>
             <a-form-item label="化验类型">
               <a-select
                 v-model:value="filters.assayType"
@@ -40,8 +49,8 @@
                 :options="processAssayTypeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="isProcessOnlyScope || isFinishedScope" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #batchNo>
             <a-form-item label="批次指令">
               <a-input
                 v-model:value="filters.batchNo"
@@ -50,8 +59,8 @@
                 placeholder="批号"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="isProcessOnlyScope" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #processName>
             <a-form-item label="工序">
               <a-input
                 v-model:value="filters.processName"
@@ -60,8 +69,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="isFinishedScope" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemCode>
             <a-form-item label="物料编码">
               <a-input
                 v-model:value="filters.itemCode"
@@ -70,8 +79,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="isInboundScope" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #supplier>
             <a-form-item label="供应商">
               <a-input
                 v-model:value="filters.supplier"
@@ -80,8 +89,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="isInboundScope" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #sourceDocNo>
             <a-form-item :label="sourceDocLabel">
               <a-input
                 v-model:value="filters.sourceDocNo"
@@ -90,19 +99,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -499,13 +497,8 @@ export default { name: 'QcTaskListView' }
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import {
-  SearchOutlined,
-  ReloadOutlined,
-  StopOutlined,
-  PlusOutlined,
-  PushpinOutlined,
-} from '@ant-design/icons-vue'
+import { ReloadOutlined, StopOutlined, PlusOutlined, PushpinOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   QC_TASK_RESULT,
   QC_TASK_STATUS,
@@ -582,6 +575,40 @@ const showCreateButton = computed(() => false)
 const sourceDocLabel = computed(() =>
   bizScope.value === '外协回货检' ? '外协收货单号' : '来源单号',
 )
+
+const filterStorageKey = computed(() => {
+  if (isIncomingScope.value) return 'qc-task-incoming-filter-v1'
+  if (isOutsourcingScope.value) return 'qc-task-outsourcing-filter-v1'
+  if (isProcessOnlyScope.value) return 'qc-task-process-filter-v1'
+  if (isFinishedScope.value) return 'qc-task-finished-filter-v1'
+  return 'qc-task-filter-v1'
+})
+
+const filterFieldDefs = computed(() => {
+  const defs = [
+    { key: 'qcNo', label: '质检单号', clearTo: '' },
+    { key: 'qcStatus', label: '质检状态', clearTo: undefined },
+    { key: 'qcResult', label: '质检结果', clearTo: undefined },
+  ]
+  if (isProcessOnlyScope.value) {
+    defs.push(
+      { key: 'assayType', label: '化验类型', clearTo: undefined },
+      { key: 'batchNo', label: '批次指令', clearTo: '' },
+      { key: 'processName', label: '工序', clearTo: '' },
+    )
+  } else if (isFinishedScope.value) {
+    defs.push(
+      { key: 'batchNo', label: '批次指令', clearTo: '' },
+      { key: 'itemCode', label: '物料编码', clearTo: '' },
+    )
+  } else if (isInboundScope.value) {
+    defs.push(
+      { key: 'supplier', label: '供应商', clearTo: '' },
+      { key: 'sourceDocNo', label: sourceDocLabel.value, clearTo: '' },
+    )
+  }
+  return defs
+})
 
 const filters = reactive({
   qcNo: '',

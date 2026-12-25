@@ -199,17 +199,17 @@ void slots
     }
 
     .ant-form-item-label {
-      /* 6 字标签（如「调出位置类型」）需约 96px，避免首字被裁切 */
-      flex: 0 0 96px !important;
-      width: 96px !important;
-      max-width: 96px !important;
-      text-align: right !important;
+      /* 随文字宽度，条件从格子左侧起排；长标签不裁切 */
+      flex: 0 0 auto !important;
+      width: auto !important;
+      max-width: none !important;
+      text-align: left !important;
       padding-inline-end: 0 !important;
       overflow: visible;
 
       > label {
-        justify-content: flex-end !important;
-        width: 100%;
+        justify-content: flex-start !important;
+        width: auto;
         overflow: visible;
         white-space: nowrap;
 

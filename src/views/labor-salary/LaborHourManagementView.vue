@@ -3,9 +3,17 @@
     <LaborHourStatsPanel v-model:period="period" :stats="stats" />
 
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[8, 6]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :xl="6">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="labor-hour-management-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #workOrderCode>
             <a-form-item label="工单编号">
               <a-input
                 v-model:value="filters.workOrderCode"
@@ -14,8 +22,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="6">
+          </template>
+          <template #workCenter>
             <a-form-item label="工作中心">
               <a-select
                 v-model:value="filters.workCenter"
@@ -25,19 +33,13 @@
                 :options="workCenterOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :xl="8">
+          </template>
+          <template #dateRange>
             <a-form-item label="工单日期">
               <a-range-picker v-model:value="dateRangeValue" size="small" style="width: 100%" />
             </a-form-item>
-          </a-col>
-          <a-col :span="24">
-            <a-space>
-              <a-button type="primary" size="small" @click="handleSearch">搜索</a-button>
-              <a-button size="small" @click="handleReset">清空</a-button>
-            </a-space>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -77,6 +79,7 @@ export default { name: 'LaborHourManagementView' }
 import { computed, reactive, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { useRouter } from 'vue-router'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { workCenterOptions } from '@/mock/workOrderOptions'
 import { calcPeriodStats, getLaborHourOrders } from '@/store/laborHourStore'
 import LaborHourStatsPanel from './components/LaborHourStatsPanel.vue'
@@ -89,6 +92,11 @@ const filters = reactive({
   workCenter: undefined,
   dateRange: null,
 })
+const filterFieldDefs = [
+  { key: 'workOrderCode', label: '工单编号', clearTo: '' },
+  { key: 'workCenter', label: '工作中心', clearTo: undefined },
+  { key: 'dateRange', label: '工单日期', clearTo: null },
+]
 
 const appliedFilters = ref({ ...filters, period: period.value })
 

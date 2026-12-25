@@ -10,6 +10,20 @@ import {
 import { applyLaborConfigSeed } from '@/mock/laborConfigSeed'
 import { PROCESS_PRODUCTS } from '@/mock/processMasterSeed'
 import { persistJson } from '@/utils/safeStorage'
+import { getUser } from '@/utils/auth'
+
+function resolveMasterCreator(record = {}) {
+  const existing = String(record.creator || '').trim()
+  if (existing) return existing
+  const user = getUser()
+  return user?.name || user?.username || user?.realName || 'admin'
+}
+
+function fillMissingCreator(list) {
+  return (list || []).map((row) =>
+    String(row?.creator || '').trim() ? row : { ...row, creator: 'admin' },
+  )
+}
 import {
   PRODUCT_STATUS,
   isProductActive,
@@ -42,13 +56,15 @@ function loadFromStorage() {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed.products)) {
         const force = parsed.version !== DATA_VERSION
-        return dropSparePartMasters(
-          mergeMasterRows(
-            dropLegacyPumpMasters(
-              applyLaborConfigSeed(migrateProductList(parsed.products), { force }),
+        return fillMissingCreator(
+          dropSparePartMasters(
+            mergeMasterRows(
+              dropLegacyPumpMasters(
+                applyLaborConfigSeed(migrateProductList(parsed.products), { force }),
+              ),
+              PROCESS_PRODUCTS,
+              force,
             ),
-            PROCESS_PRODUCTS,
-            force,
           ),
         )
       }
@@ -66,7 +82,9 @@ function persist() {
 export const productInfoState = reactive({
   products:
     loadFromStorage() ||
-    dropSparePartMasters(dropLegacyPumpMasters(PROCESS_PRODUCTS.map((row) => ({ ...row })))),
+    fillMissingCreator(
+      dropSparePartMasters(dropLegacyPumpMasters(PROCESS_PRODUCTS.map((row) => ({ ...row })))),
+    ),
 })
 
 watch(
@@ -89,6 +107,7 @@ export function addProduct(record) {
     status: normalizeProductStatus(record.status),
     createdAt: now,
     updatedAt: now,
+    creator: resolveMasterCreator(record),
   }
   productInfoState.products.unshift(row)
   syncAfterProductSave(row, { isEdit: false })
@@ -150,6 +169,7 @@ export function cloneProduct(id) {
   const now = dayjs().format('YYYY-MM-DD')
   cloned.createdAt = now
   cloned.updatedAt = now
+  cloned.creator = resolveMasterCreator({})
   productInfoState.products.unshift(cloned)
   return cloned
 }

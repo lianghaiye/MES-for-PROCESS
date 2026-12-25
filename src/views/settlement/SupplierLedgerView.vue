@@ -11,29 +11,31 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="supplier-ledger-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #year>
             <a-form-item label="年份">
               <a-select
                 v-model:value="filters.year"
                 size="small"
-                style="width: 100%"
                 :options="yearOpts"
                 @change="onYearChange"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #month>
             <a-form-item label="账期">
-              <a-select
-                v-model:value="filters.month"
-                size="small"
-                style="width: 100%"
-                :options="monthOpts"
-              />
+              <a-select v-model:value="filters.month" size="small" :options="monthOpts" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #supplierKeyword>
             <a-form-item label="供应商">
               <a-input
                 v-model:value="filters.supplierKeyword"
@@ -42,19 +44,8 @@
                 placeholder="名称/编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -284,7 +275,8 @@ export default { name: 'SupplierLedgerView' }
 import { computed, reactive, ref } from 'vue'
 import dayjs from 'dayjs'
 import { useRouter } from 'vue-router'
-import { DownOutlined, ReloadOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons-vue'
+import { DownOutlined, ReloadOutlined, UpOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import ListPeriodStatsPanel from '@/components/ListPeriodStatsPanel.vue'
 import {
   listSupplierLedgerSummaries,
@@ -310,6 +302,11 @@ const applied = ref({
   month: filters.month,
   supplierKeyword: '',
 })
+const filterFieldDefs = [
+  { key: 'year', label: '年份', skipClear: true },
+  { key: 'month', label: '账期', skipClear: true },
+  { key: 'supplierKeyword', label: '供应商', clearTo: '' },
+]
 
 const yearOpts = computed(() => {
   const y = dayjs().year()

@@ -1,6 +1,6 @@
 <template>
   <div class="handover-facts">
-    <DetailSectionCard title="本班班报摘要">
+    <DetailSectionCard v-if="showReportSummary" title="本班班报摘要">
       <div v-if="facts.reportSummary?.filled" class="info-grid">
         <div class="info-item">
           <span class="field-label">投料合计：</span>
@@ -149,6 +149,7 @@ import QcDocNoLink from '@/components/QcDocNoLink.vue'
 
 defineProps({
   facts: { type: Object, default: () => ({}) },
+  showReportSummary: { type: Boolean, default: false },
 })
 
 const orderColumns = [

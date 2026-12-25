@@ -9,55 +9,68 @@
             <small>展示注册成功的工业标识，支持模板变更、数据导出与二维码下载</small>
           </div>
 
-          <!-- 筛选栏 -->
-          <div class="filter-bar filter-bar-main">
-            <div class="filter-item">
-              <label>批次号</label>
-              <input
-                v-model="filterBatchNo"
-                placeholder="请输入批次号"
-                class="form-input filter-input"
-              />
-            </div>
-            <div class="filter-item">
-              <label>申请单号</label>
-              <input
-                v-model="filterOrderNo"
-                placeholder="请输入申请单号"
-                class="form-input filter-input"
-              />
-            </div>
-            <div class="filter-item">
-              <label>产品名称</label>
-              <input
-                v-model="filterProduct"
-                placeholder="请输入产品名称"
-                class="form-input filter-input"
-              />
-            </div>
-            <div class="filter-item">
-              <label>二维码绑定状态</label>
-              <select v-model="filterQrStatus" class="form-input filter-select">
-                <option value="">全部</option>
-                <option value="待绑定">待绑定</option>
-                <option value="已绑定">已绑定</option>
-              </select>
-            </div>
-            <div class="filter-item filter-date-range">
-              <label>注册时间</label>
-              <div class="date-range">
-                <input type="date" v-model="filterDateStart" class="form-input filter-date" />
-                <span class="date-sep">~</span>
-                <input type="date" v-model="filterDateEnd" class="form-input filter-date" />
-              </div>
-            </div>
-            <div class="filter-item filter-actions">
-              <label>&nbsp;</label>
-              <div class="filter-btns">
-                <button class="btn btn-primary btn-sm" @click="searchLabels">查询</button>
-                <button class="btn btn-default btn-sm" @click="resetFilters">重置</button>
-              </div>
-            </div>
+          <div class="filter-card">
+            <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+              <ListFilterBar
+                storage-key="label-management-filter-v1"
+                :field-defs="filterFieldDefs"
+                :filters="filters"
+                @search="searchLabels"
+                @reset="resetFilters"
+              >
+                <template #batchNo>
+                  <a-form-item label="批次号">
+                    <a-input
+                      v-model:value="filters.batchNo"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入批次号"
+                    />
+                  </a-form-item>
+                </template>
+                <template #orderNo>
+                  <a-form-item label="申请单号">
+                    <a-input
+                      v-model:value="filters.orderNo"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入申请单号"
+                    />
+                  </a-form-item>
+                </template>
+                <template #product>
+                  <a-form-item label="产品名称">
+                    <a-input
+                      v-model:value="filters.product"
+                      allow-clear
+                      size="small"
+                      placeholder="请输入产品名称"
+                    />
+                  </a-form-item>
+                </template>
+                <template #qrStatus>
+                  <a-form-item label="二维码绑定状态">
+                    <a-select
+                      v-model:value="filters.qrStatus"
+                      allow-clear
+                      size="small"
+                      placeholder="全部"
+                      :options="qrStatusFilterOpts"
+                    />
+                  </a-form-item>
+                </template>
+                <template #dateRange>
+                  <a-form-item label="注册时间">
+                    <a-range-picker
+                      v-model:value="filters.dateRange"
+                      size="small"
+                      style="width: 100%"
+                      value-format="YYYY-MM-DD"
+                    />
+                  </a-form-item>
+                </template>
+              </ListFilterBar>
+            </a-form>
           </div>
 
           <!-- 工具栏 -->
@@ -519,21 +532,39 @@
 </template>
 
 <script>
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { industrialLabelState } from '@/store/industrialLabelStore'
 
+function emptyFilters() {
+  return {
+    batchNo: '',
+    orderNo: '',
+    product: '',
+    qrStatus: undefined,
+    dateRange: undefined,
+  }
+}
+
 export default {
+  components: { ListFilterBar },
   data() {
     return {
       currentView: 'list',
       detailTab: 'template',
 
       // --- 筛选 ---
-      filterBatchNo: '',
-      filterOrderNo: '',
-      filterProduct: '',
-      filterQrStatus: '',
-      filterDateStart: '',
-      filterDateEnd: '',
+      filters: emptyFilters(),
+      filterFieldDefs: [
+        { key: 'batchNo', label: '批次号', clearTo: '' },
+        { key: 'orderNo', label: '申请单号', clearTo: '' },
+        { key: 'product', label: '产品名称', clearTo: '' },
+        { key: 'qrStatus', label: '二维码绑定状态', clearTo: undefined },
+        { key: 'dateRange', label: '注册时间', clearTo: undefined },
+      ],
+      qrStatusFilterOpts: [
+        { label: '待绑定', value: '待绑定' },
+        { label: '已绑定', value: '已绑定' },
+      ],
 
       // --- 批量选择 ---
       batchSelectedIds: [],
@@ -610,38 +641,41 @@ export default {
     },
     filteredLabels() {
       let list = this.labels
-      if (this.filterBatchNo) {
-        const kw = this.filterBatchNo.toLowerCase()
+      const f = this.filters
+      if (f.batchNo) {
+        const kw = f.batchNo.toLowerCase()
         list = list.filter((l) =>
           String(l.batchNo || '')
             .toLowerCase()
             .includes(kw),
         )
       }
-      if (this.filterOrderNo) {
-        const kw = this.filterOrderNo.toLowerCase()
+      if (f.orderNo) {
+        const kw = f.orderNo.toLowerCase()
         list = list.filter((l) =>
           String(l.requestOrderNo || '')
             .toLowerCase()
             .includes(kw),
         )
       }
-      if (this.filterProduct) {
-        const kw = this.filterProduct.toLowerCase()
+      if (f.product) {
+        const kw = f.product.toLowerCase()
         list = list.filter((l) =>
           String(l.productName || '')
             .toLowerCase()
             .includes(kw),
         )
       }
-      if (this.filterQrStatus) {
-        list = list.filter((l) => l.qrStatus === this.filterQrStatus)
+      if (f.qrStatus) {
+        list = list.filter((l) => l.qrStatus === f.qrStatus)
       }
-      if (this.filterDateStart) {
-        list = list.filter((l) => l.regTime >= this.filterDateStart)
+      const dateStart = f.dateRange?.[0]
+      const dateEnd = f.dateRange?.[1]
+      if (dateStart) {
+        list = list.filter((l) => l.regTime >= dateStart)
       }
-      if (this.filterDateEnd) {
-        list = list.filter((l) => l.regTime <= this.filterDateEnd + ' 23:59:59')
+      if (dateEnd) {
+        list = list.filter((l) => l.regTime <= dateEnd + ' 23:59:59')
       }
       return list
     },
@@ -685,12 +719,7 @@ export default {
     // --- 筛选 ---
     searchLabels() {},
     resetFilters() {
-      this.filterBatchNo = ''
-      this.filterOrderNo = ''
-      this.filterProduct = ''
-      this.filterQrStatus = ''
-      this.filterDateStart = ''
-      this.filterDateEnd = ''
+      this.filters = emptyFilters()
     },
 
     // --- 批量选择 ---
@@ -888,41 +917,29 @@ export default {
   font-size: 13px;
 }
 
-/* ---- 筛选栏 ---- */
-.filter-bar-main {
-  display: flex;
-  gap: 16px;
-  align-items: flex-end;
-  padding: 16px 24px;
-  flex-wrap: wrap;
+.filter-card {
+  padding: 12px 16px 8px;
 }
-.filter-item label {
-  display: block;
-  font-size: 12px;
-  color: #6b7280;
-  margin-bottom: 4px;
+
+.filter-card :deep(.filter-form.horizontal-form) {
+  width: 100%;
 }
-.filter-select {
-  width: 130px;
+
+.filter-card :deep(.ant-form-item) {
+  width: 100%;
+  margin-bottom: 0;
+  margin-inline-end: 0;
 }
-.filter-input {
-  width: 140px;
-}
-.filter-date {
-  width: 130px;
-}
-.date-range {
-  display: flex;
+
+.filter-card :deep(.ant-form-item-row) {
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
 }
-.date-sep {
-  color: #9ca3af;
+
+.filter-card :deep(.ant-form-item-label > label) {
+  height: 24px;
+  line-height: 24px;
   font-size: 13px;
-}
-.filter-btns {
-  display: flex;
-  gap: 8px;
 }
 
 /* ---- 工具栏 ---- */

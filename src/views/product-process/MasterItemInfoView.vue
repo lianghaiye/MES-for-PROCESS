@@ -56,39 +56,49 @@
       <div class="main-panel">
         <div class="filter-card">
           <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-            <a-row :gutter="[12, 8]" style="width: 100%">
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
+            <ListFilterBar
+              storage-key="master-item-info-filter-v2"
+              :field-defs="filterFieldDefs"
+              :filters="filters"
+              search-text="搜索"
+              reset-text="清空"
+              @search="handleSearch"
+              @reset="handleReset"
+            >
+              <template #code>
                 <a-form-item label="编号">
                   <a-input
                     v-model:value="filters.code"
                     allow-clear
                     size="small"
                     placeholder="请输入编号"
+                    @press-enter="handleSearch"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
+              </template>
+              <template #name>
                 <a-form-item label="名称">
                   <a-input
                     v-model:value="filters.name"
                     allow-clear
                     size="small"
                     placeholder="请输入名称"
+                    @press-enter="handleSearch"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
-                <a-form-item label="条码类型">
-                  <a-select
-                    v-model:value="filters.barcodeType"
+              </template>
+              <template #specModel>
+                <a-form-item label="规格">
+                  <a-input
+                    v-model:value="filters.specModel"
                     allow-clear
                     size="small"
-                    placeholder="请选择 条码类型"
-                    :options="barcodeOpts"
+                    placeholder="请输入规格"
+                    @press-enter="handleSearch"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
+              </template>
+              <template #materialType>
                 <a-form-item label="类型">
                   <a-select
                     v-model:value="filters.materialType"
@@ -98,38 +108,30 @@
                     :options="materialTypeFilterOpts"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
-                <a-form-item label="规格型号">
-                  <a-input
-                    v-model:value="filters.specModel"
+              </template>
+              <template #barcodeType>
+                <a-form-item label="条码类型">
+                  <a-select
+                    v-model:value="filters.barcodeType"
                     allow-clear
                     size="small"
-                    placeholder="请输入 规格型号"
+                    placeholder="请选择 条码类型"
+                    :options="barcodeOpts"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col v-if="false" :xs="24" :sm="12" :md="8" :lg="4">
-                <a-form-item label="材质">
-                  <a-input
-                    v-model:value="filters.material"
+              </template>
+              <template #supplyForm>
+                <a-form-item label="供应型态">
+                  <a-select
+                    v-model:value="filters.supplyForm"
                     allow-clear
                     size="small"
-                    placeholder="请输入 材质"
+                    placeholder="请选择 供应型态"
+                    :options="supplyFormFilterOpts"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col v-if="false" :xs="24" :sm="12" :md="8" :lg="4">
-                <a-form-item label="图号">
-                  <a-input
-                    v-model:value="filters.drawingNo"
-                    allow-clear
-                    size="small"
-                    placeholder="请输入 图号"
-                  />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
+              </template>
+              <template #businessType>
                 <a-form-item label="业务类型">
                   <a-select
                     v-model:value="filters.businessType"
@@ -139,8 +141,8 @@
                     :options="businessTypeFilterOpts"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
+              </template>
+              <template #workCenter>
                 <a-form-item label="工作中心">
                   <a-select
                     v-model:value="filters.workCenter"
@@ -150,19 +152,29 @@
                     :options="workCenterFilterOpts"
                   />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12" :md="8" :lg="4">
-                <a-form-item class="filter-actions-item">
-                  <a-space>
-                    <a-button type="primary" size="small" @click="handleSearch">
-                      <SearchOutlined />
-                      搜索
-                    </a-button>
-                    <a-button size="small" @click="handleReset">清空</a-button>
-                  </a-space>
+              </template>
+              <template #creator>
+                <a-form-item label="创建人">
+                  <a-input
+                    v-model:value="filters.creator"
+                    allow-clear
+                    size="small"
+                    placeholder="请输入创建人"
+                    @press-enter="handleSearch"
+                  />
                 </a-form-item>
-              </a-col>
-            </a-row>
+              </template>
+              <template #createdRange>
+                <a-form-item label="创建时间">
+                  <a-range-picker
+                    v-model:value="filters.createdRange"
+                    size="small"
+                    style="width: 100%"
+                    value-format="YYYY-MM-DD"
+                  />
+                </a-form-item>
+              </template>
+            </ListFilterBar>
           </a-form>
         </div>
 
@@ -463,6 +475,7 @@ import {
   PrinterOutlined,
   InboxOutlined,
 } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { filterCategoryTree } from '@/mock/productCategories'
 import {
   filterCategoryTree as filterMaterialCategoryTree,
@@ -481,7 +494,12 @@ import {
   moveMaterialCategory,
 } from '@/store/materialCategoryStore'
 import { buildCategoryItemCountMap, sortCategoryTreeForDisplay } from '@/utils/categoryTreeSort'
-import { barcodeTypeOptions, materialTypeOptions, workCenterOpts } from '@/mock/materialInfoOptions'
+import {
+  barcodeTypeOptions,
+  materialTypeOptions,
+  supplyFormOptions,
+  workCenterOpts,
+} from '@/mock/materialInfoOptions'
 import { productInfoState, archiveProduct, unarchiveProduct } from '@/store/productInfoStore'
 import {
   findDirectBomRefsForItem,
@@ -519,7 +537,7 @@ import {
   resolveBomItemTypeForKind,
 } from '@/utils/masterItemKind'
 import { saveMasterItem, deleteMasterItem, cloneMasterItem } from '@/utils/masterItemSave'
-import { spuState, listSpus, updateSpu } from '@/store/spuStore'
+import { spuState, updateSpu } from '@/store/spuStore'
 import { listSkusForSpu, batchGenerateSkus } from '@/utils/spuSkuSave'
 import { matrixRowsToSkuCombos } from '@/utils/spuMatrix'
 import VariantSkuMatrixPreview from '@/views/product-process/components/VariantSkuMatrixPreview.vue'
@@ -595,11 +613,26 @@ const filters = reactive({
   specModel: '',
   material: '',
   drawingNo: '',
+  supplyForm: undefined,
   businessType: undefined,
   workCenter: undefined,
   materialType: undefined,
+  creator: '',
+  createdRange: undefined,
 })
 const appliedFilters = ref({ ...filters })
+const filterFieldDefs = [
+  { key: 'code', label: '编号', clearTo: '' },
+  { key: 'name', label: '名称', clearTo: '' },
+  { key: 'specModel', label: '规格', clearTo: '' },
+  { key: 'materialType', label: '类型', clearTo: undefined },
+  { key: 'barcodeType', label: '条码类型', clearTo: undefined },
+  { key: 'supplyForm', label: '供应型态', clearTo: undefined },
+  { key: 'businessType', label: '业务类型', clearTo: undefined },
+  { key: 'workCenter', label: '工作中心', clearTo: undefined },
+  { key: 'creator', label: '创建人', clearTo: '' },
+  { key: 'createdRange', label: '创建时间', clearTo: undefined },
+]
 const selectedRowKeys = ref([])
 const formModalOpen = ref(false)
 const editRecord = ref(null)
@@ -624,6 +657,7 @@ let tableResizeObserver = null
 
 const barcodeOpts = barcodeTypeOptions.map((v) => ({ label: v, value: v }))
 const materialTypeFilterOpts = materialTypeOptions.map((v) => ({ label: v, value: v }))
+const supplyFormFilterOpts = supplyFormOptions.map((v) => ({ label: v, value: v }))
 const businessTypeFilterOpts = MASTER_BUSINESS_TYPE_OPTIONS.map((o) => ({
   label: o.label,
   value: o.key,
@@ -880,7 +914,35 @@ function onListTabChange() {
 
 const filteredTemplateList = computed(() => {
   void spuState.spus
-  return listSpus({ keyword: appliedFilters.value.name || appliedFilters.value.code })
+  const f = appliedFilters.value
+  const code = String(f.code || '')
+    .trim()
+    .toLowerCase()
+  const name = String(f.name || '')
+    .trim()
+    .toLowerCase()
+  const start = f.createdRange?.[0]
+  const end = f.createdRange?.[1]
+  return spuState.spus.filter((s) => {
+    if (
+      code &&
+      !String(s.code || '')
+        .toLowerCase()
+        .includes(code)
+    )
+      return false
+    if (
+      name &&
+      !String(s.name || '')
+        .toLowerCase()
+        .includes(name)
+    )
+      return false
+    const day = String(s.createdAt || '').slice(0, 10)
+    if (start && (!day || day < start)) return false
+    if (end && (!day || day > end)) return false
+    return true
+  })
 })
 
 const templateColumns = [
@@ -1065,7 +1127,12 @@ function onSelectCategory(keys) {
 }
 
 function handleSearch() {
-  appliedFilters.value = { ...filters }
+  appliedFilters.value = {
+    ...filters,
+    createdRange: Array.isArray(filters.createdRange)
+      ? [...filters.createdRange]
+      : filters.createdRange,
+  }
   pagination.current = 1
 }
 
@@ -1077,9 +1144,12 @@ function handleReset() {
   filters.specModel = ''
   filters.material = ''
   filters.drawingNo = ''
+  filters.supplyForm = undefined
   filters.businessType = undefined
   filters.workCenter = undefined
   filters.materialType = undefined
+  filters.creator = ''
+  filters.createdRange = undefined
   appliedFilters.value = { ...filters }
   pagination.current = 1
 }

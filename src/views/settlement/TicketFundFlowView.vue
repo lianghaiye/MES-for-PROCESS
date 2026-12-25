@@ -18,8 +18,16 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%" align="middle">
-          <a-col :xs="24" :sm="12" :md="5">
+        <ListFilterBar
+          storage-key="ticket-fund-flow-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="applyFilters"
+          @reset="resetFilters"
+        >
+          <template #partner>
             <a-form-item :label="partnerLabel">
               <a-input
                 v-model:value="filters.partner"
@@ -28,8 +36,8 @@
                 :placeholder="isArTab ? '客户名称' : '供应商名称'"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #dateRange>
             <a-form-item label="业务日期">
               <a-range-picker
                 v-model:value="filters.dateRange"
@@ -38,8 +46,8 @@
                 value-format="YYYY-MM-DD"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="5">
+          </template>
+          <template #docNo>
             <a-form-item :label="docLabel">
               <a-input
                 v-model:value="filters.docNo"
@@ -48,19 +56,8 @@
                 :placeholder="docPlaceholder"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="4">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="applyFilters">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="resetFilters">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -162,7 +159,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { SearchOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import PaymentDetailDrawer from '@/views/sales/components/PaymentDetailDrawer.vue'
 import { listContractPaymentSummaries, salesPaymentState } from '@/store/salesPaymentStore'
 import { purchaseSettleState } from '@/store/purchaseSettleStore'
@@ -225,6 +222,11 @@ const docPlaceholder = computed(() => {
   if (activeTab.value === 'payment') return '对账单号 / 账期'
   return '发票号 / 对账单号 / 账期'
 })
+const filterFieldDefs = computed(() => [
+  { key: 'partner', label: partnerLabel.value, clearTo: '' },
+  { key: 'dateRange', label: '业务日期', clearTo: null },
+  { key: 'docNo', label: docLabel.value, clearTo: '' },
+])
 
 const filterPayload = computed(() => ({
   partner: applied.partner,

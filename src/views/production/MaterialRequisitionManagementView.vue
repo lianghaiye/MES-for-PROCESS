@@ -2,8 +2,16 @@
   <div class="material-req-page list-page">
     <div class="filter-card">
       <a-form layout="inline" class="filter-form horizontal-form" :model="filters">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="material-requisition-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #reqNo>
             <a-form-item label="申请单号">
               <a-input
                 v-model:value="filters.reqNo"
@@ -12,8 +20,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #auditStatus>
             <a-form-item label="申请状态">
               <a-select
                 v-model:value="filters.auditStatus"
@@ -23,8 +31,8 @@
                 :options="auditStatusOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #mode>
             <a-form-item label="领料方式">
               <a-select
                 v-model:value="filters.mode"
@@ -34,8 +42,8 @@
                 :options="modeOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #outboundStatus>
             <a-form-item label="出库状态">
               <a-select
                 v-model:value="filters.outboundStatus"
@@ -45,8 +53,8 @@
                 :options="statusOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #workOrderNo>
             <a-form-item label="批次指令">
               <a-input
                 v-model:value="filters.workOrderNo"
@@ -55,8 +63,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #applicant>
             <a-form-item label="申请人">
               <a-input
                 v-model:value="filters.applicant"
@@ -65,16 +73,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">搜索</a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -210,6 +210,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import { PrinterOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   listMobileMaterialReqs,
   refreshMobileMaterialReqs,
@@ -240,6 +241,14 @@ const filters = reactive({
   workOrderNo: '',
   applicant: '',
 })
+const filterFieldDefs = [
+  { key: 'reqNo', label: '申请单号', clearTo: '' },
+  { key: 'auditStatus', label: '申请状态', clearTo: undefined },
+  { key: 'mode', label: '领料方式', clearTo: undefined },
+  { key: 'outboundStatus', label: '出库状态', clearTo: undefined },
+  { key: 'workOrderNo', label: '批次指令', clearTo: '' },
+  { key: 'applicant', label: '申请人', clearTo: '' },
+]
 
 const applied = reactive({ ...filters })
 

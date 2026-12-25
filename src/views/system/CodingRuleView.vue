@@ -2,8 +2,16 @@
   <div class="coding-rule-page">
     <div class="filter-card">
       <a-form layout="inline" :model="filters" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+        <ListFilterBar
+          storage-key="coding-rule-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="重置"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #name>
             <a-form-item label="规则名称">
               <a-input
                 v-model:value="filters.name"
@@ -12,8 +20,8 @@
                 placeholder="名称 / 编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #business>
             <a-form-item label="所属业务">
               <a-select
                 v-model:value="filters.business"
@@ -25,8 +33,8 @@
                 option-filter-prop="label"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="filterExpanded" :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -36,22 +44,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">重置</a-button>
-                <a-button type="link" size="small" @click="filterExpanded = !filterExpanded">
-                  {{ filterExpanded ? '收起' : '展开' }}
-                </a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -166,8 +160,8 @@ import {
   EyeOutlined,
   PlusOutlined,
   ReloadOutlined,
-  SearchOutlined,
 } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   BUSINESS_LABEL,
   BUSINESS_OPTIONS,
@@ -194,8 +188,12 @@ const applied = ref({
   business: undefined,
   status: undefined,
 })
-const filterExpanded = ref(false)
 const pagination = reactive({ current: 1, pageSize: 10 })
+const filterFieldDefs = [
+  { key: 'name', label: '规则名称', clearTo: '' },
+  { key: 'business', label: '所属业务', clearTo: undefined },
+  { key: 'status', label: '状态', clearTo: undefined },
+]
 const selectedRowKeys = ref([])
 const modalOpen = ref(false)
 const modalMode = ref('create')

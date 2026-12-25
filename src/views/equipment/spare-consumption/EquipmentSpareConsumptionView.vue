@@ -6,23 +6,26 @@
           仓库现存量来自库存模块（备件申领确认出库后已扣减）；「已申领出库」为申领关联出库已确认量；「维修登记消耗」来自维修完工填写，不扣库存。
         </template>
       </a-alert>
-      <a-form layout="inline" class="filter-form horizontal-form" @submit.prevent="handleSearch">
-        <a-form-item label="关键字">
-          <a-input
-            v-model:value="keywordDraft"
-            allow-clear
-            size="small"
-            placeholder="备件编码/名称/规格/维修单号"
-            style="width: 280px"
-            @press-enter="handleSearch"
-          />
-        </a-form-item>
-        <a-form-item>
-          <a-space :size="8">
-            <a-button type="primary" size="small" html-type="submit">查询</a-button>
-            <a-button size="small" @click="handleReset">重置</a-button>
-          </a-space>
-        </a-form-item>
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="equipment-spare-consumption-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #keyword>
+            <a-form-item label="关键字">
+              <a-input
+                v-model:value="filters.keyword"
+                allow-clear
+                size="small"
+                placeholder="备件编码/名称/规格/维修单号"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -115,6 +118,7 @@ export default { name: 'EquipmentSpareConsumptionView' }
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 import { REPAIR_STATUS } from '@/mock/equipmentSeed'
 import {
@@ -127,7 +131,8 @@ const route = useRoute()
 const router = useRouter()
 const { openTab } = useTabs()
 
-const keywordDraft = ref('')
+const filters = reactive({ keyword: '' })
+const filterFieldDefs = [{ key: 'keyword', label: '关键字', clearTo: '' }]
 const keyword = ref('')
 const activeTab = ref('summary')
 const pagination = reactive({ current: 1, pageSize: 10 })
@@ -228,12 +233,12 @@ function statusColor(status) {
 }
 
 function handleSearch() {
-  keyword.value = keywordDraft.value.trim()
+  keyword.value = String(filters.keyword || '').trim()
   pagination.current = 1
 }
 
 function handleReset() {
-  keywordDraft.value = ''
+  filters.keyword = ''
   keyword.value = ''
   pagination.current = 1
 }
@@ -268,7 +273,7 @@ function openRepair(row) {
 function applyRouteQuery() {
   const kw = route.query.keyword
   const tab = route.query.tab
-  keywordDraft.value = kw != null ? String(kw) : keywordDraft.value
+  filters.keyword = kw != null ? String(kw) : filters.keyword
   if (kw != null) keyword.value = String(kw).trim()
   if (tab === 'detail' || tab === 'summary') activeTab.value = String(tab)
   if (kw != null || tab != null) pagination.current = 1

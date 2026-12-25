@@ -2,8 +2,16 @@
   <div class="replenish-ledger-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="replenish-ledger-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #ledgerNo>
             <a-form-item label="台账号">
               <a-input
                 v-model:value="filters.ledgerNo"
@@ -12,8 +20,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemCode>
             <a-form-item label="物料编码">
               <a-input
                 v-model:value="filters.itemCode"
@@ -22,8 +30,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemName>
             <a-form-item label="物料名称">
               <a-input
                 v-model:value="filters.itemName"
@@ -32,8 +40,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #source>
             <a-form-item label="来源">
               <a-select
                 v-model:value="filters.source"
@@ -44,8 +52,8 @@
                 :options="sourceOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -56,8 +64,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #action>
             <a-form-item label="补货动作">
               <a-select
                 v-model:value="filters.action"
@@ -68,24 +76,13 @@
                 :options="actionOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
+          </template>
+          <template #dateRange>
             <a-form-item label="处理日期">
               <a-range-picker v-model:value="filters.dateRange" size="small" style="width: 100%" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -171,7 +168,8 @@ export default { name: 'ReplenishLedgerView' }
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { SearchOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 import {
   replenishLedgerState,
@@ -199,6 +197,15 @@ const filters = reactive({
   action: undefined,
   dateRange: null,
 })
+const filterFieldDefs = [
+  { key: 'ledgerNo', label: '台账号', clearTo: '' },
+  { key: 'itemCode', label: '物料编码', clearTo: '' },
+  { key: 'itemName', label: '物料名称', clearTo: '' },
+  { key: 'source', label: '来源', clearTo: undefined },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'action', label: '补货动作', clearTo: undefined },
+  { key: 'dateRange', label: '处理日期', clearTo: null },
+]
 const appliedFilters = ref({ ...filters })
 
 const pagination = reactive({

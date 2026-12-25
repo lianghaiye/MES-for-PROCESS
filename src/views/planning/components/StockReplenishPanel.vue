@@ -2,8 +2,16 @@
   <div class="stock-replenish-panel">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="stock-replenish-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="applyFilters"
+          @reset="resetFilters"
+        >
+          <template #alertSource>
             <a-form-item label="来源">
               <a-select
                 v-model:value="filters.alertSource"
@@ -14,20 +22,8 @@
                 :options="sourceFilterOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item label="类型">
-              <a-select
-                v-model:value="filters.alertKind"
-                allow-clear
-                placeholder="全部"
-                size="small"
-                style="width: 100%"
-                :options="alertKindFilterOpts"
-              />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #productName>
             <a-form-item label="产品名称">
               <a-input
                 v-model:value="filters.productName"
@@ -36,8 +32,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #productCode>
             <a-form-item label="编码">
               <a-input
                 v-model:value="filters.productCode"
@@ -46,8 +42,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #specModel>
             <a-form-item label="规格型号">
               <a-input
                 v-model:value="filters.specModel"
@@ -56,19 +52,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="applyFilters">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="resetFilters">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -96,6 +81,16 @@
       </a-space>
     </div>
 
+    <a-tabs
+      v-model:active-key="kindTab"
+      size="small"
+      class="list-status-tabs"
+      @change="onKindTabChange"
+    >
+      <a-tab-pane :key="STOCK_ALERT_KIND.BELOW_MIN" :tab="`超低 (${belowMinCount})`" />
+      <a-tab-pane :key="STOCK_ALERT_KIND.ABOVE_MAX" :tab="`超高 (${aboveMaxCount})`" />
+    </a-tabs>
+
     <div class="table-card">
       <a-table
         size="small"
@@ -109,13 +104,7 @@
         class="replenish-table"
       >
         <template #bodyCell="{ column, record, index }">
-          <template v-if="column.key === 'alertKind'">
-            <a-tag v-if="resolveRowAlertKind(record) === STOCK_ALERT_KIND.ABOVE_MAX" color="red">
-              超高
-            </a-tag>
-            <a-tag v-else color="gold">超低</a-tag>
-          </template>
-          <template v-else-if="column.key === 'index'">
+          <template v-if="column.key === 'index'">
             {{ rowIndex(index) }}
           </template>
           <template v-else-if="column.key === 'source'">
@@ -139,6 +128,9 @@
               </a>
             </template>
             <span v-else class="muted">—</span>
+          </template>
+          <template v-else-if="column.key === 'availableStock'">
+            {{ formatQtyWithUnit(record.availableStock, record.unit) }}
           </template>
           <template v-else-if="column.key === 'inTransit'">
             <a-tooltip v-if="record.inTransitTip" :title="record.inTransitTip">
@@ -233,19 +225,20 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { SearchOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTabs } from '@/composables/useTabs'
 import { useReplenishExecute } from '@/composables/useReplenishExecute'
 import {
-  REPLENISH_ACTION_OPTIONS,
   STOCK_ALERT_KIND,
-  STOCK_ALERT_KIND_OPTIONS,
   STOCK_ALERT_SOURCE,
   STOCK_ALERT_SOURCE_OPTIONS,
+  STOCK_REPLENISH_ACTION_OPTIONS,
   listStockReplenishSuggestions,
   resolveRowAlertKind,
 } from '@/utils/stockReplenish'
+import { formatQtyWithUnit } from '@/utils/numberFormat'
 import GeneratePurchaseRequisitionModal from './GeneratePurchaseRequisitionModal.vue'
 import GenerateWorkOrderModal from './GenerateWorkOrderModal.vue'
 import GenerateOutsourceWorkOrderModal from './GenerateOutsourceWorkOrderModal.vue'
@@ -284,30 +277,33 @@ const {
 
 const filters = reactive({
   alertSource: undefined,
-  alertKind: undefined,
   productName: '',
   productCode: '',
   specModel: '',
 })
+const filterFieldDefs = [
+  { key: 'alertSource', label: '来源', clearTo: undefined },
+  { key: 'productName', label: '产品名称', clearTo: '' },
+  { key: 'productCode', label: '编码', clearTo: '' },
+  { key: 'specModel', label: '规格型号', clearTo: '' },
+]
+const kindTab = ref(STOCK_ALERT_KIND.BELOW_MIN)
 const appliedFilters = reactive({ ...filters })
 const pagination = reactive({
   current: 1,
   pageSize: 10,
 })
 
-const actionOpts = REPLENISH_ACTION_OPTIONS
+const actionOpts = STOCK_REPLENISH_ACTION_OPTIONS
 const sourceFilterOpts = STOCK_ALERT_SOURCE_OPTIONS
-const alertKindFilterOpts = STOCK_ALERT_KIND_OPTIONS
 
 const baseColumns = [
-  { title: '预警类型', key: 'alertKind', width: 88, fixed: 'left' },
   { title: '序号', key: 'index', width: 56, fixed: 'left' },
   { title: '来源', key: 'source', width: 88, fixed: 'left' },
   { title: '计划单号', key: 'planNos', width: 160, ellipsis: true, fixed: 'left' },
   { title: '编码', key: 'productCode', dataIndex: 'productCode', width: 110 },
   { title: '名称', key: 'productName', dataIndex: 'productName', ellipsis: true, width: 140 },
   { title: '规格型号', key: 'specModel', dataIndex: 'specModel', width: 100, ellipsis: true },
-  { title: '材质', key: 'material', dataIndex: 'material', width: 72, ellipsis: true },
   {
     title: '变体属性',
     key: 'variantSummary',
@@ -315,12 +311,10 @@ const baseColumns = [
     width: 120,
     ellipsis: true,
   },
-  { title: '图号', key: 'drawingNo', dataIndex: 'drawingNo', width: 90, ellipsis: true },
   {
     title: '当前库存',
     key: 'availableStock',
-    dataIndex: 'availableStock',
-    width: 88,
+    width: 110,
     align: 'right',
   },
   { title: '在途/在制', key: 'inTransit', width: 110, ellipsis: true },
@@ -334,7 +328,7 @@ const baseColumns = [
 ]
 
 const { columnSettings, columnDrawerOpen, displayColumns, tableScrollX, defaultColumnSettings } =
-  useTableColumnSettings('planning-stock-replenish-v2', baseColumns)
+  useTableColumnSettings('planning-stock-replenish-v4', baseColumns)
 
 function resolveRowSource(row) {
   if (row.alertSource === STOCK_ALERT_SOURCE.PRODUCTION_PLAN || row.fromProductionPlan) {
@@ -358,7 +352,7 @@ function replenishDisabledTip(row) {
   return ''
 }
 
-const filteredRows = computed(() => {
+function matchesSearch(row) {
   const name = String(appliedFilters.productName || '')
     .trim()
     .toLowerCase()
@@ -369,34 +363,46 @@ const filteredRows = computed(() => {
     .trim()
     .toLowerCase()
   const source = appliedFilters.alertSource
-  const alertKind = appliedFilters.alertKind
-  return rows.value.filter((r) => {
-    if (source && resolveRowSource(r) !== source) return false
-    if (alertKind && resolveRowAlertKind(r) !== alertKind) return false
-    if (
-      name &&
-      !String(r.productName || '')
-        .toLowerCase()
-        .includes(name)
-    )
-      return false
-    if (
-      code &&
-      !String(r.productCode || '')
-        .toLowerCase()
-        .includes(code)
-    )
-      return false
-    if (
-      spec &&
-      !String(r.specModel || '')
-        .toLowerCase()
-        .includes(spec)
-    )
-      return false
-    return true
-  })
-})
+  if (source && resolveRowSource(row) !== source) return false
+  if (
+    name &&
+    !String(row.productName || '')
+      .toLowerCase()
+      .includes(name)
+  )
+    return false
+  if (
+    code &&
+    !String(row.productCode || '')
+      .toLowerCase()
+      .includes(code)
+  )
+    return false
+  if (
+    spec &&
+    !String(row.specModel || '')
+      .toLowerCase()
+      .includes(spec)
+  )
+    return false
+  return true
+}
+
+const searchedRows = computed(() => rows.value.filter(matchesSearch))
+
+const belowMinCount = computed(
+  () =>
+    searchedRows.value.filter((r) => resolveRowAlertKind(r) === STOCK_ALERT_KIND.BELOW_MIN).length,
+)
+
+const aboveMaxCount = computed(
+  () =>
+    searchedRows.value.filter((r) => resolveRowAlertKind(r) === STOCK_ALERT_KIND.ABOVE_MAX).length,
+)
+
+const filteredRows = computed(() =>
+  searchedRows.value.filter((r) => resolveRowAlertKind(r) === kindTab.value),
+)
 
 const pagedRows = computed(() => {
   const start = (pagination.current - 1) * pagination.pageSize
@@ -439,6 +445,11 @@ const rowSelection = computed(() => ({
   }),
 }))
 
+function onKindTabChange() {
+  pagination.current = 1
+  selectedKeys.value = []
+}
+
 function applyFilters() {
   Object.assign(appliedFilters, { ...filters })
   pagination.current = 1
@@ -466,7 +477,6 @@ watch(
 
 function resetFilters() {
   filters.alertSource = undefined
-  filters.alertKind = undefined
   filters.productName = ''
   filters.productCode = ''
   filters.specModel = ''
@@ -481,13 +491,17 @@ function refreshRows() {
   )
 }
 
-function goProductionPlan(_record, planNo) {
+function goProductionPlan(record, planNo) {
+  const hit = (record.productionPlans || []).find((p) => p.planNo === planNo)
+  if (hit?.id) {
+    const path = `/planning/production-plan/${hit.id}`
+    openTab(path, planNo || '生产计划详情')
+    router.push(path)
+    return
+  }
   const path = '/planning/production-plan'
   openTab(path, '生产计划')
-  router.push({
-    path,
-    query: planNo ? { orderNo: planNo } : undefined,
-  })
+  router.push(path)
 }
 
 onMounted(() => {
@@ -544,6 +558,23 @@ defineExpose({ refreshRows })
 .filter-card {
   padding: 12px 16px;
   margin-bottom: 8px;
+}
+
+.list-status-tabs {
+  margin-bottom: 0;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  padding: 0 12px;
+
+  :deep(.ant-tabs-nav) {
+    margin: 0;
+  }
+}
+
+.list-status-tabs + .table-card {
+  border-radius: 0 0 8px 8px;
 }
 
 .toolbar-row {

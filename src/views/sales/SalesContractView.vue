@@ -2,8 +2,16 @@
   <div class="sales-contract-page list-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="sales-contract-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #status>
             <a-form-item label="合同状态">
               <a-select
                 v-model:value="filters.status"
@@ -13,8 +21,8 @@
                 :options="contractStatusOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #signStatus>
             <a-form-item label="签署状态">
               <a-select
                 v-model:value="filters.signStatus"
@@ -24,8 +32,8 @@
                 :options="contractSignStatusOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #contractType>
             <a-form-item label="合同类型">
               <a-select
                 v-model:value="filters.contractType"
@@ -35,8 +43,8 @@
                 :options="contractTypeOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #contractNo>
             <a-form-item label="合同编号">
               <a-input
                 v-model:value="filters.contractNo"
@@ -45,8 +53,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #contractName>
             <a-form-item label="合同名称">
               <a-input
                 v-model:value="filters.contractName"
@@ -55,8 +63,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #partyName>
             <a-form-item :label="partyFilterLabel">
               <a-input
                 v-model:value="filters.partyName"
@@ -65,8 +73,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #salesperson>
             <a-form-item label="业务员">
               <a-select
                 v-model:value="filters.salesperson"
@@ -77,8 +85,8 @@
                 :options="salespersonOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #creator>
             <a-form-item label="创建人">
               <a-input
                 v-model:value="filters.creator"
@@ -87,8 +95,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #createdRange>
             <a-form-item label="创建时间">
               <a-range-picker
                 v-model:value="filters.createdRange"
@@ -96,19 +104,8 @@
                 style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="10">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -303,13 +300,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { Modal, message } from 'ant-design-vue'
-import {
-  CheckOutlined,
-  PlusOutlined,
-  ReloadOutlined,
-  SearchOutlined,
-  SettingOutlined,
-} from '@ant-design/icons-vue'
+import { CheckOutlined, PlusOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { salespersonOptions } from '@/mock/salesOrderOptions'
 import {
   canApproveSalesContract,
@@ -390,6 +382,17 @@ const filters = reactive({
   creator: '',
   createdRange: null,
 })
+const filterFieldDefs = computed(() => [
+  { key: 'status', label: '合同状态', clearTo: undefined },
+  { key: 'signStatus', label: '签署状态', clearTo: undefined },
+  { key: 'contractType', label: '合同类型', clearTo: undefined },
+  { key: 'contractNo', label: '合同编号', clearTo: '' },
+  { key: 'contractName', label: '合同名称', clearTo: '' },
+  { key: 'partyName', label: partyFilterLabel.value, clearTo: '' },
+  { key: 'salesperson', label: '业务员', clearTo: undefined },
+  { key: 'creator', label: '创建人', clearTo: '' },
+  { key: 'createdRange', label: '创建时间', clearTo: null },
+])
 const appliedFilters = ref({
   ...filters,
   createdRange: null,

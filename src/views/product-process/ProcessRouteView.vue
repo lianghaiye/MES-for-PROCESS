@@ -2,29 +2,26 @@
   <div class="process-route-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="process-route-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #code>
             <a-form-item label="编号">
               <a-input v-model:value="filters.code" allow-clear size="small" placeholder="请输入" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #name>
             <a-form-item label="名称">
               <a-input v-model:value="filters.name" allow-clear size="small" placeholder="请输入" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -168,7 +165,8 @@ export default { name: 'ProcessRouteView' }
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
-import { PlusOutlined, SearchOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   processRouteState,
   filterProcessRoutes,
@@ -193,6 +191,10 @@ const { openTab } = useTabs()
 const processRouteCreatePage = findCreatePageByListPath('/product-process/routing')
 const filters = reactive({ code: '', name: '' })
 const applied = reactive({ code: '', name: '' })
+const filterFieldDefs = [
+  { key: 'code', label: '编号', clearTo: '' },
+  { key: 'name', label: '名称', clearTo: '' },
+]
 const listTab = ref('active')
 const importOpen = ref(false)
 const historyOpen = ref(false)

@@ -2,13 +2,21 @@
   <div class="settle-rule-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="purchase-settle-rule-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #name>
             <a-form-item label="规则名称">
               <a-input v-model:value="filters.name" allow-clear placeholder="请输入" size="small" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #bizScene>
             <a-form-item label="业务场景">
               <a-select
                 v-model:value="filters.bizScene"
@@ -18,8 +26,8 @@
                 :options="sceneOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #ruleScope>
             <a-form-item label="规则层级">
               <a-select
                 v-model:value="filters.ruleScope"
@@ -29,8 +37,8 @@
                 :options="scopeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #enabled>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.enabled"
@@ -40,19 +48,8 @@
                 :options="enabledOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -195,7 +192,8 @@ export default { name: 'PurchaseSettleRuleView' }
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { message, Modal } from 'ant-design-vue'
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   purchaseSettleRuleState,
   setPurchaseSettleRuleEnabled,
@@ -222,6 +220,12 @@ const filters = reactive({
   ruleScope: undefined,
 })
 const applied = reactive({ ...filters })
+const filterFieldDefs = [
+  { key: 'name', label: '规则名称', clearTo: '' },
+  { key: 'bizScene', label: '业务场景', clearTo: undefined },
+  { key: 'ruleScope', label: '规则层级', clearTo: undefined },
+  { key: 'enabled', label: '状态', clearTo: undefined },
+]
 const pagination = reactive({ current: 1, pageSize: 10 })
 const formOpen = ref(false)
 const editing = ref(null)

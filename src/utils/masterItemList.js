@@ -70,6 +70,7 @@ function mergeProductMaterialRow(productRow, materialRow) {
     unitPrice: productRow?.unitPrice ?? materialRow?.unitPrice ?? 0,
     updatedAt: productRow?.updatedAt || materialRow?.updatedAt,
     createdAt: productRow?.createdAt || materialRow?.createdAt,
+    creator: pickMergedField(productRow, materialRow, 'creator'),
   }
 }
 
@@ -196,6 +197,7 @@ export function filterUnifiedListRows(rows, filters = {}, selectedCategoryKey, t
     if (filters.material && !String(item.material || '').includes(filters.material)) return false
     if (filters.drawingNo && !String(item.drawingNo || '').includes(filters.drawingNo)) return false
     if (filters.materialType && item.materialType !== filters.materialType) return false
+    if (filters.supplyForm && item.supplyForm !== filters.supplyForm) return false
     if (
       filters.businessType &&
       !matchesBusinessTypeFilter(item, filters.businessType, MASTER_BUSINESS_TYPE_OPTIONS)
@@ -204,6 +206,22 @@ export function filterUnifiedListRows(rows, filters = {}, selectedCategoryKey, t
     }
     if (filters.workCenter && item.production?.defaultWorkCenter !== filters.workCenter) {
       return false
+    }
+    if (filters.creator) {
+      const kw = String(filters.creator).trim().toLowerCase()
+      const creator = String(
+        item.creator || item._productRow?.creator || item._materialRow?.creator || '',
+      ).toLowerCase()
+      if (!creator.includes(kw)) return false
+    }
+    const start = filters.createdRange?.[0]
+    const end = filters.createdRange?.[1]
+    if (start || end) {
+      const day = String(
+        item.createdAt || item._productRow?.createdAt || item._materialRow?.createdAt || '',
+      ).slice(0, 10)
+      if (start && (!day || day < start)) return false
+      if (end && (!day || day > end)) return false
     }
     return true
   })

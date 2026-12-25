@@ -1,9 +1,17 @@
 <template>
   <div class="production-line-page">
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="production-line-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #keyword>
             <a-form-item label="关键字">
               <a-input
                 v-model:value="filters.keyword"
@@ -12,8 +20,8 @@
                 placeholder="编码 / 名称 / 车间"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -23,16 +31,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item>
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">搜索</a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -128,6 +128,7 @@ import { computed, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import { useTableColumnSettings } from '@/composables/useTableColumnSettings'
@@ -150,6 +151,10 @@ const createPage = findCreatePageByListPath('/product-process/production-line')
 
 const filters = reactive({ keyword: '', status: undefined })
 const applied = reactive({ keyword: '', status: undefined })
+const filterFieldDefs = [
+  { key: 'keyword', label: '关键字', clearTo: '' },
+  { key: 'status', label: '状态', clearTo: undefined },
+]
 
 const statusOpts = PRODUCTION_LINE_STATUS.map((v) => ({ label: v, value: v }))
 

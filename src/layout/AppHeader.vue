@@ -68,10 +68,10 @@
 </template>
 
 <script setup>
-import { computed, h, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { BellOutlined, EllipsisOutlined } from '@ant-design/icons-vue'
+import { BellOutlined } from '@ant-design/icons-vue'
 import {
   topModules,
   moreModules,
@@ -90,9 +90,6 @@ import {
   unreadMessageCount,
 } from '@/store/messageNotifyStore'
 import AppearanceSettingsDropdown from './AppearanceSettingsDropdown.vue'
-
-/** 顶栏「更多」子菜单（看板/设备/报表），并入 horizontal menu，避免与溢出省略号重复 */
-const MORE_MENU_KEY = '__more__'
 
 const route = useRoute()
 const router = useRouter()
@@ -141,20 +138,13 @@ const selectedTopKeys = computed({
   set: () => {},
 })
 
-const topMenuItems = computed(() => [
-  ...topModules.map((m) => ({
+/** 全部一级模块平铺；超出宽度由 horizontal menu 收进唯一「···」 */
+const topMenuItems = computed(() =>
+  [...topModules, ...moreModules].map((m) => ({
     key: m.key,
     label: m.label,
   })),
-  {
-    key: MORE_MENU_KEY,
-    label: h(EllipsisOutlined),
-    children: moreModules.map((m) => ({
-      key: m.key,
-      label: m.label,
-    })),
-  },
-])
+)
 
 function navigateToModule(mod) {
   const path = resolveModuleDefaultPath(mod)
@@ -174,8 +164,7 @@ function navigateToModule(mod) {
 }
 
 function onTopMenuClick({ key }) {
-  if (key === MORE_MENU_KEY) return
-  const mod = topModules.find((m) => m.key === key) || moreModules.find((m) => m.key === key)
+  const mod = [...topModules, ...moreModules].find((m) => m.key === key)
   if (mod) navigateToModule(mod)
 }
 
@@ -232,11 +221,10 @@ async function handleLogout() {
     font-size: var(--fs-nav, 14px);
   }
 
-  /* 「更多」子菜单图标与一级菜单字号对齐 */
-  :deep(.ant-menu-submenu-title) {
-    .anticon {
-      font-size: var(--fs-nav, 14px);
-    }
+  /* 溢出「···」与一级菜单字号对齐 */
+  :deep(.ant-menu-overflow-item-rest .anticon),
+  :deep(.ant-menu-submenu-title .anticon) {
+    font-size: var(--fs-nav, 14px);
   }
 }
 

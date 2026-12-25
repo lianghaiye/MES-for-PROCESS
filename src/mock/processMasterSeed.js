@@ -611,6 +611,7 @@ const common = {
   needsBlankingSettle: false,
   createdAt: '2026-11-01',
   updatedAt: '2026-11-12',
+  creator: 'admin',
 }
 
 const PROCESS_MASTER_ROWS = [

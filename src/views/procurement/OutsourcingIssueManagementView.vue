@@ -1,57 +1,71 @@
 <template>
   <div class="outsourcing-issue-page">
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form" :model="filters">
-        <a-form-item label="发料单号">
-          <a-input
-            v-model:value="filters.issueOrderNo"
-            allow-clear
-            placeholder="搜索发料单号"
-            style="width: 160px"
-          />
-        </a-form-item>
-        <a-form-item label="出库状态">
-          <a-select
-            v-model:value="filters.outboundStatus"
-            allow-clear
-            placeholder="全部"
-            :options="statusOptions"
-            style="width: 140px"
-          />
-        </a-form-item>
-        <a-form-item label="外协单号">
-          <a-input
-            v-model:value="filters.outsourcingOrderNo"
-            allow-clear
-            placeholder="关联外协订单"
-            style="width: 160px"
-          />
-        </a-form-item>
-        <a-form-item label="供应商">
-          <a-select
-            v-model:value="filters.supplier"
-            allow-clear
-            show-search
-            option-filter-prop="label"
-            placeholder="全部"
-            :options="supplierOptions"
-            style="width: 160px"
-          />
-        </a-form-item>
-        <a-form-item label="申请人">
-          <a-input
-            v-model:value="filters.creator"
-            allow-clear
-            placeholder="申请人"
-            style="width: 120px"
-          />
-        </a-form-item>
-        <a-form-item>
-          <a-space>
-            <a-button type="primary" @click="handleSearch">搜索</a-button>
-            <a-button @click="handleReset">清空</a-button>
-          </a-space>
-        </a-form-item>
+      <a-form layout="inline" class="filter-form horizontal-form" :model="filters">
+        <ListFilterBar
+          storage-key="outsourcing-issue-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #issueOrderNo>
+            <a-form-item label="发料单号">
+              <a-input
+                v-model:value="filters.issueOrderNo"
+                allow-clear
+                size="small"
+                placeholder="搜索发料单号"
+              />
+            </a-form-item>
+          </template>
+          <template #outboundStatus>
+            <a-form-item label="出库状态">
+              <a-select
+                v-model:value="filters.outboundStatus"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="statusOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #outsourcingOrderNo>
+            <a-form-item label="外协单号">
+              <a-input
+                v-model:value="filters.outsourcingOrderNo"
+                allow-clear
+                size="small"
+                placeholder="关联外协订单"
+              />
+            </a-form-item>
+          </template>
+          <template #supplier>
+            <a-form-item label="供应商">
+              <a-select
+                v-model:value="filters.supplier"
+                allow-clear
+                show-search
+                size="small"
+                option-filter-prop="label"
+                placeholder="全部"
+                :options="supplierOptions"
+              />
+            </a-form-item>
+          </template>
+          <template #creator>
+            <a-form-item label="申请人">
+              <a-input
+                v-model:value="filters.creator"
+                allow-clear
+                size="small"
+                placeholder="申请人"
+              />
+            </a-form-item>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -122,6 +136,7 @@ export default { name: 'OutsourcingIssueManagementView' }
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { outsourcingOrderState } from '@/store/outsourcingOrderStore'
 import {
   OUTSOURCING_ISSUE_OUTBOUND_STATUS_OPTIONS,
@@ -142,6 +157,13 @@ const filters = reactive({
 })
 
 const applied = reactive({ ...filters })
+const filterFieldDefs = [
+  { key: 'issueOrderNo', label: '发料单号', clearTo: '' },
+  { key: 'outboundStatus', label: '出库状态', clearTo: undefined },
+  { key: 'outsourcingOrderNo', label: '外协单号', clearTo: '' },
+  { key: 'supplier', label: '供应商', clearTo: undefined },
+  { key: 'creator', label: '申请人', clearTo: '' },
+]
 
 const pagination = reactive({
   current: 1,

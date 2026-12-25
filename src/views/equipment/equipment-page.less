@@ -52,24 +52,24 @@
     margin-bottom: 0;
   }
 
-  /* 右对齐 label，冒号贴近控件；四字标签用 80px，避免溢出盖住相邻控件 */
+  /* 筛选条件左对齐：label 随文字宽度，避免短标签被定宽右对齐顶到右侧 */
   :deep(.ant-form-item-label) {
-    flex: 0 0 80px !important;
-    width: 80px !important;
-    max-width: 80px !important;
-    text-align: right !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    text-align: left !important;
     padding-inline-end: 0 !important;
-    overflow: hidden;
+    overflow: visible;
 
     > label {
-      justify-content: flex-end !important;
+      justify-content: flex-start !important;
       height: 32px;
       line-height: 32px;
       font-size: var(--fs-body, 12px);
       color: var(--text-2, #4e5969);
-      width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      width: auto;
+      overflow: visible;
+      white-space: nowrap;
 
       &::after {
         margin-inline: 2px 4px !important;

@@ -83,12 +83,19 @@ export const INVENTORY_DEDUCT_DESCRIPTION =
   '完工再按 BOM×完工数量扣线边仓（仓库可改），可勾选自动审批自动确认；库存不足则扣减失败。' +
   '下料结算已固定为无需结算：余料留在现场，库存扣减仍按本项口径实扣。'
 
-/** 待合并入库时，多批有效含量如何处理（一期仅开放「相同才可合」） */
+/** 待合并入库时，多批有效含量如何处理。默认仍是含量须相同。 */
 export const WORKSHOP_STAGING_MERGE_CONTENT_MODES = {
   SAME: 'same',
+  RANGE_WEIGHTED_AVG: 'range_weighted_avg',
+  RANGE_MAX: 'range_max',
+  RANGE_MIN: 'range_min',
+  /** @deprecated 旧预留值，读档时回落到含量须相同 */
   WEIGHTED_AVG: 'weighted_avg',
+  /** @deprecated 旧预留值，读档时回落到含量须相同 */
   SPLIT_LINES: 'split_lines',
 }
+
+export const DEFAULT_WORKSHOP_STAGING_MERGE_CONTENT_RANGE = 2
 
 export const WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS = [
   {
@@ -98,21 +105,21 @@ export const WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS = [
     },
   },
   {
-    value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.WEIGHTED_AVG,
-    label: '加权平均（二期）',
-    disabled: true,
+    value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.RANGE_WEIGHTED_AVG,
+    label: '范围内可合，取数量加权平均',
   },
   {
-    value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.SPLIT_LINES,
-    get label() {
-      return `同单拆行保留各批${contentBasisLabel('含量')}（二期）`
-    },
-    disabled: true,
+    value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.RANGE_MAX,
+    label: '范围内可合，取最高',
+  },
+  {
+    value: WORKSHOP_STAGING_MERGE_CONTENT_MODES.RANGE_MIN,
+    label: '范围内可合，取最低',
   },
 ]
 
 export const WORKSHOP_STAGING_MERGE_CONTENT_DESCRIPTION =
-  '控制「待处置产出」合并入库时，多条待合并入库批次的有效含量规则。本期仅开放「含量须相同」；加权平均与拆行后续开放。'
+  '控制「待处置产出」合并入库时，多条待合并入库批次的有效含量规则。默认同含量才可合。也可允许最高与最低相差不超过设定差额，合并后各批含量统一为加权平均、最高或最低。'
 
 /**
  * 出库规则（领料 / 外协发料等仓库出库；销售发货见 salesOutboundIssueRule）
@@ -942,7 +949,7 @@ function paramRowCopy(row) {
   if (row.key === 'workshopStagingMergeContentMode') {
     return {
       scenario: `待合并入库${short}`,
-      description: `控制「待处置产出」合并入库时，多条待合并入库批次的${name}规则。本期仅开放「${short}须相同」；加权平均与拆行后续开放。`,
+      description: `控制「待处置产出」合并入库时，多条待合并入库批次的${name}规则。默认${short}须相同。也可允许最高与最低相差不超过设定差额，合并后各批${short}统一为加权平均、最高或最低。`,
     }
   }
   if (row.key === 'processFeedDeductMode') {
@@ -989,8 +996,14 @@ function normalizeOutboundIssueRule(mode) {
 
 function normalizeWorkshopStagingMergeContentMode(mode) {
   const hit = WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS.find((item) => item.value === mode)
-  if (hit && !hit.disabled) return hit.value
+  if (hit) return hit.value
   return WORKSHOP_STAGING_MERGE_CONTENT_MODES.SAME
+}
+
+function normalizeWorkshopStagingMergeContentRange(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_WORKSHOP_STAGING_MERGE_CONTENT_RANGE
+  return Math.round(n * 1000) / 1000
 }
 
 function normalizeSalesOutboundIssueRule(mode) {
@@ -1063,6 +1076,9 @@ function loadFromStorage() {
           outboundIssueRule: normalizeOutboundIssueRule(parsed.outboundIssueRule),
           workshopStagingMergeContentMode: normalizeWorkshopStagingMergeContentMode(
             parsed.workshopStagingMergeContentMode,
+          ),
+          workshopStagingMergeContentRange: normalizeWorkshopStagingMergeContentRange(
+            parsed.workshopStagingMergeContentRange,
           ),
           salesOutboundIssueRule: normalizeSalesOutboundIssueRule(parsed.salesOutboundIssueRule),
           shipAttachmentDecideStage: normalizeShipAttachmentDecideStage(
@@ -1148,6 +1164,7 @@ export const functionParamState = reactive({
     inventoryDeductMode: INVENTORY_DEDUCT_MODES.NO_ISSUE,
     outboundIssueRule: OUTBOUND_ISSUE_RULES.EITHER,
     workshopStagingMergeContentMode: WORKSHOP_STAGING_MERGE_CONTENT_MODES.SAME,
+    workshopStagingMergeContentRange: DEFAULT_WORKSHOP_STAGING_MERGE_CONTENT_RANGE,
     salesOutboundIssueRule: SALES_OUTBOUND_ISSUE_RULES.FIFO,
     shipAttachmentDecideStage: SHIP_ATTACHMENT_DECIDE_STAGES.APPLY,
     transferRequireInboundConfirm: normalizeTransferRequireInboundConfirm(
@@ -1288,10 +1305,26 @@ export function getWorkshopStagingMergeContentMode() {
 export function setWorkshopStagingMergeContentMode(mode) {
   const normalized = normalizeWorkshopStagingMergeContentMode(mode)
   const hit = WORKSHOP_STAGING_MERGE_CONTENT_OPTIONS.find((item) => item.value === normalized)
-  if (!hit || hit.disabled) {
-    return { ok: false, message: '本期仅开放「含量须相同才可合」' }
+  if (!hit) {
+    return { ok: false, message: '无效的待合并入库含量规则' }
   }
   functionParamState.params.workshopStagingMergeContentMode = normalized
+  return { ok: true }
+}
+
+export function getWorkshopStagingMergeContentRange() {
+  return normalizeWorkshopStagingMergeContentRange(
+    functionParamState.params.workshopStagingMergeContentRange,
+  )
+}
+
+export function setWorkshopStagingMergeContentRange(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) {
+    return { ok: false, message: '允许差额须为大于等于 0 的数' }
+  }
+  functionParamState.params.workshopStagingMergeContentRange =
+    normalizeWorkshopStagingMergeContentRange(n)
   return { ok: true }
 }
 

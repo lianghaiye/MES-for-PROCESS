@@ -4,8 +4,6 @@ import { productInfoState } from '@/store/productInfoStore'
 import { materialInfoState } from '@/store/materialInfoStore'
 import { getOwnActiveBomForItem } from '@/store/productBomStore'
 import { getOnHandQtyByItemCode } from '@/store/salesStockAllocationStore'
-import { productionPlanState } from '@/store/productionPlanStore'
-import { flattenMaterials } from '@/utils/material'
 import { PLAN_SOURCE, PLAN_SOURCE_OPTIONS, planSourceLabel } from '@/utils/planSource'
 
 export { PLAN_SOURCE, PLAN_SOURCE_OPTIONS, planSourceLabel }
@@ -43,6 +41,11 @@ export const REPLENISH_ACTION_OPTIONS = [
   { value: REPLENISH_ACTION.PURCHASE, label: '采购' },
   { value: REPLENISH_ACTION.OUTSOURCE, label: '外协' },
 ]
+
+/** 库存预警动作：暂不提供外协 */
+export const STOCK_REPLENISH_ACTION_OPTIONS = REPLENISH_ACTION_OPTIONS.filter(
+  (o) => o.value !== REPLENISH_ACTION.OUTSOURCE,
+)
 
 export function replenishActionLabel(action) {
   const hit = REPLENISH_ACTION_OPTIONS.find((o) => o.value === action)
@@ -177,6 +180,11 @@ function defaultActionBySupply(item) {
   return REPLENISH_ACTION.WORK_ORDER
 }
 
+function resolveStockReplenishAction(item) {
+  const action = defaultActionBySupply(item)
+  return action === REPLENISH_ACTION.OUTSOURCE ? REPLENISH_ACTION.PURCHASE : action
+}
+
 function resolveVariantSummary(item) {
   const owned = String(item?.variantSummary || '').trim()
   if (owned) return owned
@@ -223,14 +231,62 @@ function buildTransitMaps() {
   }
 }
 
-function isActiveProductionPlan(plan) {
-  const status = String(plan?.orderStatus || '').trim()
-  if (!status) return true
-  return status !== '已完成' && status !== '已关闭' && status !== '已作废'
+function findMasterById(itemId) {
+  const id = String(itemId || '').trim()
+  if (!id) return null
+  return (
+    productInfoState.products.find((p) => p.id === id) ||
+    materialInfoState.materials.find((m) => m.id === id) ||
+    null
+  )
 }
 
-function resolvePlanDisplayNo(plan) {
-  return String(plan?.salesOrderNo || plan?.orderNo || plan?.id || '').trim()
+function addItemIdCode(codes, itemId) {
+  const code = String(findMasterById(itemId)?.code || '').trim()
+  if (code) codes.add(code)
+}
+
+function collectFormulaItemCodes(formula, codes) {
+  if (!formula) return
+  addItemIdCode(codes, formula.itemId)
+  ;(formula.lines || []).forEach((line) => addItemIdCode(codes, line.itemId))
+  ;(formula.outputs || []).forEach((out) => addItemIdCode(codes, out.itemId))
+}
+
+function collectFeedPlanItemCodes(plan) {
+  const codes = new Set()
+  addItemIdCode(codes, plan?.itemId)
+  try {
+    const { getFormula } = require('@/store/processFormulaStore')
+    collectFormulaItemCodes(getFormula(plan?.formulaId), codes)
+    const stages = Array.isArray(plan?.stages) ? plan.stages : []
+    if (stages.length) {
+      stages.forEach((stage) => {
+        collectFormulaItemCodes(stage.formula || getFormula(stage.formulaId), codes)
+      })
+    } else if (plan?.productionRouteId) {
+      const { getProductionRoute } = require('@/store/productionRouteStore')
+      const route = getProductionRoute(plan.productionRouteId)
+      ;(route?.stages || []).forEach((stage) => {
+        collectFormulaItemCodes(getFormula(stage.formulaId), codes)
+      })
+    }
+  } catch {
+    /* 配方未就绪时仍可按计划主产品编码匹配 */
+  }
+  return codes
+}
+
+function isActiveFeedPlan(plan) {
+  if (!plan?.id) return false
+  try {
+    const { resolveFeedPlanStatus, FEED_PLAN_STATUS, childPlans } = require('@/store/feedPlanStore')
+    if (childPlans(plan.id).length) return false
+    const status = resolveFeedPlanStatus(plan.id)
+    return status === FEED_PLAN_STATUS.OPEN || status === FEED_PLAN_STATUS.RUNNING
+  } catch {
+    return !plan.stopped
+  }
 }
 
 function addPlanRefToMap(map, code, plan) {
@@ -242,38 +298,42 @@ function addPlanRefToMap(map, code, plan) {
     map.set(key, entry)
   }
   const planId = plan.id || ''
-  const planNo = resolvePlanDisplayNo(plan)
+  const planNo = String(plan.planNo || '').trim()
   if (planId && !entry.planIds.includes(planId)) {
     entry.planIds.push(planId)
     entry.plans.push({ id: planId, planNo })
   }
   if (planNo && !entry.planNos.includes(planNo)) {
     entry.planNos.push(planNo)
+    entry.planNos.sort((a, b) => String(a).localeCompare(String(b)))
+    entry.plans.sort((a, b) => String(a.planNo).localeCompare(String(b.planNo)))
   }
 }
 
 /**
  * 未完成生产计划中出现的物料/产品编码 → 关联计划单号
- * （用于水位预警行标记来源为「生产计划」）
+ * 命中口径：计划主产品、配方投料、配方产出，以及路线各段配方。
+ * 已拆下级的主计划不重复展示，只挂可执行的叶子计划。
  */
-export function buildProductionPlanItemRefMap(plans = productionPlanState.plans) {
+export function buildProductionPlanItemRefMap(plans) {
   const map = new Map()
-  for (const plan of plans || []) {
-    if (!isActiveProductionPlan(plan)) continue
-    for (const wi of plan.workItems || []) {
-      addPlanRefToMap(map, wi.productCode, plan)
-      const materials = []
-      flattenMaterials(wi.materials || [], materials)
-      if (wi._topMaterial) materials.push(wi._topMaterial)
-      materials.forEach((m) => {
-        addPlanRefToMap(map, m.code || m.materialCode || m.productCode, plan)
-      })
+  let list = plans
+  if (!list) {
+    try {
+      const { feedPlanState } = require('@/store/feedPlanStore')
+      list = feedPlanState.plans
+    } catch {
+      list = []
     }
+  }
+  for (const plan of list || []) {
+    if (!isActiveFeedPlan(plan)) continue
+    collectFeedPlanItemCodes(plan).forEach((code) => addPlanRefToMap(map, code, plan))
   }
   return map
 }
 
-function mapItemToSuggestion(item, itemKind, purchaseMap, wipMap, planRefMap) {
+function mapItemToSuggestion(item, itemKind, purchaseMap, wipMap, planRefMap, options = {}) {
   const availableStock = resolveItemAvailableStock(item)
   const alertKind = resolveStockAlertKind(item, availableStock)
   const aboveMax = alertKind === STOCK_ALERT_KIND.ABOVE_MAX
@@ -283,7 +343,9 @@ function mapItemToSuggestion(item, itemKind, purchaseMap, wipMap, planRefMap) {
     itemKind === 'product'
       ? getOwnActiveBomForItem('product', item.id)
       : getOwnActiveBomForItem('material', item.id) || getOwnActiveBomForItem('product', item.id)
-  const action = defaultActionBySupply(item)
+  const action = options.allowOutsource
+    ? defaultActionBySupply(item)
+    : resolveStockReplenishAction(item)
   const supplyType = item.supplyForm || item.supplyType || ''
   const transit = resolveTransitForItem(item, purchaseMap, wipMap)
   const variantSummary = resolveVariantSummary(item)
@@ -299,7 +361,7 @@ function mapItemToSuggestion(item, itemKind, purchaseMap, wipMap, planRefMap) {
     material: item.material || '',
     drawingNo: item.drawingNo || '',
     variantSummary: variantSummary || '—',
-    unit: item.inventoryUnit || '件',
+    unit: item.inventoryUnit || item.unit || '',
     supplyForm: supplyType,
     availableStock,
     inTransitText: transit.inTransitText || '—',
@@ -370,7 +432,9 @@ export function buildManualReplenishRow(item, itemKind = 'product') {
   if (!item) return null
   const { purchaseMap, wipMap } = buildTransitMaps()
   const planRefMap = buildProductionPlanItemRefMap()
-  const row = mapItemToSuggestion(item, itemKind, purchaseMap, wipMap, planRefMap)
+  const row = mapItemToSuggestion(item, itemKind, purchaseMap, wipMap, planRefMap, {
+    allowOutsource: true,
+  })
   row.fromAlert = false
   row.manual = true
   row.alertSource = STOCK_ALERT_SOURCE.MANUAL

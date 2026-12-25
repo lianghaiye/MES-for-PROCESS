@@ -1,17 +1,25 @@
 <template>
   <div class="list-page demand-pool-page">
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="sales-demand-pool-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="查询"
+          reset-text="重置"
+          @search="applySearch"
+          @reset="resetSearch"
+        >
+          <template #bucket>
             <a-form-item label="汇总">
               <a-radio-group v-model:value="bucket" size="small" button-style="solid">
                 <a-radio-button value="week">按周</a-radio-button>
                 <a-radio-button value="month">按月</a-radio-button>
               </a-radio-group>
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -21,8 +29,8 @@
                 placeholder="全部状态"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #salesOrderNo>
             <a-form-item label="销售订单">
               <a-input
                 v-model:value="filters.salesOrderNo"
@@ -31,8 +39,8 @@
                 placeholder="销售订单号"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #productName>
             <a-form-item label="产品名称">
               <a-input
                 v-model:value="filters.productName"
@@ -41,8 +49,8 @@
                 placeholder="产品名称"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #productCode>
             <a-form-item label="产品编码">
               <a-input
                 v-model:value="filters.productCode"
@@ -51,8 +59,8 @@
                 placeholder="产品编码"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
+          </template>
+          <template #createdAtRange>
             <a-form-item label="入池时间">
               <a-range-picker
                 v-model:value="filters.createdAtRange"
@@ -61,16 +69,8 @@
                 value-format="YYYY-MM-DD"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8" :lg="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="applySearch">查询</a-button>
-                <a-button size="small" @click="resetSearch">重置</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -222,6 +222,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons-vue'
 import dayjs from 'dayjs'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 import MergeSalesDemandModal from '@/views/planning/MergeSalesDemandModal.vue'
 import {
@@ -254,6 +255,14 @@ const filters = reactive({
   createdAtRange: null,
   salesOrderId: '',
 })
+const filterFieldDefs = [
+  { key: 'bucket', label: '汇总', skipClear: true },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'salesOrderNo', label: '销售订单', clearTo: '' },
+  { key: 'productName', label: '产品名称', clearTo: '' },
+  { key: 'productCode', label: '产品编码', clearTo: '' },
+  { key: 'createdAtRange', label: '入池时间', clearTo: null },
+]
 const applied = reactive({
   status: '',
   salesOrderNo: '',

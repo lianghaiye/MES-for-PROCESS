@@ -1,9 +1,17 @@
 <template>
   <div class="salary-summary-page">
     <div class="filter-card">
-      <a-form layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="8">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
+        <ListFilterBar
+          storage-key="salary-summary-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #dateRange>
             <a-form-item label="统计时间">
               <a-range-picker
                 v-model:value="dateRangeValue"
@@ -12,8 +20,8 @@
                 :placeholder="['开始日期', '结束日期']"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #employeeName>
             <a-form-item label="员工姓名">
               <a-select
                 v-model:value="filters.employeeName"
@@ -23,25 +31,10 @@
                 placeholder="请选择 员工姓名"
                 :options="employeeOptions"
                 :filter-option="filterEmployee"
-                style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">
-                  <ClearOutlined />
-                  清空
-                </a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -141,7 +134,8 @@ export default { name: 'SalarySummaryView' }
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
-import { ClearOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { employeeNameOptions } from '@/utils/employeeProfileResolver'
 import { querySalaryStats } from '@/utils/salaryStatsAggregate'
 import { reloadProcessReports } from '@/store/processReportStore'
@@ -169,7 +163,12 @@ const filters = reactive({
   startDate: defaultMonth.startDate,
   endDate: defaultMonth.endDate,
   employeeName: undefined,
+  dateRange: [defaultMonth.startDate, defaultMonth.endDate],
 })
+const filterFieldDefs = [
+  { key: 'dateRange', label: '统计时间', clearTo: null },
+  { key: 'employeeName', label: '员工姓名', clearTo: undefined },
+]
 
 const appliedFilters = ref({
   startDate: defaultMonth.startDate,
@@ -182,14 +181,19 @@ const employeeOptions = employeeNameOptions()
 
 const dateRangeValue = computed({
   get() {
-    if (!filters.startDate || !filters.endDate) return null
-    return [dayjs(filters.startDate), dayjs(filters.endDate)]
+    const range = filters.dateRange
+    if (!range?.length) return null
+    return [dayjs(range[0]), dayjs(range[1])]
   },
   set(val) {
     if (val?.length === 2) {
-      filters.startDate = val[0].format('YYYY-MM-DD')
-      filters.endDate = val[1].format('YYYY-MM-DD')
+      const startDate = val[0].format('YYYY-MM-DD')
+      const endDate = val[1].format('YYYY-MM-DD')
+      filters.dateRange = [startDate, endDate]
+      filters.startDate = startDate
+      filters.endDate = endDate
     } else {
+      filters.dateRange = null
       filters.startDate = ''
       filters.endDate = ''
     }
@@ -306,9 +310,10 @@ function loadData() {
 }
 
 function handleSearch() {
+  const range = filters.dateRange
   appliedFilters.value = {
-    startDate: filters.startDate,
-    endDate: filters.endDate,
+    startDate: range?.[0] || '',
+    endDate: range?.[1] || '',
     employeeName: filters.employeeName || '',
   }
   pagination.current = 1
@@ -319,6 +324,7 @@ function handleReset() {
   const month = getCurrentMonthRange()
   filters.startDate = month.startDate
   filters.endDate = month.endDate
+  filters.dateRange = [month.startDate, month.endDate]
   filters.employeeName = undefined
   handleSearch()
 }

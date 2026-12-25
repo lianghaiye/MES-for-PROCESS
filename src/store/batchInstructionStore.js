@@ -76,6 +76,7 @@ import {
   ensureDemoPlanBranchBatches,
   getMaterialBatch,
   getMaterialBatchByNo,
+  listMaterialBatches,
   listProcessItems,
   listTanks,
   planFeedFifoAllocations,
@@ -95,9 +96,12 @@ import { generateCodeByBusiness, peekCodesByBusiness } from '@/store/codingRuleS
 import {
   batchStepConfirmRequiresFeed,
   batchStepConfirmRequiresOutput,
+  getWorkshopStagingMergeContentMode,
   isSequentialBatchStepEnabled,
   isSpawnBranchOrderEnabled,
+  WORKSHOP_STAGING_MERGE_CONTENT_MODES,
 } from '@/store/functionParamStore'
+import { resolveStagingMergeContent } from '@/utils/stagingMergeContent'
 import {
   allEnabledStepsConfirmed,
   annotateStepsWithRoutePathKind,
@@ -324,8 +328,7 @@ function ensureDemoBatchOrders() {
  * 待处置产出演示：一张批令挂齐待判定 / 硬门禁待判定 / 待合并入库(可合+不可合) / 待回用 / 待再提。
  * 刷新页面会按固定批次 id 拉回数量与状态，便于反复点合并入库与确认去向。
  */
-function ensureDemoPendingDispositionOutputs() {
-  if (isPurgedBatchNo('BO-DEMO-DISPOSE')) return
+export function ensureDemoPendingDispositionOutputs() {
   const batches = ensureDemoPendingDispositionBatches()
   const byId = Object.fromEntries(batches.map((b) => [b.id, b]))
   let order = batchInstructionState.orders.find((row) => row.id === 'bo-demo-dispose')
@@ -348,10 +351,10 @@ function ensureDemoPendingDispositionOutputs() {
       theoreticalOutput: formula
         ? theoreticalOutput(formula.baseBatchQty, formula.theoreticalYield)
         : 1000,
-      theoreticalFeeds: formula ? snapshotFeeds(formula) : [],
-      expectedOutputs: formula ? snapshotOutputs(formula) : [],
-      routeSnapshot: formula ? snapshotSteps(formula) : [],
-      equipmentRoute: formula ? snapshotEquipmentRoute(formula) : [],
+      theoreticalFeeds: [],
+      expectedOutputs: [],
+      routeSnapshot: [],
+      equipmentRoute: [],
       feeds: [],
       paramActuals: [],
       formActuals: [],
@@ -379,6 +382,7 @@ function ensureDemoPendingDispositionOutputs() {
     batchInstructionState.orders.push(order)
   }
 
+  const stamp = dayjs().format('YYYY-MM-DD HH:mm')
   const outputDefs = [
     {
       id: 'out-demo-decide-1',
@@ -386,7 +390,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'by',
       disposition: 'pending_decide',
       assayHardGate: false,
-      at: '2026-11-25 10:10',
+      at: stamp,
     },
     {
       id: 'out-demo-decide-gate',
@@ -395,7 +399,7 @@ function ensureDemoPendingDispositionOutputs() {
       disposition: 'pending_decide',
       assayHardGate: true,
       assayScopes: ['成品检'],
-      at: '2026-11-25 10:15',
+      at: stamp,
     },
     {
       id: 'out-demo-staging-a',
@@ -403,7 +407,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'main',
       disposition: 'staging',
       assayHardGate: false,
-      at: '2026-11-25 10:20',
+      at: stamp,
     },
     {
       id: 'out-demo-staging-b',
@@ -411,7 +415,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'main',
       disposition: 'staging',
       assayHardGate: false,
-      at: '2026-11-25 10:25',
+      at: stamp,
     },
     {
       id: 'out-demo-staging-c',
@@ -419,7 +423,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'main',
       disposition: 'staging',
       assayHardGate: false,
-      at: '2026-11-25 10:30',
+      at: stamp,
     },
     {
       id: 'out-demo-staging-d',
@@ -427,7 +431,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'co',
       disposition: 'staging',
       assayHardGate: false,
-      at: '2026-11-25 10:31',
+      at: stamp,
     },
     {
       id: 'out-demo-staging-e',
@@ -435,7 +439,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'co',
       disposition: 'staging',
       assayHardGate: false,
-      at: '2026-11-25 10:32',
+      at: stamp,
     },
     {
       id: 'out-demo-staging-f',
@@ -443,7 +447,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'by',
       disposition: 'staging',
       assayHardGate: false,
-      at: '2026-11-25 10:33',
+      at: stamp,
     },
     {
       id: 'out-demo-inbound-wh',
@@ -451,7 +455,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'main',
       disposition: 'warehouse',
       assayHardGate: false,
-      at: '2026-11-25 10:34',
+      at: stamp,
     },
     {
       id: 'out-demo-inbound-tank',
@@ -459,7 +463,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'main',
       disposition: 'tank',
       assayHardGate: false,
-      at: '2026-11-25 10:36',
+      at: stamp,
     },
     {
       id: 'out-demo-reuse-1',
@@ -467,7 +471,7 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'recycle',
       disposition: 'reuse',
       assayHardGate: false,
-      at: '2026-11-25 10:35',
+      at: stamp,
     },
     {
       id: 'out-demo-reextract-1',
@@ -475,28 +479,31 @@ function ensureDemoPendingDispositionOutputs() {
       role: 'by',
       disposition: 'reextract',
       assayHardGate: false,
-      at: '2026-11-25 10:40',
+      at: stamp,
     },
   ]
 
-  const outputs = outputDefs.map((def) => {
+  const outputs = outputDefs.flatMap((def) => {
     const batch = byId[def.batchId]
-    return {
-      id: def.id,
-      role: def.role,
-      itemId: batch.itemId,
-      qty: batch.qty,
-      disposition: def.disposition,
-      batchId: batch.id,
-      batchNo: batch.batchNo,
-      locationId: batch.locationId,
-      stepNo: null,
-      assayScopes: def.assayScopes || [],
-      assayHardGate: Boolean(def.assayHardGate),
-      contentUsed: batch.content,
-      contentPending: false,
-      at: def.at,
-    }
+    if (!batch) return []
+    return [
+      {
+        id: def.id,
+        role: def.role,
+        itemId: batch.itemId,
+        qty: batch.qty,
+        disposition: def.disposition,
+        batchId: batch.id,
+        batchNo: batch.batchNo,
+        locationId: batch.locationId,
+        stepNo: null,
+        assayScopes: def.assayScopes || [],
+        assayHardGate: Boolean(def.assayHardGate),
+        contentUsed: batch.content,
+        contentPending: false,
+        at: def.at,
+      },
+    ]
   })
 
   // 保留用户在本演示单上已写入的其它产出，演示行按 id 覆盖
@@ -506,7 +513,11 @@ function ensureDemoPendingDispositionOutputs() {
 }
 
 ensureDemoBatchOrders()
-ensureDemoPendingDispositionOutputs()
+try {
+  ensureDemoPendingDispositionOutputs()
+} catch (error) {
+  console.warn('[MOCK] ensureDemoPendingDispositionOutputs failed', error)
+}
 repairAllOrderProcessBindings()
 // 延后执行：等生产计划 store 就绪，并按计划号解析真实 planId（本地库可能同号不同 id）
 queueMicrotask(() => {
@@ -4231,11 +4242,13 @@ export function listPendingDispositionOutputs() {
     'await_reextract',
   ])
   const rows = []
+  const seenBatchIds = new Set()
   batchInstructionState.orders.forEach((order) => {
     ;(order.outputs || []).forEach((output) => {
       const batch = getMaterialBatch(output.batchId)
       if (!batch || !statuses.has(batch.status)) return
       if (!(Number(batch.qty) > 0)) return
+      seenBatchIds.add(batch.id)
       rows.push({
         key: `${order.id}-${output.id || output.batchId}`,
         orderId: order.id,
@@ -4259,19 +4272,71 @@ export function listPendingDispositionOutputs() {
       })
     })
   })
+  // 产出行没挂上时，待合并入库批次仍按来源批令补进列表，避免只在流程批次里看得到。
+  listMaterialBatches().forEach((batch) => {
+    if (!batch || seenBatchIds.has(batch.id)) return
+    if (!statuses.has(batch.status) || !(Number(batch.qty) > 0)) return
+    const order =
+      batchInstructionState.orders.find((row) => row.id === batch.sourceId) ||
+      batchInstructionState.orders.find((row) =>
+        (row.outputs || []).some(
+          (output) => output.batchId === batch.id || output.batchNo === batch.batchNo,
+        ),
+      )
+    if (!order) {
+      rows.push({
+        key: `batch-${batch.id}`,
+        orderId: '',
+        orderNo: batch.sourceId || '—',
+        outputId: '',
+        batchId: batch.id,
+        batchNo: batch.batchNo,
+        itemId: batch.itemId,
+        role: '',
+        disposition: batch.disposition || (batch.status === 'await_staging' ? 'staging' : ''),
+        locationId: batch.locationId || '',
+        equipmentId: batch.equipmentId || '',
+        holdStepNo: batch.holdStepNo ?? null,
+        qty: batch.qty,
+        unit: batch.unit,
+        content: batch.content,
+        status: batch.status,
+        stepNo: null,
+        at: batch.receivedAt || '',
+        assayHardGate: false,
+      })
+      return
+    }
+    const output = (order.outputs || []).find(
+      (row) => row.batchId === batch.id || row.batchNo === batch.batchNo,
+    )
+    rows.push({
+      key: `${order.id}-${output?.id || batch.id}`,
+      orderId: order.id,
+      orderNo: order.batchNo,
+      outputId: output?.id || '',
+      batchId: batch.id,
+      batchNo: batch.batchNo,
+      itemId: output?.itemId || batch.itemId,
+      role: output?.role || '',
+      disposition: output?.disposition || batch.disposition,
+      locationId: batch.locationId || output?.locationId || '',
+      equipmentId: batch.equipmentId || output?.equipmentId || '',
+      holdStepNo: output?.holdStepNo ?? batch.holdStepNo ?? null,
+      qty: batch.qty,
+      unit: batch.unit,
+      content: batch.content,
+      status: batch.status,
+      stepNo: output?.stepNo ?? null,
+      at: output?.at || batch.receivedAt || '',
+      assayHardGate: Boolean(output?.assayHardGate),
+    })
+  })
   return rows.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
 }
 
-/** 含量键：两边都空视为相同；有值则按数值字符串比对（避免 0.55 vs 0.550） */
-function stagingContentKey(content) {
-  if (content == null || content === '') return ''
-  const n = Number(content)
-  if (!Number.isFinite(n)) return String(content)
-  return String(Math.round(n * 1e6) / 1e6)
-}
-
 /**
- * 待合并入库批次合并入库：同物料、含量相同；跨批令/跨当前位置；写入统一正式位置并生成生产入库单。
+ * 待合并入库批次合并入库：同物料、含量按功能参数；跨批令/跨当前位置；写入统一正式位置并生成生产入库单。
  * @param {{ batchIds: string[], locationId: string, operator?: string }} payload
  */
 export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operator } = {}) {
@@ -4300,9 +4365,17 @@ export function mergeStagingBatchesToInbound({ batchIds = [], locationId, operat
   if (rows.some((row) => row.batch.itemId !== itemId)) {
     throw new Error('只能合并同一物料的待合并入库批次')
   }
-  const contentKey = stagingContentKey(rows[0].batch.content)
-  if (rows.some((row) => stagingContentKey(row.batch.content) !== contentKey)) {
-    throw new Error(`${contentBasisLabel()}不一致，不能合并（可在功能参数中调整合并策略）`)
+  const mergeContent = resolveStagingMergeContent(
+    rows.map((row) => ({ content: row.batch.content, qty: row.batch.qty })),
+  )
+  if (!mergeContent.ok) throw new Error(mergeContent.message)
+  const rewriteContent =
+    getWorkshopStagingMergeContentMode() !== WORKSHOP_STAGING_MERGE_CONTENT_MODES.SAME
+  if (rewriteContent) {
+    rows.forEach(({ batch, output }) => {
+      batch.content = mergeContent.content
+      if (output) output.contentUsed = mergeContent.content
+    })
   }
 
   const locationName = tank.name || ''

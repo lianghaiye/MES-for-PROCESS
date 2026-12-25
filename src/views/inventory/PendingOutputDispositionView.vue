@@ -317,7 +317,7 @@
           </a-row>
         </a-form>
         <p class="section-hint">
-          须同物料、含量相同；可跨批令与当前所在仓/罐。确认后生成待入库的生产入库单。
+          须同物料；含量按功能参数「待合并入库含量」。可跨批令与当前所在仓/罐。确认后生成待入库的生产入库单。
         </p>
       </div>
     </a-modal>
@@ -327,7 +327,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { contentBasisLabel, withContentBasisTitles } from '@/utils/qcBatchWriteback'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
@@ -335,6 +335,7 @@ import { useTabs } from '@/composables/useTabs'
 import ListFilterBar from '@/components/ListFilterBar.vue'
 import { formatQtyWithUnit } from '@/utils/numberFormat'
 import { formatContentPctText } from '@/utils/batchContent'
+import { resolveStagingMergeContent } from '@/utils/stagingMergeContent'
 import { formatBatchQcAttrs } from '@/utils/qcBatchWriteback'
 import {
   formatOutputDestinationText,
@@ -364,11 +365,26 @@ import { getQcTaskById } from '@/store/qcTaskStore'
 import {
   confirmOutputDisposition,
   createReextract,
+  ensureDemoPendingDispositionOutputs,
   getBatchOrder,
   isOutputAssayHardGate,
   listPendingDispositionOutputs,
   mergeStagingBatchesToInbound,
 } from '@/store/batchInstructionStore'
+
+try {
+  ensureDemoPendingDispositionOutputs()
+} catch (error) {
+  console.warn('[pending-output] 待合并入库演示数据写入失败', error)
+}
+
+onMounted(() => {
+  try {
+    ensureDemoPendingDispositionOutputs()
+  } catch (error) {
+    console.warn('[pending-output] 待合并入库演示数据写入失败', error)
+  }
+})
 
 const router = useRouter()
 const { openTab } = useTabs()
@@ -756,9 +772,12 @@ const mergeSummary = computed(() => {
   const unit = list[0].unit || 'kg'
   const qty = list.reduce((sum, row) => sum + (Number(row.qty) || 0), 0)
   const orderNos = [...new Set(list.map((row) => row.orderNo).filter(Boolean))].join('、')
+  const merged = resolveStagingMergeContent(list)
   return {
     itemLabel: itemLabel(list[0].itemId) || '—',
-    contentText: formatContentPctText(list[0].content),
+    contentText: merged.ok
+      ? formatContentPctText(merged.content)
+      : formatContentPctText(list[0].content),
     qtyText: formatQtyWithUnit(qty, unit),
     orderNos: orderNos || '—',
   }
@@ -775,14 +794,9 @@ function openMerge() {
     message.warning('只能合并同一物料的待合并入库批次')
     return
   }
-  const contentKey = (c) => {
-    if (c == null || c === '') return ''
-    const n = Number(c)
-    return Number.isFinite(n) ? String(Math.round(n * 1e6) / 1e6) : String(c)
-  }
-  const ck = contentKey(list[0].content)
-  if (list.some((row) => contentKey(row.content) !== ck)) {
-    message.warning(`${contentBasisLabel()}不一致，不能合并`)
+  const merged = resolveStagingMergeContent(list)
+  if (!merged.ok) {
+    message.warning(merged.message || `${contentBasisLabel()}不一致，不能合并`)
     return
   }
   mergeForm.locationKind = undefined

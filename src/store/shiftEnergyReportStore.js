@@ -14,8 +14,31 @@ import {
 
 export const SHIFT_ENERGY_REPORT_STORAGE_KEY = 'i_doms_shift_energy_reports'
 const REPORT_SEED_VERSION_KEY = 'i_doms_shift_report_seed_v'
-/** v4：按工作中心 + 班次时段汇总投料/产出。 */
-const REPORT_SEED_VERSION = '4'
+/** v5：班报与交接合成一张单。 */
+const REPORT_SEED_VERSION = '5'
+const HANDOVER_MERGE_KEY = 'i_doms_shift_report_handover_merged'
+const HANDOVER_STORAGE_KEY = 'i_doms_shift_handovers'
+
+export const SHIFT_REPORT_STATUS = {
+  DRAFT: 'draft',
+  PENDING: 'pending',
+  RECEIVED: 'received',
+  REJECTED: 'rejected',
+}
+
+export const SHIFT_REPORT_STATUS_LABEL = {
+  draft: '草稿',
+  pending: '待接班',
+  received: '已接班',
+  rejected: '已退回',
+}
+
+export const SHIFT_REPORT_STATUS_COLOR = {
+  draft: 'default',
+  pending: 'processing',
+  received: 'success',
+  rejected: 'warning',
+}
 
 export const SHIFT_OPTIONS = [
   { value: 'day', label: '白班' },
@@ -257,9 +280,38 @@ function resolveWorkCenterMeta(workCenterId, fallbackName = '') {
   }
 }
 
+function emptyFacts() {
+  return {
+    collectedAt: '',
+    runningOrders: [],
+    pendingQc: [],
+    pendingOutputs: [],
+    processParams: [],
+    tankLevels: [],
+    checkIssues: [],
+  }
+}
+
+function normalizeLeftover(row = {}) {
+  const content = String(row.content || '').trim()
+  if (!content) return null
+  return {
+    id: row.id || `lo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    content,
+    owner: String(row.owner || '').trim(),
+    dueText: String(row.dueText || '').trim(),
+    status: row.status === 'closed' ? 'closed' : 'open',
+    carriedFromId: row.carriedFromId || '',
+    carriedShifts: Number(row.carriedShifts) || 0,
+    closedAt: row.closedAt || '',
+    closedBy: row.closedBy || '',
+  }
+}
+
 function normalizeStoredRow(row) {
   if (!row || typeof row !== 'object') return row
   const meta = resolveWorkCenterMeta(row.workCenterId, row.workCenterName)
+  const status = SHIFT_REPORT_STATUS_LABEL[row.status] ? row.status : SHIFT_REPORT_STATUS.DRAFT
   return {
     ...row,
     ...meta,
@@ -280,7 +332,126 @@ function normalizeStoredRow(row) {
     downtimeReason: String(row.downtimeReason || ''),
     abnormalities: String(row.abnormalities || row.textValues?.abnormalities || ''),
     remark: String(row.remark || row.textValues?.remark || ''),
+    status,
+    conditionNote: String(row.conditionNote || ''),
+    alarmNote: String(row.alarmNote || ''),
+    permitNote: String(row.permitNote || ''),
+    leftovers: Array.isArray(row.leftovers)
+      ? row.leftovers.map(normalizeLeftover).filter(Boolean)
+      : [],
+    facts: row.facts && typeof row.facts === 'object' ? row.facts : emptyFacts(),
+    rejectReason: String(row.rejectReason || ''),
+    outgoingBy: String(row.outgoingBy || ''),
+    outgoingAt: String(row.outgoingAt || ''),
+    incomingBy: String(row.incomingBy || ''),
+    incomingAt: String(row.incomingAt || ''),
   }
+}
+
+function collectShiftFacts(date, shift, workCenterId) {
+  try {
+    // eslint-disable-next-line global-require
+    const facts = require('@/store/shiftHandoverStore').collectHandoverFacts(
+      date,
+      shift,
+      workCenterId,
+    )
+    return {
+      collectedAt: facts.collectedAt || '',
+      runningOrders: facts.runningOrders || [],
+      pendingQc: facts.pendingQc || [],
+      pendingOutputs: facts.pendingOutputs || [],
+      processParams: facts.processParams || [],
+      tankLevels: facts.tankLevels || [],
+      checkIssues: facts.checkIssues || [],
+    }
+  } catch {
+    return emptyFacts()
+  }
+}
+
+export function previousShiftSlot(date, shift) {
+  const day = dayjs(date).format('YYYY-MM-DD')
+  if (shift === 'night') return { date: day, shift: 'day' }
+  return { date: dayjs(day).subtract(1, 'day').format('YYYY-MM-DD'), shift: 'night' }
+}
+
+function carryOpenLeftovers(workCenterId, date, shift, reports) {
+  const prev = previousShiftSlot(date, shift)
+  const prevDoc = (reports || []).find(
+    (row) =>
+      row.date === prev.date &&
+      row.shift === prev.shift &&
+      String(row.workCenterId) === String(workCenterId),
+  )
+  if (!prevDoc || prevDoc.status !== SHIFT_REPORT_STATUS.RECEIVED) return []
+  return (prevDoc.leftovers || [])
+    .filter((row) => row.status !== 'closed')
+    .map((row) => ({
+      ...normalizeLeftover(row),
+      id: `lo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      carriedFromId: row.id,
+      carriedShifts: (Number(row.carriedShifts) || 0) + 1,
+      status: 'open',
+      closedAt: '',
+      closedBy: '',
+    }))
+    .filter(Boolean)
+}
+
+function mergeLegacyHandovers(reports) {
+  if (localStorage.getItem(HANDOVER_MERGE_KEY) === '1') return reports
+  let docs = []
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HANDOVER_STORAGE_KEY) || '[]')
+    docs = Array.isArray(parsed) ? parsed : []
+  } catch {
+    docs = []
+  }
+  docs.forEach((doc) => {
+    if (!doc?.date || !doc?.shift || !doc?.workCenterId) return
+    const existing = reports.find(
+      (row) =>
+        row.date === doc.date &&
+        row.shift === doc.shift &&
+        String(row.workCenterId) === String(doc.workCenterId),
+    )
+    const patch = {
+      status: SHIFT_REPORT_STATUS_LABEL[doc.status] ? doc.status : SHIFT_REPORT_STATUS.DRAFT,
+      conditionNote: doc.conditionNote || '',
+      alarmNote: doc.alarmNote || '',
+      permitNote: doc.permitNote || '',
+      leftovers: doc.leftovers || [],
+      facts: doc.facts || emptyFacts(),
+      rejectReason: doc.rejectReason || '',
+      outgoingBy: doc.outgoingBy || '',
+      outgoingAt: doc.outgoingAt || '',
+      incomingBy: doc.incomingBy || '',
+      incomingAt: doc.incomingAt || '',
+      remark: doc.remark || existing?.remark || '',
+    }
+    if (existing) {
+      Object.assign(existing, patch)
+      return
+    }
+    reports.unshift(
+      normalizeStoredRow({
+        id: doc.id || `ser-${Date.now()}`,
+        date: doc.date,
+        shift: doc.shift,
+        workCenterId: doc.workCenterId,
+        workCenterName: doc.workCenterName || '',
+        reporter: doc.outgoingBy || doc.createdBy || '',
+        createdAt: doc.createdAt || '',
+        updatedAt: doc.updatedAt || '',
+        updatedBy: doc.updatedBy || '',
+        source: 'handover-merge',
+        ...patch,
+      }),
+    )
+  })
+  localStorage.setItem(HANDOVER_MERGE_KEY, '1')
+  return reports
 }
 
 function buildDemoReports() {
@@ -318,6 +489,7 @@ function buildDemoReports() {
       updatedAt: now,
       updatedBy: '王杏',
       source: 'demo',
+      status: SHIFT_REPORT_STATUS.DRAFT,
     },
     {
       id: 'ser-demo-acid-20251014-night',
@@ -369,6 +541,7 @@ function buildDemoReports() {
       updatedAt: '2025-10-15 08:10',
       updatedBy: '闵勇',
       source: 'demo',
+      status: SHIFT_REPORT_STATUS.DRAFT,
     },
   ]
 }
@@ -386,11 +559,11 @@ function load() {
 
 function ensureSeeded(list) {
   const versionOk = localStorage.getItem(REPORT_SEED_VERSION_KEY) === REPORT_SEED_VERSION
-  if (versionOk && Array.isArray(list) && list.length) return list.map(normalizeStoredRow)
-  const demo = buildDemoReports()
-  persistJson(SHIFT_ENERGY_REPORT_STORAGE_KEY, demo)
+  const rows = versionOk && Array.isArray(list) && list.length ? list : buildDemoReports()
+  const merged = mergeLegacyHandovers(rows.map(normalizeStoredRow))
+  persistJson(SHIFT_ENERGY_REPORT_STORAGE_KEY, merged)
   localStorage.setItem(REPORT_SEED_VERSION_KEY, REPORT_SEED_VERSION)
-  return demo
+  return merged
 }
 
 export const shiftEnergyReportState = reactive({
@@ -455,9 +628,24 @@ function assertPayload(payload) {
     (steamTon != null && steamTon > 0) ||
     (downtimeHours != null && downtimeHours > 0)
   const hasText = Boolean(abnormalities || remark || downtimeReason)
+  const hasHandover = Boolean(
+    String(payload.conditionNote || '').trim() ||
+    String(payload.alarmNote || '').trim() ||
+    String(payload.permitNote || '').trim() ||
+    (Array.isArray(payload.leftovers) &&
+      payload.leftovers.some((row) => String(row.content || '').trim())),
+  )
 
-  if (!hasAttendance && !hasFeed && !hasOut && !hasAssay && !hasEnergy && !hasText) {
-    throw new Error('请至少同步投料/产出/化验，或填写能耗、停时、异常中的一项')
+  if (
+    !hasAttendance &&
+    !hasFeed &&
+    !hasOut &&
+    !hasAssay &&
+    !hasEnergy &&
+    !hasText &&
+    !hasHandover
+  ) {
+    throw new Error('请至少同步投料/产出/化验，或填写能耗、停时、异常、工况中的一项')
   }
 
   return {
@@ -484,6 +672,13 @@ function assertPayload(payload) {
     remark,
     feedTotalTon: sumQty(feedRows),
     outputTotalTon: sumQty(outputRows),
+    conditionNote: String(payload.conditionNote || '').trim(),
+    alarmNote: String(payload.alarmNote || '').trim(),
+    permitNote: String(payload.permitNote || '').trim(),
+    leftovers: Array.isArray(payload.leftovers)
+      ? payload.leftovers.map(normalizeLeftover).filter(Boolean)
+      : [],
+    facts: payload.facts && typeof payload.facts === 'object' ? payload.facts : emptyFacts(),
   }
 }
 
@@ -493,6 +688,7 @@ export function listShiftEnergyReports({
   workCenterId,
   workshop,
   shift,
+  status,
   keyword,
 } = {}) {
   let rows = [...(shiftEnergyReportState.reports || [])]
@@ -501,6 +697,7 @@ export function listShiftEnergyReports({
   if (workCenterId) rows = rows.filter((row) => row.workCenterId === workCenterId)
   if (workshop) rows = rows.filter((row) => row.workshop === workshop)
   if (shift) rows = rows.filter((row) => row.shift === shift)
+  if (status) rows = rows.filter((row) => row.status === status)
   const kw = String(keyword || '')
     .trim()
     .toLowerCase()
@@ -557,23 +754,51 @@ export function saveShiftEnergyReport(payload, id) {
   if (id) {
     const row = getShiftEnergyReport(id)
     if (!row) throw new Error('记录不存在')
+    assertEditable(row)
     const conflict = findShiftEnergyReport(draft.date, draft.shift, draft.workCenterId)
     if (conflict && conflict.id !== id) {
       throw new Error('该日该班该工作中心已有填报，请直接编辑原记录')
     }
-    Object.assign(row, draft, { updatedAt: now, updatedBy: operator })
+    Object.assign(row, draft, {
+      status: row.status || SHIFT_REPORT_STATUS.DRAFT,
+      updatedAt: now,
+      updatedBy: operator,
+    })
     return row
   }
 
   const existing = findShiftEnergyReport(draft.date, draft.shift, draft.workCenterId)
   if (existing) {
-    Object.assign(existing, draft, { updatedAt: now, updatedBy: operator })
+    assertEditable(existing)
+    Object.assign(existing, draft, {
+      status: existing.status || SHIFT_REPORT_STATUS.DRAFT,
+      updatedAt: now,
+      updatedBy: operator,
+    })
     return existing
   }
 
   const row = {
     id: newId(),
     ...draft,
+    status: SHIFT_REPORT_STATUS.DRAFT,
+    leftovers: Array.isArray(payload.leftovers)
+      ? draft.leftovers
+      : carryOpenLeftovers(
+          draft.workCenterId,
+          draft.date,
+          draft.shift,
+          shiftEnergyReportState.reports,
+        ),
+    facts:
+      payload.facts && typeof payload.facts === 'object'
+        ? payload.facts
+        : collectShiftFacts(draft.date, draft.shift, draft.workCenterId),
+    rejectReason: '',
+    outgoingBy: '',
+    outgoingAt: '',
+    incomingBy: '',
+    incomingAt: '',
     reporter: operator,
     createdAt: now,
     updatedAt: now,
@@ -584,10 +809,92 @@ export function saveShiftEnergyReport(payload, id) {
   return row
 }
 
+function assertEditable(row) {
+  if (!row) throw new Error('记录不存在')
+  if (row.status !== SHIFT_REPORT_STATUS.DRAFT && row.status !== SHIFT_REPORT_STATUS.REJECTED) {
+    throw new Error('只有草稿或已退回的班组交班可以修改')
+  }
+}
+
+export function buildEmptyShiftReportForm(workCenterId = 'wc-acid-1') {
+  const date = dayjs().format('YYYY-MM-DD')
+  const shift = dayjs().hour() >= 8 && dayjs().hour() < 20 ? 'day' : 'night'
+  return {
+    leftovers: carryOpenLeftovers(workCenterId, date, shift, shiftEnergyReportState.reports),
+    facts: collectShiftFacts(date, shift, workCenterId),
+    conditionNote: '',
+    alarmNote: '',
+    permitNote: '',
+  }
+}
+
+export function refreshShiftReportFacts(form) {
+  return collectShiftFacts(form.date, form.shift, form.workCenterId)
+}
+
+export function submitShiftEnergyReport(id) {
+  const row = getShiftEnergyReport(id)
+  assertEditable(row)
+  if (!String(row.conditionNote || '').trim()) throw new Error('请填写装置工况，无异常填「无」')
+  if (!String(row.alarmNote || '').trim()) throw new Error('请填写报警，无报警填「无」')
+  if (!String(row.permitNote || '').trim()) throw new Error('请填写作业许可，无许可填「无」')
+  row.facts = collectShiftFacts(row.date, row.shift, row.workCenterId)
+  row.status = SHIFT_REPORT_STATUS.PENDING
+  row.rejectReason = ''
+  row.outgoingBy = currentOperator()
+  row.outgoingAt = dayjs().format('YYYY-MM-DD HH:mm')
+  row.updatedAt = row.outgoingAt
+  row.updatedBy = row.outgoingBy
+  return row
+}
+
+export function receiveShiftEnergyReport(id) {
+  const row = getShiftEnergyReport(id)
+  if (!row) throw new Error('记录不存在')
+  if (row.status !== SHIFT_REPORT_STATUS.PENDING) throw new Error('只有待接班的单据可以确认接班')
+  row.status = SHIFT_REPORT_STATUS.RECEIVED
+  row.incomingBy = currentOperator()
+  row.incomingAt = dayjs().format('YYYY-MM-DD HH:mm')
+  row.updatedAt = row.incomingAt
+  row.updatedBy = row.incomingBy
+  return row
+}
+
+export function rejectShiftEnergyReport(id, reason) {
+  const row = getShiftEnergyReport(id)
+  if (!row) throw new Error('记录不存在')
+  if (row.status !== SHIFT_REPORT_STATUS.PENDING) throw new Error('只有待接班的单据可以退回')
+  const text = String(reason || '').trim()
+  if (!text) throw new Error('请填写退回原因')
+  row.status = SHIFT_REPORT_STATUS.REJECTED
+  row.rejectReason = text
+  row.incomingBy = currentOperator()
+  row.incomingAt = dayjs().format('YYYY-MM-DD HH:mm')
+  row.updatedAt = row.incomingAt
+  row.updatedBy = row.incomingBy
+  return row
+}
+
+export function closeShiftReportLeftover(id, leftoverId) {
+  const row = getShiftEnergyReport(id)
+  if (!row) throw new Error('记录不存在')
+  if (row.status !== SHIFT_REPORT_STATUS.RECEIVED) throw new Error('接班确认后才能关闭遗留事项')
+  const item = (row.leftovers || []).find((entry) => entry.id === leftoverId)
+  if (!item) throw new Error('遗留事项不存在')
+  if (item.status === 'closed') return row
+  item.status = 'closed'
+  item.closedAt = dayjs().format('YYYY-MM-DD HH:mm')
+  item.closedBy = currentOperator()
+  row.updatedAt = item.closedAt
+  row.updatedBy = item.closedBy
+  return row
+}
+
 export function deleteShiftEnergyReport(id) {
-  const idx = shiftEnergyReportState.reports.findIndex((row) => row.id === id)
-  if (idx < 0) throw new Error('记录不存在')
-  shiftEnergyReportState.reports.splice(idx, 1)
+  const row = getShiftEnergyReport(id)
+  if (!row) throw new Error('记录不存在')
+  assertEditable(row)
+  shiftEnergyReportState.reports = shiftEnergyReportState.reports.filter((item) => item.id !== id)
 }
 
 export function sumShiftReportsInRange(start, end, { workshop, workCenterId } = {}) {
@@ -688,6 +995,15 @@ export function formatShiftReportPreview(record) {
       lines.push(`${sec.title || '说明'}：`)
       lines.push(val)
     }
+  }
+
+  if (record.conditionNote) lines.push(`装置工况：${record.conditionNote}`)
+  if (record.alarmNote) lines.push(`报警：${record.alarmNote}`)
+  if (record.permitNote) lines.push(`作业许可：${record.permitNote}`)
+  const openLeftovers = (record.leftovers || []).filter((row) => row.status !== 'closed')
+  if (openLeftovers.length) {
+    lines.push('遗留事项：')
+    openLeftovers.forEach((row) => lines.push(row.content))
   }
 
   return lines.join('\n')

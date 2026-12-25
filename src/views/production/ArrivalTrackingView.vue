@@ -12,8 +12,17 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col v-if="activeTab === 'arrived'" :xs="24" :sm="12" :md="8">
+        <ListFilterBar
+          :key="filterStorageKey"
+          :storage-key="filterStorageKey"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #rangeDays>
             <a-form-item label="到货时段">
               <a-radio-group
                 v-model:value="filters.rangeDays"
@@ -30,8 +39,8 @@
                 </a-radio-button>
               </a-radio-group>
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #keyword>
             <a-form-item label="关键词">
               <a-input
                 v-model:value="filters.keyword"
@@ -40,8 +49,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemCode>
             <a-form-item label="物料编码">
               <a-input
                 v-model:value="filters.itemCode"
@@ -50,8 +59,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemName>
             <a-form-item label="物料名称">
               <a-input
                 v-model:value="filters.itemName"
@@ -60,8 +69,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #specModel>
             <a-form-item label="规格型号">
               <a-input
                 v-model:value="filters.specModel"
@@ -70,8 +79,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="activeTab === 'expected'" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -81,24 +90,13 @@
                 :options="expectedStatusOptions"
               />
             </a-form-item>
-          </a-col>
-          <a-col v-if="activeTab === 'expected'" :xs="24" :sm="12" :md="6">
+          </template>
+          <template #overdueOnly>
             <a-form-item label="仅逾期">
               <a-checkbox v-model:checked="filters.overdueOnly">只看已逾期</a-checkbox>
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -222,7 +220,8 @@ export default { name: 'ArrivalTrackingView' }
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useTabs } from '@/composables/useTabs'
 import ListPeriodStatsPanel from '@/components/ListPeriodStatsPanel.vue'
 import { openCreateTab } from '@/utils/openCreateTab'
@@ -252,6 +251,27 @@ const filters = reactive({
   status: undefined,
   overdueOnly: false,
   rangeDays: DEFAULT_ARRIVED_RANGE_DAYS,
+})
+const filterStorageKey = computed(() =>
+  activeTab.value === 'expected'
+    ? 'arrival-tracking-expected-filter-v1'
+    : 'arrival-tracking-arrived-filter-v1',
+)
+const filterFieldDefs = computed(() => {
+  const common = [
+    { key: 'keyword', label: '关键词', clearTo: '' },
+    { key: 'itemCode', label: '物料编码', clearTo: '' },
+    { key: 'itemName', label: '物料名称', clearTo: '' },
+    { key: 'specModel', label: '规格型号', clearTo: '' },
+  ]
+  if (activeTab.value === 'arrived') {
+    return [{ key: 'rangeDays', label: '到货时段', skipClear: true }, ...common]
+  }
+  return [
+    ...common,
+    { key: 'status', label: '状态', clearTo: undefined },
+    { key: 'overdueOnly', label: '仅逾期', clearTo: false },
+  ]
 })
 const applied = reactive({ ...filters })
 

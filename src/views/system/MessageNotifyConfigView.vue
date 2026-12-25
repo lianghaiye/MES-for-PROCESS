@@ -10,25 +10,39 @@
       </div>
     </div>
 
-    <a-form layout="inline" class="filter-bar" @submit.prevent>
-      <a-form-item label="业务域">
-        <a-select
-          v-model:value="filters.domain"
-          allow-clear
-          placeholder="全部"
-          style="width: 180px"
-          :options="domainOpts"
-        />
-      </a-form-item>
-      <a-form-item label="关键词">
-        <a-input
-          v-model:value="filters.keyword"
-          allow-clear
-          placeholder="名称/编码"
-          style="width: 180px"
-        />
-      </a-form-item>
-    </a-form>
+    <div class="filter-card">
+      <a-form :model="filters" layout="inline" class="filter-form horizontal-form" @submit.prevent>
+        <ListFilterBar
+          storage-key="message-notify-config-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #domain>
+            <a-form-item label="业务域">
+              <a-select
+                v-model:value="filters.domain"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="domainOpts"
+              />
+            </a-form-item>
+          </template>
+          <template #keyword>
+            <a-form-item label="关键词">
+              <a-input
+                v-model:value="filters.keyword"
+                allow-clear
+                size="small"
+                placeholder="名称/编码"
+              />
+            </a-form-item>
+          </template>
+        </ListFilterBar>
+      </a-form>
+    </div>
 
     <a-table
       size="small"
@@ -131,6 +145,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   MESSAGE_DOC_RELATION_OPTIONS,
   MESSAGE_NOTIFY_DEPT_OPTIONS,
@@ -151,6 +166,10 @@ const filters = reactive({
   domain: undefined,
   keyword: '',
 })
+const filterFieldDefs = [
+  { key: 'domain', label: '业务域', clearTo: undefined },
+  { key: 'keyword', label: '关键词', clearTo: '' },
+]
 
 const editOpen = ref(false)
 const editRow = ref(null)
@@ -190,6 +209,15 @@ const filteredRows = computed(() => {
     return true
   })
 })
+
+function handleSearch() {
+  // 原页为即时过滤，查询按钮仅保留条件设置入口
+}
+
+function handleReset() {
+  filters.domain = undefined
+  filters.keyword = ''
+}
 
 function labelOf(options, value) {
   return options.find((o) => o.value === value)?.label || value
@@ -268,7 +296,7 @@ function saveEdit() {
   color: rgba(0, 0, 0, 0.45);
 }
 
-.filter-bar {
+.filter-card {
   margin-bottom: 12px;
 }
 

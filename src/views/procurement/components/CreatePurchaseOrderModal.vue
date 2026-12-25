@@ -806,6 +806,7 @@ import {
 } from '@/utils/numberFormat'
 import { computed, reactive, ref, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
+import { loadSpareAlertPurchaseDraft } from '@/utils/spareAlertPurchaseDraft'
 import { message, Modal } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import {
@@ -1096,8 +1097,53 @@ watch(
 
 watch(displayColumns, () => nextTick(updateScrollY), { deep: true })
 
+function applySpareAlertPrefill() {
+  const draft = loadSpareAlertPurchaseDraft(route.query.spareAlertKey)
+  if (!draft) return
+  const lines = []
+  draft.lines.forEach((item) => {
+    const part = getEquipmentSparePartByCode(item.code)
+    if (!part) return
+    const line = mapPickerToPoLine({
+      id: part.id,
+      code: part.code,
+      name: part.name,
+      itemType: '备件',
+      specModel: part.spec || '',
+      material: part.material || '',
+      categoryName: part.category || '',
+      inventoryUnit: part.unit,
+      unit: part.unit,
+      inputTaxRate: part.inputTaxRate,
+    })
+    const qty = Number(item.qty)
+    if (Number.isFinite(qty) && qty > 0) line.purchaseQty = qty
+    const warehouse = item.warehouse || part.defaultWarehouseName || ''
+    if (warehouse) {
+      line.receivingLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
+      line.receivingWarehouse = warehouse
+    }
+    lines.push(line)
+  })
+  if (!lines.length) return
+  form.applyType = '备件采购'
+  form.remark = '备件预警补货'
+  const warehouses = [...new Set(lines.map((line) => line.receivingWarehouse).filter(Boolean))]
+  if (warehouses.length === 1) {
+    form.receivingLocationType = INBOUND_LOCATION_TYPE.WAREHOUSE
+    form.receivingWarehouse = warehouses[0]
+  }
+  form.lineItems = lines
+}
+
 watch(
-  () => [isActive.value, props.editRecord?.id, route.query.ids, route.query.lineIds],
+  () => [
+    isActive.value,
+    props.editRecord?.id,
+    route.query.ids,
+    route.query.lineIds,
+    route.query.spareAlertKey,
+  ],
   ([visible]) => {
     if (!visible) return
     basicInfoCollapsed.value = false
@@ -1109,6 +1155,7 @@ watch(
     } else {
       resetForm()
       applyPendingPurchasePrefill()
+      applySpareAlertPrefill()
     }
     nextTick(() => {
       updateScrollY()

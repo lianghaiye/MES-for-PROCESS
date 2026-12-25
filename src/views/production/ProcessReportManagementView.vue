@@ -17,8 +17,16 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="process-report-management-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #keyword>
             <a-form-item label="关键词">
               <a-input
                 v-model:value="filters.keyword"
@@ -27,8 +35,8 @@
                 placeholder="工单号/产品/工序/执行人"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="5">
+          </template>
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -36,11 +44,10 @@
                 size="small"
                 placeholder="全部"
                 :options="statusOptions"
-                style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="5">
+          </template>
+          <template #source>
             <a-form-item label="报工方式">
               <a-select
                 v-model:value="filters.source"
@@ -48,19 +55,10 @@
                 size="small"
                 placeholder="全部"
                 :options="sourceOptions"
-                style="width: 100%"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item>
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">搜索</a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -201,6 +199,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import TableColumnSettingDrawer from '@/components/TableColumnSettingDrawer.vue'
 import TableColumnSettingButton from '@/components/TableColumnSettingButton.vue'
 import ImportExcelModal from '@/components/ImportExcelModal.vue'
@@ -233,6 +232,11 @@ const filters = reactive({
   status: undefined,
   source: undefined,
 })
+const filterFieldDefs = [
+  { key: 'keyword', label: '关键词', clearTo: '' },
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'source', label: '报工方式', clearTo: undefined },
+]
 const appliedFilters = ref({ ...filters })
 const pagination = reactive({ current: 1, pageSize: 10 })
 const selectedIds = ref([])

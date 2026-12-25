@@ -2,8 +2,16 @@
   <div class="list-page process-form-template-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="process-form-template-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #status>
             <a-form-item label="状态">
               <a-select
                 v-model:value="filters.status"
@@ -13,29 +21,18 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #code>
             <a-form-item label="模板编码">
               <a-input v-model:value="filters.code" allow-clear size="small" placeholder="请输入" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #name>
             <a-form-item label="模板名称">
               <a-input v-model:value="filters.name" allow-clear size="small" placeholder="请输入" />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -118,7 +115,8 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { Modal, message } from 'ant-design-vue'
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { useRouter } from 'vue-router'
 import {
   listProcessFormTemplates,
@@ -147,6 +145,11 @@ const filters = reactive({
   code: '',
   name: '',
 })
+const filterFieldDefs = [
+  { key: 'status', label: '状态', clearTo: undefined },
+  { key: 'code', label: '模板编码', clearTo: '' },
+  { key: 'name', label: '模板名称', clearTo: '' },
+]
 const appliedFilters = ref({ ...filters })
 const pagination = reactive({ current: 1, pageSize: 10 })
 
@@ -258,9 +261,5 @@ function handleRemove(record) {
   background: #fff;
   border: 1px solid var(--divider, #e5e6eb);
   border-radius: 6px;
-}
-
-.filter-actions-item :deep(.ant-form-item-control-input-content) {
-  display: flex;
 }
 </style>

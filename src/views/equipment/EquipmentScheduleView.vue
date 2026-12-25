@@ -52,37 +52,46 @@
     <div class="table-card">
       <div class="section-head">规则列表</div>
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form schedule-filter">
-        <ListFilterBar :field-count="3" @search="handleSearch" @reset="handleReset">
-          <a-form-item label="规则名称/编码" class="keyword-item">
-            <a-input
-              v-model:value="filters.keyword"
-              allow-clear
-              size="small"
-              placeholder="名称/编码"
-              style="width: 180px"
-              @press-enter="handleSearch"
-            />
-          </a-form-item>
-          <a-form-item label="类型">
-            <a-select
-              v-model:value="filters.kind"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="SCHEDULE_KIND_OPTIONS"
-              style="width: 120px"
-            />
-          </a-form-item>
-          <a-form-item label="状态">
-            <a-select
-              v-model:value="filters.enabled"
-              allow-clear
-              size="small"
-              placeholder="全部"
-              :options="enabledOpts"
-              style="width: 120px"
-            />
-          </a-form-item>
+        <ListFilterBar
+          storage-key="equipment-schedule-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #keyword>
+            <a-form-item label="规则名称/编码" class="keyword-item">
+              <a-input
+                v-model:value="filters.keyword"
+                allow-clear
+                size="small"
+                placeholder="名称/编码"
+                @press-enter="handleSearch"
+              />
+            </a-form-item>
+          </template>
+          <template #kind>
+            <a-form-item label="类型">
+              <a-select
+                v-model:value="filters.kind"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="SCHEDULE_KIND_OPTIONS"
+              />
+            </a-form-item>
+          </template>
+          <template #enabled>
+            <a-form-item label="状态">
+              <a-select
+                v-model:value="filters.enabled"
+                allow-clear
+                size="small"
+                placeholder="全部"
+                :options="enabledOpts"
+              />
+            </a-form-item>
+          </template>
         </ListFilterBar>
       </a-form>
       <a-table
@@ -217,6 +226,11 @@ const filters = reactive({
   kind: undefined,
   enabled: undefined,
 })
+const filterFieldDefs = [
+  { key: 'keyword', label: '规则名称/编码', clearTo: '' },
+  { key: 'kind', label: '类型', clearTo: undefined },
+  { key: 'enabled', label: '状态', clearTo: undefined },
+]
 const applied = ref({ ...filters })
 const enabledOpts = [
   { label: '启用', value: 'true' },
@@ -485,11 +499,6 @@ function handleDelete(record) {
 }
 .schedule-filter {
   margin-bottom: 8px;
-  :deep(.keyword-item .ant-form-item-label) {
-    flex: 0 0 110px !important;
-    width: 110px !important;
-    max-width: 110px !important;
-  }
 }
 .cal-nav {
   display: flex;

@@ -9,6 +9,20 @@ import {
 import { PROCESS_MATERIALS } from '@/mock/processMasterSeed'
 import { dropLegacyPumpMasters } from '@/utils/legacyPumpMaster'
 import { persistJson } from '@/utils/safeStorage'
+import { getUser } from '@/utils/auth'
+
+function resolveMasterCreator(record = {}) {
+  const existing = String(record.creator || '').trim()
+  if (existing) return existing
+  const user = getUser()
+  return user?.name || user?.username || user?.realName || 'admin'
+}
+
+function fillMissingCreator(list) {
+  return (list || []).map((row) =>
+    String(row?.creator || '').trim() ? row : { ...row, creator: 'admin' },
+  )
+}
 
 const STORAGE_KEY = 'i_doms_material_info'
 /** v28：锂盐副产品/回收料角色口径（洗渣水、母液等） */
@@ -19,7 +33,7 @@ const DATA_VERSION = 34
 let codeSeq = 100048
 
 function cloneProcessMaterials() {
-  return PROCESS_MATERIALS.map((row) => ({ ...row }))
+  return fillMissingCreator(PROCESS_MATERIALS.map((row) => ({ ...row })))
 }
 
 function mergeMasterRows(list, rows, overwrite) {
@@ -40,9 +54,11 @@ function loadFromStorage() {
       if (Array.isArray(parsed.materials)) {
         const force = parsed.version !== DATA_VERSION
         if (force) return cloneProcessMaterials()
-        return dropSparePartMasters(
-          dropLegacyPumpMasters(
-            mergeMasterRows(migrateMaterialList(parsed.materials), PROCESS_MATERIALS, false),
+        return fillMissingCreator(
+          dropSparePartMasters(
+            dropLegacyPumpMasters(
+              mergeMasterRows(migrateMaterialList(parsed.materials), PROCESS_MATERIALS, false),
+            ),
           ),
         )
       }
@@ -61,7 +77,7 @@ function persist() {
 }
 
 export const materialInfoState = reactive({
-  materials: dropSparePartMasters(loadFromStorage() || cloneProcessMaterials()),
+  materials: fillMissingCreator(dropSparePartMasters(loadFromStorage() || cloneProcessMaterials())),
 })
 
 watch(
@@ -81,6 +97,7 @@ export function addMaterial(record) {
     ...record,
     id,
     createdAt: dayjs().format('YYYY-MM-DD'),
+    creator: resolveMasterCreator(record),
   }
   materialInfoState.materials.unshift(row)
   syncAfterMaterialSave(row, { isEdit: false })
@@ -118,6 +135,8 @@ export function cloneMaterial(id) {
   cloned.code = generateMaterialCode()
   cloned.name = `${source.name}-克隆`
   cloned.isProductMaterial = false
+  cloned.createdAt = dayjs().format('YYYY-MM-DD')
+  cloned.creator = resolveMasterCreator({})
   materialInfoState.materials.unshift(cloned)
   return cloned
 }

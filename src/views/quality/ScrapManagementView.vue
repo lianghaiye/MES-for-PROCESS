@@ -2,8 +2,16 @@
   <div class="scrap-page">
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="scrap-management-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #auditStatus>
             <a-form-item label="审核状态">
               <a-select
                 v-model:value="filters.auditStatus"
@@ -13,8 +21,8 @@
                 :options="auditStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #scrapSource>
             <a-form-item label="报废来源">
               <a-select
                 v-model:value="filters.scrapSource"
@@ -24,8 +32,8 @@
                 :options="scrapSourceOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #scrapNo>
             <a-form-item label="报废单号">
               <a-input
                 v-model:value="filters.scrapNo"
@@ -34,8 +42,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #replenishStatus>
             <a-form-item label="补料状态">
               <a-select
                 v-model:value="filters.replenishStatus"
@@ -45,8 +53,8 @@
                 :options="replenishStatusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #itemName>
             <a-form-item label="物品名称">
               <a-input
                 v-model:value="filters.itemName"
@@ -55,19 +63,8 @@
                 size="small"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="8">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">
-                  <SearchOutlined />
-                  搜索
-                </a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -175,7 +172,8 @@ export default { name: 'ScrapManagementView' }
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { SearchOutlined, ReloadOutlined } from '@ant-design/icons-vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import { scrapOrderState } from '@/store/scrapOrderStore'
 import {
   displayApplicant,
@@ -202,6 +200,13 @@ const filters = reactive({
   replenishStatus: undefined,
   itemName: '',
 })
+const filterFieldDefs = [
+  { key: 'auditStatus', label: '审核状态', clearTo: undefined },
+  { key: 'scrapSource', label: '报废来源', clearTo: undefined },
+  { key: 'scrapNo', label: '报废单号', clearTo: '' },
+  { key: 'replenishStatus', label: '补料状态', clearTo: undefined },
+  { key: 'itemName', label: '物品名称', clearTo: '' },
+]
 const applied = reactive({
   auditStatus: undefined,
   scrapSource: undefined,

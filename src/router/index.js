@@ -589,34 +589,66 @@ const routes = [
         meta: { title: '销售需求池' },
       },
       {
-        path: 'planning/shift-energy-report',
-        name: 'planning-shift-energy-report',
+        path: 'shift/reports',
+        name: 'shift-reports',
         component: () => import('@/views/planning/ShiftEnergyReportView.vue'),
         meta: { title: '班组交班' },
       },
       {
+        path: 'shift/reports/new',
+        name: 'shift-reports-new',
+        component: () => import('@/views/planning/ShiftEnergyReportEditView.vue'),
+        meta: { title: '新增班组交班', listPath: '/shift/reports' },
+      },
+      {
+        path: 'shift/reports/:id/edit',
+        name: 'shift-reports-edit',
+        component: () => import('@/views/planning/ShiftEnergyReportEditView.vue'),
+        meta: { title: '编辑班组交班', listPath: '/shift/reports' },
+      },
+      {
+        path: 'shift/reports/:id',
+        name: 'shift-reports-detail',
+        component: () => import('@/views/planning/ShiftEnergyReportDetailView.vue'),
+        meta: { title: '班组交班详情', listPath: '/shift/reports' },
+      },
+      {
+        path: 'shift/templates',
+        name: 'shift-templates',
+        component: () => import('@/views/planning/ShiftReportTemplateView.vue'),
+        meta: { title: '交班模板' },
+      },
+      {
+        path: 'planning/shift-energy-report',
+        redirect: '/shift/reports',
+      },
+      {
+        path: 'planning/shift-energy-report/new',
+        redirect: '/shift/reports/new',
+      },
+      {
+        path: 'planning/shift-energy-report/:id/edit',
+        redirect: (to) => `/shift/reports/${to.params.id}/edit`,
+      },
+      {
+        path: 'planning/shift-energy-report/:id',
+        redirect: (to) => `/shift/reports/${to.params.id}`,
+      },
+      {
         path: 'planning/shift-handover',
-        name: 'planning-shift-handover',
-        component: () => import('@/views/planning/ShiftHandoverListView.vue'),
-        meta: { title: '交接班' },
+        redirect: '/shift/reports',
       },
       {
         path: 'planning/shift-handover/new',
-        name: 'planning-shift-handover-new',
-        component: () => import('@/views/planning/ShiftHandoverEditView.vue'),
-        meta: { title: '新增交接班', listPath: '/planning/shift-handover' },
+        redirect: '/shift/reports/new',
       },
       {
         path: 'planning/shift-handover/:id/edit',
-        name: 'planning-shift-handover-edit',
-        component: () => import('@/views/planning/ShiftHandoverEditView.vue'),
-        meta: { title: '编辑交接班', listPath: '/planning/shift-handover' },
+        redirect: (to) => `/shift/reports/${to.params.id}/edit`,
       },
       {
         path: 'planning/shift-handover/:id',
-        name: 'planning-shift-handover-detail',
-        component: () => import('@/views/planning/ShiftHandoverDetailView.vue'),
-        meta: { title: '交接班详情', listPath: '/planning/shift-handover' },
+        redirect: (to) => `/shift/reports/${to.params.id}`,
       },
       {
         path: 'planning/kit-supply',
@@ -1576,6 +1608,12 @@ const routes = [
         name: 'equipment-spare-parts',
         component: () => import('@/views/equipment/spare-parts/EquipmentSparePartView.vue'),
         meta: { title: '备件台账' },
+      },
+      {
+        path: 'equipment/spare-alert',
+        name: 'equipment-spare-alert',
+        component: () => import('@/views/equipment/spare-alert/EquipmentSpareAlertView.vue'),
+        meta: { title: '备件预警' },
       },
       {
         path: 'equipment/spare-categories',

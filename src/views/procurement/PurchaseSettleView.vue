@@ -107,8 +107,16 @@
 
     <div class="filter-card">
       <a-form :model="filters" layout="inline" class="filter-form horizontal-form">
-        <a-row :gutter="[12, 8]" style="width: 100%">
-          <a-col :xs="24" :sm="12" :md="6">
+        <ListFilterBar
+          storage-key="purchase-settle-filter-v1"
+          :field-defs="filterFieldDefs"
+          :filters="filters"
+          search-text="搜索"
+          reset-text="清空"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <template #supplier>
             <a-form-item label="供应商">
               <a-input
                 v-model:value="filters.supplier"
@@ -117,8 +125,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #status>
             <a-form-item label="账单状态">
               <a-select
                 v-model:value="filters.status"
@@ -128,8 +136,8 @@
                 :options="statusOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #settleNo>
             <a-form-item label="对账单号">
               <a-input
                 v-model:value="filters.settleNo"
@@ -138,8 +146,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #purchaseOrderNo>
             <a-form-item label="采购单号">
               <a-input
                 v-model:value="filters.purchaseOrderNo"
@@ -148,8 +156,8 @@
                 placeholder="请输入"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
+          </template>
+          <template #generateMode>
             <a-form-item label="生成方式">
               <a-select
                 v-model:value="filters.generateMode"
@@ -159,16 +167,8 @@
                 :options="generateModeOpts"
               />
             </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12" :md="6">
-            <a-form-item class="filter-actions-item">
-              <a-space>
-                <a-button type="primary" size="small" @click="handleSearch">搜索</a-button>
-                <a-button size="small" @click="handleReset">清空</a-button>
-              </a-space>
-            </a-form-item>
-          </a-col>
-        </a-row>
+          </template>
+        </ListFilterBar>
       </a-form>
     </div>
 
@@ -336,6 +336,7 @@ import dayjs from 'dayjs'
 import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import { useTabs } from '@/composables/useTabs'
+import ListFilterBar from '@/components/ListFilterBar.vue'
 import {
   purchaseSettleState,
   confirmPurchaseSettle,
@@ -427,6 +428,13 @@ const filters = reactive({
   status: undefined,
 })
 const applied = reactive({ ...filters })
+const filterFieldDefs = [
+  { key: 'supplier', label: '供应商', clearTo: '' },
+  { key: 'status', label: '账单状态', clearTo: undefined },
+  { key: 'settleNo', label: '对账单号', clearTo: '' },
+  { key: 'purchaseOrderNo', label: '采购单号', clearTo: '' },
+  { key: 'generateMode', label: '生成方式', clearTo: undefined },
+]
 const pagination = reactive({ current: 1, pageSize: 10 })
 const createOpen = ref(false)
 const periodOpen = ref(false)

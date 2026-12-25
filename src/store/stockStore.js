@@ -1,11 +1,11 @@
 import { reactive, watch } from 'vue'
-import { createSparePartsStockSeed } from '@/mock/spareRequisitionSeed'
+import { createSparePartsStockSeed, SPARE_DEFAULT_WAREHOUSE } from '@/mock/spareRequisitionSeed'
 import { persistJson, safeSetItem } from '@/utils/safeStorage'
 
 const STORAGE_KEY = 'i_doms_inventory_stock'
 const SEED_VERSION_KEY = 'i_doms_inventory_stock_seed_v'
-/** v3：合并备件仓 BJ* 期初库存（不整表清空流程批次库存） */
-const CURRENT_SEED_VERSION = '3'
+/** v4：演示备件导电嘴低于最低、密封圈高于最高；只改仍是旧演示数量的行 */
+const CURRENT_SEED_VERSION = '4'
 
 function stockKey(warehouse, itemCode) {
   return `${warehouse}::${itemCode}`
@@ -52,8 +52,23 @@ function mergeSparePartsStock(records) {
   return [...map.values()]
 }
 
+const SPARE_DEMO_ALERT_QTY = [
+  { warehouse: SPARE_DEFAULT_WAREHOUSE, itemCode: 'BJ002', from: 150, to: 12 },
+  { warehouse: SPARE_DEFAULT_WAREHOUSE, itemCode: 'BJ006', from: 200, to: 620 },
+]
+
+function applySpareDemoAlertQty(records) {
+  if (localStorage.getItem(SEED_VERSION_KEY) === CURRENT_SEED_VERSION) return records
+  SPARE_DEMO_ALERT_QTY.forEach((row) => {
+    const key = stockKey(row.warehouse, row.itemCode)
+    const hit = records.find((item) => item.key === key)
+    if (hit && Number(hit.qty) === row.from) hit.qty = row.to
+  })
+  return records
+}
+
 function initStockRecords() {
-  return mergeSparePartsStock(loadFromStorage())
+  return applySpareDemoAlertQty(mergeSparePartsStock(loadFromStorage()))
 }
 
 export const stockState = reactive({
