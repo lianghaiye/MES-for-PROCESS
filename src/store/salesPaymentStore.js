@@ -293,6 +293,25 @@ function persist() {
   )
 }
 
+function normalizeInvoiceOrderNos(row = {}) {
+  if (Array.isArray(row.salesOrderNos) && row.salesOrderNos.length) {
+    return [...new Set(row.salesOrderNos.map((n) => String(n || '').trim()).filter(Boolean))]
+  }
+  if (row.salesOrderNo) return [String(row.salesOrderNo).trim()].filter(Boolean)
+  return []
+}
+
+function normalizeInvoiceDeliveryCodes(row = {}) {
+  if (!Array.isArray(row.deliveryCodes)) return []
+  return [...new Set(row.deliveryCodes.map((n) => String(n || '').trim()).filter(Boolean))]
+}
+
+function invoiceMatchesSalesOrder(row, salesOrderNo) {
+  const no = String(salesOrderNo || '').trim()
+  if (!no) return false
+  return normalizeInvoiceOrderNos(row).includes(no)
+}
+
 function normalizeSalesOrderNos(row = {}) {
   if (Array.isArray(row.salesOrderNos) && row.salesOrderNos.length) {
     return row.salesOrderNos.map((n) => String(n || '').trim()).filter(Boolean)
@@ -350,7 +369,9 @@ export function normalizeInvoice(row = {}) {
     invoiceRecordNo: row.invoiceRecordNo || '',
     linkType: row.linkType || PAYMENT_LINK_TYPE.CONTRACT,
     contractNo: row.contractNo || '',
-    salesOrderNo: row.salesOrderNo || '',
+    salesOrderNos: normalizeInvoiceOrderNos(row),
+    salesOrderNo: normalizeInvoiceOrderNos(row)[0] || row.salesOrderNo || '',
+    deliveryCodes: normalizeInvoiceDeliveryCodes(row),
     customerName: row.customerName || '',
     nodeName: row.nodeName || '',
     planId: row.planId || '',
@@ -1449,14 +1470,17 @@ export function addSalesInvoice(payload = {}) {
       (plan.linkType === PAYMENT_LINK_TYPE.SALES_ORDER ||
         (!plan.contractNo && plan.salesOrderNo))) ||
     isOrderLink
+  const salesOrderNos = normalizeInvoiceOrderNos(payload)
   const row = normalizeInvoice({
-    id: `sinv-${Date.now()}`,
+    id: payload.id || `sinv-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     invoiceRecordNo: payload.invoiceRecordNo || generateInvoiceRecordNo(),
     linkType: isOrder ? PAYMENT_LINK_TYPE.SALES_ORDER : PAYMENT_LINK_TYPE.CONTRACT,
     contractNo: isOrder ? '' : plan?.contractNo || '',
+    salesOrderNos,
     salesOrderNo: isOrder
-      ? plan?.salesOrderNo || payload.salesOrderNo || ''
-      : payload.salesOrderNo || '',
+      ? plan?.salesOrderNo || payload.salesOrderNo || salesOrderNos[0] || ''
+      : salesOrderNos[0] || payload.salesOrderNo || '',
+    deliveryCodes: normalizeInvoiceDeliveryCodes(payload),
     customerName:
       payload.customerName ||
       plan?.customerName ||
@@ -1480,6 +1504,30 @@ export function addSalesInvoice(payload = {}) {
   return { ok: true, data: row }
 }
 
+export function deleteSalesInvoice(id) {
+  if (!Array.isArray(salesPaymentState.invoices)) {
+    return { ok: false, message: '开票记录不存在' }
+  }
+  const idx = salesPaymentState.invoices.findIndex((p) => p.id === id)
+  if (idx < 0) return { ok: false, message: '开票记录不存在' }
+  const row = salesPaymentState.invoices[idx]
+  salesPaymentState.invoices.splice(idx, 1)
+  const plan =
+    (row.planId && salesPaymentState.plans.find((p) => p.id === row.planId)) ||
+    (row.contractNo && row.nodeName
+      ? salesPaymentState.plans.find(
+          (p) => p.contractNo === row.contractNo && p.name === row.nodeName,
+        )
+      : null) ||
+    (row.salesOrderNo && row.nodeName
+      ? salesPaymentState.plans.find(
+          (p) => !p.contractNo && p.salesOrderNo === row.salesOrderNo && p.name === row.nodeName,
+        )
+      : null)
+  refreshPlanInvoiceFromLedger(plan)
+  return { ok: true }
+}
+
 export function listInvoicesForSummary(summary) {
   if (!summary) return []
   const list = salesPaymentState.invoices || []
@@ -1487,7 +1535,7 @@ export function listInvoicesForSummary(summary) {
     summary.linkType === PAYMENT_LINK_TYPE.SALES_ORDER ||
     (!summary.contractNo && Boolean(summary.salesOrderNo))
   const rows = isOrder
-    ? list.filter((p) => p.salesOrderNo === summary.salesOrderNo && !p.contractNo)
+    ? list.filter((p) => invoiceMatchesSalesOrder(p, summary.salesOrderNo))
     : list.filter((p) => p.contractNo && p.contractNo === summary.contractNo)
   return rows
     .slice()

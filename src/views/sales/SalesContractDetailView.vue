@@ -430,8 +430,10 @@
                   <template v-else-if="column.key === 'actions'">
                     <a-space v-if="canMaintainPayment" :size="8">
                       <a @click="openMaintainNode(row, 'startDate')">维护起算日</a>
-                      <a @click="openMaintainNode(row, 'register')">登记{{ paymentNoun }}</a>
-                      <a @click="openInvoiceNode(row)">登记开票</a>
+                      <a @click="openMaintainNode(row, 'register')">
+                        {{ isExpense ? `登记${paymentNoun}` : '登记' }}
+                      </a>
+                      <a v-if="isExpense" @click="openInvoiceNode(row)">登记开票</a>
                     </a-space>
                     <span v-else class="muted">—</span>
                   </template>
@@ -451,9 +453,19 @@
               @saved="onPaymentMaintained"
             />
             <PaymentInvoiceRegisterModal
+              v-if="isExpense"
               v-model:open="invoiceOpen"
               :summary="paymentSummary"
               :node="invoiceNode"
+              @saved="onPaymentMaintained"
+            />
+            <PaymentRegisterModal
+              v-else
+              v-model:open="registerOpen"
+              :summary="paymentSummary"
+              :node="registerNode"
+              lock-target
+              :intent="registerIntent"
               @saved="onPaymentMaintained"
             />
           </template>
@@ -580,6 +592,7 @@ import {
 } from '@/store/salesPaymentStore'
 import PaymentNodeMaintainModal from './components/PaymentNodeMaintainModal.vue'
 import PaymentInvoiceRegisterModal from './components/PaymentInvoiceRegisterModal.vue'
+import PaymentRegisterModal from './components/PaymentRegisterModal.vue'
 import {
   canCreateContractChange,
   diffContractSnapshots,
@@ -588,6 +601,7 @@ import {
 } from '@/store/salesContractChangeStore'
 import { openCreateTab } from '@/utils/openCreateTab'
 import {
+  CONTRACT_PAYMENT_STATUS,
   CONTRACT_STATUS,
   CONTRACT_TYPE,
   contractPaymentNoun,
@@ -619,6 +633,9 @@ const maintainNode = ref(null)
 const maintainMode = ref('startDate')
 const invoiceOpen = ref(false)
 const invoiceNode = ref(null)
+const registerOpen = ref(false)
+const registerNode = ref(null)
+const registerIntent = ref('payment')
 
 const record = computed(() => {
   void tick.value
@@ -855,6 +872,15 @@ function refresh() {
 }
 
 function openMaintainNode(row, mode = 'startDate') {
+  if (mode === 'register' && !isExpense.value) {
+    registerNode.value = row
+    registerIntent.value =
+      paymentSummary.value?.paymentStatus === CONTRACT_PAYMENT_STATUS.CLEARED
+        ? 'invoice'
+        : 'payment'
+    registerOpen.value = true
+    return
+  }
   maintainNode.value = row
   maintainMode.value = mode
   maintainOpen.value = true

@@ -53,6 +53,7 @@
       :data-source="filteredList"
       :pagination="{ pageSize: 8, size: 'small', showTotal: (t) => `共 ${t} 条` }"
       :row-selection="rowSelection"
+      :custom-row="customRow"
       :scroll="{ x: 800, y: 360 }"
     >
       <template #bodyCell="{ column, record }">
@@ -227,6 +228,28 @@ const rowSelection = computed(() => ({
   },
 }))
 
+function customRow(record) {
+  return {
+    onClick: (event) => {
+      const target = event?.target
+      if (
+        target?.closest?.(
+          '.ant-checkbox-wrapper, .ant-radio-wrapper, .ant-checkbox, .ant-radio, input',
+        )
+      ) {
+        return
+      }
+      const exists = selectedRowKeys.value.includes(record.id)
+      selectedRowKeys.value = exists
+        ? selectedRowKeys.value.filter((key) => key !== record.id)
+        : [...selectedRowKeys.value, record.id]
+      selectedRows.value = exists
+        ? selectedRows.value.filter((row) => row.id !== record.id)
+        : [...selectedRows.value, record]
+    },
+  }
+}
+
 watch(
   () => props.open,
   (visible) => {
@@ -286,5 +309,9 @@ function handleConfirm() {
   align-items: center;
   gap: 8px 16px;
   width: 100%;
+}
+
+:deep(.ant-table-tbody > tr) {
+  cursor: pointer;
 }
 </style>

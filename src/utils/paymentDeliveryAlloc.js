@@ -79,6 +79,88 @@ export function sumDeliveryAllocAmounts(rows = []) {
   )
 }
 
+/** 挂发货单时，按订单汇总发货单本次回款 */
+export function orderSplitsFromDeliveryRows(deliveryRows = []) {
+  const sums = new Map()
+  for (const row of deliveryRows || []) {
+    const amount = Number(row?.allocAmount)
+    if (!(amount > 0)) continue
+    const orderNo = String(row?.salesOrderNo || '').trim()
+    if (!orderNo) continue
+    sums.set(orderNo, round2((sums.get(orderNo) || 0) + amount))
+  }
+  return [...sums.entries()].map(([salesOrderNo, amount]) => ({ salesOrderNo, amount }))
+}
+
+/**
+ * 合同回款挂发货单：发货单须属于已关联订单，且发货合计等于回款金额。
+ */
+export function validateContractDeliveryMode(
+  orderAllocs = [],
+  deliveryRows = [],
+  paymentAmount = 0,
+) {
+  const linked = new Set(
+    (orderAllocs || []).map((row) => String(row?.orderNo || '').trim()).filter(Boolean),
+  )
+  for (const row of deliveryRows || []) {
+    const amount = Number(row?.allocAmount)
+    if (!(amount > 0)) continue
+    const orderNo = String(row?.salesOrderNo || '').trim()
+    const code = String(row?.deliveryCode || '').trim() || '—'
+    if (!orderNo || !linked.has(orderNo)) {
+      return { ok: false, message: `发货单 ${code} 未对应到已关联的销售订单` }
+    }
+  }
+  const sum = sumDeliveryAllocAmounts(deliveryRows)
+  const amount = round2(paymentAmount)
+  if (!(sum > 0)) return { ok: false, message: '请按发货单填写本次回款' }
+  if (Math.abs(sum - amount) > 0.009) {
+    return {
+      ok: false,
+      message: `各发货单「本次回款」合计 ¥${sum.toFixed(2)} 须等于回款金额 ¥${amount.toFixed(2)}`,
+    }
+  }
+  return { ok: true }
+}
+
+/**
+ * 合同回款：发货单本次回款选填。
+ * 填了金额时，须先填对应订单的本次回款，且同一订单下发货合计不能超过该订单金额。
+ */
+export function validateContractDeliveryAllocs(orderAllocs = [], deliveryRows = []) {
+  const orderCap = new Map()
+  ;(orderAllocs || []).forEach((row) => {
+    const no = String(row?.orderNo || '').trim()
+    if (!no) return
+    orderCap.set(no, Number(row.allocAmount) > 0 ? round2(row.allocAmount) : 0)
+  })
+  const sums = new Map()
+  for (const row of deliveryRows || []) {
+    const amount = Number(row?.allocAmount)
+    if (!(amount > 0)) continue
+    const orderNo = String(row?.salesOrderNo || '').trim()
+    const code = String(row?.deliveryCode || '').trim() || '—'
+    if (!orderNo || !orderCap.has(orderNo)) {
+      return { ok: false, message: `发货单 ${code} 未对应到已关联的销售订单` }
+    }
+    sums.set(orderNo, round2((sums.get(orderNo) || 0) + amount))
+  }
+  for (const [orderNo, sum] of sums) {
+    const cap = orderCap.get(orderNo) || 0
+    if (!(cap > 0)) {
+      return { ok: false, message: `发货单已填写本次回款，请先填写订单 ${orderNo} 的本次回款` }
+    }
+    if (sum - cap > 0.009) {
+      return {
+        ok: false,
+        message: `订单 ${orderNo} 的发货单本次回款合计 ¥${sum.toFixed(2)} 不能超过该订单本次回款 ¥${cap.toFixed(2)}`,
+      }
+    }
+  }
+  return { ok: true }
+}
+
 /** 提交用：保留已关联发货单；本次回款可空 */
 export function toPaymentDeliveryAllocs(rows = []) {
   return (rows || [])

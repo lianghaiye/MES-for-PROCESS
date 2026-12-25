@@ -882,7 +882,7 @@
                   <template v-else-if="column.key === 'actions'">
                     <a-space v-if="canMaintainStandalonePayment" :size="8">
                       <a @click="openOrderMaintainNode(row, 'startDate')">维护起算日</a>
-                      <a @click="openOrderMaintainNode(row, 'register')">登记回款</a>
+                      <a @click="openOrderMaintainNode(row, 'register')">登记</a>
                     </a-space>
                     <span v-else class="muted">—</span>
                   </template>
@@ -944,7 +944,7 @@
             <DetailSectionCard title="开票流水">
               <template v-if="canMaintainStandalonePayment" #extra>
                 <a-button type="primary" size="small" @click="openOrderInvoiceRegister()">
-                  登记开票
+                  登记
                 </a-button>
               </template>
               <a-table
@@ -962,6 +962,9 @@
                   </template>
                   <template v-else-if="column.key === 'nodeName'">
                     {{ row.nodeName || '—' }}
+                  </template>
+                  <template v-else-if="column.key === 'deliveryCodes'">
+                    {{ (row.deliveryCodes || []).join('、') || '—' }}
                   </template>
                   <template v-else-if="column.key === 'taxRate'">
                     {{ formatTaxRate(row.taxRate) }}
@@ -1026,11 +1029,13 @@
       :mode="orderPaymentMaintainMode"
       @saved="onOrderPaymentMaintained"
     />
-    <PaymentInvoiceRegisterModal
-      v-model:open="orderInvoiceOpen"
+    <PaymentRegisterModal
+      v-model:open="orderRegisterOpen"
       :summary="orderPaymentSummary"
-      :node="orderInvoiceNode"
+      :node="orderRegisterNode"
       prefer-order-tab
+      lock-target
+      :intent="orderRegisterIntent"
       @saved="onOrderPaymentMaintained"
     />
     <SalesOrderPaymentPlanEditModal
@@ -1086,7 +1091,11 @@ import {
   getSalesContractByNo,
   listContractsBySourceSalesOrder,
 } from '@/store/salesContractStore'
-import { CONTRACT_TYPE, PAYMENT_LINK_TYPE } from '@/constants/salesContract'
+import {
+  CONTRACT_PAYMENT_STATUS,
+  CONTRACT_TYPE,
+  PAYMENT_LINK_TYPE,
+} from '@/constants/salesContract'
 import {
   buildSalesOrderPaymentPlan,
   buildSalesOrderPaymentSummary,
@@ -1095,7 +1104,7 @@ import {
   salesPaymentState,
 } from '@/store/salesPaymentStore'
 import PaymentNodeMaintainModal from './components/PaymentNodeMaintainModal.vue'
-import PaymentInvoiceRegisterModal from './components/PaymentInvoiceRegisterModal.vue'
+import PaymentRegisterModal from './components/PaymentRegisterModal.vue'
 import SalesOrderPaymentPlanEditModal from './components/SalesOrderPaymentPlanEditModal.vue'
 import { findCreatePageByListPath } from '@/config/createPages'
 import {
@@ -1235,8 +1244,9 @@ const paymentTick = ref(0)
 const orderPaymentMaintainOpen = ref(false)
 const orderPaymentMaintainNode = ref(null)
 const orderPaymentMaintainMode = ref('register')
-const orderInvoiceOpen = ref(false)
-const orderInvoiceNode = ref(null)
+const orderRegisterOpen = ref(false)
+const orderRegisterNode = ref(null)
+const orderRegisterIntent = ref('payment')
 const orderPlanEditOpen = ref(false)
 
 const linkedContractNo = computed(() => {
@@ -1311,7 +1321,7 @@ const orderPaymentPlanColumns = [
   { title: '未回', key: 'unpaid', width: 100, align: 'right' },
   { title: '回款方式', key: 'paymentMethod', width: 90 },
   { title: '逾期', key: 'overdue', width: 70 },
-  { title: '操作', key: 'actions', width: 180, fixed: 'right' },
+  { title: '操作', key: 'actions', width: 150, fixed: 'right' },
 ]
 
 const orderPaymentLedgerColumns = [
@@ -1328,6 +1338,7 @@ const orderPaymentLedgerColumns = [
 const orderInvoiceLedgerColumns = [
   { title: '开票单号', dataIndex: 'invoiceRecordNo', width: 150 },
   { title: '开票节点', key: 'nodeName', width: 100 },
+  { title: '发货单号', key: 'deliveryCodes', width: 180 },
   { title: '开票金额', key: 'amount', width: 120, align: 'right' },
   { title: '税率', key: 'taxRate', width: 80, align: 'right' },
   { title: '税额', key: 'taxAmount', width: 100, align: 'right' },
@@ -1339,13 +1350,22 @@ const orderInvoiceLedgerColumns = [
 ]
 
 function openOrderMaintainNode(row, mode = 'register') {
+  if (mode === 'register') {
+    orderRegisterNode.value = row || null
+    orderRegisterIntent.value =
+      orderPaymentSummary.value?.paymentStatus === CONTRACT_PAYMENT_STATUS.CLEARED
+        ? 'invoice'
+        : 'payment'
+    orderRegisterOpen.value = true
+    return
+  }
   orderPaymentMaintainNode.value = row || null
   orderPaymentMaintainMode.value = mode
   orderPaymentMaintainOpen.value = true
 }
 
 function openOrderInvoiceRegister(row) {
-  orderInvoiceNode.value =
+  orderRegisterNode.value =
     row ||
     orderPaymentPlan.value.find((n) => {
       const remain = Math.max(0, (Number(n.planAmount) || 0) - (Number(n.invoiceAmount) || 0))
@@ -1353,7 +1373,8 @@ function openOrderInvoiceRegister(row) {
     }) ||
     orderPaymentPlan.value[0] ||
     null
-  orderInvoiceOpen.value = true
+  orderRegisterIntent.value = 'invoice'
+  orderRegisterOpen.value = true
 }
 
 function onOrderPaymentMaintained() {

@@ -5,7 +5,9 @@
       <a-button size="small" type="link" @click="openAdd">添加销售订单</a-button>
     </div>
 
+    <div v-if="!rows.length" class="panel-empty">暂无销售订单，可点击「添加销售订单」</div>
     <a-table
+      v-else
       size="small"
       bordered
       :pagination="false"
@@ -26,6 +28,7 @@
         </template>
         <template v-else-if="column.key === 'allocAmount'">
           <a-input-number
+            v-if="showAlloc"
             :value="record.allocAmount"
             :min="0"
             :precision="2"
@@ -33,21 +36,23 @@
             placeholder="本次回款"
             @update:value="(v) => onAllocChange(record.orderNo, v)"
           />
+          <span v-else>
+            {{ record.allocAmount > 0 ? `¥ ${formatMoney(record.allocAmount)}` : '—' }}
+          </span>
         </template>
         <template v-else-if="column.key === 'actions'">
           <a @click="removeRow(record.orderNo)">移除</a>
         </template>
       </template>
-      <template #emptyText>
-        <a-empty :image="false" description="暂无销售订单，可点击「添加销售订单」" />
-      </template>
     </a-table>
 
     <div v-if="rows.length" class="order-alloc-footer">
-      <span>已分配：¥ {{ formatMoney(allocatedTotal) }}</span>
-      <span v-if="paymentAmount != null" :class="{ 'is-warn': remainAlloc !== 0 }">
-        未分配：¥ {{ formatMoney(remainAlloc) }}
-      </span>
+      <template v-if="showAlloc">
+        <span>已分配：¥ {{ formatMoney(allocatedTotal) }}</span>
+        <span v-if="paymentAmount != null" :class="{ 'is-warn': remainAlloc !== 0 }">
+          未分配：¥ {{ formatMoney(remainAlloc) }}
+        </span>
+      </template>
       <span>订单金额合计：¥ {{ formatMoney(orderAmountTotal) }}</span>
     </div>
 
@@ -83,6 +88,8 @@ const props = defineProps({
   /** 本次回款总额，用于计算未分配 */
   paymentAmount: { type: [Number, null], default: null },
   preferredCustomerName: { type: String, default: '' },
+  /** 挂发货单时订单金额由发货合计带出，不再手填 */
+  showAlloc: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -93,15 +100,18 @@ const rows = computed(() => (Array.isArray(props.modelValue) ? props.modelValue 
 
 const preferredOrderNos = computed(() => rows.value.map((r) => r.orderNo))
 
-const columns = [
-  { title: '销售单号', dataIndex: 'orderNo', width: 150, ellipsis: true },
-  { title: '客户', dataIndex: 'customerName', width: 140, ellipsis: true },
-  { title: '订单金额', key: 'orderAmount', width: 120, align: 'right' },
-  { title: '发货金额', key: 'shippedAmount', width: 120, align: 'right' },
-  { title: '已回款', key: 'paidAmount', width: 120, align: 'right' },
-  { title: '本次回款', key: 'allocAmount', width: 140 },
-  { title: '操作', key: 'actions', width: 70, fixed: 'right' },
-]
+const columns = computed(() => {
+  const cols = [
+    { title: '销售单号', dataIndex: 'orderNo', width: 150, ellipsis: true },
+    { title: '客户', dataIndex: 'customerName', width: 140, ellipsis: true },
+    { title: '订单金额', key: 'orderAmount', width: 120, align: 'right' },
+    { title: '发货金额', key: 'shippedAmount', width: 120, align: 'right' },
+    { title: '已回款', key: 'paidAmount', width: 120, align: 'right' },
+  ]
+  if (props.showAlloc) cols.push({ title: '本次回款', key: 'allocAmount', width: 140 })
+  cols.push({ title: '操作', key: 'actions', width: 70, fixed: 'right' })
+  return cols
+})
 
 const allocatedTotal = computed(() => sumAllocAmounts(rows.value))
 
@@ -200,8 +210,15 @@ function onPicked(orders) {
 }
 
 .order-alloc-title {
-  font-size: 14px;
+  font-size: var(--fs-body, 14px);
   color: rgba(0, 0, 0, 0.88);
+}
+
+.panel-empty {
+  padding: 8px 0;
+  font-size: var(--fs-aux, 12px);
+  line-height: var(--lh-aux, 18px);
+  color: var(--text-3, rgba(0, 0, 0, 0.45));
 }
 
 .order-alloc-footer {
